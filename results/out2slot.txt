@@ -1,0 +1,7 @@
+slot 1024K -> 3072K; memory limit &108000 -> &308000
+reader of the new memory at &200000: state 3 result 97, sum &FFF60000 (expected &FFF60000)
+slot back to 1024K; memory limit &108000
+writer 0: state 3 result 96 passes 38937, words wrong 0 (passes-word 0..0, words -1..-1), slices 719, moves 1
+writer 1: state 3 result 96 passes 38956, words wrong 0 (passes-word 0..0, words -1..-1), slices 720, moves 1
+writer 2: state 3 result 96 passes 38960, words wrong 0 (passes-word 0..0, words -1..-1), slices 720, moves 1
+pass: slot

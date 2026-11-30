@@ -1,0 +1,7 @@
+pages wanted: 86865 86867 86868 86869 86873 86874
+dynamic area 296 grown by 24576 bytes
+writer 0's first page is now page 86473 (it was 86865)
+writer 0: state 3 result 96 passes 27809, words wrong 0 (passes-word 0..0, words -1..-1), slices 514, moves 0
+writer 1: state 3 result 96 passes 27808, words wrong 0 (passes-word 0..0, words -1..-1), slices 514, moves 0
+writer 2: state 3 result 96 passes 27812, words wrong 0 (passes-word 0..0, words -1..-1), slices 514, moves 0
+pass: pages

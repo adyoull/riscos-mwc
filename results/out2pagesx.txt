@@ -1,0 +1,4 @@
+pages wanted: 86473 86478 86490 86495 86507 86512
+dynamic area 296 grown by 24576 bytes
+writer 0's first page is now page 86865 (it was 86473)
+pass: pagesx

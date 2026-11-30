@@ -1,0 +1,18 @@
+$ run SDFS::ePic.$.Test.MWC.T2newend
+[exit 0, 0.04 s]
+$ sleep 4
+[exit 0, 4.03 s]
+$ cli MWCInfo
+MWC 0.01 test 5: 3 worker cores, generic timer 54000000 Hz, worker block &205F0000 (cores started by an earlier load)
+  core 1: idle, ticks 8657, runs 19583, waits for work 1344402524, SWIs sent to core 0 3, thread faults 1, other IRQs 0
+  core 2: idle, ticks 13679, runs 25607, waits for work 1318526134, SWIs sent to core 0 4, thread faults 3, other IRQs 0
+  core 3: idle, ticks 9086, runs 20140, waits for work 1320908050, SWIs sent to core 0 4, thread faults 0, other IRQs 0
+  threads: 0 live, 2 created, 29 finished, 12 killed, 4 faulted
+  futex sleeps 33864, wakes 33864; SWIs for core 0 11, served 0, doorbells 0, callbacks 0
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 0
+  service &00000053 r0 &00000000 r2 &1EC03A08 paged in &04B77000
+  service &0000002A r0 &00000100 r2 &FC1BBFDC paged in &04B77000
+[exit 0, 0.09 s]
+$ shot queue/mwc-19b.png 2
+queue/mwc-19b.png: 960x600
+[exit 0, 0.40 s]

@@ -38,6 +38,7 @@
         .equ XOS_ConvertHex8,   0x200D4
         .equ XOS_ConvertCardinal4, 0x200D8
         .equ XWimp_ReadSysInfo, 0x600F2
+        .equ XOS_ChangeEnvironment, 0x20040
 
 @ ---- Module workspace (MW)
         .equ MW_WB,      0
@@ -76,7 +77,14 @@
         .equ MW_REUSED,  192
         .equ MW_SERVING, 196              @ TCB whose SWI core 0 is running now
         .equ MW_INREF,   200
-        .equ MW_SIZE,    256
+        .equ MW_UNSAFE,  204              @ Service_PagesUnsafe seen
+        .equ MW_SAFE,    208              @ Service_PagesSafe seen
+        .equ MW_PATCHED, 212              @ private table entries moved
+        .equ MW_FREED,   216              @ tasks ended by a service call
+        .equ MW_PSRAW,   220              @ first PagesSafe entry, before and after (6 words)
+        .equ MW_LOGN,    244              @ service log: count (8 entries of r1, r0, r2, cur_id)
+        .equ MW_LOG,     256
+        .equ MW_SIZE,    384
 
 @ ---- Worker block header (permanent, in the RMA; found again through MWC$Workers)
         .equ WH_MAGIC,   0
@@ -196,6 +204,9 @@
         .equ TK_NMB,     28
         .equ TK_LIMIT,   32
         .equ TK_THREADS, 36
+        .equ TK_OLDEXIT, 40     @ the exit handler MWC chained onto (and its r12)
+        .equ TK_OLDR12,  44
+        .equ TK_EXITSET, 48
         .equ TK_SIZE,    64
 
 @ ---- Worker image entry table (offsets of the words at its start)
@@ -272,7 +283,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.01 (30 Nov 2026) test 1"
+        .asciz  "MWC\t\t0.01 (30 Nov 2026) test 5"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -338,6 +349,7 @@ syn_kill:
         ERR e_badswi, 15, "MWC: unknown SWI"
         ERR e_stuck, 16, "MWC: a worker core didn't stop its threads"
         ERR e_fromaux, 17, "MWC: a thread can't end its own task"
+        ERR e_inuse, 18, "MWC is in use: a task with threads hasn't ended yet"
 
 str_smp:     .asciz "SMP"
 str_var:     .asciz "MWC$Workers"
@@ -935,7 +947,14 @@ mod_final:
         ldr     r11, [r12]
         cmp     r11, #0
         beq     9f
-        ldr     r10, [r11, #MW_SC]
+        ldr     r0, [r11, #MW_TASKS]      @ a task still has our exit handler
+        cmp     r0, #0
+        beq     1f
+        ldr     r0, [sp, #12]
+        cmp     r0, #0
+        adrleq  r0, e_inuse
+        beq     8f
+1:      ldr     r10, [r11, #MW_SC]
         cmp     r10, #0
         beq     5f
         mov     r0, #0
@@ -1232,7 +1251,29 @@ free_task:
         bne     5b
         ldr     r0, [r4, #TK_NEXT]
         str     r0, [r5]
-6:      ldr     r2, [r4, #TK_BLOCK]
+6:      ldr     r0, [r4, #TK_EXITSET]     @ our exit handler still in place? Put
+        cmp     r0, #0                    @ the old one back (only possible while
+        beq     65f                       @ the task is paged in)
+        bl      cur_id
+        ldr     r1, [r4, #TK_ID]
+        cmp     r0, r1
+        bne     65f
+        mov     r0, #11
+        mov     r1, #0
+        mov     r2, #0
+        mov     r3, #0
+        swi     XOS_ChangeEnvironment
+        bvs     65f
+        adrl    r0, exit_h
+        cmp     r1, r0
+        cmpeq   r2, r4
+        bne     65f
+        mov     r0, #11
+        ldr     r1, [r4, #TK_OLDEXIT]
+        ldr     r2, [r4, #TK_OLDR12]
+        mov     r3, #0
+        swi     XOS_ChangeEnvironment
+65:     ldr     r2, [r4, #TK_BLOCK]
         cmp     r2, #0
         movne   r0, #7
         swine   XOS_Module
@@ -1240,6 +1281,14 @@ free_task:
         mov     r2, r4
         swi     XOS_Module
 8:      pop     {r4-r6, pc}
+
+@ The exit handler MWC chains onto (user mode, r12 = the task record): stop
+@ the task's threads, then go on to the handler it replaced.
+exit_h: ldr     r4, [r12, #TK_OLDEXIT]
+        ldr     r5, [r12, #TK_OLDR12]
+        swi     (SWIBASE + 0x20000 + 11)  @ XMWC_TaskExit (puts the old handler back)
+        mov     r12, r5
+        mov     pc, r4
 
 @ SC_GEN++ and invalidate every core's TLB (private tables changed).
 bump_gen:
@@ -1465,6 +1514,15 @@ get_task:
         ldr     r0, [r11, #MW_TASKS]
         str     r0, [r5, #TK_NEXT]
         str     r5, [r11, #MW_TASKS]
+        mov     r0, #11                   @ chain onto the exit handler, so that a
+        adrl    r1, exit_h                @ program ending without MWC_TaskExit
+        mov     r2, r5                    @ still stops its threads first
+        mov     r3, #0
+        swi     XOS_ChangeEnvironment
+        strvc   r1, [r5, #TK_OLDEXIT]
+        strvc   r2, [r5, #TK_OLDR12]
+        movvc   r0, #1
+        strvc   r0, [r5, #TK_EXITSET]
         mov     r0, r5
         CLRV
         pop     {r4-r6, pc}
@@ -1492,9 +1550,38 @@ get_task:
 @ private table, recompute its pointers, and the task identities.
 pages_safe:
         push    {r4-r10, lr}
-        mov     r8, r2
+        mov     r8, r2                    @ count
+        ldr     r0, [r11, #MW_SAFE]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_SAFE]
+        cmp     r8, #0
+        beq     99f
+        add     r0, r11, #MW_PSRAW        @ keep the first entries as given
+        ldm     r3, {r5-r7}
+        stm     r0!, {r5-r7}
+        ldm     r4, {r5-r7}
+        stm     r0, {r5-r7}
         mov     r9, r3
         mov     r10, r4
+        mov     r0, #6                    @ pairs (old, new physical address)
+        lsl     r3, r8, #3
+        swi     XOS_Module
+        bvs     99f
+        mov     r7, r2
+        mov     r6, #0
+91:     add     r0, r6, r6, lsl #1
+        ldr     r0, [r9, r0, lsl #2]      @ page number before
+        bl      pagephys
+        str     r0, [r7, r6, lsl #3]
+        add     r0, r6, r6, lsl #1
+        ldr     r0, [r10, r0, lsl #2]     @ page number after
+        bl      pagephys
+        add     r1, r7, r6, lsl #3
+        str     r0, [r1, #4]
+        add     r6, r6, #1
+        cmp     r6, r8
+        blo     91b
+        mov     r9, r7                    @ r9 = pairs, r8 = count
         ldr     r4, [r11, #MW_TASKS]
 1:      cmp     r4, #0
         beq     8f
@@ -1519,19 +1606,18 @@ pages_safe:
         mov     r2, #0
 31:     cmp     r2, r8
         bhs     4f
-        add     r3, r2, r2, lsl #1
-        add     r3, r9, r3, lsl #2
-        ldr     r3, [r3, #8]
+        ldr     r3, [r9, r2, lsl #3]
         cmp     r3, r1
-        beq     32f
-        add     r2, r2, #1
-        b       31b
-32:     add     r3, r2, r2, lsl #1
-        add     r3, r10, r3, lsl #2
-        ldr     r3, [r3, #8]
+        addne   r2, r2, #1
+        bne     31b
+        add     r3, r9, r2, lsl #3
+        ldr     r3, [r3, #4]
         ubfx    r0, r0, #0, #12
         orr     r0, r0, r3
         str     r0, [r6, r7, lsl #2]
+        ldr     r0, [r11, #MW_PATCHED]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_PATCHED]
 4:      add     r7, r7, #1
         cmp     r7, #256
         blo     3b
@@ -1562,21 +1648,37 @@ pages_safe:
         mov     r2, #0
 63:     cmp     r2, r8
         bhs     7f
-        add     r3, r2, r2, lsl #1
-        add     r3, r9, r3, lsl #2
-        ldr     r3, [r3, #8]
+        ldr     r3, [r9, r2, lsl #3]
         cmp     r3, r1
         addne   r2, r2, #1
         bne     63b
-        add     r3, r2, r2, lsl #1
-        add     r3, r10, r3, lsl #2
-        ldr     r3, [r3, #8]
+        add     r3, r9, r2, lsl #3
+        ldr     r3, [r3, #4]
         str     r3, [r4, #TK_ID]
 7:      ldr     r4, [r4, #TK_NEXT]
         b       1b
 8:      dsb
-        bl      bump_gen
+        mov     r0, #7
+        mov     r2, r9
+        swi     XOS_Module
+99:     bl      bump_gen
         pop     {r4-r10, pc}
+
+@ Physical page number r0 -> its physical address (OS_Memory 0). Keeps r4-r11.
+pagephys:
+        push    {r4, lr}
+        add     r1, r11, #MW_BUF
+        str     r0, [r1, #0]
+        mov     r0, #0
+        str     r0, [r1, #4]
+        str     r0, [r1, #8]
+        mov     r0, #0x2100               @ page number given, fill in physical address
+        mov     r2, #1
+        swi     0x20068                   @ XOS_Memory
+        add     r1, r11, #MW_BUF
+        ldr     r0, [r1, #8]
+        movvs   r0, #1                    @ (matches no page)
+        pop     {r4, pc}
 
 @ =========================================================================
 @ The hub: core 0's side.
@@ -2059,6 +2161,24 @@ mod_service:
         beq     9f
         ldr     r10, [r11, #MW_SC]
         cmp     r1, #0x2A
+        cmpne   r1, #0x53
+        bne     1f
+        bl      cur_id                    @ log it (r0 = cur_id; regs from the stack)
+        ldr     r3, [r11, #MW_LOGN]
+        and     r2, r3, #7
+        add     r2, r11, r2, lsl #4
+        add     r2, r2, #MW_LOG
+        ldr     r1, [sp, #4]
+        str     r1, [r2, #0]
+        ldr     r1, [sp, #0]
+        str     r1, [r2, #4]
+        ldr     r1, [sp, #8]
+        str     r1, [r2, #8]
+        str     r0, [r2, #12]
+        add     r3, r3, #1
+        str     r3, [r11, #MW_LOGN]
+        ldm     sp, {r0-r3}
+1:      cmp     r1, #0x2A
         beq     s_newapp
         cmp     r1, #0x53
         beq     s_closedown
@@ -2090,6 +2210,9 @@ s_newapp:                                 @ the application space is being reuse
         tst     r1, #1
         bne     9b                        @ parked by its owner (system/vfork): theirs
         bl      free_task
+        ldr     r0, [r11, #MW_FREED]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_FREED]
         b       9b
 s_closedown:
         cmp     r0, #0
@@ -2097,13 +2220,26 @@ s_closedown:
         mov     r4, r2
         cmp     r4, #0
         beq     9b
-1:      ldr     r0, [r11, #MW_TASKS]
+1:      bl      cur_id                    @ a task with no Wimp handle (a plain
+        mov     r5, r0                    @ program) ends with the task paged in
+        ldr     r0, [r11, #MW_TASKS]
 2:      cmp     r0, #0
         beq     9b
         ldr     r1, [r0, #TK_WIMP]
         cmp     r1, r4
-        ldrne   r0, [r0, #TK_NEXT]
-        bne     2b
+        beq     21f
+        cmp     r1, #0
+        bne     22f
+        ldr     r1, [r0, #TK_ID]
+        cmp     r1, r5
+        cmpne   r5, #0
+        beq     21f
+22:     ldr     r0, [r0, #TK_NEXT]
+        b       2b
+21:     cmp     r5, #0                    @ (no task paged in: not that one)
+        ldreq   r1, [r0, #TK_WIMP]
+        cmpeq   r1, #0
+        beq     22b
         ldr     r1, [r11, #MW_SERVING]    @ core 0 running one of its SWIs?
         cmp     r1, #0
         beq     3f
@@ -2114,8 +2250,14 @@ s_closedown:
         bl      kill_some
         b       9b
 3:      bl      free_task
+        ldr     r0, [r11, #MW_FREED]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_FREED]
         b       1b
 s_unsafe:
+        ldr     r0, [r11, #MW_UNSAFE]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_UNSAFE]
         ldr     r0, [r10, #SC_HOLD]
         add     r0, r0, #1
         str     r0, [r10, #SC_HOLD]
@@ -2142,7 +2284,7 @@ cmd_info:
         push    {r7-r11, lr}
         ldr     r11, [r12]
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.01 test 1: "
+        PS      "MWC 0.01 test 5: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -2248,7 +2390,59 @@ cmd_info:
         bne     6f
         PS      " (no Wimp filter)"
 6:      bl      pnl
-        ldr     r7, [r11, #MW_TASKS]
+        PS      "  pages moved: unsafe "
+        ldr     r0, [r11, #MW_UNSAFE]
+        bl      pdec
+        PS      ", safe "
+        ldr     r0, [r11, #MW_SAFE]
+        bl      pdec
+        PS      ", table entries patched "
+        ldr     r0, [r11, #MW_PATCHED]
+        bl      pdec
+        PS      "; tasks ended by the OS "
+        ldr     r0, [r11, #MW_FREED]
+        bl      pdec
+        ldr     r0, [r11, #MW_SAFE]
+        cmp     r0, #0
+        beq     69f
+        PS      "; first move &"
+        add     r7, r11, #MW_PSRAW
+        mov     r8, #0
+68:     ldr     r0, [r7, r8, lsl #2]
+        bl      phex
+        PS      " "
+        add     r8, r8, #1
+        cmp     r8, #6
+        blo     68b
+69:     bl      pnl
+        ldr     r8, [r11, #MW_LOGN]
+        cmp     r8, #8
+        movhi   r8, #8
+        mov     r7, #0
+691:    cmp     r7, r8
+        bhs     692f
+        PS      "  service &"
+        add     r0, r11, #MW_LOG
+        add     r0, r0, r7, lsl #4
+        push    {r0}
+        ldr     r0, [r0, #0]
+        bl      phex
+        PS      " r0 &"
+        ldr     r0, [sp]
+        ldr     r0, [r0, #4]
+        bl      phex
+        PS      " r2 &"
+        ldr     r0, [sp]
+        ldr     r0, [r0, #8]
+        bl      phex
+        PS      " paged in &"
+        pop     {r0}
+        ldr     r0, [r0, #12]
+        bl      phex
+        bl      pnl
+        add     r7, r7, #1
+        b       691b
+692:    ldr     r7, [r11, #MW_TASKS]
 7:      cmp     r7, #0
         beq     8f
         PS      "  task &"
@@ -2263,7 +2457,9 @@ cmd_info:
         PS      " live threads, table "
         ldr     r0, [r7, #TK_NMB]
         bl      pdec
-        PS      " MB"
+        PS      " MB, slot end &"
+        ldr     r0, [r7, #TK_LIMIT]
+        bl      phex
         ldr     r0, [r7, #TK_HOLD]
         tst     r0, #1
         beq     71f

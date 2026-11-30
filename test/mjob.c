@@ -12,8 +12,9 @@ struct shared {
     int tp[16];                         /* 160: TPIDRURO as the thread saw it */
     int cnt[16];                        /* 224: CNTVCT low word, read in user mode */
     int spins;                          /* 288: the spinner's loops */
+    int stop;                           /* 292: writers stop when set */
 };
-struct targs { struct shared *sh; int id; };
+struct targs { struct shared *sh; int id; volatile int *buf; int words; int passes; int sum; };
 
 #define SVC(n) "svc " #n
 static inline int futex_wait(int *a, int v)
@@ -60,6 +61,21 @@ int mjob(struct targs *a)
         *(volatile int *)0x1FFF0000 = 1;
     if (a->id == 98)                    /* the spinner: until it's killed */
         for (;;) __atomic_fetch_add(&sh->spins, 1, __ATOMIC_RELAXED);
+    if (a->id >= 96 && a->id < 98) {
+        volatile int *b = a->buf;
+        int n = a->words;
+        if (a->id == 97) {              /* reader: sum a region once */
+            int s = 0;
+            for (int i = 0; i < n; i++) s += b[i];
+            a->sum = s;
+            return 97;
+        }
+        while (!__atomic_load_n(&sh->stop, __ATOMIC_ACQUIRE)) {   /* writer */
+            for (int i = 0; i < n; i++) b[i] = b[i] + 1;
+            a->passes++;
+        }
+        return 96;
+    }
     for (int i = 0; i < sh->iters; i++) {
         lock(sh);
         volatile int v = sh->counter;

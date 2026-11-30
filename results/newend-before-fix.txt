@@ -1,0 +1,22 @@
+$ key space
+[exit 0, 0.03 s]
+$ sleep 4
+[exit 0, 4.05 s]
+$ shot queue/mwc-17a.png 2
+$ key space
+[exit 0, 0.03 s]
+$ sleep 2
+[exit 0, 2.05 s]
+$ cli MWCInfo
+MWC 0.01 test 3: 3 worker cores, generic timer 54000000 Hz, worker block &205F0000 (cores started by an earlier load)
+  core 1: idle, ticks 4287, runs 15212, waits for work 1179963745, SWIs sent to core 0 3, thread faults 0, other IRQs 0
+  core 2: idle, ticks 9099, runs 21026, waits for work 1155619100, SWIs sent to core 0 4, thread faults 2, other IRQs 0
+  core 3: idle, ticks 8876, runs 19930, waits for work 1139574556, SWIs sent to core 0 4, thread faults 0, other IRQs 0
+  threads: 2 live, 2 created, 29 finished, 8 killed, 2 faulted
+  futex sleeps 33864, wakes 33864; SWIs for core 0 11, served 0, doorbells 1, callbacks 28
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 0
+  task &04B77000 (Wimp &00000000): 2 live threads, table 2 MB, slot end &00108000
+    &205EC7F4: state 6, slices 4513, moves 0, cores &00000008, result &00000000
+    &205EC9B4: state 6, slices 4513, moves 0, cores &00000004, result &00000000
+[exit 0, 0.08 s]
+$ shot queue/mwc-17b.png 2

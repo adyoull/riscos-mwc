@@ -1,0 +1,210 @@
+REM MWC 0.01 tests of the cases test 1 didn't cover. MWCTest2 <mode>:
+REM  slot   - writers run while the slot grows by 2 MB and shrinks back; a new
+REM           thread reads the grown memory
+REM  pages  - writers run while a dynamic area claims their physical pages
+REM           (and the page at &8000), so the OS moves them
+REM  quit   - a Wimp task ends with threads still running
+REM  newapp - a plain program ends with threads running (no Wimp task)
+REM  check  - just ends (the next application, after newapp)
+REM Output: SDFS::ePic.$.Test.MWC.out2<mode>, MWC$Test2Res. Multicore, 2026-11-30.
+ON ERROR PROCerr : END
+d$="SDFS::ePic.$.Test.MWC."
+fh%=0 : task%=0
+SYS "OS_GetEnv" TO cmd$
+WHILE RIGHT$(cmd$,1)=" " : cmd$=LEFT$(cmd$,LEN cmd$-1) : ENDWHILE
+p%=LEN cmd$ : WHILE p%>0 AND MID$(cmd$,p%,1)<>" " : p%-=1 : ENDWHILE : m$=MID$(cmd$,p%+1)
+IF m$="check" THEN PRINT "check: a new application" : END
+SYS "XOS_Module",18,"MWC" TO ;f%
+IF f% AND 1 THEN SYS "OS_Module",1,d$+"MWC"
+DIM buf% 256, jb% 2048, code% 512, blk% 12
+SYS "OS_File",16,d$+"mjob",jb%,0
+SYS "OS_SynchroniseCodeAreas",1,jb%,jb%+2047
+entry%=jb%+!jb%
+DIM sh% 320 : FOR i%=0 TO 316 STEP 4 : sh%!i%=0 : NEXT
+nw%=3 : words%=16384
+DIM ag%(nw%+1), h%(nw%+1), bf%(nw%+1)
+FOR t%=0 TO nw%+1
+  DIM a% 32 : FOR i%=0 TO 28 STEP 4 : a%!i%=0 : NEXT : a%!0=sh% : a%!4=96 : ag%(t%)=a%
+  DIM k% 16400 : sk%=(k%+16384) AND NOT 7 : a%!28=sk%
+NEXT
+FOR t%=0 TO nw%-1 : DIM b% words%*4+4096 : b%=(b%+4095) AND NOT 4095 : bf%(t%)=b% : ag%(t%)!8=b% : ag%(t%)!12=words% : NEXT
+IF m$<>"newapp" THEN SYS "Wimp_Initialise",310,&4B534154,"MWC test 2",0 TO ,task%
+fh%=OPENOUT(d$+"out2"+m$)
+ok%=TRUE
+CASE m$ OF
+WHEN "slot" : PROCslot
+WHEN "plain" : PROCplain
+WHEN "nopoll" : PROCnopoll
+WHEN "pages" : PROCpages
+WHEN "pages0" : PROCpages
+WHEN "pagesx" : PROCpages
+WHEN "quit" : PROCquit
+WHEN "newapp" : PROCnewapp
+OTHERWISE : PROCp("unknown mode "+m$) : ok%=FALSE
+ENDCASE
+PROCp(FNok(ok%)+": "+m$)
+SYS "OS_SetVarVal","MWC$Test2Res",last$,LEN last$,0,4
+CLOSE#fh% : fh%=0
+IF task% THEN SYS "Wimp_CloseDown",task%,&4B534154
+END
+
+DEF PROCstart(n%)
+LOCAL t%,i%
+FOR t%=0 TO nw%-1 : FOR i%=0 TO words%-1 : bf%(t%)!(i%*4)=0 : NEXT : ag%(t%)!16=0 : NEXT
+FOR t%=0 TO n%-1 : SYS "MWC_ThreadCreate",entry%,ag%(t%),ag%(t%)!28,0,t% TO h%(t%) : NEXT
+ENDPROC
+
+DEF PROCwait(cs%)
+LOCAL t0%
+t0%=TIME : REPEAT : IF task% THEN SYS "Wimp_Poll",0,buf%
+UNTIL TIME-t0%>cs%
+ENDPROC
+
+REM stop the writers, wait for them, check every word of their buffers
+DEF PROCstopcheck
+LOCAL t%,st%,t0%,i%,bad%,p%
+sh%!292=1
+t0%=TIME : REPEAT : PROCwait(2) : st%=0 : FOR t%=0 TO nw%-1 : SYS "MWC_ThreadInfo",h%(t%) TO s% : IF s%>=3 THEN st%+=1
+NEXT : UNTIL st%=nw% OR TIME-t0%>500
+FOR t%=0 TO nw%-1
+  SYS "MWC_ThreadInfo",h%(t%) TO s%,res%,fk%,fsr%,far%,fpc%,sl%,mg%
+  p%=ag%(t%)!16 : bad%=0 : lo%=&7FFFFFFF : hi%=-&7FFFFFFF : fi%=-1 : li%=-1
+  FOR i%=0 TO words%-1 : d%=p%-bf%(t%)!(i%*4) : IF d%<>0 THEN bad%+=1 : IF fi%<0 THEN fi%=i%
+  IF d%<>0 THEN li%=i%
+  IF d%<lo% THEN lo%=d%
+  IF d%>hi% THEN hi%=d%
+  NEXT
+  PROCp("writer "+STR$t%+": state "+STR$s%+" result "+STR$res%+" passes "+STR$p%+", words wrong "+STR$bad%+" (passes-word "+STR$lo%+".."+STR$hi%+", words "+STR$fi%+".."+STR$li%+"), slices "+STR$sl%+", moves "+STR$mg%+FNfault)
+  IF s%<>3 OR res%<>96 OR bad%<>0 OR p%<2 THEN ok%=FALSE
+  SYS "XMWC_ThreadFree",h%(t%)
+NEXT
+ENDPROC
+
+DEF FNfault
+IF fk%=0 THEN =""
+=", FAULT "+STR$fk%+" at &"+STR$~fpc%+" FSR &"+STR$~fsr%+" FAR &"+STR$~far%
+
+DEF PROCplain
+sh%!292=0 : PROCstart(nw%)
+PROCwait(60)
+PROCstopcheck
+ENDPROC
+
+DEF PROCnopoll
+LOCAL t0%,tk%
+tk%=task% : task%=0
+sh%!292=0 : PROCstart(nw%)
+t0%=TIME
+REPEAT
+UNTIL TIME-t0%>60
+PROCstopcheck
+task%=tk%
+ENDPROC
+
+DEF PROCslot
+LOCAL cur%,nxt%,new%,end%,i%,s%,e%,base%
+sh%!292=0 : PROCstart(nw%)
+PROCwait(20)
+SYS "Wimp_SlotSize",-1,-1 TO cur%,nxt%
+SYS "OS_GetEnv" TO ,end%
+SYS "Wimp_SlotSize",cur%+2048*1024,-1 TO new%
+SYS "OS_GetEnv" TO ,e%
+PROCp("slot "+STR$(cur%>>10)+"K -> "+STR$(new%>>10)+"K; memory limit &"+STR$~end%+" -> &"+STR$~e%)
+IF new%<cur%+2048*1024 THEN PROCp("couldn't grow the slot") : ok%=FALSE : ENDPROC
+base%=(end%+&FFFFF) AND NOT &FFFFF : s%=0
+FOR i%=0 TO 262143 : base%!(i%*4)=i%*7+1 : s%+=i%*7+1 : NEXT
+a%=ag%(nw%) : a%!4=97 : a%!8=base% : a%!12=262144 : a%!20=0
+SYS "MWC_ThreadCreate",entry%,a%,a%!28,0,0 TO h%(nw%)
+t0%=TIME : REPEAT : PROCwait(1) : SYS "MWC_ThreadInfo",h%(nw%) TO st% : UNTIL st%>=3 OR TIME-t0%>300
+SYS "MWC_ThreadInfo",h%(nw%) TO s2%,res%,fk%,fsr%,far%,fpc%
+PROCp("reader of the new memory at &"+STR$~base%+": state "+STR$s2%+" result "+STR$res%+", sum &"+STR$~a%!20+" (expected &"+STR$~s%+")"+FNfault)
+IF s2%<>3 OR a%!20<>s% THEN ok%=FALSE
+SYS "XMWC_ThreadFree",h%(nw%)
+PROCwait(20)
+SYS "Wimp_SlotSize",cur%,-1 TO new%
+SYS "OS_GetEnv" TO ,e%
+PROCp("slot back to "+STR$(new%>>10)+"K; memory limit &"+STR$~e%)
+PROCwait(20)
+PROCstopcheck
+ENDPROC
+
+DEF PROCpages
+LOCAL np%,i%,t%,da%,r%,pass%
+FOR pass%=0 TO 2 STEP 2
+P%=code%
+[ OPT pass%
+.hand
+CMP R0,#0
+BNE hret
+STMFD R13!,{R1,R4-R6}
+ADR R4,ptab
+MOV R5,#0
+.hl
+CMP R5,R2
+BGE hdone
+LDR R6,[R4,R5,LSL #2]
+STR R6,[R1,#0]
+ADD R1,R1,#12
+ADD R5,R5,#1
+B hl
+.hdone
+LDMFD R13!,{R1,R4-R6}
+.hret
+CMP R0,R0
+MOV PC,R14
+.ptab
+]
+NEXT pass%
+REM the pages: two of each writer's buffer, and the page at &8000
+np%=0
+FOR t%=0 TO nw%-1 : FOR i%=0 TO 1
+  blk%!0=0 : blk%!4=bf%(t%)+i%*20480 : blk%!8=0 : SYS "OS_Memory",&A00,blk%,1 : ptab!(np%*4)=blk%!0 : np%+=1
+NEXT : NEXT
+IF m$="pages0" THEN blk%!0=0 : blk%!4=&8000 : blk%!8=0 : SYS "OS_Memory",&A00,blk%,1 : ptab!(np%*4)=blk%!0 : np%+=1
+r$="pages wanted:" : FOR i%=0 TO np%-1 : r$+=" "+STR$ptab!(i%*4) : NEXT : PROCp(r$)
+SYS "OS_SynchroniseCodeAreas",1,code%,code%+511
+IF m$<>"pagesx" THEN sh%!292=0 : PROCstart(nw%)
+PROCwait(20)
+SYS "OS_DynamicArea",0,-1,0,-1,&180,1024*1024,hand,0,"MWC test pages" TO ,da%
+SYS "OS_ChangeDynamicArea",da%,np%*4096 TO ,r%
+PROCp("dynamic area "+STR$da%+" grown by "+STR$r%+" bytes")
+blk%!0=0 : blk%!4=bf%(0) : blk%!8=0 : SYS "OS_Memory",&A00,blk%,1
+PROCp("writer 0's first page is now page "+STR$blk%!0+" (it was "+STR$ptab!0+")")
+PROCwait(30)
+IF m$<>"pagesx" THEN PROCstopcheck
+SYS "OS_DynamicArea",1,da%
+ENDPROC
+
+DEF PROCquit
+sh%!292=0 : PROCstart(nw%)
+a%=ag%(nw%+1) : a%!4=98 : SYS "MWC_ThreadCreate",entry%,a%,a%!28,0,0 TO h%(nw%+1)
+PROCwait(20)
+PROCp("quitting with "+STR$(nw%+1)+" threads running (handles &"+STR$~h%(0)+"...)")
+ENDPROC
+
+DEF PROCnewapp
+sh%!292=0
+a%=ag%(nw%+1) : a%!4=98 : SYS "MWC_ThreadCreate",entry%,a%,a%!28,0,0 TO h%(nw%+1)
+a%=ag%(nw%) : a%!4=98 : SYS "MWC_ThreadCreate",entry%,a%,a%!28,0,0 TO h%(nw%)
+t0%=TIME : REPEAT : UNTIL TIME-t0%>20
+PROCp("ending (not a Wimp task) with 2 spinners running, spins "+STR$sh%!288)
+ENDPROC
+
+DEF PROCp(r$)
+PRINT r$
+IF fh% THEN BPUT#fh%,r$
+last$=r$
+ENDPROC
+
+DEF FNok(o%)
+IF o% THEN ="pass"
+="FAIL"
+
+DEF PROCerr
+LOCAL e$
+e$="error: "+REPORT$+" at "+STR$ERL
+PRINT e$
+IF fh% THEN BPUT#fh%,e$ : CLOSE#fh% : fh%=0
+SYS "XOS_SetVarVal","MWC$Test2Res",e$,LEN e$,0,4
+IF task% THEN SYS "XWimp_CloseDown",task%,&4B534154
+ENDPROC

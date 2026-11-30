@@ -1,0 +1,16 @@
+MWC 0.01 test 5: 3 worker cores, generic timer 54000000 Hz, worker block &205F0000 (cores started by an earlier load)
+  core 1: idle, ticks 9798, runs 28548, waits for work 1393900875, SWIs sent to core 0 5, thread faults 1, other IRQs 0
+  core 2: idle, ticks 14895, runs 35129, waits for work 1367605837, SWIs sent to core 0 6, thread faults 4, other IRQs 0
+  core 3: idle, ticks 10243, runs 28821, waits for work 1370558448, SWIs sent to core 0 6, thread faults 0, other IRQs 0
+  threads: 0 live, 20 created, 39 finished, 19 killed, 5 faulted
+  futex sleeps 57501, wakes 57501; SWIs for core 0 17, served 6, doorbells 3, callbacks 1
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 3
+  service &00000053 r0 &00000000 r2 &1F603A08 paged in &04B77000
+  service &0000002A r0 &00000100 r2 &FC1BBFDC paged in &04B77000
+  service &00000053 r0 &00000000 r2 &1F803A08 paged in &04B77000
+  service &00000053 r0 &00000000 r2 &1FA03A08 paged in &04B77000
+  service &0000002A r0 &00000100 r2 &FC1BBFDC paged in &04B77000
+  service &00000053 r0 &00000000 r2 &1F203A08 paged in &04B77000
+  service &0000002A r0 &00000100 r2 &FC1BBFDC paged in &04B77000
+  service &00000053 r0 &00000000 r2 &1F403A08 paged in &04B77000
+
