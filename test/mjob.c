@@ -1,0 +1,88 @@
+/* MWC 0.01 test job: a futex mutex and condition-variable barrier (as gate
+   5a), plus a SWI made through core 0, the thread pointer and the counter.
+   Freestanding (no library). Multicore project, 2026-11-30. */
+#define MWC 0x5E700                     /* placeholder chunk */
+#define X 0x20000
+struct shared {
+    int mutex, counter, arrived, cond;  /* 0, 4, 8, 12 */
+    int nthreads, iters, spin;          /* 16, 20, 24 */
+    int lockwaits;                      /* 28 */
+    int after[16];                      /* 32 */
+    int mono[16];                       /* 96: OS_ReadMonotonicTime, via core 0 */
+    int tp[16];                         /* 160: TPIDRURO as the thread saw it */
+    int cnt[16];                        /* 224: CNTVCT low word, read in user mode */
+    int spins;                          /* 288: the spinner's loops */
+};
+struct targs { struct shared *sh; int id; };
+
+#define SVC(n) "svc " #n
+static inline int futex_wait(int *a, int v)
+{ register int r0 __asm__("r0") = (int)a; register int r1 __asm__("r1") = v;
+  __asm__ volatile("svc %2" : "+r"(r0) : "r"(r1), "i"(X + MWC + 3) : "memory", "cc"); return r0; }
+static inline int futex_wake(int *a, int n)
+{ register int r0 __asm__("r0") = (int)a; register int r1 __asm__("r1") = n;
+  __asm__ volatile("svc %2" : "+r"(r0) : "r"(r1), "i"(X + MWC + 4) : "memory", "cc"); return r0; }
+static inline int monotonic(void)
+{ register int r0 __asm__("r0");
+  __asm__ volatile("svc 0x20042" : "=r"(r0) : : "memory", "cc"); return r0; }
+static inline int tpid(void)
+{ int v; __asm__ volatile("mrc p15, 0, %0, c13, c0, 3" : "=r"(v)); return v; }
+static inline int cntv(void)
+{ unsigned lo, hi; __asm__ volatile("mrrc p15, 1, %0, %1, c14" : "=r"(lo), "=r"(hi)); return lo; }
+
+static void lock(struct shared *sh)
+{
+    int *m = &sh->mutex, c = 0;
+    if (__atomic_compare_exchange_n(m, &c, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+        return;
+    __atomic_fetch_add(&sh->lockwaits, 1, __ATOMIC_RELAXED);
+    if (c != 2) c = __atomic_exchange_n(m, 2, __ATOMIC_ACQUIRE);
+    while (c != 0) {
+        futex_wait(m, 2);
+        c = __atomic_exchange_n(m, 2, __ATOMIC_ACQUIRE);
+    }
+}
+static void unlock(struct shared *sh)
+{
+    int *m = &sh->mutex;
+    if (__atomic_fetch_sub(m, 1, __ATOMIC_RELEASE) != 1) {
+        __atomic_store_n(m, 0, __ATOMIC_RELEASE);
+        futex_wake(m, 1);
+    }
+}
+
+__attribute__((used, section(".text.entry")))
+int mjob(struct targs *a)
+{
+    struct shared *sh = a->sh;
+    int id = a->id & 15;
+    if (a->id == 99)                    /* the crasher: an unmapped address */
+        *(volatile int *)0x1FFF0000 = 1;
+    if (a->id == 98)                    /* the spinner: until it's killed */
+        for (;;) __atomic_fetch_add(&sh->spins, 1, __ATOMIC_RELAXED);
+    for (int i = 0; i < sh->iters; i++) {
+        lock(sh);
+        volatile int v = sh->counter;
+        for (volatile int k = 0; k < sh->spin; k++) ;
+        sh->counter = v + 1;
+        unlock(sh);
+    }
+    lock(sh);                           /* barrier */
+    sh->arrived++;
+    if (sh->arrived == sh->nthreads) {
+        __atomic_fetch_add(&sh->cond, 1, __ATOMIC_RELEASE);
+        futex_wake(&sh->cond, 0x7fffffff);
+    } else
+        while (sh->arrived < sh->nthreads) {
+            int seq = __atomic_load_n(&sh->cond, __ATOMIC_ACQUIRE);
+            unlock(sh);
+            futex_wait(&sh->cond, seq);
+            lock(sh);
+        }
+    sh->after[id] = sh->counter;
+    unlock(sh);
+    sh->mono[id] = monotonic();
+    sh->tp[id] = tpid();
+    sh->cnt[id] = cntv();
+    return a->id + 1000;
+}

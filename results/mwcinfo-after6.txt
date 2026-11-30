@@ -1,0 +1,8 @@
+$ cli MWCInfo
+MWC 0.01 test 1: 3 worker cores, generic timer 54000000 Hz, worker block &205F0000
+  core 1: idle, ticks 0, runs 7093, waits for work 14664548, SWIs sent to core 0 2, thread faults 0, other IRQs 0
+  core 2: idle, ticks 0, runs 8066, waits for work 14641441, SWIs sent to core 0 2, thread faults 1, other IRQs 0
+  core 3: idle, ticks 305, runs 7941, waits for work 13611487, SWIs sent to core 0 2, thread faults 0, other IRQs 0
+  threads: 0 live, 8 created, 6 finished, 1 killed, 1 faulted
+  futex sleeps 22782, wakes 22782; SWIs for core 0 6, served 6, doorbells 2, callbacks 1
+[exit 0, 0.04 s]

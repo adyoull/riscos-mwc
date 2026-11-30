@@ -1,0 +1,3196 @@
+@ MWC (MultiWorkerCores) 0.01: user-mode threads on the other cores of a
+@ multicore RISC OS machine, as a relocatable module on the stock ROM.
+@ Native platform layer only in 0.01 (Raspberry Pi 4: generic timer, GIC PPIs
+@ numbered by the BCM2711 HAL). Built from the PiMWC gate prototypes.
+@ Multicore project, 2026-11-30. Assemble with GNU as; link at 0; binary.
+        .syntax unified
+        .arch   armv7ve
+        .fpu    neon-vfpv4
+        .arm
+
+        .equ BUILD,      1                @ test build number (worker image)
+        .equ VERSION,    1                @ 0.01
+        .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
+        .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
+        .equ MAXLIVE,    63
+
+@ ---- SWI numbers used (X forms)
+        .equ XOS_WriteC,        0x20000
+        .equ XOS_Write0,        0x20002
+        .equ XOS_NewLine,       0x20003
+        .equ XOS_GetEnv,        0x20010
+        .equ XOS_Module,        0x2001E
+        .equ XOS_ReadUnsigned,  0x20021
+        .equ XOS_ReadVarVal,    0x20023
+        .equ XOS_SetVarVal,     0x20024
+        .equ XOS_SWINumberFromString, 0x20039
+        .equ XOS_ReadMonotonicTime, 0x20042
+        .equ XOS_ClaimDeviceVector, 0x2004B
+        .equ XOS_ReleaseDeviceVector, 0x2004C
+        .equ XOS_AddCallBack,   0x20054
+        .equ XOS_ReadSysInfo,   0x20058
+        .equ XOS_ReadDynamicArea, 0x2005C
+        .equ XOS_RemoveCallBack, 0x2005F
+        .equ XOS_SynchroniseCodeAreas, 0x2006E
+        .equ XOS_AMBControl,    0x20070
+        .equ XOS_CallASWIR12,   0x20071
+        .equ XOS_Hardware,      0x2007A
+        .equ XOS_ConvertHex8,   0x200D4
+        .equ XOS_ConvertCardinal4, 0x200D8
+        .equ XWimp_ReadSysInfo, 0x600F2
+
+@ ---- Module workspace (MW)
+        .equ MW_WB,      0
+        .equ MW_SC,      4
+        .equ MW_IMG,     8
+        .equ MW_NW,      12
+        .equ MW_L1PT,    16
+        .equ MW_L2PT,    20
+        .equ MW_DB,      24
+        .equ MW_DEV0,    28
+        .equ MW_HALSB,   32
+        .equ MW_IRQCLR,  36
+        .equ MW_CBPEND,  40
+        .equ MW_CBRUNS,  44
+        .equ MW_IRQS,    48
+        .equ MW_SERVED,  52
+        .equ MW_TASKS,   56
+        .equ MW_THREADS, 60
+        .equ MW_FREQ,    64
+        .equ MW_ALO,     68
+        .equ MW_AHI,     72
+        .equ MW_ACS,     76
+        .equ MW_LAZY,    80
+        .equ MW_FILTER,  84
+        .equ MW_CLAIMED, 88
+        .equ MW_OSTTBR,  92
+        .equ MW_SWIRAMA, 96
+        .equ MW_SWIRAMF, 100
+        .equ MW_SWIFREG, 104
+        .equ MW_SWIFDEREG, 108
+        .equ MW_IRQEN,   112
+        .equ MW_IRQSRC,  116
+        .equ MW_CREATED, 120
+        .equ MW_IRQDIS,  124
+        .equ MW_BUF,     128              @ 64 bytes
+        .equ MW_REUSED,  192
+        .equ MW_SERVING, 196              @ TCB whose SWI core 0 is running now
+        .equ MW_INREF,   200
+        .equ MW_SIZE,    256
+
+@ ---- Worker block header (permanent, in the RMA; found again through MWC$Workers)
+        .equ WH_MAGIC,   0
+        .equ WH_BUILD,   4
+        .equ WH_NW,      8
+        .equ WH_SC,      12
+        .equ WH_D2,      16               @ +4*core
+        .equ WH_IMG,     32
+        .equ WH_RAW,     36
+        .equ WH_SIZE,    256
+        .equ MAGIC,      0x5743574D       @ "MWCW"
+
+@ ---- Scheduler block (shared by every core)
+        .equ SC_LOCK,    0
+        .equ SC_HEAD,    4
+        .equ SC_TAIL,    8
+        .equ SC_MASK,    12
+        .equ SC_DONE,    16
+        .equ SC_PUSHES,  20
+        .equ SC_WAITS,   24
+        .equ SC_WAKES,   28
+        .equ SC_FWDS,    32
+        .equ SC_FWDHEAD, 36
+        .equ SC_FWDTAIL, 40
+        .equ SC_WAITHEAD,44
+        .equ SC_HOLD,    48               @ non-zero: no thread may start (pages moving)
+        .equ SC_LIVE,    52
+        .equ SC_FAULTS,  56
+        .equ SC_KILLS,   60
+        .equ SC_BUSY,    64               @ +4*core: 1 while running a thread
+        .equ SC_CUR,     80               @ +4*core: the thread it's running
+        .equ SC_GEN,     96               @ bumped when private tables change
+        .equ SC_Q,       128              @ 64 slots
+        .equ SC_SIZE,    512
+
+@ ---- Per-core data (D2); TPIDRPRW points at it on each worker
+        .equ D2_READY,   0
+        .equ D2_OSTTBR,  4
+        .equ D2_STK_SVC, 8
+        .equ D2_STK_ABT, 12
+        .equ D2_STK_UND, 16
+        .equ D2_STK_IRQ, 20
+        .equ D2_STK_FIQ, 24
+        .equ D2_SCTLR,   28
+        .equ D2_TTBR0,   32
+        .equ D2_MPIDR,   36
+        .equ D2_CPSR,    40
+        .equ D2_SCHED,   44
+        .equ D2_CORE,    48
+        .equ D2_SLICE,   52
+        .equ D2_CUR,     56
+        .equ D2_CURTTB,  60
+        .equ D2_STATE,   64
+        .equ D2_FAULT,   68
+        .equ D2_F_LR,    72
+        .equ D2_F_SPSR,  76
+        .equ D2_DFSR,    80
+        .equ D2_DFAR,    84
+        .equ D2_IFSR,    88
+        .equ D2_IFAR,    92
+        .equ D2_FPEXC,   96
+        .equ D2_PROGLOG, 100
+        .equ D2_GEN,     104
+        .equ D2_DBELL,   108
+        .equ D2_HALSB,   112
+        .equ D2_IRQSRC,  116
+        .equ D2_IRQCLR,  120
+        .equ D2_SWIBASE, 124
+        .equ D2_TIMERDEV,128
+        .equ D2_IRQEN,   132
+        .equ D2_TICKS,   136
+        .equ D2_SPUR,    140
+        .equ D2_OTHER,   144
+        .equ D2_RUNS,    148
+        .equ D2_WFES,    152
+        .equ D2_ENRES,   156
+        .equ D2_OTHERDEV,160
+        .equ D2_TFAULTS, 164
+        .equ D2_FWDS,    168
+        .equ D2_SIZE,    256
+        .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
+
+@ ---- Thread control block (RMA)
+        .equ T_STATE,    0      @ 0 queued, 1 running, 2 futex wait, 3 finished,
+                                @ 4 killed, 5 faulted, 6 waiting for core 0, 7 core 0 running its SWI
+        .equ T_RESULT,   4
+        .equ T_TTB,      8
+        .equ T_LAST,     12
+        .equ T_MIGR,     16
+        .equ T_SLICES,   20
+        .equ T_CORES,    24
+        .equ T_SKIP,     28
+        .equ T_CTX,      32     @ r0-r12, sp, lr, pc, spsr, fpscr; D0-D31 at +80
+        .equ T_WADDR,    368
+        .equ T_NEXT,     372
+        .equ T_TASK,     376
+        .equ T_TP,       380
+        .equ T_FKIND,    384    @ 1 undefined, 3 prefetch abort, 4 data abort, 6 SWI from Thumb
+        .equ T_FSR,      388
+        .equ T_FAR,      392
+        .equ T_FPC,      396
+        .equ T_SWI,      400
+        .equ T_FLAGS,    404    @ bit 0: kill requested
+        .equ T_MAGIC,    408
+        .equ T_LINK,     412
+        .equ T_SIZE,     416
+        .equ TMAGIC,     0x5443574D       @ "MWCT"
+
+@ ---- Task record (RMA): one per application space with threads
+        .equ TK_NEXT,    0
+        .equ TK_ID,      4      @ physical page at &8000: which task is paged in
+        .equ TK_WIMP,    8
+        .equ TK_HOLD,    12     @ bit 0 parked (MWC_Park), bit 1 table being replaced
+        .equ TK_TTB,     16
+        .equ TK_BLOCK,   20
+        .equ TK_L1,      24
+        .equ TK_NMB,     28
+        .equ TK_LIMIT,   32
+        .equ TK_THREADS, 36
+        .equ TK_SIZE,    64
+
+@ ---- Worker image entry table (offsets of the words at its start)
+        .equ IMG_ENTRY,  0
+        .equ IMG_VTAB,   4
+        .equ IMG_EXIT,   8
+        .equ IMG_LOCK,   12
+        .equ IMG_UNLOCK, 16
+        .equ IMG_PUSH,   20
+        .equ IMG_WAKE,   24
+        .equ IMG_REAP,   28
+        .equ IMG_QREM,   32
+        .equ IMG_UWAIT,  36
+        .equ IMG_UFWD,   40
+
+@ ---- Stage 1 data, at bootstrap+&200
+        .equ D1_PROG,   0
+        .equ D1_CPSR,   4
+        .equ D1_DACR,   8
+        .equ D1_PRRR,   12
+        .equ D1_NMRR,   16
+        .equ D1_VBAR,   20
+        .equ D1_TTTBR,  24
+        .equ D1_SCTLR,  28
+        .equ D1_STAGE2, 32
+        .equ D1_LOGDATA,36
+        .equ D1_ECTLR,  40
+        .equ D1_ECTLRH, 44
+        .equ D1_ACTLR,  48
+        .equ D1_ECTLR2, 52
+        .equ D1_STEP,   56
+        .equ D1_D2,     60
+        .equ D1_OSTTBR2,64
+
+@ Call a routine in the worker image (shared by core 0 and the workers).
+@ Uses r12 and lr; r11 = MW.
+        .macro WCALL idx
+        ldr     r12, [r11, #MW_IMG]
+        ldr     lr, [r12, #\idx]
+        add     r12, r12, lr
+        blx     r12
+        .endm
+        .macro PS s
+        bl      pinl
+        .asciz  "\s"
+        .balign 4
+        .endm
+        .macro SETV
+        msr     cpsr_f, #0x10000000
+        .endm
+        .macro CLRV
+        msr     cpsr_f, #0
+        .endm
+
+        .text
+@ =========================================================================
+@ Module header
+mod_base:
+        .word   0
+        .word   mod_init - mod_base
+        .word   mod_final - mod_base
+        .word   mod_service - mod_base
+        .word   mod_title - mod_base
+        .word   mod_help - mod_base
+        .word   mod_cmds - mod_base
+        .word   SWIBASE
+        .word   mod_swi - mod_base
+        .word   mod_swinames - mod_base
+        .word   0
+        .word   0
+        .word   mod_flags - mod_base
+mod_flags:
+        .word   1                         @ 32-bit compatible
+mod_title:
+        .asciz  "MWC"
+mod_help:
+        .asciz  "MWC\t\t0.01 (30 Nov 2026) test 1"
+mod_swinames:
+        .asciz  "MWC"
+        .asciz  "Info"
+        .asciz  "ThreadCreate"
+        .asciz  "ThreadExit"
+        .asciz  "FutexWait"
+        .asciz  "FutexWake"
+        .asciz  "Yield"
+        .asciz  "ThreadInfo"
+        .asciz  "ThreadFree"
+        .asciz  "Kill"
+        .asciz  "Park"
+        .asciz  "Resume"
+        .asciz  "TaskExit"
+        .asciz  "Refresh"
+        .byte   0
+        .balign 4
+mod_cmds:
+        .asciz  "MWCInfo"
+        .balign 4
+        .word   cmd_info - mod_base
+        .word   0x00000000
+        .word   syn_info - mod_base
+        .word   help_info - mod_base
+        .asciz  "MWCKill"
+        .balign 4
+        .word   cmd_kill - mod_base
+        .word   0x00010001
+        .word   syn_kill - mod_base
+        .word   help_kill - mod_base
+        .word   0
+help_info:
+        .asciz  "*MWCInfo shows MWC's worker cores, tasks and threads.\r"
+syn_info:
+        .asciz  "Syntax: *MWCInfo"
+help_kill:
+        .asciz  "*MWCKill stops an MWC thread (by its handle, in hex) or all of them.\r"
+syn_kill:
+        .asciz  "Syntax: *MWCKill <handle> | all"
+        .balign 4
+
+@ ---- Errors
+        .macro ERR name, num, text
+\name:  .word   ERRBASE + \num
+        .asciz  "\text"
+        .balign 4
+        .endm
+        ERR e_smp, 0, "MWC can't run beside the SMP module"
+        ERR e_nocores, 1, "MWC needs a machine with more than one core"
+        ERR e_notimer, 2, "MWC 0.01 needs the ARM generic timer"
+        ERR e_ttbcr, 3, "MWC needs short-descriptor page tables"
+        ERR e_old, 4, "The worker cores run a different MWC: restart the machine to load this one"
+        ERR e_start, 5, "MWC: a worker core didn't start"
+        ERR e_layout, 6, "MWC: unlucky memory layout: try again"
+        ERR e_noapp, 7, "MWC: no application is running"
+        ERR e_badth, 8, "MWC: no such thread"
+        ERR e_running, 9, "MWC: that thread hasn't finished"
+        ERR e_toomany, 10, "MWC: too many threads"
+        ERR e_notaux, 11, "MWC: this SWI is only for threads on worker cores"
+        ERR e_nodb, 12, "MWC: no doorbell device"
+        ERR e_bigapp, 13, "MWC: the application space is too big"
+        ERR e_gates, 14, "The PiMWC gate programs have used the worker cores: restart the machine first"
+        ERR e_badswi, 15, "MWC: unknown SWI"
+        ERR e_stuck, 16, "MWC: a worker core didn't stop its threads"
+        ERR e_fromaux, 17, "MWC: a thread can't end its own task"
+
+str_smp:     .asciz "SMP"
+str_var:     .asciz "MWC$Workers"
+str_gatevar: .asciz "PiMWC$G5Core1"
+str_rama:    .asciz "PCI_RAMAlloc"
+str_ramf:    .asciz "PCI_RAMFree"
+str_freg:    .asciz "Filter_RegisterPostFilter"
+str_fdereg:  .asciz "Filter_DeRegisterPostFilter"
+str_fname:   .asciz "MWC"
+        .balign 4
+
+@ =========================================================================
+@ Initialisation
+mod_init:
+        push    {r7-r12, lr}              @ r12 = the private word pointer
+        @ SMP module? We don't run beside it.
+        mov     r0, #18
+        adr     r1, str_smp
+        swi     XOS_Module
+        adrlvc  r0, e_smp
+        bvc     init_err
+        @ the gate programs left code on the cores?
+        adrl    r0, str_gatevar
+        sub     sp, sp, #64
+        mov     r1, sp
+        mov     r2, #60
+        mov     r3, #0
+        mov     r4, #0
+        swi     XOS_ReadVarVal
+        add     sp, sp, #64
+        adrlvc  r0, e_gates
+        bvc     init_err
+        @ cores
+        mvn     r0, #0
+        mov     r8, #0
+        mov     r9, #56                   @ HAL_CPUCount
+        swi     XOS_Hardware
+        adrlvs  r0, e_nocores
+        bvs     init_err
+        cmp     r0, #2
+        adrllo  r0, e_nocores
+        blo     init_err
+        cmp     r0, #4
+        movhi   r0, #4
+        sub     r7, r0, #1                @ workers
+        @ generic timer, short descriptors
+        mrc     p15, 0, r0, c0, c1, 1     @ ID_PFR1
+        tst     r0, #0xF0000
+        adrleq  r0, e_notimer
+        beq     init_err
+        mrc     p15, 0, r0, c2, c0, 2     @ TTBCR
+        cmp     r0, #0
+        adrlne  r0, e_ttbcr
+        bne     init_err
+        @ workspace
+        mov     r0, #6
+        mov     r3, #MW_SIZE
+        swi     XOS_Module
+        bvs     init_err
+        mov     r11, r2
+        mov     r0, #0
+        mov     r1, #0
+1:      str     r0, [r11, r1]
+        add     r1, r1, #4
+        cmp     r1, #MW_SIZE
+        blo     1b
+        str     r7, [r11, #MW_NW]
+        mrc     p15, 0, r0, c14, c0, 0    @ CNTFRQ
+        str     r0, [r11, #MW_FREQ]
+        mrc     p15, 0, r0, c2, c0, 0
+        str     r0, [r11, #MW_OSTTBR]
+        mov     r0, #6
+        mov     r1, #0
+        mov     r2, #13
+        swi     XOS_ReadSysInfo
+        bvs     init_err_free
+        str     r2, [r11, #MW_L1PT]
+        mov     r0, #6
+        mov     r1, #0
+        mov     r2, #14
+        swi     XOS_ReadSysInfo
+        bvs     init_err_free
+        str     r2, [r11, #MW_L2PT]
+        @ the doorbell device and HAL routines
+        movw    r0, #0x406
+        mov     r1, #0
+        mov     r8, #4
+        swi     XOS_Hardware
+        bvs     init_err_free
+        cmn     r1, #1
+        adrleq  r0, e_nodb
+        beq     init_err_free
+        str     r2, [r11, #MW_DB]
+        mov     r0, r2
+        mov     r1, #0
+        ldr     r3, [r2, #64]             @ GetIRQ (core 0's doorbell)
+        blx     r3
+        str     r0, [r11, #MW_DEV0]
+        mov     r8, #1
+        mov     r9, #3                    @ HAL_IRQClear
+        swi     XOS_Hardware
+        bvs     init_err_free
+        str     r0, [r11, #MW_IRQCLR]
+        str     r1, [r11, #MW_HALSB]
+        mov     r8, #1
+        mov     r9, #4                    @ HAL_IRQSource
+        swi     XOS_Hardware
+        bvs     init_err_free
+        str     r0, [r11, #MW_IRQSRC]
+        mov     r8, #1
+        mov     r9, #1                    @ HAL_IRQEnable
+        swi     XOS_Hardware
+        bvs     init_err_free
+        str     r0, [r11, #MW_IRQEN]
+        @ SWIs found by name
+        adrl    r1, str_rama
+        swi     XOS_SWINumberFromString
+        bvs     init_err_free
+        str     r0, [r11, #MW_SWIRAMA]
+        adrl    r1, str_ramf
+        swi     XOS_SWINumberFromString
+        bvs     init_err_free
+        str     r0, [r11, #MW_SWIRAMF]
+        adrl    r1, str_freg
+        swi     XOS_SWINumberFromString
+        movvs   r0, #0
+        str     r0, [r11, #MW_SWIFREG]
+        adrl    r1, str_fdereg
+        swi     XOS_SWINumberFromString
+        movvs   r0, #0
+        str     r0, [r11, #MW_SWIFDEREG]
+        @ the worker cores: already running ours (a reload), or start them
+        bl      find_workers
+        bvs     init_err_free
+        cmp     r0, #0
+        bne     2f
+        bl      start_cores
+        bvs     init_err_free
+2:      @ lazy task swapping off (a worker would fault on a lazily mapped page)
+        mov     r0, #5
+        mvn     r1, #0
+        swi     XOS_AMBControl
+        movvs   r1, #0
+        str     r1, [r11, #MW_LAZY]
+        mov     r0, #5
+        mov     r1, #0
+        swi     XOS_AMBControl
+        @ the hub: core 0's doorbell
+        ldr     r0, [r11, #MW_DEV0]
+        adrl    r1, hub_irq
+        mov     r2, r11
+        swi     XOS_ClaimDeviceVector
+        bvs     init_err_free
+        mov     r0, #1
+        str     r0, [r11, #MW_CLAIMED]
+        ldr     r0, [r11, #MW_DEV0]
+        bic     r0, r0, #0x80000000
+        mov     r8, #0
+        mov     r9, #1                    @ HAL_IRQEnable
+        swi     XOS_Hardware
+        bl      filter_on
+        @ the clock anchor
+        mrrc    p15, 1, r0, r1, c14       @ CNTVCT
+        str     r0, [r11, #MW_ALO]
+        str     r1, [r11, #MW_AHI]
+        swi     XOS_ReadMonotonicTime
+        str     r0, [r11, #MW_ACS]
+        ldr     r12, [sp, #20]
+        str     r11, [r12]
+        pop     {r7-r12, lr}
+        CLRV
+        mov     pc, lr
+init_err_free:
+        push    {r0}
+        mov     r0, #7
+        mov     r2, r11
+        swi     XOS_Module
+        pop     {r0}
+init_err:
+        pop     {r7-r12, lr}
+        SETV
+        mov     pc, lr
+
+@ Is there a worker block from an earlier load? r0 = 1 if so (reused), 0 if not.
+find_workers:
+        push    {r4-r10, lr}
+        adrl    r0, str_var
+        add     r1, r11, #MW_BUF
+        mov     r2, #60
+        mov     r3, #0
+        mov     r4, #0
+        swi     XOS_ReadVarVal
+        bvs     8f
+        add     r1, r11, #MW_BUF
+        mov     r0, #0
+        strb    r0, [r1, r2]
+        mov     r0, #16
+        swi     XOS_ReadUnsigned
+        bvs     8f
+        mov     r4, r2
+        ldr     r0, [r4, #WH_MAGIC]
+        movw    r1, #(MAGIC & 0xFFFF)
+        movt    r1, #(MAGIC >> 16)
+        cmp     r0, r1
+        bne     7f
+        ldr     r0, [r4, #WH_BUILD]
+        cmp     r0, #BUILD
+        bne     7f
+        ldr     r0, [r4, #WH_NW]
+        ldr     r1, [r11, #MW_NW]
+        cmp     r0, r1
+        bne     7f
+        str     r4, [r11, #MW_WB]
+        ldr     r0, [r4, #WH_SC]
+        str     r0, [r11, #MW_SC]
+        ldr     r0, [r4, #WH_IMG]
+        str     r0, [r11, #MW_IMG]
+        mov     r0, #1
+        str     r0, [r11, #MW_REUSED]
+        ldr     r10, [r11, #MW_SC]        @ tidy what an earlier instance left
+        ldr     r0, [r10, #SC_HOLD]
+        add     r0, r0, #1
+        str     r0, [r10, #SC_HOLD]
+        dsb
+        mov     r0, #0
+        bl      wait_idle
+        mov     r0, #0
+        str     r0, [r10, #SC_HEAD]
+        str     r0, [r10, #SC_TAIL]
+        str     r0, [r10, #SC_FWDHEAD]
+        str     r0, [r10, #SC_FWDTAIL]
+        str     r0, [r10, #SC_WAITHEAD]
+        str     r0, [r10, #SC_LIVE]
+        ldr     r0, [r10, #SC_HOLD]
+        sub     r0, r0, #1
+        str     r0, [r10, #SC_HOLD]
+        dsb
+        mov     r0, #1
+        CLRV
+        pop     {r4-r10, pc}
+7:      adrl    r0, e_old
+        SETV
+        pop     {r4-r10, pc}
+8:      mov     r0, #0
+        CLRV
+        pop     {r4-r10, pc}
+
+@ Start the worker cores. Frame: [sp] l1log, +4 l1phys, +8 bplog, +12 bpphys,
+@ +16 entry, +20 D2 base, +24 stacks base, +28 image size, +32 core, +36 sctlr
+start_cores:
+        push    {r4-r10, lr}
+        sub     sp, sp, #64
+        adrl    r0, wk_start
+        adrl    r1, wk_end
+        sub     r0, r1, r0
+        add     r0, r0, #63
+        bic     r0, r0, #63
+        str     r0, [sp, #28]
+        ldr     r7, [r11, #MW_NW]
+        mov     r1, #(D2_SIZE + STK_SIZE)
+        mul     r3, r7, r1
+        add     r3, r3, r0
+        add     r3, r3, #(WH_SIZE + SC_SIZE)
+        mov     r6, r3                    @ bytes used
+        add     r3, r3, #4096
+        mov     r0, #6
+        swi     XOS_Module
+        bvs     90f
+        mov     r5, r2                    @ raw block
+        add     r10, r2, #4096
+        sub     r10, r10, #1
+        lsr     r10, r10, #12
+        lsl     r10, r10, #12             @ WB
+        mov     r0, #0                    @ zero it
+        mov     r1, #0
+1:      str     r0, [r10, r1]
+        add     r1, r1, #4
+        cmp     r1, r6
+        blo     1b
+        movw    r0, #(MAGIC & 0xFFFF)
+        movt    r0, #(MAGIC >> 16)
+        str     r0, [r10, #WH_MAGIC]
+        mov     r0, #BUILD
+        str     r0, [r10, #WH_BUILD]
+        str     r7, [r10, #WH_NW]
+        str     r5, [r10, #WH_RAW]
+        add     r4, r10, #WH_SIZE         @ the image
+        str     r4, [r10, #WH_IMG]
+        adrl    r1, wk_start
+        ldr     r2, [sp, #28]
+        mov     r3, #0
+2:      ldr     r0, [r1, r3]
+        str     r0, [r4, r3]
+        add     r3, r3, #4
+        cmp     r3, r2
+        blo     2b
+        add     r9, r4, r2                @ SC
+        str     r9, [r10, #WH_SC]
+        mov     r0, #63
+        str     r0, [r9, #SC_MASK]
+        str     r10, [r11, #MW_WB]
+        str     r9, [r11, #MW_SC]
+        str     r4, [r11, #MW_IMG]
+        add     r8, r9, #SC_SIZE          @ D2 base
+        str     r8, [sp, #20]
+        mov     r0, #D2_SIZE
+        mul     r0, r7, r0
+        add     r0, r8, r0
+        str     r0, [sp, #24]             @ stacks base
+        @ per-core data
+        mov     r6, #1
+3:      sub     r0, r6, #1
+        ldr     r8, [sp, #20]
+        mov     r1, #D2_SIZE
+        mla     r8, r0, r1, r8
+        add     r1, r10, #WH_D2
+        str     r8, [r1, r6, lsl #2]
+        ldr     r2, [sp, #24]
+        mov     r1, #STK_SIZE
+        mla     r2, r0, r1, r2
+        add     r1, r2, #1024
+        str     r1, [r8, #D2_STK_FIQ]
+        add     r1, r2, #2048
+        str     r1, [r8, #D2_STK_IRQ]
+        add     r1, r2, #3072
+        str     r1, [r8, #D2_STK_UND]
+        add     r1, r2, #4096
+        str     r1, [r8, #D2_STK_ABT]
+        add     r1, r2, #8192
+        str     r1, [r8, #D2_STK_SVC]
+        ldr     r1, [r11, #MW_OSTTBR]
+        str     r1, [r8, #D2_OSTTBR]
+        str     r9, [r8, #D2_SCHED]
+        str     r6, [r8, #D2_CORE]
+        ldr     r1, [r11, #MW_FREQ]
+        mov     r2, #1000
+        udiv    r1, r1, r2
+        str     r1, [r8, #D2_SLICE]
+        ldr     r1, [r11, #MW_DB]
+        str     r1, [r8, #D2_DBELL]
+        ldr     r1, [r11, #MW_HALSB]
+        str     r1, [r8, #D2_HALSB]
+        ldr     r1, [r11, #MW_IRQSRC]
+        str     r1, [r8, #D2_IRQSRC]
+        ldr     r1, [r11, #MW_IRQCLR]
+        str     r1, [r8, #D2_IRQCLR]
+        ldr     r1, [r11, #MW_IRQEN]
+        str     r1, [r8, #D2_IRQEN]
+        movw    r1, #(SWIBASE & 0xFFFF)
+        movt    r1, #(SWIBASE >> 16)
+        str     r1, [r8, #D2_SWIBASE]
+        mov     r1, #222                  @ timer PPI 30: 192 + 32*core + 30 (BCM2711 HAL)
+        add     r1, r1, r6, lsl #5
+        str     r1, [r8, #D2_TIMERDEV]
+        add     r6, r6, #1
+        cmp     r6, r7
+        bls     3b
+        @ make the code visible to every core
+        mov     r0, #0
+        swi     XOS_SynchroniseCodeAreas
+        mov     r0, #0
+        dsb
+        mcr     p15, 0, r0, c7, c1, 0     @ ICIALLUIS
+        mcr     p15, 0, r0, c7, c1, 6     @ BPIALLIS
+        dsb
+        isb
+        @ bootstrap memory
+        ldr     r12, [r11, #MW_SWIRAMA]
+        orr     r12, r12, #0x20000
+        mov     r0, #17408
+        mov     r1, #16384
+        mov     r2, #0
+        swi     XOS_CallASWIR12
+        bvs     90f
+        str     r0, [sp, #0]
+        str     r1, [sp, #4]
+        ldr     r12, [r11, #MW_SWIRAMA]
+        orr     r12, r12, #0x20000
+        mov     r0, #4096
+        mov     r1, #4096
+        mov     r2, #0
+        swi     XOS_CallASWIR12
+        bvs     88f
+        str     r0, [sp, #8]
+        str     r1, [sp, #12]
+        ldr     r4, [r11, #MW_IMG]        @ stage 2 entry, and its megabyte
+        ldr     r0, [r4, #IMG_ENTRY]
+        add     r4, r4, r0
+        str     r4, [sp, #16]
+        lsr     r5, r4, #20
+        add     r0, r4, #512
+        cmp     r5, r0, lsr #20
+        bne     86f
+        ldr     r0, [sp, #8]
+        cmp     r5, r0, lsr #20
+        beq     86f
+        ldr     r0, [sp, #12]
+        cmp     r5, r0, lsr #20
+        beq     86f
+        @ the temporary table
+        ldr     r6, [sp, #0]
+        mov     r0, #0
+        mov     r1, #0
+4:      str     r0, [r6, r1]
+        add     r1, r1, #4
+        cmp     r1, #17408
+        blo     4b
+        ldr     r0, [sp, #4]
+        add     r0, r0, #16384
+        orr     r0, r0, #1                @ L1 entry: the one L2 table
+        ldr     r1, [sp, #8]
+        lsr     r1, r1, #20
+        str     r0, [r6, r1, lsl #2]
+        ldr     r1, [sp, #12]
+        lsr     r1, r1, #20
+        str     r0, [r6, r1, lsl #2]
+        add     r2, r6, #16384
+        ldr     r3, [sp, #12]
+        movw    r0, #0x452
+        orr     r0, r3, r0                @ the bootstrap page, at both addresses
+        ldr     r1, [sp, #8]
+        ubfx    r1, r1, #12, #8
+        str     r0, [r2, r1, lsl #2]
+        ubfx    r1, r3, #12, #8
+        str     r0, [r2, r1, lsl #2]
+        ldr     r0, [r11, #MW_L1PT]       @ stage 2's megabyte as the OS maps it
+        ldr     r0, [r0, r5, lsl #2]
+        str     r0, [r6, r5, lsl #2]
+        @ stage 1 code and data
+        ldr     r6, [sp, #8]
+        adrl    r1, s1_start
+        adrl    r2, s1_end
+        sub     r2, r2, r1
+        mov     r3, #0
+5:      ldr     r0, [r1, r3]
+        str     r0, [r6, r3]
+        add     r3, r3, #4
+        cmp     r3, r2
+        blo     5b
+        add     r6, r6, #0x200
+        mrc     p15, 0, r0, c3, c0, 0
+        str     r0, [r6, #D1_DACR]
+        mrc     p15, 0, r0, c10, c2, 0
+        str     r0, [r6, #D1_PRRR]
+        mrc     p15, 0, r0, c10, c2, 1
+        str     r0, [r6, #D1_NMRR]
+        ldr     r0, [r11, #MW_IMG]
+        ldr     r1, [r0, #IMG_VTAB]
+        add     r0, r0, r1
+        str     r0, [r6, #D1_VBAR]
+        ldr     r0, [sp, #4]
+        ldr     r1, [r11, #MW_OSTTBR]
+        and     r1, r1, #0x7F
+        orr     r0, r0, r1
+        str     r0, [r6, #D1_TTTBR]
+        mrc     p15, 0, r0, c1, c0, 0
+        bic     r0, r0, #0x2000           @ VBAR, not high vectors
+        str     r0, [r6, #D1_SCTLR]
+        str     r4, [r6, #D1_STAGE2]
+        str     r6, [r6, #D1_LOGDATA]
+        ldr     r0, [r11, #MW_OSTTBR]
+        str     r0, [r6, #D1_OSTTBR2]
+        @ start each core
+        mov     r7, #1
+6:      mov     r0, #0
+        str     r0, [r6, #D1_PROG]
+        add     r1, r10, #WH_D2
+        ldr     r0, [r1, r7, lsl #2]
+        str     r0, [r6, #D1_D2]
+        dsb
+        mov     r0, r7
+        ldr     r1, [sp, #12]
+        mov     r8, #0
+        mov     r9, #58                   @ HAL_SMPStartup
+        swi     XOS_Hardware
+        bvs     84f
+        mrrc    p15, 1, r4, r5, c14       @ wait up to a second
+7:      dmb
+        ldr     r0, [r6, #D1_PROG]
+        cmp     r0, #6
+        bge     8f
+        mrrc    p15, 1, r0, r1, c14
+        sub     r0, r0, r4
+        ldr     r1, [r11, #MW_FREQ]
+        cmp     r0, r1
+        blo     7b
+        adrl    r0, e_start
+        b       84f
+8:      add     r1, r10, #WH_D2
+        ldr     r0, [r1, r7, lsl #2]
+        ldr     r0, [r0, #D2_READY]
+        movw    r1, #(MAGIC & 0xFFFF)
+        movt    r1, #(MAGIC >> 16)
+        cmp     r0, r1
+        adrlne  r0, e_start
+        bne     84f
+        add     r7, r7, #1
+        ldr     r0, [r11, #MW_NW]
+        cmp     r7, r0
+        bls     6b
+        bl      free_boot
+        @ MWC$Workers: a reload finds the running cores again
+        mov     r0, r10
+        add     r1, r11, #MW_BUF
+        mov     r2, #16
+        swi     XOS_ConvertHex8
+        adrl    r0, str_var
+        add     r1, r11, #MW_BUF
+        mov     r2, #8
+        mov     r3, #0
+        mov     r4, #0
+        swi     XOS_SetVarVal
+        add     sp, sp, #64
+        CLRV
+        pop     {r4-r10, pc}
+84:     str     r0, [sp, #40]             @ error after starting some cores
+        bl      free_boot
+        ldr     r0, [sp, #40]
+        b       90f
+86:     bl      free_boot
+        adrl    r0, e_layout
+        b       90f
+88:     str     r0, [sp, #40]
+        ldr     r12, [r11, #MW_SWIRAMF]
+        orr     r12, r12, #0x20000
+        ldr     r0, [sp, #0]
+        swi     XOS_CallASWIR12
+        ldr     r0, [sp, #40]
+90:     add     sp, sp, #64
+        SETV
+        pop     {r4-r10, pc}
+
+@ Free the bootstrap memory (frame of start_cores, one word deeper: lr pushed)
+free_boot:
+        push    {r0-r3, lr}
+        ldr     r12, [r11, #MW_SWIRAMF]
+        orr     r12, r12, #0x20000
+        ldr     r0, [sp, #20+0]
+        swi     XOS_CallASWIR12
+        ldr     r12, [r11, #MW_SWIRAMF]
+        orr     r12, r12, #0x20000
+        ldr     r0, [sp, #20+8]
+        swi     XOS_CallASWIR12
+        pop     {r0-r3, pc}
+
+filter_on:
+        push    {r0-r4, lr}
+        ldr     r12, [r11, #MW_SWIFREG]
+        cmp     r12, #0
+        beq     9f
+        ldr     r0, [r11, #MW_FILTER]
+        cmp     r0, #0
+        bne     9f
+        orr     r12, r12, #0x20000
+        adrl    r0, str_fname
+        adrl    r1, filt
+        mov     r2, r11
+        mov     r3, #0
+        mov     r4, #0
+        swi     XOS_CallASWIR12
+        movvc   r0, #1
+        strvc   r0, [r11, #MW_FILTER]
+9:      pop     {r0-r4, pc}
+
+filter_off:
+        push    {r0-r4, lr}
+        ldr     r12, [r11, #MW_SWIFDEREG]
+        cmp     r12, #0
+        beq     9f
+        ldr     r0, [r11, #MW_FILTER]
+        cmp     r0, #0
+        beq     9f
+        orr     r12, r12, #0x20000
+        adrl    r0, str_fname
+        adrl    r1, filt
+        mov     r2, r11
+        mov     r3, #0
+        mov     r4, #0
+        swi     XOS_CallASWIR12
+        mov     r0, #0
+        str     r0, [r11, #MW_FILTER]
+9:      pop     {r0-r4, pc}
+
+@ The Wimp post-filter: called as any task gets control back from Wimp_Poll.
+@ If threads of the task now paged in are waiting for core 0, serve them.
+filt:   push    {r0-r3, r11, lr}
+        mov     r11, r12
+        bl      addcb
+        pop     {r0-r3, r11, pc}
+
+@ =========================================================================
+@ Finalisation
+mod_final:
+        push    {r7-r12, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        beq     9f
+        ldr     r10, [r11, #MW_SC]
+        cmp     r10, #0
+        beq     5f
+        mov     r0, #0
+        mov     r1, #0
+        bl      kill_some
+        mov     r0, #0
+        bl      wait_idle
+        cmp     r0, #0
+        beq     3f
+        ldr     r0, [sp, #12]             @ r10 at entry: 1 = fatal (must go)
+        cmp     r0, #0
+        adrleq  r0, e_stuck
+        beq     8f
+3:      bl      free_all
+5:      ldr     r0, [r11, #MW_CBPEND]
+        cmp     r0, #0
+        beq     6f
+        adrl    r0, hub_cb
+        mov     r1, r11
+        swi     XOS_RemoveCallBack
+6:      ldr     r0, [r11, #MW_CLAIMED]
+        cmp     r0, #0
+        beq     7f
+        ldr     r0, [r11, #MW_DEV0]
+        bic     r0, r0, #0x80000000
+        mov     r8, #0
+        mov     r9, #2                    @ HAL_IRQDisable
+        swi     XOS_Hardware
+        ldr     r0, [r11, #MW_DEV0]
+        adrl    r1, hub_irq
+        mov     r2, r11
+        swi     XOS_ReleaseDeviceVector
+7:      bl      filter_off
+        mov     r0, #5
+        ldr     r1, [r11, #MW_LAZY]
+        swi     XOS_AMBControl
+        mov     r0, #7
+        mov     r2, r11
+        swi     XOS_Module
+        ldr     r12, [sp, #20]
+        mov     r0, #0
+        str     r0, [r12]
+9:      pop     {r7-r12, lr}
+        CLRV
+        mov     pc, lr
+8:      pop     {r7-r12, lr}
+        SETV
+        mov     pc, lr
+
+@ Free every thread and task record (no thread may be on a core).
+free_all:
+        push    {r4, lr}
+1:      ldr     r4, [r11, #MW_THREADS]
+        cmp     r4, #0
+        beq     2f
+        ldr     r0, [r4, #T_LINK]
+        str     r0, [r11, #MW_THREADS]
+        mov     r0, #7
+        mov     r2, r4
+        swi     XOS_Module
+        b       1b
+2:      ldr     r4, [r11, #MW_TASKS]
+        cmp     r4, #0
+        beq     3f
+        ldr     r0, [r4, #TK_NEXT]
+        str     r0, [r11, #MW_TASKS]
+        ldr     r2, [r4, #TK_BLOCK]
+        cmp     r2, #0
+        movne   r0, #7
+        swine   XOS_Module
+        mov     r0, #7
+        mov     r2, r4
+        swi     XOS_Module
+        b       2b
+3:      pop     {r4, pc}
+
+@ =========================================================================
+@ Shared helpers (core 0)
+
+@ Print the string after the call. Keeps every register.
+pinl:   push    {r0-r3}
+        mov     r0, lr
+        swi     XOS_Write0
+        add     r0, r0, #3
+        bic     r0, r0, #3
+        mov     lr, r0
+        pop     {r0-r3}
+        bx      lr
+phex:   push    {r0-r3, lr}
+        add     r1, r11, #MW_BUF
+        mov     r2, #16
+        swi     XOS_ConvertHex8
+        swi     XOS_Write0
+        pop     {r0-r3, pc}
+pdec:   push    {r0-r3, lr}
+        add     r1, r11, #MW_BUF
+        mov     r2, #16
+        swi     XOS_ConvertCardinal4
+        swi     XOS_Write0
+        pop     {r0-r3, pc}
+pnl:    push    {r0-r3, lr}
+        swi     XOS_NewLine
+        pop     {r0-r3, pc}
+
+@ The task paged in now: the physical page at &8000, or 0. Corrupts r1.
+cur_id: ldr     r1, [r11, #MW_L2PT]
+        ldr     r0, [r1, #32]
+        tst     r0, #3
+        moveq   r0, #0
+        lsrne   r0, r0, #12
+        lslne   r0, r0, #12
+        bx      lr
+
+@ r0 = id -> r0 = task record or 0. Corrupts r1.
+find_task:
+        ldr     r1, [r11, #MW_TASKS]
+1:      cmp     r1, #0
+        beq     2f
+        push    {r2}
+        ldr     r2, [r1, #TK_ID]
+        cmp     r2, r0
+        pop     {r2}
+        beq     2f
+        ldr     r1, [r1, #TK_NEXT]
+        b       1b
+2:      mov     r0, r1
+        bx      lr
+
+@ r0 = handle -> r0 = TCB or 0. Corrupts r1.
+find_tcb:
+        ldr     r1, [r11, #MW_THREADS]
+1:      cmp     r1, #0
+        beq     2f
+        cmp     r1, r0
+        beq     2f
+        ldr     r1, [r1, #T_LINK]
+        b       1b
+2:      mov     r0, r1
+        bx      lr
+
+@ The end of the current application space -> r0.
+app_limit:
+        push    {r1-r3, lr}
+        swi     XOS_GetEnv
+        mov     r3, r1
+        mvn     r0, #0
+        swi     XOS_ReadDynamicArea
+        bvs     1f
+        add     r0, r0, r1
+        cmp     r0, r3
+        movhi   r3, r0
+1:      mov     r0, r3
+        CLRV
+        pop     {r1-r3, pc}
+
+@ Wait until no worker core runs a thread of task r0 (0: any thread).
+@ r0 = 0 when they're off, 1 after about 125 ms. Keeps r9-r11.
+wait_idle:
+        push    {r4-r8, r10, lr}
+        mov     r4, r0
+        mrrc    p15, 1, r5, r6, c14       @ CNTVCT
+        ldr     r7, [r11, #MW_FREQ]
+        lsr     r7, r7, #3
+        ldr     r10, [r11, #MW_SC]
+1:      dmb
+        mov     r1, #1
+2:      ldr     r2, [r11, #MW_NW]
+        cmp     r1, r2
+        bhi     8f
+        add     r3, r10, r1, lsl #2
+        ldr     r3, [r3, #SC_CUR]
+        cmp     r3, #0
+        beq     3f
+        cmp     r4, #0
+        beq     5f
+        ldr     r3, [r3, #T_TASK]
+        cmp     r3, r4
+        beq     5f
+3:      add     r1, r1, #1
+        b       2b
+5:      mrrc    p15, 1, r0, r2, c14
+        sub     r0, r0, r5
+        cmp     r0, r7
+        blo     1b
+        mov     r0, #1
+        pop     {r4-r8, r10, pc}
+8:      mov     r0, #0
+        pop     {r4-r8, r10, pc}
+
+@ Lock held, r10 = SC: stop TCB r0 (it's reaped here unless a core runs it,
+@ which reaps it at its next tick or SWI). Keeps r4-r11.
+kill_tcb:
+        push    {r4-r6, lr}
+        mov     r4, r0
+        ldr     r1, [r4, #T_FLAGS]
+        orr     r1, r1, #1
+        str     r1, [r4, #T_FLAGS]
+        ldr     r1, [r4, #T_STATE]
+        cmp     r1, #0
+        beq     1f
+        cmp     r1, #2
+        beq     2f
+        cmp     r1, #6
+        beq     3f
+        pop     {r4-r6, pc}
+1:      mov     r0, r4
+        WCALL   IMG_QREM
+        b       9f
+2:      mov     r0, r4
+        WCALL   IMG_UWAIT
+        b       9f
+3:      mov     r0, r4
+        WCALL   IMG_UFWD
+9:      mov     r0, r4
+        mov     r1, #4
+        WCALL   IMG_REAP
+        pop     {r4-r6, pc}
+
+@ Kill threads: r1 = one TCB, or (r1 = 0) all of task r0 (r0 = 0: every
+@ thread). r0 = how many were live. Keeps r8-r11.
+kill_some:
+        push    {r4-r10, lr}
+        mov     r5, r0
+        mov     r6, r1
+        mov     r7, #0
+        ldr     r10, [r11, #MW_SC]
+        mrs     r9, cpsr
+        cpsid   i
+        WCALL   IMG_LOCK
+        ldr     r4, [r11, #MW_THREADS]
+1:      cmp     r4, #0
+        beq     8f
+        cmp     r6, #0
+        beq     2f
+        cmp     r4, r6
+        bne     7f
+        b       3f
+2:      cmp     r5, #0
+        beq     3f
+        ldr     r0, [r4, #T_TASK]
+        cmp     r0, r5
+        bne     7f
+3:      ldr     r0, [r4, #T_STATE]
+        cmp     r0, #3
+        blo     5f
+        cmp     r0, #6
+        blo     7f
+5:      mov     r0, r4
+        bl      kill_tcb
+        add     r7, r7, #1
+7:      ldr     r4, [r4, #T_LINK]
+        b       1b
+8:      WCALL   IMG_UNLOCK
+        msr     cpsr_c, r9
+        sev
+        mov     r0, r7
+        pop     {r4-r10, pc}
+
+@ Free task r0: kill its threads, wait, free them, its table and the record.
+@ Not while core 0 is running a SWI for one of its threads.
+free_task:
+        push    {r4-r6, lr}
+        mov     r4, r0
+        mov     r1, #0
+        bl      kill_some
+        mov     r0, r4
+        bl      wait_idle
+        ldr     r0, [r11, #MW_SERVING]
+        cmp     r0, #0
+        beq     1f
+        ldr     r0, [r0, #T_TASK]
+        cmp     r0, r4
+        beq     8f                        @ core 0 is running one of its SWIs: leave it
+1:      add     r5, r11, #MW_THREADS      @ free its threads
+2:      ldr     r6, [r5]
+        cmp     r6, #0
+        beq     4f
+        ldr     r0, [r6, #T_TASK]
+        cmp     r0, r4
+        addne   r5, r6, #T_LINK
+        bne     2b
+        ldr     r0, [r6, #T_LINK]
+        str     r0, [r5]
+        mov     r0, #7
+        mov     r2, r6
+        swi     XOS_Module
+        b       2b
+4:      add     r5, r11, #MW_TASKS        @ unlink the record
+5:      ldr     r6, [r5]
+        cmp     r6, #0
+        beq     6f
+        cmp     r6, r4
+        addne   r5, r6, #TK_NEXT
+        bne     5b
+        ldr     r0, [r4, #TK_NEXT]
+        str     r0, [r5]
+6:      ldr     r2, [r4, #TK_BLOCK]
+        cmp     r2, #0
+        movne   r0, #7
+        swine   XOS_Module
+        mov     r0, #7
+        mov     r2, r4
+        swi     XOS_Module
+8:      pop     {r4-r6, pc}
+
+@ SC_GEN++ and invalidate every core's TLB (private tables changed).
+bump_gen:
+        ldr     r0, [r11, #MW_SC]
+        ldr     r1, [r0, #SC_GEN]
+        add     r1, r1, #1
+        str     r1, [r0, #SC_GEN]
+        mov     r0, #0
+        dsb
+        mcr     p15, 0, r0, c8, c3, 0     @ TLBIALLIS
+        dsb
+        isb
+        bx      lr
+
+@ Where L2 table i goes in a private table block whose L1 is at r1 -> r0.
+@ Page 0: L1 (2K) and tables 0, 1; later pages hold four each.
+l2loc:  cmp     r0, #2
+        addlo   r0, r1, r0, lsl #10
+        addlo   r0, r0, #2048
+        bxlo    lr
+        sub     r0, r0, #2
+        push    {r2}
+        and     r2, r0, #3
+        lsr     r0, r0, #2
+        add     r0, r0, #1
+        add     r0, r1, r0, lsl #12
+        add     r0, r0, r2, lsl #10
+        pop     {r2}
+        bx      lr
+
+@ Physical address of logical r0 (a mapped RMA address) -> r0. Corrupts r1, r2.
+l2phys: ldr     r1, [r11, #MW_L2PT]
+        lsr     r2, r0, #12
+        ldr     r1, [r1, r2, lsl #2]
+        lsr     r1, r1, #12
+        lsl     r1, r1, #12
+        ubfx    r0, r0, #0, #12
+        orr     r0, r0, r1
+        bx      lr
+
+@ Capture the current application space into a new private table:
+@ r0 = block, r1 = L1 (logical), r2 = megabytes, r3 = TTBR0 value, r4 = limit.
+capture:
+        push    {r5-r10, lr}
+        bl      app_limit
+        mov     r4, r0
+        movw    r5, #0xFFFF
+        movt    r5, #0xF
+        add     r5, r4, r5
+        lsr     r5, r5, #20               @ megabytes
+        cmp     r5, #512
+        adrlhi  r0, e_bigapp
+        bhi     9f
+        cmp     r5, #1
+        movlo   r5, #1
+        subs    r6, r5, #2
+        movmi   r6, #0
+        add     r6, r6, #3
+        lsr     r6, r6, #2
+        add     r6, r6, #1                @ pages
+        lsl     r3, r6, #12
+        add     r3, r3, #4096
+        mov     r0, #6
+        swi     XOS_Module
+        bvs     9f
+        mov     r7, r2                    @ block
+        add     r8, r2, #4096
+        sub     r8, r8, #1
+        lsr     r8, r8, #12
+        lsl     r8, r8, #12               @ L1
+        mov     r0, #0
+        mov     r1, #0
+1:      str     r0, [r8, r1]
+        add     r1, r1, #4
+        cmp     r1, #2048
+        blo     1b
+        ldr     r9, [r11, #MW_L1PT]
+        mov     r6, #0
+2:      ldr     r10, [r9, r6, lsl #2]     @ the OS's L1 entry for this megabyte
+        and     r0, r10, #3
+        cmp     r0, #1
+        strne   r10, [r8, r6, lsl #2]     @ not a page table: as it is
+        bne     4f
+        mov     r0, r6
+        mov     r1, r8
+        bl      l2loc
+        mov     r3, r0
+        ldr     r1, [r11, #MW_L2PT]
+        add     r1, r1, r6, lsl #10
+        mov     r2, #0
+3:      ldr     r0, [r1, r2]
+        str     r0, [r3, r2]
+        add     r2, r2, #4
+        cmp     r2, #1024
+        blo     3b
+        mov     r0, r3
+        bl      l2phys
+        ubfx    r1, r10, #0, #10
+        orr     r0, r0, r1
+        str     r0, [r8, r6, lsl #2]
+4:      add     r6, r6, #1
+        cmp     r6, r5
+        blo     2b
+        dsb
+        mov     r0, r8
+        bl      l2phys
+        ldr     r1, [r11, #MW_OSTTBR]
+        and     r1, r1, #0x7F
+        orr     r3, r0, r1
+        mov     r0, r7
+        mov     r1, r8
+        mov     r2, r5
+        CLRV
+        pop     {r5-r10, pc}
+9:      SETV
+        pop     {r5-r10, pc}
+
+@ Give task r0 a fresh private table of the current application space; its
+@ threads are held off the cores while the table is swapped.
+refresh:
+        push    {r4-r10, lr}
+        mov     r9, r0
+        mov     r0, #1
+        str     r0, [r11, #MW_INREF]
+        bl      capture
+        bvs     9f
+        mov     r5, r0
+        mov     r6, r1
+        mov     r7, r2
+        mov     r8, r3
+        mov     r10, r4
+        ldr     r1, [r9, #TK_HOLD]
+        orr     r1, r1, #2
+        str     r1, [r9, #TK_HOLD]
+        dsb
+        mov     r0, r9
+        bl      wait_idle
+        ldr     r1, [r11, #MW_THREADS]
+1:      cmp     r1, #0
+        beq     2f
+        ldr     r2, [r1, #T_TASK]
+        cmp     r2, r9
+        streq   r8, [r1, #T_TTB]
+        ldr     r1, [r1, #T_LINK]
+        b       1b
+2:      ldr     r2, [r9, #TK_BLOCK]
+        str     r5, [r9, #TK_BLOCK]
+        str     r6, [r9, #TK_L1]
+        str     r7, [r9, #TK_NMB]
+        str     r8, [r9, #TK_TTB]
+        str     r10, [r9, #TK_LIMIT]
+        cmp     r2, #0
+        movne   r0, #7
+        swine   XOS_Module
+        bl      bump_gen
+        ldr     r1, [r9, #TK_HOLD]
+        bic     r1, r1, #2
+        str     r1, [r9, #TK_HOLD]
+        dsb
+        sev
+        mov     r0, #0
+        str     r0, [r11, #MW_INREF]
+        CLRV
+        pop     {r4-r10, pc}
+9:      mov     r1, #0
+        str     r1, [r11, #MW_INREF]
+        SETV
+        pop     {r4-r10, pc}
+
+@ If the task paged in now has threads and its slot has changed, refresh it.
+refresh_if_changed:
+        push    {r4, lr}
+        ldr     r0, [r11, #MW_INREF]
+        cmp     r0, #0
+        bne     9f
+        bl      cur_id
+        cmp     r0, #0
+        beq     9f
+        bl      find_task
+        cmp     r0, #0
+        beq     9f
+        mov     r4, r0
+        bl      app_limit
+        ldr     r1, [r4, #TK_LIMIT]
+        cmp     r0, r1
+        beq     9f
+        mov     r0, r4
+        bl      refresh
+9:      CLRV
+        pop     {r4, pc}
+
+@ The task paged in now -> r0 = its record (made if new, refreshed if its
+@ slot changed), or V set.
+get_task:
+        push    {r4-r6, lr}
+        bl      cur_id
+        cmp     r0, #0
+        adrleq  r0, e_noapp
+        beq     9f
+        mov     r4, r0
+        bl      find_task
+        cmp     r0, #0
+        bne     5f
+        mov     r0, #6
+        mov     r3, #TK_SIZE
+        swi     XOS_Module
+        bvs     9f
+        mov     r5, r2
+        mov     r0, #0
+        mov     r1, #0
+1:      str     r0, [r5, r1]
+        add     r1, r1, #4
+        cmp     r1, #TK_SIZE
+        blo     1b
+        str     r4, [r5, #TK_ID]
+        mov     r0, #5
+        swi     XWimp_ReadSysInfo
+        movvs   r0, #0
+        str     r0, [r5, #TK_WIMP]
+        mov     r0, r5
+        bl      refresh
+        bvs     8f
+        ldr     r0, [r11, #MW_TASKS]
+        str     r0, [r5, #TK_NEXT]
+        str     r5, [r11, #MW_TASKS]
+        mov     r0, r5
+        CLRV
+        pop     {r4-r6, pc}
+5:      mov     r5, r0
+        bl      app_limit
+        ldr     r1, [r5, #TK_LIMIT]
+        cmp     r0, r1
+        beq     6f
+        mov     r0, r5
+        bl      refresh
+        bvs     9f
+6:      mov     r0, r5
+        CLRV
+        pop     {r4-r6, pc}
+8:      push    {r0}
+        mov     r0, #7
+        mov     r2, r5
+        swi     XOS_Module
+        pop     {r0}
+9:      SETV
+        pop     {r4-r6, pc}
+
+@ Pages moved (Service_PagesSafe): r2 = count, r3 = before, r4 = after
+@ (entries: page number, logical address, physical address). Patch every
+@ private table, recompute its pointers, and the task identities.
+pages_safe:
+        push    {r4-r10, lr}
+        mov     r8, r2
+        mov     r9, r3
+        mov     r10, r4
+        ldr     r4, [r11, #MW_TASKS]
+1:      cmp     r4, #0
+        beq     8f
+        mov     r5, #0                    @ megabyte
+2:      ldr     r0, [r4, #TK_NMB]
+        cmp     r5, r0
+        bhs     6f
+        ldr     r1, [r4, #TK_L1]
+        ldr     r0, [r1, r5, lsl #2]
+        and     r0, r0, #3
+        cmp     r0, #1
+        bne     5f
+        mov     r0, r5
+        bl      l2loc
+        mov     r6, r0                    @ this megabyte's table
+        mov     r7, #0
+3:      ldr     r0, [r6, r7, lsl #2]
+        tst     r0, #3
+        beq     4f
+        lsr     r1, r0, #12
+        lsl     r1, r1, #12
+        mov     r2, #0
+31:     cmp     r2, r8
+        bhs     4f
+        add     r3, r2, r2, lsl #1
+        add     r3, r9, r3, lsl #2
+        ldr     r3, [r3, #8]
+        cmp     r3, r1
+        beq     32f
+        add     r2, r2, #1
+        b       31b
+32:     add     r3, r2, r2, lsl #1
+        add     r3, r10, r3, lsl #2
+        ldr     r3, [r3, #8]
+        ubfx    r0, r0, #0, #12
+        orr     r0, r0, r3
+        str     r0, [r6, r7, lsl #2]
+4:      add     r7, r7, #1
+        cmp     r7, #256
+        blo     3b
+        mov     r0, r6                    @ its own address may have moved too
+        bl      l2phys
+        ldr     r1, [r4, #TK_L1]
+        ldr     r2, [r1, r5, lsl #2]
+        ubfx    r2, r2, #0, #10
+        orr     r0, r0, r2
+        str     r0, [r1, r5, lsl #2]
+5:      add     r5, r5, #1
+        b       2b
+6:      ldr     r0, [r4, #TK_L1]
+        bl      l2phys
+        ldr     r1, [r11, #MW_OSTTBR]
+        and     r1, r1, #0x7F
+        orr     r0, r0, r1
+        str     r0, [r4, #TK_TTB]
+        ldr     r1, [r11, #MW_THREADS]
+61:     cmp     r1, #0
+        beq     62f
+        ldr     r2, [r1, #T_TASK]
+        cmp     r2, r4
+        streq   r0, [r1, #T_TTB]
+        ldr     r1, [r1, #T_LINK]
+        b       61b
+62:     ldr     r1, [r4, #TK_ID]          @ the identity page itself
+        mov     r2, #0
+63:     cmp     r2, r8
+        bhs     7f
+        add     r3, r2, r2, lsl #1
+        add     r3, r9, r3, lsl #2
+        ldr     r3, [r3, #8]
+        cmp     r3, r1
+        addne   r2, r2, #1
+        bne     63b
+        add     r3, r2, r2, lsl #1
+        add     r3, r10, r3, lsl #2
+        ldr     r3, [r3, #8]
+        str     r3, [r4, #TK_ID]
+7:      ldr     r4, [r4, #TK_NEXT]
+        b       1b
+8:      dsb
+        bl      bump_gen
+        pop     {r4-r10, pc}
+
+@ =========================================================================
+@ The hub: core 0's side.
+
+@ Device vector handler for core 0's doorbell (IRQ mode).
+hub_irq:
+        push    {r0-r4, r9, r11, lr}
+        mov     r11, r12
+        ldr     r0, [r11, #MW_IRQS]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_IRQS]
+        ldr     r0, [r11, #MW_DB]
+        ldr     r2, [r0, #56]             @ ClearIRQ (core 0's mailbox)
+        blx     r2
+        ldr     r0, [r11, #MW_DEV0]
+        bic     r0, r0, #0x80000000
+        ldr     r9, [r11, #MW_HALSB]
+        ldr     r2, [r11, #MW_IRQCLR]
+        blx     r2
+        bl      addcb
+        pop     {r0-r4, r9, r11, pc}
+
+@ Ask for a callback if any thread waits for core 0. Any mode; r11 = MW.
+addcb:  push    {r0-r3, lr}
+        ldr     r0, [r11, #MW_SC]
+        ldr     r0, [r0, #SC_FWDHEAD]
+        cmp     r0, #0
+        beq     9f
+        ldr     r0, [r11, #MW_CBPEND]
+        cmp     r0, #0
+        bne     9f
+        mov     r0, #1
+        str     r0, [r11, #MW_CBPEND]
+        mrs     r3, cpsr
+        and     r0, r3, #0x1f
+        cmp     r0, #0x10
+        beq     1f                        @ USR (a filter): just the SWI
+        bic     r0, r3, #0x1f
+        orr     r0, r0, #0x93             @ SVC, IRQs off
+        msr     cpsr_c, r0
+        push    {lr}
+        adrl    r0, hub_cb
+        mov     r1, r11
+        swi     XOS_AddCallBack
+        pop     {lr}
+        msr     cpsr_c, r3
+        b       9f
+1:      adrl    r0, hub_cb
+        mov     r1, r11
+        swi     XOS_AddCallBack
+9:      pop     {r0-r3, pc}
+
+@ The callback (SVC mode, r12 = MW).
+hub_cb: push    {r0-r12, lr}
+        mov     r11, r12
+        mov     r0, #0
+        str     r0, [r11, #MW_CBPEND]
+        ldr     r0, [r11, #MW_CBRUNS]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_CBRUNS]
+        bl      serve
+        pop     {r0-r12, pc}
+
+@ Run the SWIs of every thread of the task paged in now, one at a time.
+serve:  push    {r4-r10, lr}
+        mov     r5, #0                    @ anything served?
+1:      ldr     r10, [r11, #MW_SC]
+        bl      cur_id
+        mov     r7, r0
+        cmp     r7, #0
+        beq     9f
+        mrs     r8, cpsr
+        cpsid   i
+        WCALL   IMG_LOCK
+        ldr     r4, [r10, #SC_FWDHEAD]
+2:      cmp     r4, #0
+        beq     5f
+        ldr     r0, [r4, #T_TASK]
+        ldr     r0, [r0, #TK_ID]
+        cmp     r0, r7
+        beq     3f
+        ldr     r4, [r4, #T_NEXT]
+        b       2b
+3:      mov     r0, r4
+        WCALL   IMG_UFWD
+        mov     r0, #7
+        str     r0, [r4, #T_STATE]
+5:      WCALL   IMG_UNLOCK
+        msr     cpsr_c, r8
+        cmp     r4, #0
+        beq     9f
+        str     r4, [r11, #MW_SERVING]
+        push    {r4, r11}
+        ldr     r12, [r4, #T_SWI]
+        add     r10, r4, #T_CTX
+        ldm     r10, {r0-r9}
+        swi     XOS_CallASWIR12
+        ldr     r10, [sp]
+        add     r10, r10, #T_CTX
+        stm     r10, {r0-r9}
+        ldr     r1, [r10, #64]
+        bic     r1, r1, #0x10000000
+        orrvs   r1, r1, #0x10000000       @ V, as the SWI returned
+        str     r1, [r10, #64]
+        pop     {r4, r11}
+        mov     r0, #0
+        str     r0, [r11, #MW_SERVING]
+        ldr     r0, [r11, #MW_SERVED]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_SERVED]
+        mov     r5, #1
+        ldr     r10, [r11, #MW_SC]        @ back on the run queue (or reaped)
+        mrs     r8, cpsr
+        cpsid   i
+        WCALL   IMG_LOCK
+        ldr     r0, [r4, #T_FLAGS]
+        tst     r0, #1
+        beq     6f
+        mov     r0, r4
+        mov     r1, #4
+        WCALL   IMG_REAP
+        b       7f
+6:      mov     r0, #0
+        str     r0, [r4, #T_STATE]
+        mov     r0, r4
+        WCALL   IMG_PUSH
+7:      WCALL   IMG_UNLOCK
+        msr     cpsr_c, r8
+        sev
+        b       1b
+9:      cmp     r5, #0
+        blne    refresh_if_changed
+        pop     {r4-r10, pc}
+
+@ =========================================================================
+@ SWIs (core 0). Entered with r11 = SWI offset, r12 = private word pointer.
+mod_swi:
+        push    {lr}
+        ldr     r12, [r12]
+        mov     r10, r11
+        mov     r11, r12
+        cmp     r10, #13
+        bhs     1f
+        adr     r12, swi_table
+        ldr     lr, [r12, r10, lsl #2]
+        add     r12, r12, lr
+        blx     r12
+        pop     {pc}
+1:      adrl    r0, e_badswi
+        SETV
+        pop     {pc}
+swi_table:
+        .word   swi_info - swi_table
+        .word   swi_create - swi_table
+        .word   swi_notaux - swi_table     @ ThreadExit
+        .word   swi_wait0 - swi_table
+        .word   swi_wake0 - swi_table
+        .word   swi_yield0 - swi_table
+        .word   swi_thinfo - swi_table
+        .word   swi_free - swi_table
+        .word   swi_kill - swi_table
+        .word   swi_park - swi_table
+        .word   swi_resume - swi_table
+        .word   swi_taskexit - swi_table
+        .word   swi_refresh - swi_table
+
+@ MWC_Info -> r0 version (1 = 0.01), r1 worker cores, r2 generic timer Hz,
+@ r3, r4 CNTVCT at the anchor, r5 OS monotonic time (cs) at the anchor,
+@ r6 thread pointer register (0 = TPIDRURO), r7 SWI chunk
+swi_info:
+        mov     r0, #VERSION
+        ldr     r1, [r11, #MW_NW]
+        ldr     r2, [r11, #MW_FREQ]
+        ldr     r3, [r11, #MW_ALO]
+        ldr     r4, [r11, #MW_AHI]
+        ldr     r5, [r11, #MW_ACS]
+        mov     r6, #0
+        movw    r7, #(SWIBASE & 0xFFFF)
+        movt    r7, #(SWIBASE >> 16)
+        CLRV
+        bx      lr
+
+swi_notaux:
+        adrl    r0, e_notaux
+        SETV
+        bx      lr
+
+@ MWC_FutexWait on core 0: r0 = 2 (can't sleep here: the caller spins or yields)
+swi_wait0:
+        mov     r0, #2
+        CLRV
+        bx      lr
+swi_yield0:
+        mov     r0, #0
+        CLRV
+        bx      lr
+
+@ MWC_FutexWake: r0 address, r1 count -> r0 woken
+swi_wake0:
+        push    {r4-r10, lr}
+        ldr     r10, [r11, #MW_SC]
+        mov     r4, r0
+        mov     r5, r1
+        mrs     r8, cpsr
+        cpsid   i
+        WCALL   IMG_LOCK
+        mov     r0, r4
+        mov     r1, r5
+        WCALL   IMG_WAKE
+        mov     r4, r0
+        WCALL   IMG_UNLOCK
+        msr     cpsr_c, r8
+        sev
+        mov     r0, r4
+        CLRV
+        pop     {r4-r10, pc}
+
+@ MWC_ThreadCreate: r0 entry (bit 0 set: Thumb), r1 argument (its r0),
+@ r2 stack top, r3 flags (0), r4 thread pointer (TPIDRURO) -> r0 handle
+swi_create:
+        push    {r4-r10, lr}
+        mov     r5, r0
+        mov     r6, r1
+        mov     r7, r2
+        mov     r8, r4
+        bl      get_task
+        bvs     9f
+        mov     r9, r0
+        ldr     r10, [r11, #MW_SC]
+        ldr     r0, [r10, #SC_LIVE]
+        cmp     r0, #MAXLIVE
+        adrlhs  r0, e_toomany
+        bhs     9f
+        mov     r0, #6
+        mov     r3, #T_SIZE
+        swi     XOS_Module
+        bvs     9f
+        mov     r4, r2
+        mov     r0, #0
+        mov     r1, #0
+1:      str     r0, [r4, r1]
+        add     r1, r1, #4
+        cmp     r1, #T_SIZE
+        blo     1b
+        ldr     r0, [r9, #TK_TTB]
+        str     r0, [r4, #T_TTB]
+        mvn     r0, #0
+        str     r0, [r4, #T_LAST]
+        str     r9, [r4, #T_TASK]
+        str     r8, [r4, #T_TP]
+        movw    r0, #(TMAGIC & 0xFFFF)
+        movt    r0, #(TMAGIC >> 16)
+        str     r0, [r4, #T_MAGIC]
+        str     r6, [r4, #T_CTX+0]        @ r0 = argument
+        str     r7, [r4, #T_CTX+52]       @ sp
+        ldr     r0, [r11, #MW_IMG]
+        ldr     r1, [r0, #IMG_EXIT]
+        add     r0, r0, r1
+        str     r0, [r4, #T_CTX+56]       @ lr: returning ends the thread
+        bic     r0, r5, #1
+        str     r0, [r4, #T_CTX+60]       @ pc
+        mov     r0, #0x10                 @ USR, IRQs on
+        tst     r5, #1
+        orrne   r0, r0, #0x20             @ Thumb
+        str     r0, [r4, #T_CTX+64]
+        ldr     r0, [r11, #MW_THREADS]
+        str     r0, [r4, #T_LINK]
+        str     r4, [r11, #MW_THREADS]
+        ldr     r0, [r11, #MW_CREATED]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_CREATED]
+        mrs     r8, cpsr
+        cpsid   i
+        WCALL   IMG_LOCK
+        ldr     r0, [r10, #SC_LIVE]
+        add     r0, r0, #1
+        str     r0, [r10, #SC_LIVE]
+        ldr     r0, [r9, #TK_THREADS]
+        add     r0, r0, #1
+        str     r0, [r9, #TK_THREADS]
+        mov     r0, r4
+        WCALL   IMG_PUSH
+        WCALL   IMG_UNLOCK
+        msr     cpsr_c, r8
+        dsb
+        sev
+        mov     r0, r4
+        CLRV
+        pop     {r4-r10, pc}
+9:      SETV
+        pop     {r4-r10, pc}
+
+@ MWC_ThreadInfo: r0 handle -> r0 state, r1 result, r2 fault kind, r3 FSR,
+@ r4 FAR, r5 fault pc, r6 slices, r7 migrations, r8 address of the state word
+swi_thinfo:
+        push    {lr}
+        bl      find_tcb
+        cmp     r0, #0
+        adrleq  r0, e_badth
+        beq     9f
+        mov     r12, r0
+        ldr     r0, [r12, #T_STATE]
+        ldr     r1, [r12, #T_RESULT]
+        ldr     r2, [r12, #T_FKIND]
+        ldr     r3, [r12, #T_FSR]
+        ldr     r4, [r12, #T_FAR]
+        ldr     r5, [r12, #T_FPC]
+        ldr     r6, [r12, #T_SLICES]
+        ldr     r7, [r12, #T_MIGR]
+        add     r8, r12, #T_STATE
+        CLRV
+        pop     {pc}
+9:      SETV
+        pop     {pc}
+
+@ MWC_ThreadFree: r0 handle of a thread that has ended
+swi_free:
+        push    {r4, r5, lr}
+        mov     r4, r0
+        bl      find_tcb
+        cmp     r0, #0
+        adrleq  r0, e_badth
+        beq     9f
+        ldr     r1, [r4, #T_STATE]
+        cmp     r1, #3
+        blo     8f
+        cmp     r1, #6
+        bhs     8f
+        add     r5, r11, #MW_THREADS
+1:      ldr     r0, [r5]
+        cmp     r0, r4
+        addne   r5, r0, #T_LINK
+        bne     1b
+        ldr     r0, [r4, #T_LINK]
+        str     r0, [r5]
+        mov     r0, #7
+        mov     r2, r4
+        swi     XOS_Module
+        CLRV
+        pop     {r4, r5, pc}
+8:      adrl    r0, e_running
+9:      SETV
+        pop     {r4, r5, pc}
+
+@ MWC_Kill: r0 = handle, 0 (every thread of this task) or -1 (every thread)
+@ -> r0 = threads stopped. Returns when they're off the cores.
+swi_kill:
+        push    {r4, lr}
+        bl      kill_entry
+        pop     {r4, pc}
+kill_entry:
+        push    {r4, lr}
+        cmn     r0, #1
+        beq     3f
+        cmp     r0, #0
+        beq     2f
+        mov     r4, r0
+        bl      find_tcb
+        cmp     r0, #0
+        adrleq  r0, e_badth
+        beq     9f
+        mov     r0, #0
+        mov     r1, r4
+        bl      kill_some
+        mov     r4, r0
+        mov     r0, #0
+        b       5f
+2:      bl      cur_id
+        cmp     r0, #0
+        beq     4f
+        bl      find_task
+        cmp     r0, #0
+        beq     4f
+        push    {r0}
+        mov     r1, #0
+        bl      kill_some
+        mov     r4, r0
+        pop     {r0}
+        b       5f
+3:      mov     r0, #0
+        mov     r1, #0
+        bl      kill_some
+        mov     r4, r0
+        mov     r0, #0
+5:      bl      wait_idle
+        cmp     r0, #0
+        adrlne  r0, e_stuck
+        bne     9f
+        mov     r0, r4
+        CLRV
+        pop     {r4, pc}
+4:      mov     r0, #0
+        CLRV
+        pop     {r4, pc}
+9:      SETV
+        pop     {r4, pc}
+
+@ MWC_Park: hold every thread of this task off the cores (r0 = 0 when they're off)
+swi_park:
+        push    {lr}
+        bl      cur_id
+        bl      find_task
+        cmp     r0, #0
+        beq     8f
+        ldr     r1, [r0, #TK_HOLD]
+        orr     r1, r1, #1
+        str     r1, [r0, #TK_HOLD]
+        dsb
+        bl      wait_idle
+        CLRV
+        pop     {pc}
+8:      CLRV
+        pop     {pc}
+
+swi_resume:
+        push    {lr}
+        bl      cur_id
+        bl      find_task
+        cmp     r0, #0
+        beq     8f
+        ldr     r1, [r0, #TK_HOLD]
+        bic     r1, r1, #1
+        str     r1, [r0, #TK_HOLD]
+        dsb
+        sev
+8:      mov     r0, #0
+        CLRV
+        pop     {pc}
+
+@ MWC_TaskExit: end every thread of this task and forget it
+swi_taskexit:
+        push    {r4, lr}
+        bl      cur_id
+        bl      find_task
+        cmp     r0, #0
+        beq     8f
+        mov     r4, r0
+        ldr     r1, [r11, #MW_SERVING]
+        cmp     r1, #0
+        beq     1f
+        ldr     r1, [r1, #T_TASK]
+        cmp     r1, r4
+        adrleq  r0, e_fromaux
+        beq     9f
+1:      mov     r0, r4
+        bl      free_task
+8:      mov     r0, #0
+        CLRV
+        pop     {r4, pc}
+9:      SETV
+        pop     {r4, pc}
+
+@ MWC_Refresh: the slot changed; give this task's threads the new table
+swi_refresh:
+        push    {lr}
+        bl      cur_id
+        bl      find_task
+        cmp     r0, #0
+        beq     8f
+        bl      refresh
+        popvs   {pc}
+8:      mov     r0, #0
+        CLRV
+        pop     {pc}
+
+@ =========================================================================
+@ Service calls
+mod_service:
+        teq     r1, #0x2A                 @ NewApplication
+        teqne   r1, #0x53                 @ WimpCloseDown
+        teqne   r1, #0x8E                 @ PagesUnsafe
+        teqne   r1, #0x8F                 @ PagesSafe
+        teqne   r1, #0x4E                 @ MemoryMoved
+        teqne   r1, #0x87                 @ FilterManagerInstalled
+        teqne   r1, #0x88                 @ FilterManagerDying
+        movne   pc, lr
+        push    {r0-r12, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        beq     9f
+        ldr     r10, [r11, #MW_SC]
+        cmp     r1, #0x2A
+        beq     s_newapp
+        cmp     r1, #0x53
+        beq     s_closedown
+        cmp     r1, #0x8E
+        beq     s_unsafe
+        cmp     r1, #0x8F
+        beq     s_safe
+        cmp     r1, #0x4E
+        beq     s_moved
+        cmp     r1, #0x87
+        beq     s_filter
+        mov     r0, #0                    @ FilterManagerDying
+        str     r0, [r11, #MW_FILTER]
+9:      pop     {r0-r12, pc}
+s_filter:
+        bl      filter_on
+        b       9b
+s_moved:
+        bl      refresh_if_changed
+        b       9b
+s_newapp:                                 @ the application space is being reused
+        bl      cur_id
+        cmp     r0, #0
+        beq     9b
+        bl      find_task
+        cmp     r0, #0
+        beq     9b
+        ldr     r1, [r0, #TK_HOLD]
+        tst     r1, #1
+        bne     9b                        @ parked by its owner (system/vfork): theirs
+        bl      free_task
+        b       9b
+s_closedown:
+        cmp     r0, #0
+        bne     9b
+        mov     r4, r2
+        cmp     r4, #0
+        beq     9b
+1:      ldr     r0, [r11, #MW_TASKS]
+2:      cmp     r0, #0
+        beq     9b
+        ldr     r1, [r0, #TK_WIMP]
+        cmp     r1, r4
+        ldrne   r0, [r0, #TK_NEXT]
+        bne     2b
+        ldr     r1, [r11, #MW_SERVING]    @ core 0 running one of its SWIs?
+        cmp     r1, #0
+        beq     3f
+        ldr     r1, [r1, #T_TASK]
+        cmp     r1, r0
+        bne     3f
+        mov     r1, #0                    @ then kill only
+        bl      kill_some
+        b       9b
+3:      bl      free_task
+        b       1b
+s_unsafe:
+        ldr     r0, [r10, #SC_HOLD]
+        add     r0, r0, #1
+        str     r0, [r10, #SC_HOLD]
+        dsb
+        mov     r0, #0
+        bl      wait_idle
+        b       9b
+s_safe: ldr     r2, [sp, #8]
+        ldr     r3, [sp, #12]
+        ldr     r4, [sp, #16]
+        bl      pages_safe
+        ldr     r10, [r11, #MW_SC]
+        ldr     r0, [r10, #SC_HOLD]
+        subs    r0, r0, #1
+        movmi   r0, #0
+        str     r0, [r10, #SC_HOLD]
+        dsb
+        sev
+        b       9b
+
+@ =========================================================================
+@ *Commands. r0 = tail, r1 = parameters, r12 = private word. Keep r7-r11.
+cmd_info:
+        push    {r7-r11, lr}
+        ldr     r11, [r12]
+        ldr     r10, [r11, #MW_SC]
+        PS      "MWC 0.01 test 1: "
+        ldr     r0, [r11, #MW_NW]
+        bl      pdec
+        PS      " worker cores, generic timer "
+        ldr     r0, [r11, #MW_FREQ]
+        bl      pdec
+        PS      " Hz, worker block &"
+        ldr     r0, [r11, #MW_WB]
+        bl      phex
+        ldr     r0, [r11, #MW_REUSED]
+        cmp     r0, #0
+        beq     1f
+        PS      " (cores started by an earlier load)"
+1:      bl      pnl
+        mov     r7, #1
+2:      ldr     r0, [r11, #MW_WB]
+        add     r0, r0, #WH_D2
+        ldr     r8, [r0, r7, lsl #2]
+        PS      "  core "
+        mov     r0, r7
+        bl      pdec
+        add     r0, r10, #SC_CUR
+        ldr     r0, [r0, r7, lsl #2]
+        cmp     r0, #0
+        beq     3f
+        PS      ": running &"
+        bl      phex
+        b       4f
+3:      PS      ": idle"
+4:      PS      ", ticks "
+        ldr     r0, [r8, #D2_TICKS]
+        bl      pdec
+        PS      ", runs "
+        ldr     r0, [r8, #D2_RUNS]
+        bl      pdec
+        PS      ", waits for work "
+        ldr     r0, [r8, #D2_WFES]
+        bl      pdec
+        PS      ", SWIs sent to core 0 "
+        ldr     r0, [r8, #D2_FWDS]
+        bl      pdec
+        PS      ", thread faults "
+        ldr     r0, [r8, #D2_TFAULTS]
+        bl      pdec
+        PS      ", other IRQs "
+        ldr     r0, [r8, #D2_OTHER]
+        bl      pdec
+        ldr     r0, [r8, #D2_FAULT]
+        cmp     r0, #0
+        beq     5f
+        PS      ". CORE STOPPED: exception "
+        bl      pdec
+        PS      " at &"
+        ldr     r0, [r8, #D2_F_LR]
+        bl      phex
+        PS      ", DFSR &"
+        ldr     r0, [r8, #D2_DFSR]
+        bl      phex
+        PS      ", DFAR &"
+        ldr     r0, [r8, #D2_DFAR]
+        bl      phex
+5:      bl      pnl
+        add     r7, r7, #1
+        ldr     r0, [r11, #MW_NW]
+        cmp     r7, r0
+        bls     2b
+        PS      "  threads: "
+        ldr     r0, [r10, #SC_LIVE]
+        bl      pdec
+        PS      " live, "
+        ldr     r0, [r11, #MW_CREATED]
+        bl      pdec
+        PS      " created, "
+        ldr     r0, [r10, #SC_DONE]
+        bl      pdec
+        PS      " finished, "
+        ldr     r0, [r10, #SC_KILLS]
+        bl      pdec
+        PS      " killed, "
+        ldr     r0, [r10, #SC_FAULTS]
+        bl      pdec
+        PS      " faulted"
+        bl      pnl
+        PS      "  futex sleeps "
+        ldr     r0, [r10, #SC_WAITS]
+        bl      pdec
+        PS      ", wakes "
+        ldr     r0, [r10, #SC_WAKES]
+        bl      pdec
+        PS      "; SWIs for core 0 "
+        ldr     r0, [r10, #SC_FWDS]
+        bl      pdec
+        PS      ", served "
+        ldr     r0, [r11, #MW_SERVED]
+        bl      pdec
+        PS      ", doorbells "
+        ldr     r0, [r11, #MW_IRQS]
+        bl      pdec
+        PS      ", callbacks "
+        ldr     r0, [r11, #MW_CBRUNS]
+        bl      pdec
+        ldr     r0, [r11, #MW_FILTER]
+        cmp     r0, #0
+        bne     6f
+        PS      " (no Wimp filter)"
+6:      bl      pnl
+        ldr     r7, [r11, #MW_TASKS]
+7:      cmp     r7, #0
+        beq     8f
+        PS      "  task &"
+        ldr     r0, [r7, #TK_ID]
+        bl      phex
+        PS      " (Wimp &"
+        ldr     r0, [r7, #TK_WIMP]
+        bl      phex
+        PS      "): "
+        ldr     r0, [r7, #TK_THREADS]
+        bl      pdec
+        PS      " live threads, table "
+        ldr     r0, [r7, #TK_NMB]
+        bl      pdec
+        PS      " MB"
+        ldr     r0, [r7, #TK_HOLD]
+        tst     r0, #1
+        beq     71f
+        PS      ", parked"
+71:     bl      pnl
+        ldr     r7, [r7, #TK_NEXT]
+        b       7b
+8:      ldr     r7, [r11, #MW_THREADS]
+81:     cmp     r7, #0
+        beq     89f
+        PS      "    &"
+        mov     r0, r7
+        bl      phex
+        PS      ": state "
+        ldr     r0, [r7, #T_STATE]
+        bl      pdec
+        PS      ", slices "
+        ldr     r0, [r7, #T_SLICES]
+        bl      pdec
+        PS      ", moves "
+        ldr     r0, [r7, #T_MIGR]
+        bl      pdec
+        PS      ", cores &"
+        ldr     r0, [r7, #T_CORES]
+        bl      phex
+        PS      ", result &"
+        ldr     r0, [r7, #T_RESULT]
+        bl      phex
+        ldr     r0, [r7, #T_FKIND]
+        cmp     r0, #0
+        beq     82f
+        PS      ", fault "
+        bl      pdec
+        PS      " at &"
+        ldr     r0, [r7, #T_FPC]
+        bl      phex
+        PS      " FSR &"
+        ldr     r0, [r7, #T_FSR]
+        bl      phex
+        PS      " FAR &"
+        ldr     r0, [r7, #T_FAR]
+        bl      phex
+82:     bl      pnl
+        ldr     r7, [r7, #T_LINK]
+        b       81b
+89:     CLRV
+        pop     {r7-r11, pc}
+
+cmd_kill:
+        push    {r7-r11, lr}
+        ldr     r11, [r12]
+        ldrb    r1, [r0]
+        orr     r1, r1, #0x20
+        cmp     r1, #'a'
+        mvneq   r0, #0
+        beq     1f
+        mov     r1, r0
+        mov     r0, #16
+        swi     XOS_ReadUnsigned
+        bvs     9f
+        mov     r0, r2
+1:      bl      kill_entry
+        bvs     9f
+        bl      pdec
+        PS      " thread(s) stopped"
+        bl      pnl
+        CLRV
+        pop     {r7-r11, pc}
+9:      SETV
+        pop     {r7-r11, pc}
+
+@ =========================================================================
+@ The worker image: copied into the worker block, run by the worker cores
+@ (and its sc_ routines by core 0 too). Position independent; each worker
+@ finds its own data through TPIDRPRW.
+        .balign 32
+wk_start:
+        .word   wk_entry - wk_start
+        .word   wk_vtab - wk_start
+        .word   wk_exit - wk_start
+        .word   sc_lock - wk_start
+        .word   sc_unlock - wk_start
+        .word   sc_push - wk_start
+        .word   sc_wake - wk_start
+        .word   sc_reap - wk_start
+        .word   sc_qremove - wk_start
+        .word   sc_unlink_wait - wk_start
+        .word   sc_unlink_fwd - wk_start
+
+@ From stage 1, MMU on with the temporary table: r2 = stage 1 data
+@ (logical), r3 = this core's D2, r4 = the OS's TTBR0.
+wk_entry:
+        mcr     p15, 0, r4, c2, c0, 0
+        isb
+        mov     r0, #0
+        mcr     p15, 0, r0, c8, c7, 0     @ TLBIALL
+        mcr     p15, 0, r0, c7, c5, 0     @ ICIALLU
+        mcr     p15, 0, r0, c7, c5, 6     @ BPIALL
+        dsb
+        isb
+        mov     r0, #5
+        str     r0, [r2, #D1_PROG]
+        mcr     p15, 0, r3, c13, c0, 4    @ TPIDRPRW = this core's data
+        mov     r12, r3
+        str     r2, [r12, #D2_PROGLOG]
+        ldr     r0, [r12, #D2_STK_ABT]
+        cps     #0x17
+        mov     sp, r0
+        ldr     r0, [r12, #D2_STK_UND]
+        cps     #0x1b
+        mov     sp, r0
+        ldr     r0, [r12, #D2_STK_IRQ]
+        cps     #0x12
+        mov     sp, r0
+        ldr     r0, [r12, #D2_STK_FIQ]
+        cps     #0x11
+        mov     sp, r0
+        cps     #0x13
+        ldr     sp, [r12, #D2_STK_SVC]
+        mov     r0, #0xf00000
+        mcr     p15, 0, r0, c1, c0, 2     @ CPACR: VFP/NEON
+        isb
+        mov     r0, #0x40000000
+        vmsr    fpexc, r0
+        vmrs    r0, fpexc
+        str     r0, [r12, #D2_FPEXC]
+        mov     r0, #3
+        mcr     p15, 0, r0, c14, c1, 0    @ CNTKCTL: user mode may read the counters
+        mrc     p15, 0, r0, c1, c0, 0
+        str     r0, [r12, #D2_SCTLR]
+        mrc     p15, 0, r0, c2, c0, 0
+        str     r0, [r12, #D2_TTBR0]
+        mrc     p15, 0, r0, c0, c0, 5
+        str     r0, [r12, #D2_MPIDR]
+        mrs     r0, cpsr
+        str     r0, [r12, #D2_CPSR]
+        mov     r0, #0
+        mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        mov     r5, r2
+        ldr     r0, [r12, #D2_TIMERDEV]   @ this core's timer PPI (banked: enabled here)
+        ldr     r9, [r12, #D2_HALSB]
+        ldr     r3, [r12, #D2_IRQEN]
+        blx     r3
+        mrc     p15, 0, r12, c13, c0, 4
+        str     r0, [r12, #D2_ENRES]
+        mov     r0, #6
+        str     r0, [r5, #D1_PROG]
+        movw    r0, #(MAGIC & 0xFFFF)
+        movt    r0, #(MAGIC >> 16)
+        str     r0, [r12, #D2_READY]
+        dsb
+        sev
+
+@ Look for a thread. SVC mode, IRQs off.
+sched_idle:
+        cpsid   i, #0x13
+        mrc     p15, 0, r12, c13, c0, 4
+        ldr     sp, [r12, #D2_STK_SVC]
+        mov     r0, #0
+        mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        isb
+        str     r0, [r12, #D2_CUR]
+        str     r0, [r12, #D2_STATE]
+        ldr     r10, [r12, #D2_SCHED]
+        ldr     r1, [r12, #D2_CORE]
+        add     r1, r10, r1, lsl #2
+        str     r0, [r1, #SC_CUR]
+1:      bl      pop
+        cmp     r0, #0
+        bne     run
+        ldr     r1, [r12, #D2_WFES]
+        add     r1, r1, #1
+        str     r1, [r12, #D2_WFES]
+        wfe
+        b       1b
+
+@ r0 = TCB (state 1). Install it and drop to user mode.
+run:    str     r0, [r12, #D2_CUR]
+        mov     r1, #1
+        str     r1, [r12, #D2_STATE]
+        ldr     r1, [r12, #D2_RUNS]
+        add     r1, r1, #1
+        str     r1, [r12, #D2_RUNS]
+        ldr     r1, [r12, #D2_CORE]
+        ldr     r2, [r0, #T_LAST]
+        cmp     r2, r1
+        beq     2f
+        cmn     r2, #1
+        ldrne   r3, [r0, #T_MIGR]
+        addne   r3, r3, #1
+        strne   r3, [r0, #T_MIGR]
+        str     r1, [r0, #T_LAST]
+2:      mov     r3, #1
+        ldr     r2, [r0, #T_CORES]
+        orr     r2, r2, r3, lsl r1
+        str     r2, [r0, #T_CORES]
+        ldr     r2, [r0, #T_SLICES]
+        add     r2, r2, #1
+        str     r2, [r0, #T_SLICES]
+        ldr     r1, [r0, #T_TTB]
+        ldr     r2, [r12, #D2_CURTTB]
+        ldr     r3, [r10, #SC_GEN]
+        ldr     r5, [r12, #D2_GEN]
+        cmp     r3, r5
+        cmpeq   r1, r2
+        beq     3f
+        str     r3, [r12, #D2_GEN]
+        mov     r4, r0
+        bl      setttb
+        mov     r0, r4
+        str     r1, [r12, #D2_CURTTB]
+3:      ldr     r1, [r0, #T_TP]
+        mcr     p15, 0, r1, c13, c0, 3    @ TPIDRURO: the thread pointer
+        ldr     r1, [r12, #D2_SLICE]
+        mcr     p15, 0, r1, c14, c2, 0    @ CNTP_TVAL = slice
+        mov     r1, #1
+        mcr     p15, 0, r1, c14, c2, 1    @ timer on
+        isb
+        add     r11, r0, #T_CTX
+        add     r1, r11, #80
+        vldmia  r1!, {d0-d15}
+        vldmia  r1, {d16-d31}
+        ldr     r1, [r11, #68]
+        vmsr    fpscr, r1
+        ldr     r1, [r11, #64]
+        msr     spsr_cxsf, r1
+        add     r1, r11, #52
+        ldmia   r1, {r13, r14}^
+        nop
+        ldr     r1, [r11, #60]
+        stmfd   sp!, {r1}                 @ pc
+        ldr     r1, [r11, #48]
+        stmfd   sp!, {r1}                 @ r12
+        ldr     r1, [r11, #44]
+        stmfd   sp!, {r1}                 @ r11
+        ldmia   r11, {r0-r10}
+        ldmfd   sp!, {r11, r12, pc}^
+
+@ r1 = TTBR0 for application space (0 = the OS's own table). Corrupts r2.
+setttb: cmp     r1, #0
+        bne     1f
+        mov     r2, #0
+        mcr     p15, 0, r2, c2, c0, 2
+        isb
+        ldr     r2, [r12, #D2_OSTTBR]
+        mcr     p15, 0, r2, c2, c0, 0
+        b       2f
+1:      ldr     r2, [r12, #D2_OSTTBR]
+        mcr     p15, 0, r2, c2, c0, 1     @ TTBR1 = the OS's table
+        isb
+        mov     r2, #3
+        mcr     p15, 0, r2, c2, c0, 2     @ TTBCR.N = 3: TTBR0 covers 0-512 MB
+        isb
+        mcr     p15, 0, r1, c2, c0, 0
+2:      isb
+        mov     r2, #0
+        mcr     p15, 0, r2, c8, c7, 0
+        mcr     p15, 0, r2, c7, c5, 0
+        mcr     p15, 0, r2, c7, c5, 6
+        dsb
+        isb
+        bx      lr
+
+@ The run queue, with hot-core preference: take the first thread that last
+@ ran here, has never run, whose own core is busy, or that has been passed
+@ over 4 times. Threads of a held task stay where they are. r12 = D2,
+@ r10 = SC -> r0 = TCB (now running here) or 0. Keeps r4-r12.
+pop:    push    {r4-r9, lr}
+        bl      sc_lock
+        ldr     r5, [r12, #D2_CORE]
+        ldr     r0, [r10, #SC_HOLD]
+        cmp     r0, #0
+        bne     9f
+        ldr     r2, [r10, #SC_HEAD]
+        ldr     r3, [r10, #SC_TAIL]
+        ldr     r6, [r10, #SC_MASK]
+        add     r4, r10, #SC_Q
+        mov     r7, r2
+1:      cmp     r7, r3
+        beq     9f
+        ldr     r8, [r4, r7, lsl #2]
+        ldr     r9, [r8, #T_TASK]
+        ldr     r9, [r9, #TK_HOLD]
+        cmp     r9, #0
+        bne     5f                        @ its task is held
+        ldr     r9, [r8, #T_LAST]
+        cmp     r9, r5
+        beq     6f
+        cmn     r9, #1
+        beq     6f
+        add     r9, r10, r9, lsl #2
+        ldr     r9, [r9, #SC_BUSY]
+        cmp     r9, #0
+        bne     6f
+        ldr     r9, [r8, #T_SKIP]
+        cmp     r9, #4
+        bge     6f
+        add     r9, r9, #1
+        str     r9, [r8, #T_SKIP]
+5:      add     r7, r7, #1
+        and     r7, r7, r6
+        b       1b
+6:      mov     r0, r8
+        mov     r9, #0
+        str     r9, [r0, #T_SKIP]
+2:      add     r8, r7, #1                @ close the gap
+        and     r8, r8, r6
+        cmp     r8, r3
+        beq     3f
+        ldr     r9, [r4, r8, lsl #2]
+        str     r9, [r4, r7, lsl #2]
+        mov     r7, r8
+        b       2b
+3:      str     r7, [r10, #SC_TAIL]
+        mov     r9, #1
+        str     r9, [r0, #T_STATE]
+        add     r8, r10, r5, lsl #2
+        str     r9, [r8, #SC_BUSY]
+        str     r0, [r8, #SC_CUR]
+        b       8f
+9:      add     r8, r10, r5, lsl #2
+        mov     r9, #0
+        str     r9, [r8, #SC_BUSY]
+        mov     r0, #0
+8:      mov     r4, r0
+        bl      sc_unlock
+        mov     r0, r4
+        pop     {r4-r9, pc}
+
+@ ---- Shared scheduler routines (r10 = SC; core 0 calls them too)
+sc_lock:
+        ldrex   r2, [r10]
+        cmp     r2, #0
+        bne     sc_lock
+        mov     r2, #1
+        strex   r3, r2, [r10]
+        cmp     r3, #0
+        bne     sc_lock
+        dmb
+        bx      lr
+sc_unlock:
+        dmb
+        mov     r2, #0
+        str     r2, [r10]
+        dsb
+        bx      lr
+@ r0 = TCB onto the back of the queue (lock held). Corrupts r2, r3.
+sc_push:
+        ldr     r2, [r10, #SC_TAIL]
+        add     r3, r10, #SC_Q
+        str     r0, [r3, r2, lsl #2]
+        add     r2, r2, #1
+        ldr     r3, [r10, #SC_MASK]
+        and     r2, r2, r3
+        str     r2, [r10, #SC_TAIL]
+        ldr     r2, [r10, #SC_PUSHES]
+        add     r2, r2, #1
+        str     r2, [r10, #SC_PUSHES]
+        bx      lr
+@ Wake up to r1 threads sleeping on address r0 (lock held) -> r0 woken.
+@ Corrupts r1-r6.
+sc_wake:
+        push    {r7, lr}
+        mov     r6, #0
+        mov     r7, r0
+        add     r4, r10, #SC_WAITHEAD     @ r4 = the link word
+1:      cmp     r6, r1
+        bhs     3f
+        ldr     r5, [r4]
+        cmp     r5, #0
+        beq     3f
+        ldr     r2, [r5, #T_WADDR]
+        cmp     r2, r7
+        addne   r4, r5, #T_NEXT
+        bne     1b
+        ldr     r2, [r5, #T_NEXT]
+        str     r2, [r4]
+        mov     r2, #0
+        str     r2, [r5, #T_STATE]
+        mov     r0, r5
+        bl      sc_push
+        add     r6, r6, #1
+        b       1b
+3:      ldr     r2, [r10, #SC_WAKES]
+        add     r2, r2, r6
+        str     r2, [r10, #SC_WAKES]
+        mov     r0, r6
+        pop     {r7, pc}
+@ Thread r0 has ended with state r1 (3 finished, 4 killed, 5 faulted): count
+@ it and wake anyone waiting on its state word (lock held). Corrupts r0-r6.
+sc_reap:
+        push    {lr}
+        str     r1, [r0, #T_STATE]
+        ldr     r2, [r10, #SC_LIVE]
+        sub     r2, r2, #1
+        str     r2, [r10, #SC_LIVE]
+        cmp     r1, #3
+        addeq   r3, r10, #SC_DONE
+        cmp     r1, #4
+        addeq   r3, r10, #SC_KILLS
+        cmp     r1, #5
+        addeq   r3, r10, #SC_FAULTS
+        ldr     r2, [r3]
+        add     r2, r2, #1
+        str     r2, [r3]
+        ldr     r2, [r0, #T_TASK]
+        ldr     r3, [r2, #TK_THREADS]
+        sub     r3, r3, #1
+        str     r3, [r2, #TK_THREADS]
+        add     r0, r0, #T_STATE
+        mvn     r1, #0
+        bl      sc_wake
+        pop     {pc}
+@ Take TCB r0 off the run queue if it's there (lock held). r0 = 1 if it was.
+@ Corrupts r1-r3.
+sc_qremove:
+        push    {r4-r6}
+        ldr     r2, [r10, #SC_HEAD]
+        ldr     r3, [r10, #SC_TAIL]
+        ldr     r6, [r10, #SC_MASK]
+        add     r4, r10, #SC_Q
+1:      cmp     r2, r3
+        beq     8f
+        ldr     r5, [r4, r2, lsl #2]
+        cmp     r5, r0
+        beq     2f
+        add     r2, r2, #1
+        and     r2, r2, r6
+        b       1b
+2:      add     r5, r2, #1
+        and     r5, r5, r6
+        cmp     r5, r3
+        beq     3f
+        ldr     r1, [r4, r5, lsl #2]
+        str     r1, [r4, r2, lsl #2]
+        mov     r2, r5
+        b       2b
+3:      str     r2, [r10, #SC_TAIL]
+        mov     r0, #1
+        pop     {r4-r6}
+        bx      lr
+8:      mov     r0, #0
+        pop     {r4-r6}
+        bx      lr
+@ Take TCB r0 off the futex wait list (lock held). Corrupts r2, r3.
+sc_unlink_wait:
+        add     r2, r10, #SC_WAITHEAD
+1:      ldr     r3, [r2]
+        cmp     r3, #0
+        bxeq    lr
+        cmp     r3, r0
+        addne   r2, r3, #T_NEXT
+        bne     1b
+        ldr     r3, [r0, #T_NEXT]
+        str     r3, [r2]
+        bx      lr
+@ Take TCB r0 off the list waiting for core 0 (lock held). Corrupts r1-r3.
+sc_unlink_fwd:
+        push    {r4}
+        add     r2, r10, #SC_FWDHEAD
+        mov     r4, #0
+1:      ldr     r3, [r2]
+        cmp     r3, #0
+        beq     9f
+        cmp     r3, r0
+        movne   r4, r3
+        addne   r2, r3, #T_NEXT
+        bne     1b
+        ldr     r3, [r0, #T_NEXT]
+        str     r3, [r2]
+        ldr     r1, [r10, #SC_FWDTAIL]
+        cmp     r1, r0
+        streq   r4, [r10, #SC_FWDTAIL]
+9:      pop     {r4}
+        bx      lr
+
+@ A thread that returns ends here.
+wk_exit:
+        svc     #(SWIBASE + 0x20000 + 2)  @ XMWC_ThreadExit (r0 = its result)
+
+@ Unlock, mark this core free, wake the others, and look for work.
+rel_idle:
+        ldr     r1, [r12, #D2_CORE]
+        add     r1, r10, r1, lsl #2
+        mov     r0, #0
+        str     r0, [r1, #SC_BUSY]
+        bl      sc_unlock
+        sev
+        b       sched_idle
+
+@ Save the thread from a frame on this mode's stack (r0-r12, pc) into CUR's
+@ TCB, and drop the frame. Keeps r7, r12; corrupts r0-r6, r8-r11.
+savectx:
+        mov     r10, lr
+        ldr     r3, [r12, #D2_CUR]
+        add     r11, r3, #T_CTX
+        ldmia   sp!, {r0-r6}
+        stmia   r11!, {r0-r6}
+        ldmia   sp!, {r0-r5}
+        stmia   r11!, {r0-r5}
+        ldmia   sp!, {r2}
+        stmia   r11, {r13, r14}^
+        nop
+        ldr     r3, [r12, #D2_CUR]
+        add     r11, r3, #T_CTX
+        str     r2, [r11, #60]
+        mrs     r0, spsr
+        str     r0, [r11, #64]
+        vmrs    r0, fpscr
+        str     r0, [r11, #68]
+        add     r0, r11, #80
+        vstmia  r0!, {d0-d15}
+        vstmia  r0, {d16-d31}
+        bx      r10
+
+        .balign 32
+wk_vtab:
+        b       v_reset
+        b       v_und
+        b       v_svc
+        b       v_pabt
+        b       v_dabt
+        b       v_resv
+        b       v_irq
+        b       v_fiq
+
+@ SVC from a thread. MWC's ThreadExit, FutexWait, FutexWake and Yield are
+@ done here; any other SWI goes to core 0 (the thread waits off the core).
+v_svc:  push    {r0-r12, lr}
+        mrc     p15, 0, r12, c13, c0, 4
+        ldr     r10, [r12, #D2_SCHED]
+        mrs     r9, spsr
+        tst     r9, #0x20
+        bne     svc_thumb
+        ldr     r11, [lr, #-4]
+        bic     r11, r11, #0xff000000
+        bic     r11, r11, #0x20000
+        ldr     r9, [r12, #D2_SWIBASE]
+        sub     r9, r11, r9
+        cmp     r9, #64
+        bhs     fwd
+        cmp     r9, #2
+        beq     t_exit
+        cmp     r9, #3
+        beq     f_wait
+        cmp     r9, #4
+        beq     f_wake
+        cmp     r9, #5
+        beq     f_yield
+        b       fwd
+svc_thumb:
+        mov     r0, #6
+        mov     r1, #0
+        ldr     r2, [sp, #52]
+        sub     r2, r2, #2
+        str     r2, [sp, #52]
+        b       tfault
+
+t_exit: mov     r0, #0
+        mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        ldr     r3, [r12, #D2_CUR]
+        ldr     r0, [sp, #0]
+        str     r0, [r3, #T_RESULT]
+        bl      sc_lock
+        ldr     r0, [r12, #D2_CUR]
+        mov     r1, #3
+        bl      sc_reap
+        b       rel_idle
+
+@ Futex wait: sleep if the word at r0 still holds r1 (checked under the lock,
+@ so a wake can't be lost). Returns 0 when woken, 1 if the value differed,
+@ 3 if the address isn't readable.
+f_wait: bl      sc_lock
+        ldr     r3, [r12, #D2_CUR]
+        ldr     r2, [r3, #T_FLAGS]
+        tst     r2, #1
+        bne     killself
+        ldr     r2, [sp, #0]
+        ldr     r1, [sp, #4]
+fw_ld:  ldrt    r0, [r2]                  @ as the thread (an abort comes back at fw_bad)
+        cmp     r0, r1
+        bne     8f
+        str     r2, [r3, #T_WADDR]
+        mov     r0, #2
+        str     r0, [r3, #T_STATE]
+        ldr     r0, [r10, #SC_WAITHEAD]
+        str     r0, [r3, #T_NEXT]
+        str     r3, [r10, #SC_WAITHEAD]
+        ldr     r0, [r10, #SC_WAITS]
+        add     r0, r0, #1
+        str     r0, [r10, #SC_WAITS]
+        mov     r0, #0
+        str     r0, [sp, #0]              @ returns 0 when woken
+        mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        bl      savectx
+        ldr     r10, [r12, #D2_SCHED]
+        b       rel_idle
+8:      bl      sc_unlock
+        mov     r0, #1
+        str     r0, [sp, #0]
+        ldmfd   sp!, {r0-r12, pc}^
+fw_bad: bl      sc_unlock
+        mov     r0, #3
+        str     r0, [sp, #0]
+        ldmfd   sp!, {r0-r12, pc}^
+killself:                                 @ lock held, frame on the SVC stack
+        mov     r0, #0
+        mcr     p15, 0, r0, c14, c2, 1
+        add     sp, sp, #56
+        ldr     r0, [r12, #D2_CUR]
+        mov     r1, #4
+        bl      sc_reap
+        b       rel_idle
+
+f_wake: bl      sc_lock
+        ldr     r0, [sp, #0]
+        ldr     r1, [sp, #4]
+        bl      sc_wake
+        mov     r4, r0
+        bl      sc_unlock
+        sev
+        str     r4, [sp, #0]
+        ldmfd   sp!, {r0-r12, pc}^
+
+f_yield:
+        mov     r0, #0
+        mcr     p15, 0, r0, c14, c2, 1
+        bl      savectx
+        ldr     r10, [r12, #D2_SCHED]
+requeue:                                  @ (saved) back on the queue, or reaped if killed
+        bl      sc_lock
+        ldr     r0, [r12, #D2_CUR]
+        ldr     r1, [r0, #T_FLAGS]
+        tst     r1, #1
+        beq     1f
+        mov     r1, #4
+        bl      sc_reap
+        b       rel_idle
+1:      mov     r1, #0
+        str     r1, [r0, #T_STATE]
+        bl      sc_push
+        b       rel_idle
+
+@ Any other SWI: core 0 runs it (X form) in the task's turn.
+fwd:    orr     r11, r11, #0x20000
+        ldr     r3, [r12, #D2_CUR]
+        str     r11, [r3, #T_SWI]
+        mov     r0, #0
+        mcr     p15, 0, r0, c14, c2, 1
+        bl      savectx
+        ldr     r10, [r12, #D2_SCHED]
+        bl      sc_lock
+        ldr     r0, [r12, #D2_CUR]
+        ldr     r1, [r0, #T_FLAGS]
+        tst     r1, #1
+        beq     1f
+        mov     r1, #4
+        bl      sc_reap
+        b       rel_idle
+1:      mov     r1, #6
+        str     r1, [r0, #T_STATE]
+        mov     r1, #0
+        str     r1, [r0, #T_NEXT]
+        ldr     r2, [r10, #SC_FWDTAIL]
+        cmp     r2, #0
+        streq   r0, [r10, #SC_FWDHEAD]
+        strne   r0, [r2, #T_NEXT]
+        str     r0, [r10, #SC_FWDTAIL]
+        ldr     r1, [r10, #SC_FWDS]
+        add     r1, r1, #1
+        str     r1, [r10, #SC_FWDS]
+        ldr     r1, [r12, #D2_FWDS]
+        add     r1, r1, #1
+        str     r1, [r12, #D2_FWDS]
+        ldr     r1, [r12, #D2_CORE]
+        add     r1, r10, r1, lsl #2
+        mov     r0, #0
+        str     r0, [r1, #SC_BUSY]
+        bl      sc_unlock
+        ldr     r0, [r12, #D2_DBELL]      @ ring core 0
+        mov     r1, #1
+        ldr     r2, [r0, #68]
+        blx     r2
+        sev
+        b       sched_idle
+
+@ A thread fault: r0 kind, r1 FSR, r2 FAR; the frame (r0-r12, faulting pc)
+@ is on this mode's stack. The thread stops; the core carries on.
+tfault: mrc     p15, 0, r12, c13, c0, 4
+        ldr     r3, [r12, #D2_CUR]
+        str     r0, [r3, #T_FKIND]
+        str     r1, [r3, #T_FSR]
+        str     r2, [r3, #T_FAR]
+        ldr     r0, [sp, #52]
+        str     r0, [r3, #T_FPC]
+        bl      savectx
+        cps     #0x13
+        ldr     sp, [r12, #D2_STK_SVC]
+        mov     r0, #0
+        mcr     p15, 0, r0, c14, c2, 1
+        ldr     r0, [r12, #D2_TFAULTS]
+        add     r0, r0, #1
+        str     r0, [r12, #D2_TFAULTS]
+        ldr     r10, [r12, #D2_SCHED]
+        bl      sc_lock
+        ldr     r0, [r12, #D2_CUR]
+        mov     r1, #5
+        bl      sc_reap
+        b       rel_idle
+
+v_und:  push    {r0-r3}
+        mrs     r0, spsr
+        and     r1, r0, #0x1f
+        cmp     r1, #0x10
+        bne     1f
+        tst     r0, #0x20
+        subne   lr, lr, #2
+        subeq   lr, lr, #4
+        pop     {r0-r3}
+        push    {r0-r12, lr}
+        mov     r0, #1
+        mov     r1, #0
+        ldr     r2, [sp, #52]
+        b       tfault
+1:      pop     {r0-r3}
+        mov     r0, #2
+        b       fault
+v_pabt: push    {r0-r3}
+        mrs     r0, spsr
+        and     r1, r0, #0x1f
+        cmp     r1, #0x10
+        bne     1f
+        pop     {r0-r3}
+        sub     lr, lr, #4
+        push    {r0-r12, lr}
+        mov     r0, #3
+        mrc     p15, 0, r1, c5, c0, 1     @ IFSR
+        mrc     p15, 0, r2, c6, c0, 2     @ IFAR
+        b       tfault
+1:      pop     {r0-r3}
+        mov     r0, #4
+        b       fault
+v_dabt: push    {r0-r3}
+        mrs     r0, spsr
+        and     r1, r0, #0x1f
+        cmp     r1, #0x13
+        bne     2f
+        sub     r2, lr, #8                @ the futex word read?
+        adr     r3, fw_ld
+        cmp     r2, r3
+        bne     1f
+        pop     {r0-r3}
+        adr     lr, fw_bad
+        movs    pc, lr                    @ back to SVC mode at fw_bad
+2:      cmp     r1, #0x10
+        bne     1f
+        pop     {r0-r3}
+        sub     lr, lr, #8
+        push    {r0-r12, lr}
+        mov     r0, #4
+        mrc     p15, 0, r1, c5, c0, 0     @ DFSR
+        mrc     p15, 0, r2, c6, c0, 0     @ DFAR
+        b       tfault
+1:      pop     {r0-r3}
+        mov     r0, #5
+        b       fault
+
+@ IRQ (only taken in user mode): the timer preempts.
+v_irq:  sub     lr, lr, #4
+        push    {r0-r12, lr}
+        mrc     p15, 0, r12, c13, c0, 4
+        ldr     r9, [r12, #D2_HALSB]
+        ldr     r3, [r12, #D2_IRQSRC]
+        blx     r3
+        mrc     p15, 0, r12, c13, c0, 4
+        cmn     r0, #1
+        beq     8f
+        ldr     r1, [r12, #D2_TIMERDEV]
+        cmp     r0, r1
+        beq     tick
+        str     r0, [r12, #D2_OTHERDEV]   @ not ours: just EOI it
+        ldr     r1, [r12, #D2_OTHER]
+        add     r1, r1, #1
+        str     r1, [r12, #D2_OTHER]
+        ldr     r9, [r12, #D2_HALSB]
+        ldr     r2, [r12, #D2_IRQCLR]
+        blx     r2
+        pop     {r0-r12, lr}
+        movs    pc, lr
+8:      ldr     r1, [r12, #D2_SPUR]
+        add     r1, r1, #1
+        str     r1, [r12, #D2_SPUR]
+        pop     {r0-r12, lr}
+        movs    pc, lr
+tick:   mov     r1, #0
+        mcr     p15, 0, r1, c14, c2, 1    @ timer off (level-triggered)
+        isb
+        ldr     r9, [r12, #D2_HALSB]
+        ldr     r2, [r12, #D2_IRQCLR]
+        blx     r2                        @ EOI
+        mrc     p15, 0, r12, c13, c0, 4
+        ldr     r1, [r12, #D2_TICKS]
+        add     r1, r1, #1
+        str     r1, [r12, #D2_TICKS]
+        ldr     r3, [r12, #D2_CUR]
+        cmp     r3, #0
+        bne     1f
+        pop     {r0-r12, lr}
+        movs    pc, lr
+1:      bl      savectx                   @ from the IRQ stack
+        cpsid   i, #0x13
+        ldr     sp, [r12, #D2_STK_SVC]
+        ldr     r10, [r12, #D2_SCHED]
+        b       requeue
+
+v_reset: mov    r0, #1
+        b       fault
+v_resv: mov     r0, #6
+        b       fault
+v_fiq:  mov     r0, #8
+@ An exception in our own code: record it and stop this core.
+fault:  mrc     p15, 0, r12, c13, c0, 4
+        str     lr, [r12, #D2_F_LR]
+        mrs     r1, spsr
+        str     r1, [r12, #D2_F_SPSR]
+        mrc     p15, 0, r1, c5, c0, 0
+        str     r1, [r12, #D2_DFSR]
+        mrc     p15, 0, r1, c6, c0, 0
+        str     r1, [r12, #D2_DFAR]
+        mrc     p15, 0, r1, c5, c0, 1
+        str     r1, [r12, #D2_IFSR]
+        mrc     p15, 0, r1, c6, c0, 2
+        str     r1, [r12, #D2_IFAR]
+        dsb
+        str     r0, [r12, #D2_FAULT]
+        dsb
+        sev
+2:      wfe
+        b       2b
+        .balign 64
+wk_end:
+
+@ =========================================================================
+@ Stage 1: copied into the bootstrap page (PCI RAM), entered at its
+@ physical address with the MMU off, in Hyp or SVC mode.
+        .balign 0x200
+s1_start:
+        adr     r12, s1data
+        mov     r0, #1
+        str     r0, [r12, #D1_PROG]
+        mrs     r0, cpsr
+        str     r0, [r12, #D1_CPSR]
+        and     r0, r0, #0x1f
+        cmp     r0, #0x1a                 @ Hyp?
+        bne     1f
+        mov     r0, #1
+        str     r0, [r12, #D1_STEP]
+        mrrc    p15, 1, r0, r1, c15       @ CPUECTLR (Cortex-A72)
+        str     r0, [r12, #D1_ECTLR]
+        str     r1, [r12, #D1_ECTLRH]
+        mrc     p15, 0, r2, c1, c0, 1
+        str     r2, [r12, #D1_ACTLR]
+        mov     r2, #2
+        str     r2, [r12, #D1_STEP]
+        tst     r0, #0x40                 @ SMPEN
+        bne     3f
+        orr     r0, r0, #0x40
+        mcrr    p15, 1, r0, r1, c15
+        isb
+        mov     r2, #3
+        str     r2, [r12, #D1_STEP]
+3:      mrrc    p15, 1, r0, r1, c15
+        str     r0, [r12, #D1_ECTLR2]
+        mov     r0, #0
+        mcr     p15, 4, r0, c1, c1, 0     @ HCR = 0
+        movw    r0, #0x33ff
+        mcr     p15, 4, r0, c1, c1, 2     @ HCPTR: no CP10/11 traps
+        mov     r0, #0
+        mcr     p15, 4, r0, c1, c1, 3     @ HSTR = 0
+        mov     r0, #3
+        mcr     p15, 4, r0, c14, c1, 0    @ CNTHCTL: PL1 may use the counter and timer
+        mov     r0, #0
+        mov     r1, #0
+        mcrr    p15, 4, r0, r1, c14       @ CNTVOFF = 0
+        isb
+        movw    r0, #0x1d3                @ SVC, A I F masked
+        msr     spsr_cxsf, r0
+        adr     lr, 2f
+        msr     elr_hyp, lr
+        eret
+1:      cpsid   aif, #0x13
+2:      adr     r12, s1data
+        mov     r0, #2
+        str     r0, [r12, #D1_PROG]
+        mov     r0, #0
+        mcr     p15, 0, r0, c8, c7, 0
+        mcr     p15, 0, r0, c7, c5, 0
+        mcr     p15, 0, r0, c7, c5, 6
+        dsb
+        isb
+        ldr     r0, [r12, #D1_DACR]
+        mcr     p15, 0, r0, c3, c0, 0
+        mov     r0, #0
+        mcr     p15, 0, r0, c2, c0, 2     @ TTBCR = 0
+        ldr     r0, [r12, #D1_PRRR]
+        mcr     p15, 0, r0, c10, c2, 0
+        ldr     r0, [r12, #D1_NMRR]
+        mcr     p15, 0, r0, c10, c2, 1
+        mov     r0, #0
+        mcr     p15, 0, r0, c13, c0, 1    @ CONTEXTIDR
+        ldr     r0, [r12, #D1_VBAR]
+        mcr     p15, 0, r0, c12, c0, 0
+        ldr     r0, [r12, #D1_TTTBR]
+        mcr     p15, 0, r0, c2, c0, 0
+        isb
+        mov     r0, #3
+        str     r0, [r12, #D1_PROG]
+        ldr     r0, [r12, #D1_SCTLR]
+        mcr     p15, 0, r0, c1, c0, 0     @ MMU and caches on
+        isb
+        mov     r0, #4
+        str     r0, [r12, #D1_PROG]
+        ldr     r2, [r12, #D1_LOGDATA]
+        ldr     r3, [r12, #D1_D2]
+        ldr     r4, [r12, #D1_OSTTBR2]
+        ldr     r1, [r12, #D1_STAGE2]
+        bx      r1
+        .balign 0x200, 0
+s1data:
+s1_end:
