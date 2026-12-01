@@ -40,6 +40,7 @@ WHEN "pages0" : PROCpages
 WHEN "pagesx" : PROCpages
 WHEN "quit" : PROCquit
 WHEN "timed" : PROCtimed
+WHEN "tprw" : PROCtprw
 WHEN "rechain" : PROCrechain
 WHEN "notmine" : PROCnotmine
 WHEN "newapp" : PROCnewapp
@@ -176,6 +177,23 @@ PROCp("writer 0's first page is now page "+STR$blk%!0+" (it was "+STR$ptab!0+")"
 PROCwait(30)
 IF m$<>"pagesx" THEN PROCstopcheck
 SYS "OS_DynamicArea",1,da%
+ENDPROC
+
+DEF PROCtprw
+LOCAL t%,n%,st%,s%
+n%=nw%+2
+FOR t%=0 TO n%-1
+  a%=ag%(t% MOD (nw%+2)) : a%!4=80+t% : a%!12=20000 : a%!16=-1
+  SYS "MWC_ThreadCreate",entry%,a%,a%!28,0,0 TO h%(t%)
+NEXT
+t0%=TIME : REPEAT : PROCwait(2) : s%=0 : FOR t%=0 TO n%-1 : SYS "MWC_ThreadInfo",h%(t%) TO st% : IF st%>=3 THEN s%+=1
+NEXT : UNTIL s%=n% OR TIME-t0%>1000
+FOR t%=0 TO n%-1
+  SYS "MWC_ThreadInfo",h%(t%) TO st%,res%,fk%,fsr%,far%,fpc%,sl%,mg%
+  PROCp("thread "+STR$t%+": state "+STR$st%+", TPIDRURW wrong after "+STR$ag%(t%)!16+" of 20000 switches, slices "+STR$sl%+", moves "+STR$mg%+FNfault)
+  IF st%<>3 OR ag%(t%)!16<>0 THEN ok%=FALSE
+  SYS "XMWC_ThreadFree",h%(t%)
+NEXT
 ENDPROC
 
 DEF PROCtimed

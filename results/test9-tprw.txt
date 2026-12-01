@@ -1,0 +1,50 @@
+$ put mwc/MWC,ffa SDFS::ePic.$.Test.MWC.MWC ffa
+SDFS::ePic.$.Test.MWC.MWC: 15360 bytes
+$ put mwc/mjob,ffd SDFS::ePic.$.Test.MWC.mjob ffd
+SDFS::ePic.$.Test.MWC.mjob: 1116 bytes
+$ put mwc/MWCTest2,fd1 SDFS::ePic.$.Test.MWC.MWCTest2 fd1
+SDFS::ePic.$.Test.MWC.MWCTest2: 11851 bytes
+$ put mwc/T2tprw,feb SDFS::ePic.$.Test.MWC.T2tprw feb
+SDFS::ePic.$.Test.MWC.T2tprw: 71 bytes
+$ cli RMKill MWC
+$ cli RMLoad SDFS::ePic.$.Test.MWC.MWC
+$ cli MWCInfo
+MWC 0.01 test 9: 3 worker cores, generic timer 54000000 Hz, worker block &2060A000 (cores moved here from an older MWC)
+  core 1: idle, ticks 0, runs 0, waits for work 1321, queue looks 0, SWIs sent to core 0 0, thread faults 0, other IRQs 0
+  core 2: idle, ticks 0, runs 0, waits for work 1321, queue looks 0, SWIs sent to core 0 0, thread faults 0, other IRQs 0
+  core 3: idle, ticks 0, runs 0, waits for work 1321, queue looks 0, SWIs sent to core 0 0, thread faults 0, other IRQs 0
+  threads: 0 live, 0 created, 0 finished, 0 killed, 0 faulted
+  futex sleeps 0, wakes 0, timeouts 0; SWIs for core 0 0, served 0, doorbells 0, callbacks 0
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 0; exit handler chained again 0
+[exit 0, 0.05 s]
+$ run SDFS::ePic.$.Test.MWC.T2tprw
+$ sleep 10
+$ var MWC$Test2Res
+pass: tprw
+$ get SDFS::ePic.$.Test.MWC.out2tprw mwc/out2tprw.txt
+mwc/out2tprw.txt: 441 bytes
+$ run SDFS::ePic.$.Test.MWC.Go6
+$ sleep 8
+$ var MWC$TestRes
+pass: 6 threads, counter 120000/120000, 4 cs, crasher and spinner
+$ run SDFS::ePic.$.Test.MWC.T2timed
+$ sleep 8
+$ var MWC$Test2Res
+pass: timed
+$ run SDFS::ePic.$.Test.MWC.T2rechain
+$ sleep 4
+$ key space
+$ sleep 2
+$ cli MWCInfo
+MWC 0.01 test 9: 3 worker cores, generic timer 54000000 Hz, worker block &2060A000 (cores moved here from an older MWC)
+  core 1: idle, ticks 107, runs 23708, waits for work 235641, queue looks 24035, SWIs sent to core 0 3, thread faults 0, other IRQs 0
+  core 2: idle, ticks 416, runs 24615, waits for work 232780, queue looks 24680, SWIs sent to core 0 1, thread faults 2, other IRQs 0
+  core 3: idle, ticks 0, runs 23692, waits for work 236615, queue looks 24242, SWIs sent to core 0 2, thread faults 0, other IRQs 0
+  threads: 0 live, 21 created, 16 finished, 3 killed, 2 faulted
+  futex sleeps 21468, wakes 21465, timeouts 3; SWIs for core 0 6, served 6, doorbells 3, callbacks 2
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 3; exit handler chained again 5
+[exit 0, 0.09 s]
+$ shot queue/mwc-91.png 2
+queue/mwc-91.png: 960x600
+$ finish
+free

@@ -67,6 +67,20 @@ int mjob(struct targs *a)
         *(volatile int *)0x1FFF0000 = 1;
     if (a->id == 98)                    /* the spinner: until it's killed */
         for (;;) __atomic_fetch_add(&sh->spins, 1, __ATOMIC_RELAXED);
+    if (a->id >= 80 && a->id < 94) {   /* TPIDRURW kept per thread across yields */
+        int bad = 0;
+        for (int i = 0; i < a->words; i++) {
+            unsigned want = 0x51000000u + (a->id << 16) + i, got;
+            __asm__ volatile("mcr p15, 0, %0, c13, c0, 2" : : "r"(want));
+            if (i & 1) { register int r0 __asm__("r0");
+                __asm__ volatile("svc %1" : "=r"(r0) : "i"(X + MWC + 5) : "memory", "cc"); }
+            else for (volatile int k = 0; k < 2000; k++) ;
+            __asm__ volatile("mrc p15, 0, %0, c13, c0, 2" : "=r"(got));
+            if (got != want) bad++;
+        }
+        a->passes = bad;
+        return a->id;
+    }
     if (a->id == 95) {                  /* timed wait on *buf (value 0), timeout words ticks */
         unsigned long long t0 = cntv64();
         unsigned long long dl = a->words < 0 ? t0 - 1000 : t0 + (unsigned)a->words;

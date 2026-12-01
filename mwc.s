@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      4                @ test build number (worker image)
+        .equ BUILD,      5                @ test build number (worker image)
         .equ VERSION,    1                @ 0.01
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -201,6 +201,7 @@
         .equ T_LINK,     412
         .equ T_DLLO,     416    @ futex wait deadline (CNTVCT), 0 = none
         .equ T_DLHI,     420
+        .equ T_TPRW,     424    @ the thread's TPIDRURW (user-writable: saved per thread)
         .equ T_SIZE,     448
         .equ TMAGIC,     0x5443574D       @ "MWCT"
 
@@ -296,7 +297,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.01 (30 Nov 2026) test 8"
+        .asciz  "MWC\t\t0.01 (30 Nov 2026) test 9"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -2470,7 +2471,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.01 test 8: "
+        PS      "MWC 0.01 test 9: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -2929,6 +2930,8 @@ run:    str     r0, [r12, #D2_CUR]
         str     r1, [r12, #D2_CURTTB]
 3:      ldr     r1, [r0, #T_TP]
         mcr     p15, 0, r1, c13, c0, 3    @ TPIDRURO: the thread pointer
+        ldr     r1, [r0, #T_TPRW]
+        mcr     p15, 0, r1, c13, c0, 2    @ TPIDRURW: as the thread left it
         ldr     r1, [r12, #D2_SLICE]
         mcr     p15, 0, r1, c14, c2, 0    @ CNTP_TVAL = slice
         mov     r1, #1
@@ -3281,6 +3284,8 @@ savectx:
         str     r0, [r11, #64]
         vmrs    r0, fpscr
         str     r0, [r11, #68]
+        mrc     p15, 0, r0, c13, c0, 2    @ TPIDRURW
+        str     r0, [r3, #T_TPRW]
         add     r0, r11, #80
         vstmia  r0!, {d0-d15}
         vstmia  r0, {d16-d31}

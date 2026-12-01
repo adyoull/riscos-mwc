@@ -1,7 +1,7 @@
 # MWC interface, level 1 (frozen 2026-12-01; exit-handler rule tightened the same day at UnixLib's request)
 
 The contract between MWC and its clients (UnixLib first). Implemented by MWC
-0.01 test 8 (worker build 4) and tested on a Pi 4. Additions after this get a
+0.01 test 9 (worker build 5) and tested on a Pi 4. Additions after this get a
 higher interface level (`MWC_Info` r8); nothing below changes meaning.
 
 ## SWI numbers
@@ -135,7 +135,9 @@ Fault kinds:
   - Use X SWIs: a non-X error comes back with V set and isn't raised.
   - SWIs that need the caller's mode, a callback, or user-mode code of the task (Wimp_Poll, OS_Exit, OS_CallBack handlers) mustn't be called from aux threads.
 - **Thumb:** SVC from Thumb code faults the thread (kind 6). Call SWIs from ARM code.
-- **Thread pointer:** in the register `MWC_Info` r6 names. It's 0 on core 0 threads (MWC never sets it there).
+- **Thread pointer:** in the register `MWC_Info` r6 names, set from `MWC_ThreadCreate` r4 before the thread's first instruction.
+  - MWC never writes TPIDRURO or TPIDRURW on core 0, so both read 0 there.
+  - On the workers both are per thread: TPIDRURO is the thread pointer, and TPIDRURW (user-writable) is saved and restored with the thread's context. It starts at 0.
 - **VFP:** each aux thread has its own VFP/NEON context. Aux threads never move to core 0, nor core-0 threads to workers.
 - **The counter:** user mode on the worker cores may read the counter (CNTVCT, CNTPCT). Core 0 and the workers see the same count.
 - **Preemption:** a 1 ms slice per core. Threads prefer the core they last ran on.

@@ -1,0 +1,6 @@
+thread 0: state 3, TPIDRURW wrong after 0 of 20000 switches, slices 10001, moves 9847
+thread 1: state 3, TPIDRURW wrong after 0 of 20000 switches, slices 10001, moves 9870
+thread 2: state 3, TPIDRURW wrong after 0 of 20000 switches, slices 10001, moves 9826
+thread 3: state 3, TPIDRURW wrong after 0 of 20000 switches, slices 10001, moves 9825
+thread 4: state 3, TPIDRURW wrong after 0 of 20000 switches, slices 10001, moves 9903
+pass: tprw
