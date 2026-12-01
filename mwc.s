@@ -85,6 +85,7 @@
         .equ MW_LOGN,    244              @ service log: count (8 entries of r1, r0, r2, cur_id)
         .equ MW_LOG,     256
         .equ MW_RECHAINS,248              @ exit handler chained again (Resume, Refresh)
+        .equ MW_CAPTURES,252              @ application-space tables captured
         .equ MW_SIZE,    384
 
 @ ---- Worker block header (permanent, in the RMA; found again through MWC$Workers)
@@ -1484,6 +1485,9 @@ l2phys: ldr     r1, [r11, #MW_L2PT]
 @ r0 = block, r1 = L1 (logical), r2 = megabytes, r3 = TTBR0 value, r4 = limit.
 capture:
         push    {r5-r10, lr}
+        ldr     r5, [r11, #MW_CAPTURES]
+        add     r5, r5, #1
+        str     r5, [r11, #MW_CAPTURES]
         bl      app_limit
         mov     r4, r0
         movw    r5, #0xFFFF
@@ -2612,6 +2616,9 @@ cmd_info:
         bl      pdec
         PS      "; exit handler chained again "
         ldr     r0, [r11, #MW_RECHAINS]
+        bl      pdec
+        PS      "; tables captured "
+        ldr     r0, [r11, #MW_CAPTURES]
         bl      pdec
         ldr     r0, [r11, #MW_SAFE]
         cmp     r0, #0

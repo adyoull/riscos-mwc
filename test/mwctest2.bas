@@ -43,6 +43,7 @@ WHEN "timed" : PROCtimed
 WHEN "tprw" : PROCtprw
 WHEN "guard" : PROCguard
 WHEN "callaswi" : PROCcallaswi
+WHEN "cost" : PROCcost
 WHEN "rechain" : PROCrechain
 WHEN "notmine" : PROCnotmine
 WHEN "newapp" : PROCnewapp
@@ -186,6 +187,28 @@ REM read by an aux thread: a fault reported through the fault word (MWC's own
 REM abort vector; ARMEABISupport's handler mustn't see it)
 REM 0.02: SWIs through OS_CallASWIR12/OS_CallASWI from an aux thread (as
 REM _swix does), and core-0 MWC SWIs keeping r1-r3
+REM What making a thread costs: MWC_ThreadCreate, the thread's run to its
+REM end (a trivial thread), and MWC_ThreadFree, each timed with the counter
+DEF PROCcost
+LOCAL i%,n%,fr%,lo%,c0%,c1%,c2%,c3%,tc%,tr%,tf%,mx%,st%,h%
+SYS "MWC_Info" TO ,,fr%
+n%=100 : tc%=0 : tr%=0 : tf%=0 : mx%=0
+a%=ag%(0) : a%!4=97 : a%!8=sh% : a%!12=1
+FOR i%=1 TO n%
+  SYS "MWC_ReadCounter" TO c0%
+  SYS "MWC_ThreadCreate",entry%,a%,a%!28,0,0 TO h%
+  SYS "MWC_ReadCounter" TO c1%
+  REPEAT : SYS "MWC_ThreadInfo",h% TO st% : UNTIL st%>=3 AND st%<6
+  SYS "MWC_ReadCounter" TO c2%
+  SYS "MWC_ThreadFree",h%
+  SYS "MWC_ReadCounter" TO c3%
+  tc%+=c1%-c0% : tr%+=c2%-c1% : tf%+=c3%-c2% : IF c1%-c0%>mx% THEN mx%=c1%-c0%
+NEXT
+fr%=fr% DIV 1000000
+PROCp(STR$n%+" threads: create "+STR$(tc% DIV n% DIV fr%)+" us (worst "+STR$(mx% DIV fr%)+"), start to end "+STR$(tr% DIV n% DIV fr%)+" us, free "+STR$(tf% DIV n% DIV fr%)+" us")
+IF tc% DIV n% DIV fr%>1000 THEN ok%=FALSE
+ENDPROC
+
 DEF PROCcallaswi
 LOCAL o%,ch%,st%,res%,i%,w%,b%,c%,d%,n%
 DIM o% 20 : FOR i%=0 TO 16 STEP 4 : o%!i%=-7 : NEXT

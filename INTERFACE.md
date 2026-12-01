@@ -84,7 +84,7 @@ woken. Works from core 0 and aux threads.
   - r2 fault kind;
   - r3 FSR, r4 FAR, r5 fault pc;
   - r6 time slices, r7 moves between cores;
-  - r8 address of the thread's state word.
+  - r8 address of the thread's state word. A thread has ended only in states 3, 4 and 5: states 6 and 7 (a forwarded SWI) are still running.
 - **The state word:** readable from aux threads. It's woken (all waiters) when the thread ends, so join can `MWC_FutexWait` on it while state < 3.
 
 **MWC_ThreadFree** (r0 handle): frees a thread in state 3, 4 or 5. An error
