@@ -38,7 +38,7 @@ SYS "Font_FindFont",,"Homerton.Medium",12*16,12*16,0,0 TO fm%
 SYS "Font_FindFont",,"Corpus.Medium",11*16,11*16,0,0 TO fc%
 SYS "Font_FindFont",,"Homerton.Bold",22*16,22*16,0,0 TO fbig%
 idle0=0 : mwc%=FALSE : lvl%=0 : nw%=0 : nt%=0 : nk%=0 : pn%=0 : prevnow=0 : msg$="" : fwdr=0 : waitr=0 : waker=0 : live%=0 : made%=0 : prevfwd=0 : prevwait=0 : prevwake=0 : hp%=0 : hn%=0 : ver%=0 : fr=1
-tab%=0 : rows%=0 : nm%=0 : nd%=0 : mp%=0 : mn%=0 : conH%=1600 : ext%=0 : rx%=0 : totalmem=0 : freemem=0 : appmem=0 : rmamem=0 : damem=0 : sysmem=0 : nc0%=0 : nq0%=0 : c0cur%=0 : idlep=0 : c0ok%=FALSE : nx%=0
+tab%=0 : rows%=0 : visH%=1600 : sized%=FALSE : nm%=0 : nd%=0 : mp%=0 : mn%=0 : conH%=1600 : ext%=0 : rx%=0 : totalmem=0 : freemem=0 : appmem=0 : rmamem=0 : damem=0 : sysmem=0 : nc0%=0 : nq0%=0 : c0cur%=0 : idlep=0 : c0ok%=FALSE : nx%=0
 PROCbufinit
 PROCmeminit
 PROCiconbar
@@ -121,7 +121,22 @@ DEF PROCopen
 LOCAL ok%
 b%!0=win% : SYS "Wimp_GetWindowState",,b%
 b%!28=-1 : SYS "Wimp_OpenWindow",,b%
-open%=TRUE : PROCmem : PROCsample : ok%=FNrender : PROCextent
+open%=TRUE : PROCmem : PROCsample : ok%=FNrender
+IF NOT sized% AND tab%=0 THEN PROCfit : sized%=TRUE
+PROCextent
+ENDPROC
+
+REM the first time it opens: as tall as the Resources tab (which then has no
+REM spare space); after that the window keeps whatever size it's given
+DEF PROCfit
+LOCAL h%
+h%=conH%
+blk%!0=0 : blk%!4=-h% : blk%!8=1780 : blk%!12=0
+SYS "Wimp_SetExtent",win%,blk%
+gw%!0=win% : SYS "Wimp_GetWindowState",,gw%
+gw%!8=gw%!16-h% : IF gw%!8<140 THEN gw%!8=140
+gw%!24=0 : SYS "Wimp_OpenWindow",,gw%
+visH%=gw%!16-gw%!8 : ext%=h%
 ENDPROC
 
 DEF PROCmenusel
@@ -344,17 +359,18 @@ IF b>=1024*1024 THEN =STR$INT(b/1024/1024+0.5)+" MB"
 
 REM the window's height follows what the tab shows, so it scrolls only when
 REM it has to
+REM the window's size is the user's; the extent is what the tab shows, but
+REM never less than the window (lists fill the window, so there's no spare
+REM space, and only scroll when they're longer)
 DEF PROCextent
 LOCAL h%
-h%=conH% : IF h%<400 THEN h%=400
+gw%!0=win% : SYS "Wimp_GetWindowState",,gw%
+visH%=gw%!16-gw%!8
+h%=conH% : IF h%<visH% THEN h%=visH%
 IF h%=ext% THEN ENDPROC
 ext%=h%
 blk%!0=0 : blk%!4=-h% : blk%!8=1780 : blk%!12=0
 SYS "Wimp_SetExtent",win%,blk%
-gw%!0=win% : SYS "Wimp_GetWindowState",,gw%
-REM the window grows or shrinks to show it all (its top stays put), but not
-REM below the icon bar
-gw%!8=gw%!16-h% : IF gw%!8<140 THEN gw%!8=140
 IF gw%!32 AND (1<<16) THEN SYS "Wimp_OpenWindow",,gw%
 ENDPROC
 
@@ -447,7 +463,7 @@ DEF FNrender
 LOCAL ox%,oy%,vx%,vy%,vw%,vh%,s0%,s1%,s2%,s3%
 IF NOT buf% THEN =FALSE
 gw%!0=win% : SYS "Wimp_GetWindowState",,gw%
-vx%=gw%!4 : vy%=gw%!8 : vw%=gw%!12-vx% : vh%=gw%!16-vy%
+vx%=gw%!4 : vy%=gw%!8 : vw%=gw%!12-vx% : vh%=gw%!16-vy% : visH%=vh%
 IF (vw%>>spx%)>spw% OR (vh%>>spy%)>sph% THEN =FALSE
 ox%=vx%-gw%!20 : oy%=gw%!16-gw%!24
 SYS "OS_SpriteOp",256+60,spa%,"buf",0 TO s0%,s1%,s2%,s3%
@@ -652,7 +668,7 @@ REM the Memory tab: the bar, then every dynamic area, largest first
 DEF PROCmemory(ox%,oy%)
 LOCAL y%,i%,j%,h%,big
 PROCmemgroup(ox%+24,oy%-120)
-h%=nd%*44+60 : IF h%<200 THEN h%=200
+h%=nd%*44+60 : IF h%<visH%-440-24 THEN h%=visH%-440-24
 y%=oy%-440
 PROCwell(ox%+24,y%-h%,1716,h%)
 PROCbox(ox%+26,y%-50,1712,48,221,221,221) : PROCbevel(ox%+26,y%-50,1712,48,FALSE)
@@ -675,7 +691,7 @@ IF nd%>0 THEN
   NEXT
 ENDIF
 bg%=&DDDDDD00
-conH%=oy%-(y%-60)
+conH%=440+h%+24
 ENDPROC
 
 DEF FNload(c%)
@@ -756,7 +772,7 @@ REM the Tasks tab: like the Task Manager, with each task's CPU on core 0 and
 REM on the worker cores
 DEF PROCtasks(ox%,oy%)
 LOCAL y%,i%,j%,h%
-h%=nx%*44+60 : IF h%<200 THEN h%=200
+h%=nx%*44+60 : IF h%<visH%-120-24-100 THEN h%=visH%-120-24-100
 PROCwell(ox%+24,oy%-120-h%,1716,h%)
 PROCbox(ox%+26,oy%-170,1712,48,221,221,221) : PROCbevel(ox%+26,oy%-170,1712,48,FALSE)
 y%=oy%-156
@@ -793,7 +809,7 @@ ENDPROC
 
 DEF PROCthreads(ox%,oy%)
 LOCAL y%,k%,i%,j%,n%,tg%,found%,h%
-h%=FNthrows*44+80 : IF h%<200 THEN h%=200
+h%=FNthrows*44+80 : IF h%<visH%-120-24 THEN h%=visH%-120-24
 PROCwell(ox%+24,oy%-120-h%,1716,h%)
 PROCbox(ox%+26,oy%-170,1712,48,221,221,221) : PROCbevel(ox%+26,oy%-170,1712,48,FALSE)
 y%=oy%-156
@@ -804,7 +820,7 @@ PROCt(fb%,0,0,0,ox%+1200,y%,"CPU") : PROCt(fb%,0,0,0,ox%+1330,y%,"Time")
 PROCt(fb%,0,0,0,ox%+1470,y%,"Moves") : PROCt(fb%,0,0,0,ox%+1600,y%,"By core")
 bg%=&FFFFFF00
 y%-=56 : rows%=0
-IF nk%=0 THEN PROCtg(ox%+48,y%,"No threads on the worker cores") : bg%=&DDDDDD00 : conH%=oy%-(oy%-120-h%)+40 : ENDPROC
+IF nk%=0 THEN PROCtg(ox%+48,y%,"No threads on the worker cores") : bg%=&DDDDDD00 : conH%=h%+120+24 : ENDPROC
 FOR k%=0 TO nk%-1
   PROCrowbg(ox%,y%)
   PROCtri(ox%+40,y%+10)
@@ -836,7 +852,7 @@ FOR k%=0 TO nk%-1
   y%-=12
 NEXT
 bg%=&DDDDDD00
-conH%=h%+160
+conH%=h%+120+24
 ENDPROC
 
 REM the Threads tab's rows: each task, its core-0 parents, its threads

@@ -112,7 +112,8 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - The sources: `OS_Memory 8` (RAM), `OS_ReadDynamicArea 6` (the free pool), `TaskManager_EnumerateTasks` and `OS_DynamicArea 2/3`.
 - **Fitting:**
   - text that wouldn't fit its box or column is cut with "...";
-  - the window's extent follows the tab's content, so it only scrolls when the content is taller than the screen allows, and it grows or shrinks to fit (keeping its top);
+  - the window keeps its size whichever tab is shown: it opens as tall as the Resources tab, and after that it's the user's;
+  - the Tasks, Threads and Memory lists fill the window, so there's no spare space, and they scroll only when they're longer than it;
   - there's no horizontal scroll bar.
 - **Resources tab:**
   - a 60-second CPU history graph with one line per core (core 0 included), and a legend;
