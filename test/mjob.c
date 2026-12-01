@@ -63,6 +63,8 @@ int mjob(struct targs *a)
 {
     struct shared *sh = a->sh;
     int id = a->id & 15;
+    if (a->id == 93)                    /* read *buf (a PROT_NONE guard page) */
+        a->sum = *(volatile int *)a->buf;
     if (a->id == 99)                    /* the crasher: an unmapped address */
         *(volatile int *)0x1FFF0000 = 1;
     if (a->id == 98)                    /* the spinner: until it's killed */

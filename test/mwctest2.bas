@@ -41,6 +41,7 @@ WHEN "pagesx" : PROCpages
 WHEN "quit" : PROCquit
 WHEN "timed" : PROCtimed
 WHEN "tprw" : PROCtprw
+WHEN "guard" : PROCguard
 WHEN "rechain" : PROCrechain
 WHEN "notmine" : PROCnotmine
 WHEN "newapp" : PROCnewapp
@@ -177,6 +178,29 @@ PROCp("writer 0's first page is now page "+STR$blk%!0+" (it was "+STR$ptab!0+")"
 PROCwait(30)
 IF m$<>"pagesx" THEN PROCstopcheck
 SYS "OS_DynamicArea",1,da%
+ENDPROC
+
+REM UnixLib rc7's guard page: an ARMEABISupport mmap block's PROT_NONE page,
+REM read by an aux thread: a fault reported through the fault word (MWC's own
+REM abort vector; ARMEABISupport's handler mustn't see it)
+DEF PROCguard
+LOCAL blk%,fw%,ch%,st%,res%,fk%,fsr%,far%,fpc%,p%
+OSCLI "RMEnsure ARMEABISupport 0 RMLoad System:Modules.ARMEABISupport"
+SYS "ARMEABISupport_AbortOp",2
+SYS "ARMEABISupport_MMapOp",0,0,65536,6,2,-1,0 TO blk%
+SYS "ARMEABISupport_MMapOp",3,blk%,4096,0
+SYS "ARMEABISupport_MMapOp",6,blk%,4096 TO p%
+PROCp("mmap block &"+STR$~blk%+", first page protection now "+STR$p%)
+DIM fw% 4 : !fw%=0 : SYS "MWC_SetFaultWord",fw%
+a%=ag%(0) : a%!4=93 : a%!8=blk% : a%!20=-1
+SYS "MWC_ThreadCreate",entry%,a%,a%!28,0,0 TO ch%
+t0%=TIME : REPEAT : PROCwait(1) : SYS "MWC_ThreadInfo",ch% TO st% : UNTIL st%>=3 OR TIME-t0%>300
+SYS "MWC_ThreadInfo",ch% TO st%,res%,fk%,fsr%,far%,fpc%
+PROCp("guard reader: state "+STR$st%+", kind "+STR$fk%+", FSR &"+STR$~fsr%+" (status &"+STR$~((fsr% AND 15) OR ((fsr% >> 6) AND 16))+"), FAR &"+STR$~far%+", fault word &"+STR$~!fw%)
+IF st%<>5 OR fk%<>4 OR far%<>blk% OR !fw%<>ch% THEN ok%=FALSE
+SYS "XMWC_ThreadFree",ch%
+SYS "ARMEABISupport_MMapOp",1,blk%,65536
+SYS "XARMEABISupport_AbortOp",3
 ENDPROC
 
 DEF PROCtprw
