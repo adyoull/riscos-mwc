@@ -1,0 +1,88 @@
+$ cli RMLoad SDFS::ePic.$.Test.MWC.MWC
+$ sleep 3
+$ cli MWCInfo
+MWC 0.01 test 6: 3 worker cores, generic timer 54000000 Hz, worker block &205F1000
+  core 1: idle, ticks 0, runs 0, waits for work 25431, queue looks 0, SWIs sent to core 0 0, thread faults 0, other IRQs 0
+  core 2: idle, ticks 0, runs 0, waits for work 25429, queue looks 0, SWIs sent to core 0 0, thread faults 0, other IRQs 0
+  core 3: idle, ticks 0, runs 0, waits for work 25427, queue looks 0, SWIs sent to core 0 0, thread faults 0, other IRQs 0
+  threads: 0 live, 0 created, 0 finished, 0 killed, 0 faulted
+  futex sleeps 0, wakes 0; SWIs for core 0 0, served 0, doorbells 0, callbacks 0
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 0
+[exit 0, 0.09 s]
+$ run SDFS::ePic.$.Test.MWC.Go6
+$ sleep 8
+$ var MWC$TestRes
+pass: 6 threads, counter 120000/120000, 4 cs, crasher and spinner
+$ run SDFS::ePic.$.Test.MWC.Go3
+$ sleep 8
+$ var MWC$TestRes
+pass: 3 threads, counter 60000/60000, 1 cs, crasher and spinner
+$ cli MWCInfo
+MWC 0.01 test 6: 3 worker cores, generic timer 54000000 Hz, worker block &205F1000
+  core 1: idle, ticks 0, runs 10057, waits for work 115445, queue looks 10681, SWIs sent to core 0 2, thread faults 0, other IRQs 0
+  core 2: idle, ticks 302, runs 11400, waits for work 114839, queue looks 11715, SWIs sent to core 0 3, thread faults 1, other IRQs 0
+  core 3: idle, ticks 309, runs 9973, waits for work 115510, queue looks 10282, SWIs sent to core 0 4, thread faults 1, other IRQs 0
+  threads: 0 live, 13 created, 9 finished, 2 killed, 2 faulted
+  futex sleeps 30799, wakes 30799; SWIs for core 0 9, served 9, doorbells 5, callbacks 3
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 2
+[exit 0, 0.10 s]
+$ cli RMKill MWC
+$ cli RMLoad SDFS::ePic.$.Test.MWC.MWC3
+$ sleep 2
+$ cli MWCInfo
+MWC 0.01 test 6b: 3 worker cores, generic timer 54000000 Hz, worker block &205F9000 (cores moved here from an older MWC)
+  core 1: idle, ticks 0, runs 0, waits for work 21567, queue looks 0, SWIs sent to core 0 0, thread faults 0, other IRQs 0
+  core 2: idle, ticks 0, runs 0, waits for work 21567, queue looks 0, SWIs sent to core 0 0, thread faults 0, other IRQs 0
+  core 3: idle, ticks 0, runs 0, waits for work 21567, queue looks 0, SWIs sent to core 0 0, thread faults 0, other IRQs 0
+  threads: 0 live, 0 created, 0 finished, 0 killed, 0 faulted
+  futex sleeps 0, wakes 0; SWIs for core 0 0, served 0, doorbells 0, callbacks 0
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 0
+[exit 0, 0.08 s]
+$ var MWC$Workers
+205F9000
+$ run SDFS::ePic.$.Test.MWC.Go6
+$ sleep 8
+$ var MWC$TestRes
+pass: 6 threads, counter 120000/120000, 3 cs, crasher and spinner
+$ run SDFS::ePic.$.Test.MWC.T2slot
+$ sleep 14
+$ var MWC$Test2Res
+pass: slot
+$ run SDFS::ePic.$.Test.MWC.T2quit
+$ sleep 5
+$ var MWC$Test2Res
+pass: quit
+$ run SDFS::ePic.$.Test.MWC.T2pagesx
+$ sleep 6
+$ var MWC$Test2Res
+error: Physical memory pages unavailable at 167
+$ cli MWCInfo
+MWC 0.01 test 6b: 3 worker cores, generic timer 54000000 Hz, worker block &205F9000 (cores moved here from an older MWC)
+  core 1: idle, ticks 918, runs 7915, waits for work 207722, queue looks 8229, SWIs sent to core 0 2, thread faults 0, other IRQs 0
+  core 2: idle, ticks 1219, runs 8660, waits for work 206186, queue looks 8666, SWIs sent to core 0 2, thread faults 1, other IRQs 0
+  core 3: idle, ticks 918, runs 7767, waits for work 207768, queue looks 8078, SWIs sent to core 0 2, thread faults 0, other IRQs 0
+  threads: 0 live, 16 created, 10 finished, 5 killed, 1 faulted
+  futex sleeps 21270, wakes 21270; SWIs for core 0 6, served 6, doorbells 2, callbacks 2
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 3
+[exit 0, 0.10 s]
+$ cli MWCInfo
+MWC 0.01 test 6b: 3 worker cores, generic timer 54000000 Hz, worker block &205F9000 (cores moved here from an older MWC)
+  core 1: idle, ticks 918, runs 7915, waits for work 252467, queue looks 8229, SWIs sent to core 0 2, thread faults 0, other IRQs 0
+  core 2: idle, ticks 1219, runs 8660, waits for work 250931, queue looks 8666, SWIs sent to core 0 2, thread faults 1, other IRQs 0
+  core 3: idle, ticks 918, runs 7767, waits for work 252513, queue looks 8078, SWIs sent to core 0 2, thread faults 0, other IRQs 0
+  threads: 0 live, 16 created, 10 finished, 5 killed, 1 faulted
+  futex sleeps 21270, wakes 21270; SWIs for core 0 6, served 6, doorbells 2, callbacks 2
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 3
+[exit 0, 0.09 s]
+$ sleep 10
+$ cli MWCInfo
+MWC 0.01 test 6b: 3 worker cores, generic timer 54000000 Hz, worker block &205F9000 (cores moved here from an older MWC)
+  core 1: idle, ticks 918, runs 7915, waits for work 301660, queue looks 8229, SWIs sent to core 0 2, thread faults 0, other IRQs 0
+  core 2: idle, ticks 1219, runs 8660, waits for work 300124, queue looks 8666, SWIs sent to core 0 2, thread faults 1, other IRQs 0
+  core 3: idle, ticks 918, runs 7767, waits for work 301706, queue looks 8078, SWIs sent to core 0 2, thread faults 0, other IRQs 0
+  threads: 0 live, 16 created, 10 finished, 5 killed, 1 faulted
+  futex sleeps 21270, wakes 21270; SWIs for core 0 6, served 6, doorbells 2, callbacks 2
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 3
+[exit 0, 0.08 s]
+$ shot queue/mwc-64.png 2
+queue/mwc-64.png: 960x600

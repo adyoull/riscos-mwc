@@ -1,4 +1,4 @@
-# MWC 0.01 (test 5): user-mode threads on the worker cores
+# MWC 0.01 (test 6): user-mode threads on the worker cores
 
 One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
@@ -30,6 +30,13 @@ commands with arm-none-eabi-gcc -O2 -march=armv7-a -marm -ffreestanding
   - **Private tables:** each task's private table is re-captured when its slot changes (Service_MemoryMoved, or after core 0 runs one of its SWIs), with its threads held off the cores meanwhile.
   - **Service_PagesUnsafe/Safe:** hold every thread, then patch the tables.
   - **Ending:** MWC chains onto the task's exit handler when it first makes threads there, so a program that exits stops its threads first (the handler is put back by MWC_TaskExit). Service_WimpCloseDown and Service_NewApplication end a task's threads too, and MWC_TaskExit ends them on request. RMKill refuses while a task with threads is still alive.
+
+## Reloading
+A reload with the same worker build reuses the running cores. From build 2
+on, a reload with a different build moves the cores to the new code with no
+restart. This needs no threads running: the old block is held, the new one is
+built, and each idle core jumps to the new image (`SC_MOVETO`, `wk_adopt`),
+then the old block is freed. A build-1 block still needs a restart.
 
 ## SWIs (chunk base + n)
 | n | Name | In | Out |
@@ -65,9 +72,8 @@ Commands: `*MWCInfo`, `*MWCKill <handle>|all`.
   each (checked in the 5.31 kernel source and on the Pi). MWC converts the
   page numbers itself. Pages above 4 GB (Service_PagesSafe64 only) are
   ignored: short-descriptor tables can't map them anyway.
-- Idle worker cores wake from WFE very often (about a million times a
-  second each) and take the run-queue lock every time. That's harmless, but
-  they should look at the queue without the lock first.
+- Idle cores still wake about 5,000 times a second each (events from
+  other cores), but only look at the queue without the lock.
 - CNTVCT on core 0 vs the workers: the workers' CNTVOFF is set to 0; core 0's
   is assumed 0 too.
 

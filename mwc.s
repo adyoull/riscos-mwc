@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      1                @ test build number (worker image)
+        .equ BUILD,      2                @ test build number (worker image)
         .equ VERSION,    1                @ 0.01
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -117,6 +117,8 @@
         .equ SC_BUSY,    64               @ +4*core: 1 while running a thread
         .equ SC_CUR,     80               @ +4*core: the thread it's running
         .equ SC_GEN,     96               @ bumped when private tables change
+        .equ SC_REL,     100              @ bumped when core 0 releases a hold
+        .equ SC_MOVETO,  104              @ a newer worker block: idle cores move to it
         .equ SC_Q,       128              @ 64 slots
         .equ SC_SIZE,    512
 
@@ -164,6 +166,9 @@
         .equ D2_OTHERDEV,160
         .equ D2_TFAULTS, 164
         .equ D2_FWDS,    168
+        .equ D2_SEENP,   172              @ SC_PUSHES and SC_REL at this core's last look
+        .equ D2_SEENR,   176
+        .equ D2_POPS,    180              @ looks at the run queue (lock taken)
         .equ D2_SIZE,    256
         .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
 
@@ -221,6 +226,7 @@
         .equ IMG_QREM,   32
         .equ IMG_UWAIT,  36
         .equ IMG_UFWD,   40
+        .equ IMG_ADOPT,  44
 
 @ ---- Stage 1 data, at bootstrap+&200
         .equ D1_PROG,   0
@@ -283,7 +289,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.01 (30 Nov 2026) test 5"
+        .asciz  "MWC\t\t0.01 (30 Nov 2026) test 6"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -349,6 +355,7 @@ syn_kill:
         ERR e_badswi, 15, "MWC: unknown SWI"
         ERR e_stuck, 16, "MWC: a worker core didn't stop its threads"
         ERR e_fromaux, 17, "MWC: a thread can't end its own task"
+        ERR e_noinit, 19, "MWC isn't initialised"
         ERR e_inuse, 18, "MWC is in use: a task with threads hasn't ended yet"
 
 str_smp:     .asciz "SMP"
@@ -555,13 +562,21 @@ find_workers:
         movt    r1, #(MAGIC >> 16)
         cmp     r0, r1
         bne     7f
-        ldr     r0, [r4, #WH_BUILD]
-        cmp     r0, #BUILD
-        bne     7f
         ldr     r0, [r4, #WH_NW]
         ldr     r1, [r11, #MW_NW]
         cmp     r0, r1
         bne     7f
+        ldr     r0, [r4, #WH_BUILD]
+        cmp     r0, #BUILD
+        beq     6f
+        cmp     r0, #2                    @ build 2 on can move to a new block
+        blo     7f
+        bl      upgrade
+        bvs     9f
+        mov     r0, #1
+        CLRV
+        pop     {r4-r10, pc}
+6:
         str     r4, [r11, #MW_WB]
         ldr     r0, [r4, #WH_SC]
         str     r0, [r11, #MW_SC]
@@ -586,20 +601,89 @@ find_workers:
         ldr     r0, [r10, #SC_HOLD]
         sub     r0, r0, #1
         str     r0, [r10, #SC_HOLD]
-        dsb
+        bl      bump_rel
         mov     r0, #1
         CLRV
         pop     {r4-r10, pc}
 7:      adrl    r0, e_old
-        SETV
+9:      SETV
         pop     {r4-r10, pc}
+
 8:      mov     r0, #0
         CLRV
         pop     {r4-r10, pc}
 
-@ Start the worker cores. Frame: [sp] l1log, +4 l1phys, +8 bplog, +12 bpphys,
-@ +16 entry, +20 D2 base, +24 stacks base, +28 image size, +32 core, +36 sctlr
-start_cores:
+@ The cores run an older worker block (r4, build 2 or later) with no threads:
+@ make a new block and move them to it. Then free the old one.
+upgrade:
+        push    {r4-r10, lr}
+        mov     r9, r4                    @ old block
+        ldr     r10, [r9, #WH_SC]
+        str     r10, [r11, #MW_SC]        @ (wait_idle looks at MW_SC)
+        ldr     r0, [r10, #SC_HOLD]       @ hold it, and wait for idle cores
+        add     r0, r0, #1
+        str     r0, [r10, #SC_HOLD]
+        dsb
+        mov     r0, #0
+        bl      wait_idle
+        ldr     r1, [r10, #SC_LIVE]
+        orr     r0, r0, r1
+        cmp     r0, #0
+        bne     8f                        @ threads still there: can't move
+        bl      build_block               @ MW_WB, MW_SC, MW_IMG = the new one
+        bvs     9f
+        ldr     r8, [r11, #MW_WB]
+        str     r8, [r10, #SC_MOVETO]     @ move, cores
+        dsb
+        sev
+        mrrc    p15, 1, r4, r5, c14
+        mov     r7, #1
+1:      add     r1, r8, #WH_D2
+        ldr     r1, [r1, r7, lsl #2]
+        dmb
+        ldr     r0, [r1, #D2_READY]
+        movw    r1, #(MAGIC & 0xFFFF)
+        movt    r1, #(MAGIC >> 16)
+        cmp     r0, r1
+        beq     2f
+        mrrc    p15, 1, r0, r1, c14
+        sub     r0, r0, r4
+        ldr     r1, [r11, #MW_FREQ]
+        cmp     r0, r1
+        blo     1b
+        adrl    r0, e_start               @ didn't move (the old block stays)
+        b       9f
+2:      add     r7, r7, #1
+        ldr     r0, [r11, #MW_NW]
+        cmp     r7, r0
+        bls     1b
+        mov     r0, #7                    @ every core has moved: free the old block
+        ldr     r2, [r9, #WH_RAW]
+        swi     XOS_Module
+        mov     r0, r8                    @ MWC$Workers = the new block
+        add     r1, r11, #MW_BUF
+        mov     r2, #16
+        swi     XOS_ConvertHex8
+        adrl    r0, str_var
+        add     r1, r11, #MW_BUF
+        mov     r2, #8
+        mov     r3, #0
+        mov     r4, #0
+        swi     XOS_SetVarVal
+        mov     r0, #2
+        str     r0, [r11, #MW_REUSED]
+        CLRV
+        pop     {r4-r10, pc}
+8:      ldr     r0, [r10, #SC_HOLD]
+        sub     r0, r0, #1
+        str     r0, [r10, #SC_HOLD]
+        adrl    r0, e_old
+9:      SETV
+        pop     {r4-r10, pc}
+
+@ Make a new worker block (header, image, scheduler, per-core data, stacks):
+@ MW_WB, MW_SC, MW_IMG point at it. Frame: +20 D2 base, +24 stacks, +28 image size
+build_block:
         push    {r4-r10, lr}
         sub     sp, sp, #64
         adrl    r0, wk_start
@@ -617,7 +701,7 @@ start_cores:
         add     r3, r3, #4096
         mov     r0, #6
         swi     XOS_Module
-        bvs     90f
+        bvs     99f
         mov     r5, r2                    @ raw block
         add     r10, r2, #4096
         sub     r10, r10, #1
@@ -716,6 +800,21 @@ start_cores:
         mcr     p15, 0, r0, c7, c1, 6     @ BPIALLIS
         dsb
         isb
+        add     sp, sp, #64
+        CLRV
+        pop     {r4-r10, pc}
+99:     add     sp, sp, #64
+        SETV
+        pop     {r4-r10, pc}
+
+@ Start the worker cores on a new worker block. Frame: [sp] l1log, +4 l1phys,
+@ +8 bplog, +12 bpphys, +16 entry, +40 error
+start_cores:
+        push    {r4-r10, lr}
+        sub     sp, sp, #64
+        bl      build_block
+        bvs     90f
+        ldr     r10, [r11, #MW_WB]
         @ bootstrap memory
         ldr     r12, [r11, #MW_SWIRAMA]
         orr     r12, r12, #0x20000
@@ -1290,6 +1389,16 @@ exit_h: ldr     r4, [r12, #TK_OLDEXIT]
         mov     r12, r5
         mov     pc, r4
 
+@ SC_REL++: a hold was released (idle cores look at the queue again). Corrupts r0, r1.
+bump_rel:
+        ldr     r0, [r11, #MW_SC]
+        ldr     r1, [r0, #SC_REL]
+        add     r1, r1, #1
+        str     r1, [r0, #SC_REL]
+        dsb
+        sev
+        bx      lr
+
 @ SC_GEN++ and invalidate every core's TLB (private tables changed).
 bump_gen:
         ldr     r0, [r11, #MW_SC]
@@ -1447,8 +1556,7 @@ refresh:
         ldr     r1, [r9, #TK_HOLD]
         bic     r1, r1, #2
         str     r1, [r9, #TK_HOLD]
-        dsb
-        sev
+        bl      bump_rel
         mov     r0, #0
         str     r0, [r11, #MW_INREF]
         CLRV
@@ -1818,6 +1926,9 @@ serve:  push    {r4-r10, lr}
 mod_swi:
         push    {lr}
         ldr     r12, [r12]
+        cmp     r12, #0
+        adrleq  r0, e_noinit
+        beq     2f
         mov     r10, r11
         mov     r11, r12
         cmp     r10, #13
@@ -1828,7 +1939,7 @@ mod_swi:
         blx     r12
         pop     {pc}
 1:      adrl    r0, e_badswi
-        SETV
+2:      SETV
         pop     {pc}
 swi_table:
         .word   swi_info - swi_table
@@ -2102,8 +2213,7 @@ swi_resume:
         ldr     r1, [r0, #TK_HOLD]
         bic     r1, r1, #1
         str     r1, [r0, #TK_HOLD]
-        dsb
-        sev
+        bl      bump_rel
 8:      mov     r0, #0
         CLRV
         pop     {pc}
@@ -2274,8 +2384,7 @@ s_safe: ldr     r2, [sp, #8]
         subs    r0, r0, #1
         movmi   r0, #0
         str     r0, [r10, #SC_HOLD]
-        dsb
-        sev
+        bl      bump_rel
         b       9b
 
 @ =========================================================================
@@ -2283,8 +2392,11 @@ s_safe: ldr     r2, [sp, #8]
 cmd_info:
         push    {r7-r11, lr}
         ldr     r11, [r12]
+        cmp     r11, #0
+        adrleq  r0, e_noinit
+        beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.01 test 5: "
+        PS      "MWC 0.01 test 6: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -2294,9 +2406,12 @@ cmd_info:
         ldr     r0, [r11, #MW_WB]
         bl      phex
         ldr     r0, [r11, #MW_REUSED]
-        cmp     r0, #0
-        beq     1f
+        cmp     r0, #1
+        bne     11f
         PS      " (cores started by an earlier load)"
+11:     cmp     r0, #2
+        bne     1f
+        PS      " (cores moved here from an older MWC)"
 1:      bl      pnl
         mov     r7, #1
 2:      ldr     r0, [r11, #MW_WB]
@@ -2321,6 +2436,9 @@ cmd_info:
         bl      pdec
         PS      ", waits for work "
         ldr     r0, [r8, #D2_WFES]
+        bl      pdec
+        PS      ", queue looks "
+        ldr     r0, [r8, #D2_POPS]
         bl      pdec
         PS      ", SWIs sent to core 0 "
         ldr     r0, [r8, #D2_FWDS]
@@ -2511,6 +2629,9 @@ cmd_info:
 cmd_kill:
         push    {r7-r11, lr}
         ldr     r11, [r12]
+        cmp     r11, #0
+        adrleq  r0, e_noinit
+        beq     cmd_err
         ldrb    r1, [r0]
         orr     r1, r1, #0x20
         cmp     r1, #'a'
@@ -2530,6 +2651,9 @@ cmd_kill:
         pop     {r7-r11, pc}
 9:      SETV
         pop     {r7-r11, pc}
+cmd_err:
+        SETV
+        pop     {r7-r11, pc}
 
 @ =========================================================================
 @ The worker image: copied into the worker block, run by the worker cores
@@ -2548,6 +2672,7 @@ wk_start:
         .word   sc_qremove - wk_start
         .word   sc_unlink_wait - wk_start
         .word   sc_unlink_fwd - wk_start
+        .word   wk_adopt - wk_start
 
 @ From stage 1, MMU on with the temporary table: r2 = stage 1 data
 @ (logical), r3 = this core's D2, r4 = the OS's TTBR0.
@@ -2562,9 +2687,18 @@ wk_entry:
         isb
         mov     r0, #5
         str     r0, [r2, #D1_PROG]
+        mov     r5, r2
+        b       wk_common
+
+@ From an older worker image (a reload of MWC): SVC mode, IRQs off, MMU on,
+@ r3 = this core's D2 in the new block.
+wk_adopt:
+        mov     r5, #0
+@ r3 = this core's D2, r5 = stage 1's progress word (0 when adopting).
+wk_common:
         mcr     p15, 0, r3, c13, c0, 4    @ TPIDRPRW = this core's data
         mov     r12, r3
-        str     r2, [r12, #D2_PROGLOG]
+        str     r5, [r12, #D2_PROGLOG]
         ldr     r0, [r12, #D2_STK_ABT]
         cps     #0x17
         mov     sp, r0
@@ -2579,6 +2713,9 @@ wk_entry:
         mov     sp, r0
         cps     #0x13
         ldr     sp, [r12, #D2_STK_SVC]
+        adr     r0, wk_vtab
+        mcr     p15, 0, r0, c12, c0, 0    @ VBAR: this image's vectors
+        isb
         mov     r0, #0xf00000
         mcr     p15, 0, r0, c1, c0, 2     @ CPACR: VFP/NEON
         isb
@@ -2598,7 +2735,6 @@ wk_entry:
         str     r0, [r12, #D2_CPSR]
         mov     r0, #0
         mcr     p15, 0, r0, c14, c2, 1    @ timer off
-        mov     r5, r2
         ldr     r0, [r12, #D2_TIMERDEV]   @ this core's timer PPI (banked: enabled here)
         ldr     r9, [r12, #D2_HALSB]
         ldr     r3, [r12, #D2_IRQEN]
@@ -2606,7 +2742,8 @@ wk_entry:
         mrc     p15, 0, r12, c13, c0, 4
         str     r0, [r12, #D2_ENRES]
         mov     r0, #6
-        str     r0, [r5, #D1_PROG]
+        cmp     r5, #0
+        strne   r0, [r5, #D1_PROG]
         movw    r0, #(MAGIC & 0xFFFF)
         movt    r0, #(MAGIC >> 16)
         str     r0, [r12, #D2_READY]
@@ -2627,14 +2764,42 @@ sched_idle:
         ldr     r1, [r12, #D2_CORE]
         add     r1, r10, r1, lsl #2
         str     r0, [r1, #SC_CUR]
-1:      bl      pop
+1:      ldr     r1, [r10, #SC_MOVETO]     @ a newer MWC wants this core
+        cmp     r1, #0
+        bne     rehome
+        ldr     r1, [r10, #SC_HOLD]       @ look without the lock first: taking
+        cmp     r1, #0                    @ it (LDREX/STREX) sets the event
+        bne     3f                        @ register, so WFE wouldn't sleep
+        ldr     r1, [r10, #SC_HEAD]
+        ldr     r2, [r10, #SC_TAIL]
+        cmp     r1, r2
+        beq     3f
+        ldr     r1, [r10, #SC_PUSHES]     @ anything new since our last look?
+        ldr     r2, [r10, #SC_REL]
+        ldr     r3, [r12, #D2_SEENP]
+        ldr     r4, [r12, #D2_SEENR]
+        cmp     r1, r3
+        cmpeq   r2, r4
+        beq     3f
+        str     r1, [r12, #D2_SEENP]
+        str     r2, [r12, #D2_SEENR]
+        bl      pop
         cmp     r0, #0
         bne     run
-        ldr     r1, [r12, #D2_WFES]
+3:      ldr     r1, [r12, #D2_WFES]
         add     r1, r1, #1
         str     r1, [r12, #D2_WFES]
         wfe
         b       1b
+
+@ Move to a newer worker block (r1): its image adopts this core.
+rehome: ldr     r2, [r12, #D2_CORE]
+        add     r3, r1, #WH_D2
+        ldr     r3, [r3, r2, lsl #2]
+        ldr     r4, [r1, #WH_IMG]
+        ldr     r5, [r4, #IMG_ADOPT]
+        add     r5, r4, r5
+        bx      r5
 
 @ r0 = TCB (state 1). Install it and drop to user mode.
 run:    str     r0, [r12, #D2_CUR]
@@ -2728,6 +2893,9 @@ setttb: cmp     r1, #0
 @ over 4 times. Threads of a held task stay where they are. r12 = D2,
 @ r10 = SC -> r0 = TCB (now running here) or 0. Keeps r4-r12.
 pop:    push    {r4-r9, lr}
+        ldr     r0, [r12, #D2_POPS]
+        add     r0, r0, #1
+        str     r0, [r12, #D2_POPS]
         bl      sc_lock
         ldr     r5, [r12, #D2_CORE]
         ldr     r0, [r10, #SC_HOLD]
