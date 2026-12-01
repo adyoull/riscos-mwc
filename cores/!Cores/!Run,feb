@@ -1,5 +1,5 @@
 | !Cores: what the cores are doing (MWC)
 Set Cores$Dir <Obey$Dir>
 IconSprites <Cores$Dir>.!Sprites
-WimpSlot -min 5120K -max 5120K
+WimpSlot -min 3600K -max 3600K
 Run <Cores$Dir>.!RunImage
