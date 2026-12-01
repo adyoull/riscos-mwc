@@ -1,0 +1,4 @@
+Set Reel$Log SDFS::ePic.$.Test.MWC.C4.Li10801
+Unset Reel$NoOverlay
+Set Reel$NoMWC 1
+Run SDFS::ePic.$.Test.MWC.R151.!Reel SDFS::ePic.$.Test.MWC.C4.h264_1080i25/ts

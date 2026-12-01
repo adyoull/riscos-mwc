@@ -1,0 +1,34 @@
+   0.00 Reel log (built Dec  1 2026 18:31:44), times in seconds
+   0.00 module SharedSound: Shared Sound 1.20 (18 Jun 2016)
+   0.00 module StreamManager: StreamManager 0.03 (01 Apr 2004)
+   0.00 module SharedSoundBuffer: SharedSoundBuffer 0.07 (01 Apr 2004)
+   0.00 module SharedUnixLibrary: SharedUnixLibrary 1.16 (3 Apr 2020) (C) UnixLib Developers, 2001-2020
+   0.00 module PThreadTicker: PThreadTicker 0.04 (08 Nov 2026) riscos-unixlib
+   0.00 module VFPSupport: VFPSupport 0.18 (24 Nov 2021)
+   0.00 REELCORE_AUDIO = (not set)
+   0.00 SDL_AUDIODRIVER = (not set)
+   0.01 screen 1920x1200 pixels (3840x2400 OS units), 32 bpp, TBGR
+   0.10 playlist: 1 of 1
+   0.10 open SDFS::ePic.$.Test.MWC.C4.h264_1080p30/mp4
+   0.11 Reinit context to 1920x1088, pix_fmt: yuv420p
+   0.17 reelcore: index: 300 entries for the video, to 10 s
+   0.17 subtitles: none beside h264_1080p30/mp4 (named h264_1080p30/..., or in Subs)
+   0.17 playing: h264 1920x1080, 30 fps; no sound; mov,mp4,m4a,3gp,3g2,mj2; 10.0 s
+   0.17 window 2880x1684 OS units
+   0.18 Reinit context to 1920x1088, pix_fmt: yuv420p
+   0.44 overlay: Reel$NoOverlay set
+   0.52 reelcore: decoding too slowly (31.7 ms a picture of 33.3, -0.05 s behind): deblocking off
+   1.20 pos 0.73 clock 0.76 (timer), 2 pictures and 0 packets (0 KB) waiting, 0 late, 0 skip spells, 0 late skips, 0 clock slips; video: 27 packets given, 0 out of order, pictures at 0.77-0.80; no sound; 28 nulls, 23 pictures in 1.03 s, asleep 0%; ms a picture: decode 25.4 (ARM), convert 10.9 (to 1440x810), draw 14.8, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+   2.23 pos 1.73 clock 1.79 (timer), 0 pictures and 0 packets (0 KB) waiting, 0 late, 0 skip spells, 0 late skips, 0 clock slips; video: 55 packets given, 0 out of order; no sound; 32 nulls, 30 pictures in 1.03 s, asleep 0%; ms a picture: decode 19.7 (ARM), convert 10.8 (to 1440x810), draw 13.0, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+   3.26 pos 2.70 clock 2.82 (timer), 0 pictures and 0 packets (0 KB) waiting, 0 late, 0 skip spells, 2 late skips, 0 clock slips; video: 84 packets given, 0 out of order; no sound; 29 nulls, 27 pictures in 1.03 s, asleep 0%; ms a picture: decode 21.5 (ARM), convert 10.8 (to 1440x810), draw 14.8, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+   4.27 pos 3.73 clock 3.83 (timer), 0 pictures and 0 packets (0 KB) waiting, 0 late, 0 skip spells, 7 late skips, 0 clock slips; video: 115 packets given, 0 out of order; no sound; 31 nulls, 26 pictures in 1.01 s, asleep 0%; ms a picture: decode 21.8 (ARM), convert 10.8 (to 1440x810), draw 14.2, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+   5.28 pos 4.73 clock 4.84 (timer), 0 pictures and 0 packets (0 KB) waiting, 0 late, 0 skip spells, 10 late skips, 0 clock slips; video: 145 packets given, 0 out of order; no sound; 30 nulls, 27 pictures in 1.01 s, asleep 0%; ms a picture: decode 20.5 (ARM), convert 10.8 (to 1440x810), draw 12.2, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+   6.31 pos 5.77 clock 5.87 (timer), 0 pictures and 0 packets (0 KB) waiting, 0 late, 0 skip spells, 13 late skips, 0 clock slips; video: 176 packets given, 0 out of order; no sound; 31 nulls, 28 pictures in 1.03 s, asleep 0%; ms a picture: decode 19.9 (ARM), convert 10.8 (to 1440x810), draw 13.2, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+   7.34 pos 6.77 clock 6.90 (timer), 0 pictures and 0 packets (0 KB) waiting, 0 late, 0 skip spells, 15 late skips, 0 clock slips; video: 206 packets given, 0 out of order; no sound; 30 nulls, 28 pictures in 1.03 s, asleep 0%; ms a picture: decode 20.0 (ARM), convert 10.8 (to 1440x810), draw 13.2, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+   8.34 pos 7.77 clock 7.89 (timer), 0 pictures and 0 packets (0 KB) waiting, 0 late, 0 skip spells, 20 late skips, 0 clock slips; video: 236 packets given, 0 out of order; no sound; 30 nulls, 25 pictures in 1.00 s, asleep 0%; ms a picture: decode 22.0 (ARM), convert 10.8 (to 1440x810), draw 15.2, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+   9.37 pos 8.80 clock 8.93 (timer), 0 pictures and 0 packets (0 KB) waiting, 0 late, 0 skip spells, 25 late skips, 0 clock slips; video: 267 packets given, 0 out of order; no sound; 31 nulls, 26 pictures in 1.03 s, asleep 0%; ms a picture: decode 22.3 (ARM), convert 10.9 (to 1440x810), draw 14.6, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+  10.40 pos 9.77 clock 9.96 (timer), 0 pictures and 0 packets (0 KB) waiting, 0 late, 0 skip spells, 33 late skips, 0 clock slips; video: 296 packets given, 0 out of order; no sound; 29 nulls, 22 pictures in 1.03 s, asleep 0%; ms a picture: decode 27.9 (ARM), convert 11.1 (to 1440x810), draw 12.7, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+  10.61 end of the file
+  24.15 close: pos 9.97 clock 23.71 (timer), 0 pictures and 0 packets (0 KB) waiting, 1 late, 0 skip spells, 33 late skips, 0 clock slips; video: 300 packets given, 0 out of order; no sound
+  24.19 Statistics: 10231566 bytes read, 2 seeks
+  24.19 quit

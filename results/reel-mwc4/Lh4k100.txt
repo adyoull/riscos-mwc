@@ -1,0 +1,105 @@
+   0.00 Reel log (built Dec  1 2026 18:31:44), times in seconds
+   0.00 module SharedSound: Shared Sound 1.20 (18 Jun 2016)
+   0.00 module StreamManager: StreamManager 0.03 (01 Apr 2004)
+   0.00 module SharedSoundBuffer: SharedSoundBuffer 0.07 (01 Apr 2004)
+   0.00 module SharedUnixLibrary: SharedUnixLibrary 1.16 (3 Apr 2020) (C) UnixLib Developers, 2001-2020
+   0.00 module PThreadTicker: PThreadTicker 0.04 (08 Nov 2026) riscos-unixlib
+   0.00 module VFPSupport: VFPSupport 0.18 (24 Nov 2021)
+   0.00 REELCORE_AUDIO = (not set)
+   0.01 SDL_AUDIODRIVER = (not set)
+   0.01 screen 1920x1200 pixels (3840x2400 OS units), 32 bpp, TBGR
+   0.10 playlist: 1 of 1
+   0.10 open SDFS::ePic.$.Test.MWC.C4.hevc10_2160p60/mp4
+   0.43 hevcdec 0.1.18 open, frames 3840x2160 10-bit, pipelined
+   0.43 reelcore: HEVC decoded by the Pi 4's HEVC block (hevc_hwdec)
+   0.43 reelcore: index: 600 entries for the video, to 10 s
+   0.43 subtitles: none beside hevc10_2160p60/mp4 (named hevc10_2160p60/..., or in Subs)
+   0.43 playing: hevc 3840x2160, 60 fps; no sound; mov,mp4,m4a,3gp,3g2,mj2; 10.0 s
+   0.43 window 2880x1684 OS units
+   3.47 overlay: YV12 1920x1080, BT.709 video range, 3 buffers, Basic, scales 1x1 to 4096x4096
+   3.47 overlay: 1440x810 pixels at 0,0 in window &20191b79
+   3.48 overlay: showing
+   3.48 pos 0.00 clock 0.02 (timer), 5 pictures and 0 packets (0 KB) waiting, 0 late, 0 skip spells, 0 late skips, 0 clock slips; video: 7 packets given, 0 out of order, pictures at 0.02-0.08; no sound; 1 nulls, 1 pictures in 3.05 s, asleep 0%; ms a picture: decode 494.2 (HEVC block), convert 16.6 (to 1920x1080), draw 20.0, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+   3.60 reelcore: the HEVC block behind: not given non-reference pictures
+   4.10 reelcore: 0.20 s behind with nothing in hand: the clock moved back
+   4.10 reelcore: the HEVC block caught up: given every picture
+   4.66 pos 0.48 clock 0.86 (timer), 0 pictures and 0 packets (0 KB) waiting, 3 late, 1 skip spells, 0 late skips, 1 clock slips; video: 31 packets given, 0 out of order; no sound; 3612 nulls, 26 pictures in 1.18 s, asleep 0%; ms a picture: decode 22.7 (HEVC block), convert 45.1 (to 1920x1080), draw 4.0, deinterlace 0.0; overlay: 6 waited for a refresh, 1 replaced
+   4.67   HEVC block: 3584 pictures left a moment (not done when due), 1 conversions waited (2 cs), 29 frames cleaned (6 cs), 0 non-reference pictures skipped (behind)
+   4.67   HEVC block: converted 3 with it busy (25.4 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 545 ms giving it packets
+   4.67 reelcore: the HEVC block behind: not given non-reference pictures
+   5.88 pos 1.02 clock 2.08 (timer), 0 pictures and 0 packets (0 KB) waiting, 3 late, skipping non-reference frames, 2 skip spells, 0 late skips, 1 clock slips; video: 66 packets given, 0 out of order; no sound; 35 nulls, 28 pictures in 1.21 s, asleep 0%; ms a picture: decode 19.4 (HEVC block), convert 33.8 (to 1920x1080), draw 18.0, deinterlace 0.0; overlay: 8 waited for a refresh, 8 replaced
+   5.88   HEVC block: 0 pictures left a moment (not done when due), 11 conversions waited (18 cs), 20 frames cleaned (1 cs), 0 non-reference pictures skipped (behind)
+   5.88   HEVC block: converted 11 with it busy (32.4 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 543 ms giving it packets
+   7.10 pos 1.02 clock 3.30 (timer), 0 pictures and 0 packets (0 KB) waiting, 3 late, skipping non-reference frames, 2 skip spells, 0 late skips, 1 clock slips; video: 87 packets given, 0 out of order; no sound; 21 nulls, 0 pictures in 1.22 s, asleep 0%; ms a picture: decode 0.0 (HEVC block), convert 0.0 (to 1920x1080), draw 0.0, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+   7.10   HEVC block: 0 pictures left a moment (not done when due), 0 conversions waited (0 cs), 0 frames cleaned (0 cs), 0 non-reference pictures skipped (behind)
+   7.10   HEVC block: converted 0 with it busy (0.0 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 1107 ms giving it packets
+   8.37 pos 1.02 clock 4.57 (timer), 0 pictures and 0 packets (0 KB) waiting, 3 late, skipping non-reference frames, 2 skip spells, 0 late skips, 1 clock slips; video: 111 packets given, 0 out of order; no sound; 24 nulls, 0 pictures in 1.27 s, asleep 0%; ms a picture: decode 0.0 (HEVC block), convert 0.0 (to 1920x1080), draw 0.0, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+   8.37   HEVC block: 0 pictures left a moment (not done when due), 0 conversions waited (0 cs), 0 frames cleaned (0 cs), 0 non-reference pictures skipped (behind)
+   8.37   HEVC block: converted 0 with it busy (0.0 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 1141 ms giving it packets
+   9.12 reelcore: 4.30 s behind with nothing in hand: the clock moved back
+   9.12 reelcore: the HEVC block caught up: given every picture
+   9.64 pos 1.08 clock 1.46 (timer), 2 pictures and 0 packets (0 KB) waiting, 3 late, 2 skip spells, 0 late skips, 2 clock slips; video: 135 packets given, 0 out of order, pictures at 2.20-2.22; no sound; 24 nulls, 1 pictures in 1.28 s, asleep 0%; ms a picture: decode 382.0 (HEVC block), convert 2.2 (to 1920x1080), draw 0.0, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+  10.57 reelcore: the HEVC block behind: not given non-reference pictures
+  10.65 pos 2.40 clock 2.46 (timer), 0 pictures and 0 packets (0 KB) waiting, 3 late, skipping non-reference frames, 3 skip spells, 0 late skips, 2 clock slips; video: 146 packets given, 0 out of order; no sound; 1505 nulls, 13 pictures in 1.01 s, asleep 19%; ms a picture: decode 48.4 (HEVC block), convert 4.2 (to 1920x1080), draw 1.8, deinterlace 0.0; overlay: 2 waited for a refresh, 1 replaced
+  11.67 pos 3.13 clock 3.49 (timer), 0 pictures and 0 packets (0 KB) waiting, 3 late, skipping non-reference frames, 3 skip spells, 0 late skips, 2 clock slips; video: 190 packets given, 0 out of order; no sound; 5146 nulls, 44 pictures in 1.02 s, asleep 0%; ms a picture: decode 1.2 (HEVC block), convert 32.3 (to 1920x1080), draw 9.2, deinterlace 0.0; overlay: 10 waited for a refresh, 7 replaced
+  11.67   HEVC block: 5102 pictures left a moment (not done when due), 19 conversions waited (32 cs), 100 frames cleaned (12 cs), 0 non-reference pictures skipped (behind)
+  11.68   HEVC block: converted 10 with it busy (26.8 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 53 ms giving it packets
+  12.89 pos 3.67 clock 4.70 (timer), 0 pictures and 0 packets (0 KB) waiting, 3 late, skipping non-reference frames, 3 skip spells, 0 late skips, 2 clock slips; video: 224 packets given, 0 out of order; no sound; 34 nulls, 31 pictures in 1.21 s, asleep 0%; ms a picture: decode 17.1 (HEVC block), convert 33.7 (to 1920x1080), draw 16.8, deinterlace 0.0; overlay: 9 waited for a refresh, 9 replaced
+  12.89   HEVC block: 0 pictures left a moment (not done when due), 11 conversions waited (19 cs), 22 frames cleaned (2 cs), 0 non-reference pictures skipped (behind)
+  12.89   HEVC block: converted 11 with it busy (31.9 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 531 ms giving it packets
+  13.94 pos 3.67 clock 5.76 (timer), 0 pictures and 0 packets (0 KB) waiting, 3 late, skipping non-reference frames, 3 skip spells, 0 late skips, 2 clock slips; video: 231 packets given, 0 out of order; no sound; 7 nulls, 0 pictures in 1.05 s, asleep 0%; ms a picture: decode 0.0 (HEVC block), convert 0.0 (to 1920x1080), draw 0.0, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+  13.94   HEVC block: 0 pictures left a moment (not done when due), 0 conversions waited (0 cs), 0 frames cleaned (0 cs), 0 non-reference pictures skipped (behind)
+  13.94   HEVC block: converted 0 with it busy (0.0 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 1010 ms giving it packets
+  14.59 reelcore: 2.74 s behind with nothing in hand: the clock moved back
+  14.60 reelcore: the HEVC block caught up: given every picture
+  15.14 pos 4.05 clock 4.11 (timer), 3 pictures and 0 packets (0 KB) waiting, 5 late, 3 skip spells, 0 late skips, 3 clock slips; video: 248 packets given, 0 out of order, pictures at 4.07-4.10; no sound; 17 nulls, 0 pictures in 1.19 s, asleep 0%; ms a picture: decode 217.3 (HEVC block), convert 0.0 (to 1920x1080), draw 0.0, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+  15.14   HEVC block: 1 pictures left a moment (not done when due), 0 conversions waited (0 cs), 2 frames cleaned (0 cs), 0 non-reference pictures skipped (behind)
+  15.14   HEVC block: converted 0 with it busy (0.0 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 1086 ms giving it packets
+  15.19 reelcore: the HEVC block behind: not given non-reference pictures
+  16.13 pos 4.77 clock 5.11 (timer), 0 pictures and 0 packets (0 KB) waiting, 7 late, skipping non-reference frames, 4 skip spells, 0 late skips, 3 clock slips; video: 288 packets given, 0 out of order; no sound; 6331 nulls, 41 pictures in 1.01 s, asleep 0%; ms a picture: decode 1.2 (HEVC block), convert 33.3 (to 1920x1080), draw 6.9, deinterlace 0.0; overlay: 7 waited for a refresh, 6 replaced
+  17.38 pos 5.32 clock 6.35 (timer), 0 pictures and 0 packets (0 KB) waiting, 7 late, skipping non-reference frames, 4 skip spells, 0 late skips, 3 clock slips; video: 323 packets given, 0 out of order; no sound; 35 nulls, 33 pictures in 1.24 s, asleep 0%; ms a picture: decode 16.1 (HEVC block), convert 32.7 (to 1920x1080), draw 16.5, deinterlace 0.0; overlay: 10 waited for a refresh, 10 replaced
+  17.38   HEVC block: 0 pictures left a moment (not done when due), 48 conversions waited (80 cs), 183 frames cleaned (20 cs), 0 non-reference pictures skipped (behind)
+  17.38   HEVC block: converted 12 with it busy (31.1 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 531 ms giving it packets
+  18.53 pos 5.32 clock 7.50 (timer), 0 pictures and 0 packets (0 KB) waiting, 7 late, skipping non-reference frames, 4 skip spells, 0 late skips, 3 clock slips; video: 339 packets given, 0 out of order; no sound; 16 nulls, 0 pictures in 1.15 s, asleep 0%; ms a picture: decode 0.0 (HEVC block), convert 0.0 (to 1920x1080), draw 0.0, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+  18.53   HEVC block: 0 pictures left a moment (not done when due), 0 conversions waited (0 cs), 0 frames cleaned (0 cs), 0 non-reference pictures skipped (behind)
+  18.53   HEVC block: converted 0 with it busy (0.0 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 1066 ms giving it packets
+  19.79 pos 5.32 clock 8.77 (timer), 0 pictures and 0 packets (0 KB) waiting, 7 late, skipping non-reference frames, 4 skip spells, 0 late skips, 3 clock slips; video: 363 packets given, 0 out of order; no sound; 24 nulls, 0 pictures in 1.26 s, asleep 0%; ms a picture: decode 0.0 (HEVC block), convert 0.0 (to 1920x1080), draw 0.0, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+  19.79   HEVC block: 0 pictures left a moment (not done when due), 0 conversions waited (0 cs), 0 frames cleaned (0 cs), 0 non-reference pictures skipped (behind)
+  19.79   HEVC block: converted 0 with it busy (0.0 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 1147 ms giving it packets
+  19.81 reelcore: 3.47 s behind with nothing in hand: the clock moved back
+  19.82 reelcore: the HEVC block caught up: given every picture
+  20.80 pos 6.17 clock 6.21 (timer), 0 pictures and 0 packets (0 KB) waiting, 7 late, 4 skip spells, 0 late skips, 4 clock slips; video: 372 packets given, 0 out of order; no sound; 17 nulls, 9 pictures in 1.02 s, asleep 27%; ms a picture: decode 60.6 (HEVC block), convert 3.8 (to 1920x1080), draw 4.4, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+  20.81 reelcore: the HEVC block behind: not given non-reference pictures
+  21.81 pos 6.87 clock 7.22 (timer), 0 pictures and 0 packets (0 KB) waiting, 7 late, skipping non-reference frames, 5 skip spells, 0 late skips, 4 clock slips; video: 414 packets given, 0 out of order; no sound; 5797 nulls, 42 pictures in 1.01 s, asleep 0%; ms a picture: decode 1.2 (HEVC block), convert 27.5 (to 1920x1080), draw 6.4, deinterlace 0.0; overlay: 4 waited for a refresh, 3 replaced
+  22.94 pos 7.32 clock 8.34 (timer), 0 pictures and 0 packets (0 KB) waiting, 7 late, skipping non-reference frames, 5 skip spells, 0 late skips, 4 clock slips; video: 441 packets given, 0 out of order; no sound; 27 nulls, 26 pictures in 1.12 s, asleep 0%; ms a picture: decode 20.2 (HEVC block), convert 34.6 (to 1920x1080), draw 19.4, deinterlace 0.0; overlay: 8 waited for a refresh, 8 replaced
+  22.94   HEVC block: 0 pictures left a moment (not done when due), 64 conversions waited (105 cs), 249 frames cleaned (24 cs), 0 non-reference pictures skipped (behind)
+  22.94   HEVC block: converted 10 with it busy (33.1 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 525 ms giving it packets
+  24.00 pos 7.32 clock 9.41 (timer), 0 pictures and 0 packets (0 KB) waiting, 7 late, skipping non-reference frames, 5 skip spells, 0 late skips, 4 clock slips; video: 447 packets given, 0 out of order; no sound; 6 nulls, 0 pictures in 1.06 s, asleep 0%; ms a picture: decode 0.0 (HEVC block), convert 0.0 (to 1920x1080), draw 0.0, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+  24.00   HEVC block: 0 pictures left a moment (not done when due), 0 conversions waited (0 cs), 0 frames cleaned (0 cs), 0 non-reference pictures skipped (behind)
+  24.00   HEVC block: converted 0 with it busy (0.0 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 1002 ms giving it packets
+  25.32 pos 7.32 clock 10.72 (timer), 0 pictures and 0 packets (0 KB) waiting, 7 late, skipping non-reference frames, 5 skip spells, 0 late skips, 4 clock slips; video: 471 packets given, 0 out of order; no sound; 24 nulls, 0 pictures in 1.31 s, asleep 0%; ms a picture: decode 0.0 (HEVC block), convert 0.0 (to 1920x1080), draw 0.0, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+  25.32   HEVC block: 0 pictures left a moment (not done when due), 0 conversions waited (0 cs), 0 frames cleaned (0 cs), 0 non-reference pictures skipped (behind)
+  25.32   HEVC block: converted 0 with it busy (0.0 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 1160 ms giving it packets
+  25.34 reelcore: 3.42 s behind with nothing in hand: the clock moved back
+  25.35 reelcore: the HEVC block caught up: given every picture
+  26.58 pos 7.97 clock 8.43 (timer), 0 pictures and 0 packets (0 KB) waiting, 12 late, 5 skip spells, 0 late skips, 5 clock slips; video: 480 packets given, 0 out of order; no sound; 152 nulls, 4 pictures in 1.27 s, asleep 7%; ms a picture: decode 112.5 (HEVC block), convert 71.0 (to 1920x1080), draw 12.5, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+  26.58   HEVC block: 0 pictures left a moment (not done when due), 1 conversions waited (4 cs), 6 frames cleaned (3 cs), 0 non-reference pictures skipped (behind)
+  26.58   HEVC block: converted 1 with it busy (54.3 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 1012 ms giving it packets
+  26.59 reelcore: the HEVC block behind: not given non-reference pictures
+  27.86 pos 8.13 clock 9.71 (timer), 0 pictures and 0 packets (0 KB) waiting, 12 late, skipping non-reference frames, 6 skip spells, 0 late skips, 5 clock slips; video: 495 packets given, 0 out of order; no sound; 15 nulls, 9 pictures in 1.27 s, asleep 0%; ms a picture: decode 114.7 (HEVC block), convert 33.7 (to 1920x1080), draw 20.0, deinterlace 0.0; overlay: 4 waited for a refresh, 4 replaced
+  27.86   HEVC block: 0 pictures left a moment (not done when due), 3 conversions waited (4 cs), 5 frames cleaned (2 cs), 0 non-reference pictures skipped (behind)
+  27.86   HEVC block: converted 3 with it busy (32.5 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 1032 ms giving it packets
+  29.12 pos 8.13 clock 10.97 (timer), 0 pictures and 0 packets (0 KB) waiting, 12 late, skipping non-reference frames, 6 skip spells, 0 late skips, 5 clock slips; video: 519 packets given, 0 out of order; no sound; 24 nulls, 0 pictures in 1.27 s, asleep 0%; ms a picture: decode 0.0 (HEVC block), convert 0.0 (to 1920x1080), draw 0.0, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+  29.12   HEVC block: 0 pictures left a moment (not done when due), 0 conversions waited (0 cs), 0 frames cleaned (0 cs), 0 non-reference pictures skipped (behind)
+  29.12   HEVC block: converted 0 with it busy (0.0 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 1140 ms giving it packets
+  30.41 pos 8.13 clock 12.26 (timer), 0 pictures and 0 packets (0 KB) waiting, 12 late, skipping non-reference frames, 6 skip spells, 0 late skips, 5 clock slips; video: 543 packets given, 0 out of order; no sound; 24 nulls, 0 pictures in 1.29 s, asleep 0%; ms a picture: decode 0.0 (HEVC block), convert 0.0 (to 1920x1080), draw 0.0, deinterlace 0.0; overlay: 0 waited for a refresh, 0 replaced
+  30.41   HEVC block: 0 pictures left a moment (not done when due), 0 conversions waited (0 cs), 0 frames cleaned (0 cs), 0 non-reference pictures skipped (behind)
+  30.41   HEVC block: converted 0 with it busy (0.0 ms each), 0 with it idle (0.0 ms); the panel's rectangle 0.0 ms a picture; 1153 ms giving it packets
+  30.43 reelcore: 4.14 s behind with nothing in hand: the clock moved back
+  30.44 reelcore: the HEVC block caught up: given every picture
+  31.20 close: pos 8.15 clock 8.77 (timer), 6 pictures and 0 packets (0 KB) waiting, 12 late, 6 skip spells, 0 late skips, 6 clock slips; video: 550 packets given, 0 out of order, pictures at 9.05-9.13; no sound
+  31.20 remembered 8.2 s for SDFS::ePic.$.Test.MWC.C4.hevc10_2160p60/mp4
+  31.20 overlay: destroyed
+  31.20 222 late pictures decoded but not converted (drop_before)
+  31.31 Statistics: 45761571 bytes read, 2 seeks
+  31.31 quit
