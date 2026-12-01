@@ -47,6 +47,7 @@ WHEN "cost" : PROCcost
 WHEN "rechain" : PROCrechain
 WHEN "notmine" : PROCnotmine
 WHEN "newapp" : PROCnewapp
+WHEN "load" : PROCload
 OTHERWISE : PROCp("unknown mode "+m$) : ok%=FALSE
 ENDCASE
 PROCp(FNok(ok%)+": "+m$)
@@ -94,6 +95,15 @@ IF fk%=0 THEN =""
 DEF PROCplain
 sh%!292=0 : PROCstart(nw%)
 PROCwait(60)
+PROCstopcheck
+ENDPROC
+
+REM load: two writers for 8 s, then a third for 8 s (to watch in !Cores)
+DEF PROCload
+sh%!292=0 : PROCstart(2)
+PROCwait(800)
+SYS "MWC_ThreadCreate",entry%,ag%(2),ag%(2)!28,0,2 TO h%(2)
+PROCwait(800)
 PROCstopcheck
 ENDPROC
 

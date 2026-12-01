@@ -1,8 +1,11 @@
-# MWC interface, level 1 (frozen 2026-12-01; exit-handler rule tightened the same day at UnixLib's request)
+# MWC interface, level 2 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; level 2, two read-only SWIs, added the same day in MWC 0.03)
 
-The contract between MWC and its clients (UnixLib first). Implemented by MWC
-0.02 (worker build 7) and tested on a Pi 4. Additions after this get a
-higher interface level (`MWC_Info` r8); nothing below changes meaning.
+The contract between MWC and its clients (UnixLib first). Level 1 was
+implemented by MWC 0.02 (worker build 7). Level 2 adds `MWC_ReadStats` and
+`MWC_EnumThreads` for monitors such as !Cores; it's implemented by MWC 0.03
+(worker build 8). Both are tested on a Pi 4. Additions get a higher interface
+level (`MWC_Info` r8); nothing in level 1 changes meaning, and a level-1 client
+needs no change for level 2.
 
 ## SWI numbers
 SWIs are fixed by **offset** in MWC's chunk. The chunk isn't allocated yet
@@ -27,6 +30,8 @@ code that runs on an aux thread, use the X form (chunk + offset + &20000).
 | 12 | MWC_Refresh | core 0 |
 | 13 | MWC_SetFaultWord | core 0 |
 | 14 | MWC_ReadCounter | core 0 (aux threads read CNTVCT themselves) |
+| 15 | MWC_ReadStats (level 2) | core 0 |
+| 16 | MWC_EnumThreads (level 2) | core 0 |
 
 "Aux" means a thread made by `MWC_ThreadCreate`, running on a worker core.
 "Core 0" means the task's own (main or UnixLib-scheduled) threads.
@@ -41,11 +46,11 @@ Every MWC SWI keeps every register it doesn't return (r1–r3 included), as
 RISC OS SWIs do. (0.01 changed r1–r3 in some core-0 SWIs: fixed in 0.02.)
 
 ## The SWIs
-**MWC_Info** → r0 module version (1 = 0.01, 2 = 0.02), r1 worker cores, r2 counter
+**MWC_Info** → r0 module version (1 = 0.01, 2 = 0.02, 3 = 0.03), r1 worker cores, r2 counter
 frequency (Hz), r3/r4 the counter at MWC's start (low, high), r5
 `OS_ReadMonotonicTime` at the same moment (cs), r6 the thread-pointer
 register (0 = TPIDRURO; 1 = TPIDRURW, reserved for RISC OS on Linux), r7 SWI
-chunk base, r8 interface level (1).
+chunk base, r8 interface level (1 in 0.02; 2 from 0.03).
 
 **MWC_ThreadCreate**
 - **In:**
@@ -115,6 +120,53 @@ thread in state 5 (more than one may have faulted).
 
 **MWC_ReadCounter** → r0/r1 the counter (CNTVCT) as the aux threads read it.
 Pair it with your own clock to map counter ticks to your monotonic time.
+
+## Level 2: statistics (MWC 0.03)
+Check `MWC_Info` r8 ≥ 2 before calling these. Both are read-only and take no
+lock, so a figure may be a moment out of step with another; neither changes
+anything.
+
+**MWC_ReadStats**
+- **In:** r0 buffer, r1 its size in bytes.
+- **Out:** r0 the size needed, 80 + 32 × worker cores. The buffer is filled only when it's big enough; otherwise it's untouched.
+- **Header words:**
+  - 0 interface level;
+  - 1 worker cores;
+  - 2 counter frequency (Hz);
+  - 3/4 the counter now (low, high);
+  - 5 live threads;
+  - 6 threads created;
+  - 7 finished, 8 killed, 9 faulted;
+  - 10 futex sleeps, 11 futex wakes, 12 futex timeouts;
+  - 13 SWIs sent to core 0, 14 SWIs served on core 0;
+  - 15 tasks with threads;
+  - 16–19 reserved (0).
+- **Counts:** all counts are since MWC loaded and wrap at 2^32.
+- **Per worker core:** 8 words each, from byte 80, core 1 first:
+  - 0 flags: bit 0, running a thread; bit 1, the core is stopped (a core fault);
+  - 1 the thread on it (0: none);
+  - 2/3 its busy time (counter ticks, low, high): the time it has spent running threads;
+  - 4 threads run;
+  - 5 timer ticks;
+  - 6 SWIs it sent to core 0;
+  - 7 thread faults.
+- **Load:** a core's load over an interval is the change in its busy time divided by the change in the counter. Core 0's load isn't measured.
+
+**MWC_EnumThreads**
+- **In:** r0 0 for the first thread, or the handle the previous call returned.
+- **Out:**
+  - r0 the next handle (0: no more);
+  - r1 its task's identity;
+  - r2 the task's Wimp handle (0: not a Wimp task);
+  - r3 its state (see below);
+  - r4 the core it last ran on (−1: not yet);
+  - r5/r6 its time on a core (counter ticks, low, high);
+  - r7 moves between cores;
+  - r8 time slices.
+- **What it lists:** every thread not yet freed, finished ones included.
+- **Errors:** an r0 that's no longer a thread (it was freed between calls) is an error ("no such thread"); start again from 0.
+- **Registers:** r1–r8 are outputs, so they're changed even at the end of the list.
+- **Task names:** `TaskManager_TaskNameFromHandle` on r2 names the task.
 
 ## Thread states and fault kinds
 States:

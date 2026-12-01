@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      7                @ test build number (worker image)
-        .equ VERSION,    2                @ 0.02
+        .equ BUILD,      8                @ test build number (worker image)
+        .equ VERSION,    3                @ 0.03
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -174,6 +174,10 @@
         .equ D2_SEENP,   172              @ SC_PUSHES and SC_REL at this core's last look
         .equ D2_SEENR,   176
         .equ D2_POPS,    180              @ looks at the run queue (lock taken)
+        .equ D2_RUNSTLO, 184              @ counter when the current thread started (0: none)
+        .equ D2_RUNSTHI, 188
+        .equ D2_BUSYLO,  192              @ time spent running threads (counter ticks)
+        .equ D2_BUSYHI,  196
         .equ D2_SIZE,    256
         .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
 
@@ -203,6 +207,8 @@
         .equ T_DLLO,     416    @ futex wait deadline (CNTVCT), 0 = none
         .equ T_DLHI,     420
         .equ T_TPRW,     424    @ the thread's TPIDRURW (user-writable: saved per thread)
+        .equ T_TIMELO,   428    @ time on a core (counter ticks)
+        .equ T_TIMEHI,   432
         .equ T_SIZE,     448
         .equ TMAGIC,     0x5443574D       @ "MWCT"
 
@@ -298,7 +304,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.02 (01 Dec 2026)"
+        .asciz  "MWC\t\t0.03 (01 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -316,6 +322,8 @@ mod_swinames:
         .asciz  "Refresh"
         .asciz  "SetFaultWord"
         .asciz  "ReadCounter"
+        .asciz  "ReadStats"
+        .asciz  "EnumThreads"
         .byte   0
         .balign 4
 mod_cmds:
@@ -1972,7 +1980,7 @@ mod_swi:
         beq     2f
         mov     r10, r11
         mov     r11, r12
-        cmp     r10, #15
+        cmp     r10, #17
         bhs     1f
         adr     r12, swi_table
         ldr     lr, [r12, r10, lsl #2]
@@ -1983,6 +1991,7 @@ mod_swi:
         cmp     r10, #0
         cmpne   r10, #6
         cmpne   r10, #14
+        cmpne   r10, #16
         beq     3f
         msr     cpsr_f, r12
         pop     {r1-r3, r11, pc}
@@ -2008,6 +2017,8 @@ swi_table:
         .word   swi_refresh - swi_table
         .word   swi_faultword - swi_table
         .word   swi_counter - swi_table
+        .word   swi_stats - swi_table
+        .word   swi_enum - swi_table
 
 @ MWC_Info -> r0 version (1 = 0.01), r1 worker cores, r2 generic timer Hz,
 @ r3, r4 CNTVCT at the anchor, r5 OS monotonic time (cs) at the anchor,
@@ -2022,7 +2033,7 @@ swi_info:
         mov     r6, #0
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #1                    @ interface level
+        mov     r8, #2                    @ interface level
         CLRV
         bx      lr
 
@@ -2339,6 +2350,128 @@ swi_faultword:
 9:      SETV
         pop     {r4, pc}
 
+@ MWC_ReadStats (level 2): r0 = buffer, r1 = its size -> r0 = bytes needed.
+@ Fills it only when it's big enough. Words: 0 interface level, 1 worker
+@ cores, 2 counter Hz, 3/4 counter now, 5 live threads, 6 created, 7 finished,
+@ 8 killed, 9 faulted, 10 futex sleeps, 11 wakes, 12 timeouts, 13 SWIs sent to
+@ core 0, 14 served, 15 tasks, 16-19 0; then 8 words per worker core from
+@ word 20: flags (bit 0 running a thread, bit 1 core stopped), the thread,
+@ busy time (2 words, counter ticks), runs, ticks, SWIs sent, thread faults.
+swi_stats:
+        push    {r4-r9, lr}
+        ldr     r9, [r11, #MW_NW]
+        mov     r8, #80
+        add     r8, r8, r9, lsl #5        @ bytes needed
+        cmp     r1, r8
+        blo     8f
+        ldr     r10, [r11, #MW_SC]
+        mov     r1, #2
+        str     r1, [r0, #0]
+        str     r9, [r0, #4]
+        ldr     r1, [r11, #MW_FREQ]
+        str     r1, [r0, #8]
+        mrrc    p15, 1, r1, r2, c14
+        str     r1, [r0, #12]
+        str     r2, [r0, #16]
+        ldr     r1, [r10, #SC_LIVE]
+        str     r1, [r0, #20]
+        ldr     r1, [r11, #MW_CREATED]
+        str     r1, [r0, #24]
+        ldr     r1, [r10, #SC_DONE]
+        str     r1, [r0, #28]
+        ldr     r1, [r10, #SC_KILLS]
+        str     r1, [r0, #32]
+        ldr     r1, [r10, #SC_FAULTS]
+        str     r1, [r0, #36]
+        ldr     r1, [r10, #SC_WAITS]
+        str     r1, [r0, #40]
+        ldr     r1, [r10, #SC_WAKES]
+        str     r1, [r0, #44]
+        ldr     r1, [r10, #SC_TIMEOUTS]
+        str     r1, [r0, #48]
+        ldr     r1, [r10, #SC_FWDS]
+        str     r1, [r0, #52]
+        ldr     r1, [r11, #MW_SERVED]
+        str     r1, [r0, #56]
+        mov     r1, #0                    @ tasks
+        ldr     r2, [r11, #MW_TASKS]
+1:      cmp     r2, #0
+        addne   r1, r1, #1
+        ldrne   r2, [r2, #TK_NEXT]
+        bne     1b
+        str     r1, [r0, #60]
+        mov     r1, #0
+        str     r1, [r0, #64]
+        str     r1, [r0, #68]
+        str     r1, [r0, #72]
+        str     r1, [r0, #76]
+        add     r4, r0, #80
+        mov     r5, #1
+2:      cmp     r5, r9
+        bhi     8f
+        ldr     r6, [r11, #MW_WB]
+        add     r6, r6, #WH_D2
+        ldr     r6, [r6, r5, lsl #2]      @ D2
+        add     r7, r10, r5, lsl #2
+        ldr     r7, [r7, #SC_CUR]
+        cmp     r7, #0
+        movne   r1, #1
+        moveq   r1, #0
+        ldr     r2, [r6, #D2_FAULT]
+        cmp     r2, #0
+        orrne   r1, r1, #2
+        str     r1, [r4, #0]
+        str     r7, [r4, #4]
+        ldr     r1, [r6, #D2_BUSYLO]
+        str     r1, [r4, #8]
+        ldr     r1, [r6, #D2_BUSYHI]
+        str     r1, [r4, #12]
+        ldr     r1, [r6, #D2_RUNS]
+        str     r1, [r4, #16]
+        ldr     r1, [r6, #D2_TICKS]
+        str     r1, [r4, #20]
+        ldr     r1, [r6, #D2_FWDS]
+        str     r1, [r4, #24]
+        ldr     r1, [r6, #D2_TFAULTS]
+        str     r1, [r4, #28]
+        add     r4, r4, #32
+        add     r5, r5, #1
+        b       2b
+8:      mov     r0, r8
+        CLRV
+        pop     {r4-r9, pc}
+
+@ MWC_EnumThreads (level 2): r0 = 0 for the first thread, or the handle the
+@ last call gave -> r0 = next handle (0: no more), r1 its task's identity,
+@ r2 the task's Wimp handle (0: not a Wimp task), r3 state, r4 core it last
+@ ran on (-1: not yet), r5/r6 its time on a core (counter ticks), r7 moves
+@ between cores, r8 time slices.
+swi_enum:
+        push    {lr}
+        cmp     r0, #0
+        ldreq   r12, [r11, #MW_THREADS]
+        beq     1f
+        bl      find_tcb
+        cmp     r0, #0
+        adrleq  r0, e_badth
+        beq     9f
+        ldr     r12, [r0, #T_LINK]
+1:      movs    r0, r12
+        beq     8f
+        ldr     r1, [r12, #T_TASK]
+        ldr     r2, [r1, #TK_WIMP]
+        ldr     r1, [r1, #TK_ID]
+        ldr     r3, [r12, #T_STATE]
+        ldr     r4, [r12, #T_LAST]
+        ldr     r5, [r12, #T_TIMELO]
+        ldr     r6, [r12, #T_TIMEHI]
+        ldr     r7, [r12, #T_MIGR]
+        ldr     r8, [r12, #T_SLICES]
+8:      CLRV
+        pop     {pc}
+9:      SETV
+        pop     {pc}
+
 @ MWC_ReadCounter -> r0, r1: the counter the worker cores read (CNTVCT)
 swi_counter:
         mrrc    p15, 1, r0, r1, c14
@@ -2487,7 +2620,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.02: "
+        PS      "MWC 0.03: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -2956,6 +3089,9 @@ run:    str     r0, [r12, #D2_CUR]
         mov     r1, #1
         mcr     p15, 0, r1, c14, c2, 1    @ timer on
         isb
+        mrrc    p15, 1, r1, r2, c14       @ when it started (for its time)
+        str     r1, [r12, #D2_RUNSTLO]
+        str     r2, [r12, #D2_RUNSTHI]
         add     r11, r0, #T_CTX
         add     r1, r11, #80
         vldmia  r1!, {d0-d15}
@@ -3332,7 +3468,39 @@ savectx:
         add     r0, r11, #80
         vstmia  r0!, {d0-d15}
         vstmia  r0, {d16-d31}
+        bl      acct
         bx      r10
+
+@ Add the time CUR has run since it started here to it and to this core's
+@ busy time (r12 = D2). Corrupts r0-r3.
+acct:   ldr     r3, [r12, #D2_CUR]
+        cmp     r3, #0
+        bxeq    lr
+        push    {r4, r5}
+        ldr     r4, [r12, #D2_RUNSTLO]
+        ldr     r5, [r12, #D2_RUNSTHI]
+        orrs    r2, r4, r5
+        beq     9f
+        mrrc    p15, 1, r0, r1, c14
+        subs    r0, r0, r4
+        sbc     r1, r1, r5
+        ldr     r4, [r3, #T_TIMELO]
+        ldr     r5, [r3, #T_TIMEHI]
+        adds    r4, r4, r0
+        adc     r5, r5, r1
+        str     r4, [r3, #T_TIMELO]
+        str     r5, [r3, #T_TIMEHI]
+        ldr     r4, [r12, #D2_BUSYLO]
+        ldr     r5, [r12, #D2_BUSYHI]
+        adds    r4, r4, r0
+        adc     r5, r5, r1
+        str     r4, [r12, #D2_BUSYLO]
+        str     r5, [r12, #D2_BUSYHI]
+        mov     r4, #0
+        str     r4, [r12, #D2_RUNSTLO]
+        str     r4, [r12, #D2_RUNSTHI]
+9:      pop     {r4, r5}
+        bx      lr
 
         .balign 32
 wk_vtab:
@@ -3386,6 +3554,7 @@ svc_thumb:
 
 t_exit: mov     r0, #0
         mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        bl      acct
         ldr     r3, [r12, #D2_CUR]
         ldr     r0, [sp, #0]
         str     r0, [r3, #T_RESULT]
@@ -3457,6 +3626,7 @@ fw_bad: bl      sc_unlock
 killself:                                 @ lock held, frame on the SVC stack
         mov     r0, #0
         mcr     p15, 0, r0, c14, c2, 1
+        bl      acct
         add     sp, sp, #56
         ldr     r0, [r12, #D2_CUR]
         mov     r1, #4
