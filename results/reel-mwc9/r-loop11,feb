@@ -1,0 +1,6 @@
+Dir SDFS::ePic.$.Test.MWC.FF
+WimpSlot -min 200000K -max 200000K
+Set UnixLib$MWC 1
+Run SDFS::ePic.$.Test.MWC.FF.ffmpeg11 -hide_banner -benchmark -threads 3 -stream_loop 2 -i av1_1080p30/mkv -an -f null - 2>o-loop11
+Unset UnixLib$MWC
+Set FF$Done loop11
