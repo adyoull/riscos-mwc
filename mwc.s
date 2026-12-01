@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      15                @ test build number (worker image)
-        .equ VERSION,    7                @ 0.07
+        .equ BUILD,      16                @ test build number (worker image)
+        .equ VERSION,    8                @ 0.08
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -229,6 +229,7 @@
         .equ T_TIMEHI,   432
         .equ T_CRES,     436    @ MWC_CacheOp stopped part way: where it goes on
         .equ T_CEND,     440    @ and the end of that range (0: none)
+        .equ T_SUSP,     444    @ MWC_ThreadSuspend count (level 6): >0 = not to run
         .equ T_CTIME,    448    @ time on each worker core (core 1 first; 4 x 2 words)
         .equ T_PARENT,   480    @ the aux thread that made it (0: made on core 0)
         .equ T_PTAG,     484    @ the creator's core-0 identity, as the client gave it (0: none)
@@ -330,7 +331,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.07 (01 Dec 2026)"
+        .asciz  "MWC\t\t0.08 (01 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -355,6 +356,8 @@ mod_swinames:
         .asciz  "ReadCore0"
         .asciz  "CacheOp"
         .asciz  "Core0Wait"
+        .asciz  "ThreadSuspend"
+        .asciz  "ThreadResume"
         .byte   0
         .balign 4
 mod_cmds:
@@ -407,6 +410,8 @@ syn_kill:
         ERR e_fromaux, 17, "MWC: a thread can't end its own task"
         ERR e_noinit, 19, "MWC isn't initialised"
         ERR e_inuse, 18, "MWC is in use: a task with threads hasn't ended yet"
+        ERR e_ended, 23, "MWC: that thread has ended"
+        ERR e_self, 24, "MWC: a thread can't suspend itself"
 
 str_smp:     .asciz "SMP"
 str_var:     .asciz "MWC$Workers"
@@ -1504,6 +1509,8 @@ kill_tcb:
         beq     2f
         cmp     r1, #6
         beq     3f
+        cmp     r1, #8                    @ suspended: on no core, in no list
+        beq     9f
         pop     {r4-r6, pc}
 1:      mov     r0, r4
         WCALL   IMG_QREM
@@ -2210,7 +2217,7 @@ mod_swi:
         beq     2f
         mov     r10, r11
         mov     r11, r12
-        cmp     r10, #22
+        cmp     r10, #24
         bhs     1f
         adr     r12, swi_table
         ldr     lr, [r12, r10, lsl #2]
@@ -2254,6 +2261,8 @@ swi_table:
         .word   swi_core0 - swi_table
         .word   swi_cacheop - swi_table
         .word   swi_c0wait - swi_table
+        .word   swi_susp - swi_table
+        .word   swi_tresume - swi_table
 
 @ MWC_CacheOp (level 5): r0 = 0 clean and invalidate, 1 clean,
 @ 2 invalidate (to the point of coherency), r1 start, r2 end (exclusive).
@@ -2280,7 +2289,7 @@ swi_cacheop:
 @ interrupt is taken as usual and ends the wait, so callbacks, the OS's
 @ ticker and SWIs forwarded by this task's threads all go on.
 swi_c0wait:
-        push    {r4-r7, lr}
+        push    {r4-r10, lr}
         tst     r0, #3
         adrlne  r0, e_cachebad
         bne     9f
@@ -2297,9 +2306,31 @@ swi_c0wait:
         bne     8f
         bl      c0w_late
         bhs     8f
+        mrrc    p15, 1, r8, r9, c14       @ (0.08: the sleep counts as idle)
         dsb
         wfi                               @ (IRQs masked: it still wakes on one)
-        cpsie   i                         @ the interrupt is taken here
+        mrrc    p15, 1, r10, r12, c14
+        subs    r10, r10, r8
+        sbc     r12, r12, r9              @ r10/r12 = how long core 0 slept
+        add     r8, r11, #MW_C0
+        ldr     r9, [r8, #C0_CUR]         @ in a task's turn: move its start on,
+        cmp     r9, #0                    @ and give the time to idle
+        beq     11f
+        ldr     r0, [r8, #C0_STLO]
+        ldr     r1, [r8, #C0_STHI]
+        orrs    r9, r0, r1
+        beq     11f
+        adds    r0, r0, r10
+        adc     r1, r1, r12
+        str     r0, [r8, #C0_STLO]
+        str     r1, [r8, #C0_STHI]
+        ldr     r0, [r8, #C0_IDLELO]
+        ldr     r1, [r8, #C0_IDLEHI]
+        adds    r0, r0, r10
+        adc     r1, r1, r12
+        str     r0, [r8, #C0_IDLELO]
+        str     r1, [r8, #C0_IDLEHI]
+11:     cpsie   i                         @ the interrupt is taken here
         nop
         nop
         cpsid   i
@@ -2314,9 +2345,9 @@ swi_c0wait:
         msr     cpsr_c, r7
         mov     r0, r6
         CLRV
-        pop     {r4-r7, pc}
+        pop     {r4-r10, pc}
 9:      SETV
-        pop     {r4-r7, pc}
+        pop     {r4-r10, pc}
 @ HS (and r6 = 4) if the deadline r2/r3 has passed; LO if none or not yet.
 c0w_late:
         orrs    r5, r2, r3
@@ -2328,6 +2359,97 @@ c0w_late:
         bx      lr
 1:      cmp     r5, #1                    @ (LO)
         bx      lr
+
+@ MWC_ThreadSuspend (level 6): r0 handle, r1 flags (bit 0: only look, the
+@ count already taken) -> r0 the thread's saved user context (r0-r12, sp,
+@ lr, pc, CPSR, FPSCR, then D0-D31 from +80) once it's off every core, or 0
+@ if not yet (it's running, or in a SWI core 0 is serving): call again with
+@ r1 bit 0 set. Suspends nest. V set: no such thread, ended, or the caller.
+swi_susp:
+        push    {r4-r8, r10, lr}
+        mov     r5, r1
+        bl      find_tcb
+        cmp     r0, #0
+        adrleq  r0, e_badth
+        beq     9f
+        mov     r4, r0
+        ldr     r1, [r11, #MW_SERVING]    @ (an aux thread asking: it's in state 7)
+        cmp     r1, r4
+        adrleq  r0, e_self
+        beq     9f
+        ldr     r10, [r11, #MW_SC]
+        mrs     r8, cpsr
+        cpsid   i
+        WCALL   IMG_LOCK
+        ldr     r1, [r4, #T_STATE]
+        cmp     r1, #3
+        blo     1f
+        cmp     r1, #5
+        bhi     1f
+        WCALL   IMG_UNLOCK
+        msr     cpsr_c, r8
+        adrl    r0, e_ended
+        b       9f
+1:      tst     r5, #1
+        ldreq   r2, [r4, #T_SUSP]
+        addeq   r2, r2, #1
+        streq   r2, [r4, #T_SUSP]
+        mov     r6, #0
+        ldr     r2, [r4, #T_SUSP]
+        cmp     r2, #0
+        beq     5f                        @ (resumed meanwhile: not suspended)
+        cmp     r1, #0                    @ queued: off the queue now
+        bne     2f
+        mov     r0, r4
+        WCALL   IMG_QREM
+        mov     r1, #8
+        str     r1, [r4, #T_STATE]
+        b       4f
+2:      cmp     r1, #2                    @ in a futex wait: stays there
+        cmpne   r1, #8
+        bne     5f                        @ running, or in a SWI: not yet
+4:      add     r6, r4, #T_CTX
+5:      WCALL   IMG_UNLOCK
+        msr     cpsr_c, r8
+        mov     r0, r6
+        CLRV
+        pop     {r4-r8, r10, pc}
+9:      SETV
+        pop     {r4-r8, r10, pc}
+
+@ MWC_ThreadResume (level 6): r0 handle. Undoes one MWC_ThreadSuspend; at
+@ the last, a thread stopped on the way to the queue goes back on it (one
+@ still in its futex wait just stays there).
+swi_tresume:
+        push    {r4-r8, r10, lr}
+        bl      find_tcb
+        cmp     r0, #0
+        adrleq  r0, e_badth
+        beq     9f
+        mov     r4, r0
+        ldr     r10, [r11, #MW_SC]
+        mrs     r8, cpsr
+        cpsid   i
+        WCALL   IMG_LOCK
+        ldr     r2, [r4, #T_SUSP]
+        subs    r2, r2, #1
+        movmi   r2, #0
+        str     r2, [r4, #T_SUSP]
+        bne     5f
+        ldr     r1, [r4, #T_STATE]
+        cmp     r1, #8
+        bne     5f
+        mov     r1, #0
+        str     r1, [r4, #T_STATE]
+        mov     r0, r4
+        WCALL   IMG_PUSH
+5:      WCALL   IMG_UNLOCK
+        msr     cpsr_c, r8
+        sev
+        CLRV
+        pop     {r4-r8, r10, pc}
+9:      SETV
+        pop     {r4-r8, r10, pc}
 
 @ MWC_Info -> r0 version (1 = 0.01), r1 worker cores, r2 generic timer Hz,
 @ r3, r4 CNTVCT at the anchor, r5 OS monotonic time (cs) at the anchor,
@@ -2342,7 +2464,7 @@ swi_info:
         mov     r6, #0
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #5                    @ interface level
+        mov     r8, #6                    @ interface level
         CLRV
         bx      lr
 
@@ -3069,7 +3191,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.07: "
+        PS      "MWC 0.08: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -3708,6 +3830,11 @@ sc_unlock:
         bx      lr
 @ r0 = TCB onto the back of the queue (lock held). Corrupts r2, r3.
 sc_push:
+        ldr     r2, [r0, #T_SUSP]         @ suspended (level 6): kept off the
+        cmp     r2, #0                    @ queue until MWC_ThreadResume
+        movne   r2, #8
+        strne   r2, [r0, #T_STATE]
+        bxne    lr
         ldr     r2, [r10, #SC_TAIL]
         add     r3, r10, #SC_Q
         str     r0, [r3, r2, lsl #2]

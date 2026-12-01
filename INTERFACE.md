@@ -1,4 +1,4 @@
-# MWC interface, level 5 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; levels 2 (MWC 0.03), 3 (0.04), 4 (0.05) and 5 (0.06) added the same day)
+# MWC interface, level 6 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; levels 2 (MWC 0.03), 3 (0.04), 4 (0.05), 5 (0.06) and 6 (0.08) added the same day)
 
 The contract between MWC and its clients (UnixLib first). Level 1 was
 implemented by MWC 0.02 (worker build 7). Level 2 adds `MWC_ReadStats` and
@@ -6,7 +6,7 @@ implemented by MWC 0.02 (worker build 7). Level 2 adds `MWC_ReadStats` and
 (worker build 8). Level 3 adds thread names, parents and per-core time
 (`MWC_ThreadCreate` flags, `MWC_SetThreadName`, `MWC_ReadThread`); it's
 implemented by MWC 0.04 (worker build 10). Level 4 adds core 0's time per Wimp task
-(`MWC_ReadCore0`); it's implemented by MWC 0.05 (worker build 13). Level 5 adds cache maintenance on the calling core (`MWC_CacheOp`) and a core-0 wait (`MWC_Core0Wait`); it's implemented by MWC 0.06 (worker build 15). All are tested on a Pi 4. Additions get a higher interface
+(`MWC_ReadCore0`); it's implemented by MWC 0.05 (worker build 13). Level 5 adds cache maintenance on the calling core (`MWC_CacheOp`) and a core-0 wait (`MWC_Core0Wait`); it's implemented by MWC 0.06 (worker build 15). Level 6 adds suspending an aux thread (`MWC_ThreadSuspend`, `MWC_ThreadResume`); it's implemented by MWC 0.08 (worker build 16). All are tested on a Pi 4. Additions get a higher interface
 level (`MWC_Info` r8); nothing in level 1 changes meaning, and a level-1 client
 needs no change for level 2.
 
@@ -40,6 +40,8 @@ code that runs on an aux thread, use the X form (chunk + offset + &20000).
 | 19 | MWC_ReadCore0 (level 4) | core 0 |
 | 20 | MWC_CacheOp (level 5) | core 0; aux (on the worker itself) |
 | 21 | MWC_Core0Wait (level 5) | core 0 only (aux: an error) |
+| 22 | MWC_ThreadSuspend (level 6) | core 0; aux (goes through core 0) |
+| 23 | MWC_ThreadResume (level 6) | core 0; aux (goes through core 0) |
 
 "Aux" means a thread made by `MWC_ThreadCreate`, running on a worker core.
 "Core 0" means the task's own (main or UnixLib-scheduled) threads.
@@ -268,6 +270,42 @@ MWC registers a Wimp pre-filter and post-filter (FilterManager) for all tasks.
   - ten wakes from a worker (all 0, with no stray interrupts);
   - the error from an aux thread.
 
+## Level 6: suspending an aux thread (MWC 0.08)
+For JavaScriptCore's garbage collector (Strada), through UnixLib's `pthread_suspend_thread`, `pthread_get_thread_registers` and `pthread_resume_thread`.
+
+**MWC_ThreadSuspend**
+- **In:** r0 = handle; r1 = flags. Bit 0 clear takes a suspend count. Bit 0 set only looks again and takes no count.
+- **Out:** r0 = the address of the thread's saved user context once it's off every core, or **0 if not yet**. V set: no such thread (8), ended (23), or the caller itself (24).
+- **Not yet** means it's running (it stops at its next 1 ms tick) or core 0 is serving a SWI for it. In that case, yield or return to USR, so core 0's callback can serve the SWI, then call again with r1 bit 0 set.
+- **Where it stops:**
+  - **queued:** taken off the queue at once;
+  - **in a futex wait:** stopped at once, and stays in its wait. If it's woken or times out while suspended, it's parked instead of queued. The saved pc is just after its `MWC_FutexWait`;
+  - **yielding or preempted:** parked when it's requeued;
+  - **in a forwarded SWI:** parked when core 0 has served the SWI.
+- **The context block** (valid until resumed): words 0–12 r0–r12, 13 sp, 14 lr, 15 pc, 16 CPSR, 17 FPSCR, then D0–D31 from byte 80.
+- **Suspends nest.**
+
+**MWC_ThreadResume**
+- **In:** r0 = handle.
+- **What it does:** undoes one suspend. At zero, a parked thread goes back on the queue. One still in its futex wait stays there.
+
+**Also:**
+- **State 8 = suspended** (in `MWC_ThreadInfo`, `MWC_EnumThreads` and `MWC_ReadThread`).
+- **Killing** a suspended thread works.
+
+**Tested** (`MWCTest4`, all pass):
+- a spinning thread stopped within about 0.3 ms;
+- nested suspends;
+- a futex waiter woken while suspended (parked, then run on resume);
+- a thread making forwarded SWIs;
+- a kill while suspended;
+- the error for an ended thread.
+
+**Also in 0.08:** the time core 0 spends in WFI in `MWC_Core0Wait` counts as idle in `MWC_ReadCore0`, not as the task's turn. So !Cores shows a program that sleeps in UnixLib rc11 as idle.
+- **Checked with ffmpeg:** AV1 1080p decode, rc8 against rc11, showed core 0 at 85% against 7%, at the same speed.
+
+**Known limit:** a worker thread that makes SWIs without pause, hundreds of thousands a second, can keep core 0 in MWC's serving callback almost all the time. The program's own core-0 code then barely runs. This was seen in a stress test, not in real programs. A fair-share limit in that callback is to do.
+
 ## Thread states and fault kinds
 States:
 - 0 queued
@@ -322,5 +360,7 @@ The error block is a placeholder (&81A500 +):
 - 20 bad cache operation or range (level 5)
 - 21 memory the program can't read (or write) (level 5)
 - 22 only for core 0 (level 5)
+- 23 the thread has ended (level 6)
+- 24 a thread can't suspend itself (level 6)
 
 Test on V set, not on these numbers.

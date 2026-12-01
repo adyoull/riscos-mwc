@@ -1,0 +1,36 @@
+[libdav1d @ 0xa8bcde90] libdav1d 1.5.4
+[libdav1d @ 0xa8bcde90] Frame size limit reduced from 2147483647 to 67108864.
+Input #0, matroska,webm, from 'av1_1080p30/mkv':
+  Metadata:
+    MINOR_VERSION   : 512
+    COMPATIBLE_BRANDS: isomiso2mp41
+    MAJOR_BRAND     : isom
+    ENCODER         : Lavf58.76.100
+  Duration: 00:00:10.00, start: 0.000000, bitrate: 2069 kb/s
+  Stream #0:0: Video: av1 (Main), yuv420p(tv, bt709/bt709/unknown, progressive), 1920x1080 [SAR 1:1 DAR 16:9], 30 fps, 30 tbr, 1k tbn (default)
+    Metadata:
+      HANDLER_NAME    : VideoHandler
+      VENDOR_ID       : [0][0][0][0]
+      ENCODER         : Lavc58.134.100 libaom-av1
+      DURATION        : 00:00:10.000000000
+[libdav1d @ 0xa8bd1320] libdav1d 1.5.4
+[libdav1d @ 0xa8bd1320] Frame size limit reduced from 2147483647 to 67108864.
+Stream mapping:
+  Stream #0:0 -> #0:0 (av1 (libdav1d) -> wrapped_avframe (native))
+Press [q] to stop, [?] for help
+Output #0, null, to 'pipe:':
+  Metadata:
+    MINOR_VERSION   : 512
+    COMPATIBLE_BRANDS: isomiso2mp41
+    MAJOR_BRAND     : isom
+    encoder         : Lavf59.27.100
+  Stream #0:0: Video: wrapped_avframe, yuv420p(tv, bt709/bt709/unknown, progressive), 1920x1080 [SAR 1:1 DAR 16:9], q=2-31, 200 kb/s, 30 fps, 30 tbn (default)
+    Metadata:
+      HANDLER_NAME    : VideoHandler
+      VENDOR_ID       : [0][0][0][0]
+      DURATION        : 00:00:10.000000000
+      encoder         : Lavc59.37.100 wrapped_avframe
+frame=    1 fps=0.0 q=-0.0 size=N/A time=00:00:00.03 bitrate=N/A speed= 245x    frame=   31 fps=0.0 q=-0.0 size=N/A time=00:00:01.03 bitrate=N/A speed=2.05x    frame=   65 fps= 64 q=-0.0 size=N/A time=00:00:02.16 bitrate=N/A speed=2.13x    frame=   93 fps= 61 q=-0.0 size=N/A time=00:00:03.10 bitrate=N/A speed=2.04x    frame=  120 fps= 59 q=-0.0 size=N/A time=00:00:04.00 bitrate=N/A speed=1.97x    frame=  146 fps= 58 q=-0.0 size=N/A time=00:00:04.86 bitrate=N/A speed=1.92x    frame=  171 fps= 56 q=-0.0 size=N/A time=00:00:05.70 bitrate=N/A speed=1.88x    frame=  195 fps= 55 q=-0.0 size=N/A time=00:00:06.50 bitrate=N/A speed=1.84x    frame=  221 fps= 55 q=-0.0 size=N/A time=00:00:07.36 bitrate=N/A speed=1.82x    frame=  250 fps= 54 q=-0.0 size=N/A time=00:00:08.33 bitrate=N/A speed=1.81x    frame=  282 fps= 55 q=-0.0 size=N/A time=00:00:09.40 bitrate=N/A speed=1.82x    frame=  309 fps= 54 q=-0.0 size=N/A time=00:00:10.30 bitrate=N/A speed=1.82x    frame=  343 fps= 55 q=-0.0 size=N/A time=00:00:11.43 bitrate=N/A speed=1.85x    frame=  375 fps= 56 q=-0.0 size=N/A time=00:00:12.50 bitrate=N/A speed=1.87x    frame=  402 fps= 56 q=-0.0 size=N/A time=00:00:13.40 bitrate=N/A speed=1.86x    frame=  433 fps= 56 q=-0.0 size=N/A time=00:00:14.43 bitrate=N/A speed=1.87x    frame=  459 fps= 56 q=-0.0 size=N/A time=00:00:15.30 bitrate=N/A speed=1.86x    frame=  486 fps= 55 q=-0.0 size=N/A time=00:00:16.20 bitrate=N/A speed=1.84x    frame=  518 fps= 55 q=-0.0 size=N/A time=00:00:17.26 bitrate=N/A speed=1.83x    frame=  549 fps= 55 q=-0.0 size=N/A time=00:00:18.30 bitrate=N/A speed=1.84x    frame=  575 fps= 55 q=-0.0 size=N/A time=00:00:19.16 bitrate=N/A speed=1.84x    frame=  602 fps= 55 q=-0.0 size=N/A time=00:00:20.06 bitrate=N/A speed=1.82x    frame=  635 fps= 55 q=-0.0 size=N/A time=00:00:21.16 bitrate=N/A speed=1.83x    frame=  670 fps= 56 q=-0.0 size=N/A time=00:00:22.33 bitrate=N/A speed=1.85x    frame=  699 fps= 56 q=-0.0 size=N/A time=00:00:23.30 bitrate=N/A speed=1.85x    frame=  728 fps= 56 q=-0.0 size=N/A time=00:00:24.26 bitrate=N/A speed=1.85x    frame=  754 fps= 55 q=-0.0 size=N/A time=00:00:25.13 bitrate=N/A speed=1.85x    frame=  781 fps= 55 q=-0.0 size=N/A time=00:00:26.03 bitrate=N/A speed=1.85x    frame=  807 fps= 55 q=-0.0 size=N/A time=00:00:26.90 bitrate=N/A speed=1.84x    frame=  833 fps= 55 q=-0.0 size=N/A time=00:00:27.76 bitrate=N/A speed=1.84x    frame=  859 fps= 55 q=-0.0 size=N/A time=00:00:28.63 bitrate=N/A speed=1.83x    frame=  887 fps= 55 q=-0.0 size=N/A time=00:00:29.56 bitrate=N/A speed=1.83x    frame=  900 fps= 55 q=-0.0 Lsize=N/A time=00:00:30.00 bitrate=N/A speed=1.84x    
+video:309kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown
+bench: utime=16.340s stime=0.000s rtime=16.340s
+bench: maxrss=0kB
