@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      5                @ test build number (worker image)
+        .equ BUILD,      6                @ test build number (worker image)
         .equ VERSION,    1                @ 0.01
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -297,7 +297,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.01 (30 Nov 2026) test 9"
+        .asciz  "MWC\t\t0.01 (30 Nov 2026) test 10"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -2471,7 +2471,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.01 test 9: "
+        PS      "MWC 0.01 test 10: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -2999,32 +2999,53 @@ pop:    push    {r4-r9, lr}
         ldr     r3, [r10, #SC_TAIL]
         ldr     r6, [r10, #SC_MASK]
         add     r4, r10, #SC_Q
+        mvn     r0, #0                    @ first thread that last ran here
+        mvn     r1, #0                    @ first whose own core is busy
         mov     r7, r2
 1:      cmp     r7, r3
-        beq     9f
+        beq     4f
         ldr     r8, [r4, r7, lsl #2]
         ldr     r9, [r8, #T_TASK]
         ldr     r9, [r9, #TK_HOLD]
         cmp     r9, #0
         bne     5f                        @ its task is held
+        ldr     r9, [r8, #T_SKIP]         @ passed over 4 times: its turn
+        cmp     r9, #4
+        bge     61f
         ldr     r9, [r8, #T_LAST]
         cmp     r9, r5
-        beq     6f
+        beq     51f
         cmn     r9, #1
-        beq     6f
+        beq     51f                       @ never run: anywhere
+        cmn     r1, #1
+        bne     5f
         add     r9, r10, r9, lsl #2
         ldr     r9, [r9, #SC_BUSY]
         cmp     r9, #0
-        bne     6f
-        ldr     r9, [r8, #T_SKIP]
-        cmp     r9, #4
-        bge     6f
-        add     r9, r9, #1
-        str     r9, [r8, #T_SKIP]
+        movne   r1, r7
+        b       5f
+51:     mov     r0, r7                    @ prefer this: warm caches
+        b       4f
 5:      add     r7, r7, #1
         and     r7, r7, r6
         b       1b
-6:      mov     r0, r8
+4:      cmn     r0, #1
+        movne   r7, r0
+        bne     62f
+        cmn     r1, #1
+        beq     9f                        @ nothing for this core
+        mov     r7, r1
+62:     mov     r1, r2                    @ age the ones passed over
+63:     cmp     r1, r7
+        beq     61f
+        ldr     r8, [r4, r1, lsl #2]
+        ldr     r9, [r8, #T_SKIP]
+        add     r9, r9, #1
+        str     r9, [r8, #T_SKIP]
+        add     r1, r1, #1
+        and     r1, r1, r6
+        b       63b
+61:     ldr     r0, [r4, r7, lsl #2]
         mov     r9, #0
         str     r9, [r0, #T_SKIP]
 2:      add     r8, r7, #1                @ close the gap
@@ -3261,7 +3282,10 @@ rel_idle:
         mov     r0, #0
         str     r0, [r1, #SC_BUSY]
         bl      sc_unlock
-        sev
+        ldr     r1, [r10, #SC_HEAD]       @ wake the others only if there's work
+        ldr     r2, [r10, #SC_TAIL]
+        cmp     r1, r2
+        sevne
         b       sched_idle
 
 @ Save the thread from a frame on this mode's stack (r0-r12, pc) into CUR's
@@ -3419,7 +3443,8 @@ f_wake: bl      sc_lock
         bl      sc_wake
         mov     r4, r0
         bl      sc_unlock
-        sev
+        cmp     r4, #0
+        sevne
         str     r4, [sp, #0]
         ldmfd   sp!, {r0-r12, pc}^
 
@@ -3483,7 +3508,6 @@ fwd:    orr     r11, r11, #0x20000
         mov     r1, #1
         ldr     r2, [r0, #68]
         blx     r2
-        sev
         b       sched_idle
 
 @ A thread fault: r0 kind, r1 FSR, r2 FAR; the frame (r0-r12, faulting pc)

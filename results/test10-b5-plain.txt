@@ -1,0 +1,4 @@
+writer 0: state 3 result 96 passes 32748, words wrong 0 (passes-word 0..0, words -1..-1), slices 605, moves 0
+writer 1: state 3 result 96 passes 32743, words wrong 0 (passes-word 0..0, words -1..-1), slices 605, moves 0
+writer 2: state 3 result 96 passes 32746, words wrong 0 (passes-word 0..0, words -1..-1), slices 605, moves 0
+pass: plain

@@ -1,0 +1,12 @@
+MWC_Info: version 1, 3 worker cores, timer 54000000 Hz, chunk &5E700, anchor &7A77FAD at 684192 cs
+threads: 6 x 20000 locked increments; done 6 in 4 cs (906 polls); counter 120000 (expected 120000), contended 53948
+thread 0: state 3 result 1000 slices 3573 moves 342 after 120000 mono 684204 tp &1000 cntvct &8090F3B
+thread 1: state 3 result 1001 slices 3487 moves 385 after 120000 mono 684204 tp &1001 cntvct &8090FFA
+thread 2: state 3 result 1002 slices 3493 moves 366 after 120000 mono 684204 tp &1002 cntvct &8090FBC
+thread 3: state 3 result 1003 slices 3632 moves 394 after 120000 mono 684204 tp &1003 cntvct &8090F15
+thread 4: state 3 result 1004 slices 3578 moves 388 after 120000 mono 684204 tp &1004 cntvct &8091031
+thread 5: state 3 result 1005 slices 3488 moves 327 after 120000 mono 684204 tp &1005 cntvct &809108C
+monotonic time on core 0 now 684204
+crasher: state 5 kind 4 FSR &805 FAR &1FFF0000 pc &A010 (code at &9FDC)
+spinner: stopped 1, state 4, slices 309, spins 26506945 -> 26574088 -> 26574088
+pass: 6 threads, counter 120000/120000, 4 cs, crasher and spinner

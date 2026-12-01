@@ -1,4 +1,4 @@
-# MWC 0.01 (test 7): user-mode threads on the worker cores
+# MWC 0.01 (test 10): user-mode threads on the worker cores
 
 One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
@@ -22,7 +22,7 @@ commands with arm-none-eabi-gcc -O2 -march=armv7-a -marm -ffreestanding
   - **Core 0:** claims core 0's doorbell, registers a Wimp post-filter, and turns lazy task swapping off.
 - **Threads:** a control block each, with the whole user context, a TPIDRURO
   value and the private application-space table of its task.
-  - **Scheduling:** one run queue, hot-core preference, a 1 ms slice per core.
+  - **Scheduling:** one run queue and a 1 ms slice per core. A core takes a thread that last ran there first, then one whose own core is busy; a thread passed over 4 times goes anywhere.
   - **On the workers:** futex wait and wake, yield and thread exit run there.
   - **Other SWIs:** the thread comes off its core while core 0 runs the SWI (X form) in the task's turn. The doorbell or the post-filter asks for a callback, and the callback checks which task is paged in.
   - **Aborts and undefined instructions** stop only that thread (state 5), with kind, FSR, FAR and pc.
@@ -77,8 +77,11 @@ Commands: `*MWCInfo`, `*MWCKill <handle>|all`.
   each (checked in the 5.31 kernel source and on the Pi). MWC converts the
   page numbers itself. Pages above 4 GB (Service_PagesSafe64 only) are
   ignored: short-descriptor tables can't map them anyway.
-- Idle cores still wake about 5,000 times a second each (events from
-  other cores), but only look at the queue without the lock.
+- Idle cores wake about 6,000 times a second each (830 of them from the
+  1.2 ms event stream for futex deadlines), and only look at the queue
+  without the lock. WFI with a per-core doorbell would end that.
+- Translation faults stop the thread (state 5). Forwarding them to core 0
+  for mapping is planned (see the 1 Dec reply to UnixLib).
 - CNTVCT on core 0 vs the workers: the workers' CNTVOFF is set to 0; core 0's
   is assumed 0 too.
 
