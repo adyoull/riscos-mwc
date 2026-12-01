@@ -1,0 +1,30 @@
+hevctest: SDFS::ePic.$.Test.HEVCTest.clips.uhd.trace through hevcdec 0.1.19
+Trace: 30 pictures, 3840x2160 (shown 3840x2160) 8-bit
+hevcdec_open: 125 cs
+hevcdec: decoding with the HEVC block, driven directly
+hevcdec: 10 frames made in 169 cs; the buffers so far at physical &081F6000-&1A24BFFF
+Picture 2 (poc 4, 1 slices): Phase 1 didn't finish in 100 cs (ictrl &00000044, status &00000001): restart the machine before decoding again
+
+1 of 30 pictures decoded in 1.04 s (0.9 a second); converting them 0 cs
+In all 1.04 s; the program waited for the block 103 cs (2 times)
+hevcdec: phase 1 ran 1 cs, phase 2 1 cs; phase 1 run again (buffers grown) 0 times
+hevcdec: output frames cacheable (cleaning and invalidating them before converting: 0 cs of that, 0 times)
+hevcdec: nothing written past any buffer's end
+hevcdec: claiming memory moved the program's page at &8000 1 times
+The program's page at &8000: &0B1B1000 (page 45489) at the start, &2ED80000 (page 191872) at the end: MOVED - ARMEABISupport has lost this program (reboot before the next test)
+
+Result: FAILED
+hevctest: SDFS::ePic.$.Test.HEVCTest.clips.hd.trace through hevcdec 0.1.19
+Trace: 60 pictures, 1920x1080 (shown 1920x1080) 8-bit
+hevcdec_open: 20 cs
+hevcdec: decoding with the HEVC block, driven directly
+hevcdec: 17 frames made in 71 cs; the buffers so far at physical &15298000-&21210FFF
+
+60 of 60 pictures decoded in 0.42 s (142.8 a second); converting them 0 cs
+In all 0.42 s; the program waited for the block 39 cs (60 times)
+hevcdec: phase 1 ran 17 cs, phase 2 22 cs; phase 1 run again (buffers grown) 0 times
+hevcdec: output frames cacheable (cleaning and invalidating them before converting: 0 cs of that, 0 times)
+hevcdec: nothing written past any buffer's end
+The program's page at &8000: &2ED80000 (page 191872) at the start, &2ED80000 (page 191872) at the end: not moved
+
+Result: OK - timed (the pictures weren't checked)

@@ -1,0 +1,4 @@
+WimpSlot -min 98304K -max 98304K
+Run SDFS::ePic.$.Test.MWC.HT.hevctest -t -f 10 -o SDFS::ePic.$.Test.MWC.HT.R%0 SDFS::ePic.$.Test.HEVCTest.clips.uhd.trace
+Run SDFS::ePic.$.Test.MWC.HT.hevctest -t -o SDFS::ePic.$.Test.MWC.HT.R%0 SDFS::ePic.$.Test.HEVCTest.clips.hd.trace
+Set MWC$HTDone %0

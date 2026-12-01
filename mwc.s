@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      15                @ test build number (worker image)
-        .equ VERSION,    6                @ 0.06
+        .equ VERSION,    7                @ 0.07
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -330,7 +330,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.06 (01 Dec 2026)"
+        .asciz  "MWC\t\t0.07 (01 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -1938,6 +1938,9 @@ pages_safe:
         str     r0, [r11, #MW_SAFE]
         cmp     r8, #0
         beq     99f
+        ldr     r0, [r11, #MW_TASKS]      @ no task has a private table: nothing
+        cmp     r0, #0                    @ to patch (0.07: the HEVC block's frame
+        beq     99f                       @ claims move pages one at a time)
         add     r0, r11, #MW_PSRAW        @ keep the first entries as given
         ldm     r3, {r5-r7}
         stm     r0!, {r5-r7}
@@ -3066,7 +3069,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.06: "
+        PS      "MWC 0.07: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "

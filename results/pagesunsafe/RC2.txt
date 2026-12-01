@@ -1,0 +1,28 @@
+hevctest: SDFS::ePic.$.Test.HEVCTest.clips.uhd.trace through hevcdec 0.1.19
+Trace: 30 pictures, 3840x2160 (shown 3840x2160) 8-bit
+hevcdec_open: 29 cs
+hevcdec: decoding with the HEVC block, driven directly
+hevcdec: 10 frames made in 77 cs; the buffers so far at physical &14E0C000-&26C85FFF
+
+30 of 30 pictures decoded in 0.51 s (58.8 a second); converting them 0 cs
+In all 0.51 s; the program waited for the block 48 cs (30 times)
+hevcdec: phase 1 ran 17 cs, phase 2 31 cs; phase 1 run again (buffers grown) 0 times
+hevcdec: output frames cacheable (cleaning and invalidating them before converting: 0 cs of that, 0 times)
+hevcdec: nothing written past any buffer's end
+The program's page at &8000: &226AE000 (page 140974) at the start, &226AE000 (page 140974) at the end: not moved
+
+Result: OK - timed (the pictures weren't checked)
+hevctest: SDFS::ePic.$.Test.HEVCTest.clips.hd.trace through hevcdec 0.1.19
+Trace: 60 pictures, 1920x1080 (shown 1920x1080) 8-bit
+hevcdec_open: 8 cs
+hevcdec: decoding with the HEVC block, driven directly
+hevcdec: 17 frames made in 33 cs; the buffers so far at physical &14E0C000-&1D8FDFFF
+
+60 of 60 pictures decoded in 0.28 s (214.2 a second); converting them 0 cs
+In all 0.28 s; the program waited for the block 27 cs (60 times)
+hevcdec: phase 1 ran 6 cs, phase 2 21 cs; phase 1 run again (buffers grown) 0 times
+hevcdec: output frames cacheable (cleaning and invalidating them before converting: 0 cs of that, 0 times)
+hevcdec: nothing written past any buffer's end
+The program's page at &8000: &226AE000 (page 140974) at the start, &226AE000 (page 140974) at the end: not moved
+
+Result: OK - timed (the pictures weren't checked)
