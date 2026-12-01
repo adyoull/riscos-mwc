@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      13                @ test build number (worker image)
-        .equ VERSION,    5                @ 0.05
+        .equ BUILD,      15                @ test build number (worker image)
+        .equ VERSION,    6                @ 0.06
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -140,6 +140,8 @@
         .equ SC_NDLLO,   108              @ earliest futex deadline (0: none), loosely kept
         .equ SC_NDLHI,   112
         .equ SC_TIMEOUTS,116
+        .equ SC_C0WADDR, 120              @ the word core 0 waits on (MWC_Core0Wait), or 0
+        .equ SC_C0WOKE,  124              @ set by a worker's FutexWake on that word
         .equ SC_Q,       128              @ 64 slots
         .equ SC_SIZE,    512
 
@@ -225,6 +227,8 @@
         .equ T_TPRW,     424    @ the thread's TPIDRURW (user-writable: saved per thread)
         .equ T_TIMELO,   428    @ time on a core (counter ticks)
         .equ T_TIMEHI,   432
+        .equ T_CRES,     436    @ MWC_CacheOp stopped part way: where it goes on
+        .equ T_CEND,     440    @ and the end of that range (0: none)
         .equ T_CTIME,    448    @ time on each worker core (core 1 first; 4 x 2 words)
         .equ T_PARENT,   480    @ the aux thread that made it (0: made on core 0)
         .equ T_PTAG,     484    @ the creator's core-0 identity, as the client gave it (0: none)
@@ -326,7 +330,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.05 (01 Dec 2026)"
+        .asciz  "MWC\t\t0.06 (01 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -349,6 +353,8 @@ mod_swinames:
         .asciz  "SetThreadName"
         .asciz  "ReadThread"
         .asciz  "ReadCore0"
+        .asciz  "CacheOp"
+        .asciz  "Core0Wait"
         .byte   0
         .balign 4
 mod_cmds:
@@ -2201,7 +2207,7 @@ mod_swi:
         beq     2f
         mov     r10, r11
         mov     r11, r12
-        cmp     r10, #20
+        cmp     r10, #22
         bhs     1f
         adr     r12, swi_table
         ldr     lr, [r12, r10, lsl #2]
@@ -2243,6 +2249,82 @@ swi_table:
         .word   swi_setname - swi_table
         .word   swi_readth - swi_table
         .word   swi_core0 - swi_table
+        .word   swi_cacheop - swi_table
+        .word   swi_c0wait - swi_table
+
+@ MWC_CacheOp (level 5): r0 = 0 clean and invalidate, 1 clean,
+@ 2 invalidate (to the point of coherency), r1 start, r2 end (exclusive).
+@ Registers kept. From a worker thread it's done on the worker (f_cache);
+@ here, on core 0. Either way it reaches every core.
+swi_cacheop:
+        push    {r0, lr}
+        mov     r3, #0
+        bl      cacheop
+        cmp     r0, #0
+        bne     1f
+        pop     {r0, lr}
+        CLRV
+        bx      lr
+1:      add     sp, sp, #4
+        pop     {lr}
+        SETV
+        bx      lr
+
+@ MWC_Core0Wait (level 5, core 0 only): r0 address of a word (aligned),
+@ r1 expected value, r2/r3 deadline (counter ticks; 0/0 none) -> r0 0 woken
+@ by a worker's FutexWake on that address, 1 the word differed, 3 another
+@ interrupt came (look again), 4 the deadline passed. Waits in WFI; every
+@ interrupt is taken as usual and ends the wait, so callbacks, the OS's
+@ ticker and SWIs forwarded by this task's threads all go on.
+swi_c0wait:
+        push    {r4-r7, lr}
+        tst     r0, #3
+        adrlne  r0, e_cachebad
+        bne     9f
+        ldr     r4, [r11, #MW_SC]
+        mrs     r7, cpsr
+        cpsid   i
+        str     r0, [r4, #SC_C0WADDR]
+        mov     r5, #0
+        str     r5, [r4, #SC_C0WOKE]
+        dmb                               @ (published before the word is read)
+        ldr     r5, [r0]
+        cmp     r5, r1
+        movne   r6, #1
+        bne     8f
+        bl      c0w_late
+        bhs     8f
+        dsb
+        wfi                               @ (IRQs masked: it still wakes on one)
+        cpsie   i                         @ the interrupt is taken here
+        nop
+        nop
+        cpsid   i
+        ldr     r5, [r4, #SC_C0WOKE]
+        cmp     r5, #0
+        movne   r6, #0
+        bne     8f
+        bl      c0w_late
+        movlo   r6, #3
+8:      mov     r5, #0
+        str     r5, [r4, #SC_C0WADDR]
+        msr     cpsr_c, r7
+        mov     r0, r6
+        CLRV
+        pop     {r4-r7, pc}
+9:      SETV
+        pop     {r4-r7, pc}
+@ HS (and r6 = 4) if the deadline r2/r3 has passed; LO if none or not yet.
+c0w_late:
+        orrs    r5, r2, r3
+        beq     1f
+        mrrc    p15, 1, r5, r6, c14
+        subs    r5, r5, r2
+        sbcs    r6, r6, r3
+        movhs   r6, #4
+        bx      lr
+1:      cmp     r5, #1                    @ (LO)
+        bx      lr
 
 @ MWC_Info -> r0 version (1 = 0.01), r1 worker cores, r2 generic timer Hz,
 @ r3, r4 CNTVCT at the anchor, r5 OS monotonic time (cs) at the anchor,
@@ -2257,7 +2339,7 @@ swi_info:
         mov     r6, #0
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #4                    @ interface level
+        mov     r8, #5                    @ interface level
         CLRV
         bx      lr
 
@@ -2984,7 +3066,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.05: "
+        PS      "MWC 0.06: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -3932,7 +4014,158 @@ v_svc:  push    {r0-r12, lr}
         beq     f_wake
         cmp     r9, #5
         beq     f_yield
+        cmp     r9, #20
+        beq     f_cache
+        cmp     r9, #21
+        beq     f_c0only
         b       fwd
+
+@ MWC_Core0Wait from a worker thread: an error (it would hold core 0).
+f_c0only:
+        adr     r0, e_c0only
+        str     r0, [sp]
+        mrs     r9, spsr
+        orr     r9, r9, #0x10000000
+        msr     spsr_cxsf, r9
+        ldmfd   sp!, {r0-r12, pc}^
+
+@ MWC_CacheOp on a worker: done here, without core 0. It stops at a page
+@ boundary when an interrupt is waiting (the timer, or core 0 parking the
+@ workers), and returns to the SWI instruction with r1 moved on, so the
+@ interrupt is taken in USR mode as usual and the SWI then carries on.
+f_cache:
+        ldr     r8, [r12, #D2_CUR]
+        ldmia   sp, {r0-r2}
+        ldr     r3, [r8, #T_CEND]         @ stopped part way through this range?
+        cmp     r3, r2
+        bne     3f
+        ldr     r3, [r8, #T_CRES]
+        cmp     r3, r1
+        bls     3f
+        cmp     r3, r2
+        movlo   r1, r3                    @ then go on from there
+3:      mov     r3, #1
+        bl      cacheop
+        mrs     r9, spsr
+        cmp     r0, #1
+        bne     1f
+        str     r1, [r8, #T_CRES]         @ (r1-r2 as given stay in the frame)
+        ldr     r2, [sp, #8]
+        str     r2, [r8, #T_CEND]
+        ldr     r2, [sp, #52]
+        sub     r2, r2, #4                @ (the SWI again)
+        str     r2, [sp, #52]
+        b       2f
+1:      mov     r3, #0
+        str     r3, [r8, #T_CEND]
+        cmp     r0, #0
+        biceq   r9, r9, #0x10000000       @ done: V clear
+        strne   r0, [sp]                  @ an error: r0 and V set
+        orrne   r9, r9, #0x10000000
+        msr     spsr_cxsf, r9
+2:      ldmfd   sp!, {r0-r12, pc}^
+
+@ Cache maintenance by address, to the point of coherency, on this core:
+@ broadcast to every core (RISC OS maps memory Shareable on a multicore
+@ chip, and every worker has SMPEN set). r0 = 0 clean and invalidate,
+@ 1 clean, 2 invalidate; r1 start, r2 end (exclusive); r3 = 1 to stop at a
+@ page boundary when an interrupt is waiting (a worker). Each page is
+@ checked first (ATS1CUR, or ATS1CUW for 2): USR must be able to read it
+@ (write it, for 2), so a bad range gives an error, not an abort. Partial
+@ lines at the ends of an invalidate are cleaned too. -> r0 = 0 done, 1
+@ stopped (r1 = where to go on), or an error. Corrupts r1-r3.
+cacheop:
+        push    {r4-r11, lr}
+        mov     r8, r3
+        cmp     r0, #2
+        bhi     8f
+        cmp     r2, r1
+        bls     7f
+        sub     r3, r2, r1
+        cmp     r3, #0x10000000           @ 256 MB at most
+        bhi     8f
+        mrc     p15, 0, r3, c0, c0, 1     @ CTR: DminLine
+        ubfx    r3, r3, #16, #4
+        mov     r6, #4
+        lsl     r6, r6, r3                @ r6 = bytes a line
+        sub     r5, r6, #1
+        mov     r4, r1
+        mov     r9, #0                    @ (no page done yet)
+        mrs     r7, cpsr
+1:      cmp     r4, r2
+        bhs     6f
+        cmp     r8, #0
+        cmpne   r9, #0
+        beq     2f
+        mrc     p15, 0, r11, c12, c1, 0   @ ISR: an IRQ waiting?
+        tst     r11, #0x80
+        movne   r1, r4
+        movne   r0, #1
+        bne     9f
+2:      cpsid   i                         @ (PAR is this core's: no IRQ between)
+        cmp     r0, #2
+        mcrne   p15, 0, r4, c7, c8, 2     @ ATS1CUR
+        mcreq   p15, 0, r4, c7, c8, 3     @ ATS1CUW
+        isb
+        mrc     p15, 0, r11, c7, c4, 0    @ PAR
+        msr     cpsr_c, r7
+        tst     r11, #1
+        bne     5f
+        bic     r3, r4, #0xFF0
+        bic     r3, r3, #0xF
+        add     r3, r3, #0x1000           @ r3 = the end of this page,
+        cmp     r3, r2
+        movhi   r3, r2                    @ or of the range
+        bic     r10, r4, r5               @ r10 = the first line
+        cmp     r0, #1
+        bhi     3f
+        beq     21f
+20:     mcr     p15, 0, r10, c7, c14, 1   @ DCCIMVAC
+        add     r10, r10, r6
+        cmp     r10, r3
+        blo     20b
+        b       4f
+21:     mcr     p15, 0, r10, c7, c10, 1   @ DCCMVAC
+        add     r10, r10, r6
+        cmp     r10, r3
+        blo     21b
+        b       4f
+3:      tst     r4, r5                    @ invalidate: a partial first line
+        mcrne   p15, 0, r10, c7, c14, 1   @ is cleaned and invalidated
+        addne   r10, r10, r6
+        bic     r11, r3, r5               @ r11 = the last line's start
+        b       31f
+30:     mcr     p15, 0, r10, c7, c6, 1    @ DCIMVAC
+        add     r10, r10, r6
+31:     cmp     r10, r11
+        blo     30b
+        tst     r3, r5                    @ a partial last line
+        beq     4f
+        cmp     r11, r10
+        mcrhs   p15, 0, r11, c7, c14, 1
+4:      mov     r4, r3
+        mov     r9, #1
+        b       1b
+5:      adr     r0, e_cachemem
+        b       9f
+6:      dsb
+7:      mov     r0, #0
+        b       9f
+8:      adr     r0, e_cachebad
+9:      pop     {r4-r11, pc}
+e_cachebad:
+        .word   ERRBASE + 20
+        .asciz  "MWC: bad cache operation or range"
+        .balign 4
+e_cachemem:
+        .word   ERRBASE + 21
+        .asciz  "MWC: that memory can't be read (or written) by this program"
+        .balign 4
+e_c0only:
+        .word   ERRBASE + 22
+        .asciz  "MWC: this SWI is only for core 0"
+        .balign 4
+
 svc_thumb:
         mov     r0, #6
         mov     r1, #0
@@ -4030,7 +4263,19 @@ f_wake: bl      sc_lock
         bl      sc_unlock
         cmp     r4, #0
         sevne
-        str     r4, [sp, #0]
+        dmb                               @ (the caller's store to the word first)
+        ldr     r2, [r10, #SC_C0WADDR]    @ core 0 waiting on this word?
+        ldr     r0, [sp, #0]
+        cmp     r2, r0
+        bne     1f
+        mov     r2, #1
+        str     r2, [r10, #SC_C0WOKE]
+        dsb
+        ldr     r0, [r12, #D2_DBELL]      @ ring core 0
+        mov     r1, #1
+        ldr     r2, [r0, #68]
+        blx     r2
+1:      str     r4, [sp, #0]
         ldmfd   sp!, {r0-r12, pc}^
 
 f_yield:

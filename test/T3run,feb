@@ -1,0 +1,3 @@
+WimpSlot -min 12000K -max 12000K
+Run SDFS::ePic.$.Test.MWC.MWCTest3
+Set MWC$Test3Done 1

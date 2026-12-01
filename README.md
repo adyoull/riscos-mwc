@@ -1,4 +1,4 @@
-# MWC 0.05: user-mode threads on the worker cores
+# MWC 0.06: user-mode threads on the worker cores
 
 One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
@@ -39,12 +39,12 @@ built, and each idle core jumps to the new image (`SC_MOVETO`, `wk_adopt`),
 then the old block is freed. A build-1 block still needs a restart.
 
 ## Interface
-Level 1 frozen. Level 2 (0.03) adds two read-only statistics SWIs; level 3 (0.04) adds thread names, parents and time per core; level 4 (0.05) adds core 0's time per Wimp task. See `INTERFACE.md` (the contract). The table below is a summary.
+Level 1 frozen. Level 2 (0.03) adds two read-only statistics SWIs; level 3 (0.04) adds thread names, parents and time per core; level 4 (0.05) adds core 0's time per Wimp task; level 5 (0.06) adds `MWC_CacheOp` and `MWC_Core0Wait`. See `INTERFACE.md` (the contract). The table below is a summary.
 
 ## SWIs (chunk base + n)
 | n | Name | In | Out |
 |---|---|---|---|
-| 0 | MWC_Info | | r0 version (5), r1 worker cores, r2 timer Hz, r3/r4 CNTVCT anchor, r5 monotonic cs at the anchor, r6 thread-pointer register (0 = TPIDRURO), r7 chunk, r8 interface level (4) |
+| 0 | MWC_Info | | r0 version (6), r1 worker cores, r2 timer Hz, r3/r4 CNTVCT anchor, r5 monotonic cs at the anchor, r6 thread-pointer register (0 = TPIDRURO), r7 chunk, r8 interface level (5) |
 | 1 | MWC_ThreadCreate | r0 entry (bit 0 = Thumb), r1 argument, r2 stack top, r3 flags (bit 0: r5 parent tag; bit 1: r6 name), r4 thread pointer | r0 handle |
 | 2 | MWC_ThreadExit | r0 result (worker only; returning from the entry does the same) | |
 | 3 | MWC_FutexWait | r0 address, r1 value, r2/r3 deadline (CNTVCT, 0 = none) | r0 0 woken, 1 value differed, 3 unreadable, 4 deadline passed; on core 0: 2 |
@@ -64,6 +64,8 @@ Level 1 frozen. Level 2 (0.03) adds two read-only statistics SWIs; level 3 (0.04
 | 17 | MWC_SetThreadName | r0 handle (0 = calling aux thread), r1 name (0 = none) | |
 | 18 | MWC_ReadThread | r0 handle, r1 buffer, r2 size | r0 bytes needed (80 + 8 per worker core): task, state, parent, parent tag, name, time on each core, ... |
 | 19 | MWC_ReadCore0 | r0 buffer, r1 size | r0 bytes needed (32 + 16 per task): core 0's time per Wimp task (from Wimp pre/post filters), the Wimp's and idle time |
+| 20 | MWC_CacheOp | r0 0 clean+invalidate, 1 clean, 2 invalidate (to PoC); r1 start, r2 end | registers kept; done on the calling core (a worker too), reaches every core |
+| 21 | MWC_Core0Wait | r0 word address, r1 expected, r2/r3 deadline (0 = none); core 0 only | r0 0 woken by an aux FutexWake on it, 1 differed, 3 another interrupt, 4 deadline |
 
 States: 0 queued, 1 running, 2 futex wait, 3 finished, 4 killed, 5 faulted,
 6 waiting for core 0, 7 core 0 running its SWI. Fault kinds: 1 undefined,
@@ -122,6 +124,11 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.06 (worker build 15): level 5
+- `MWC_CacheOp` and `MWC_Core0Wait` (see `INTERFACE.md`).
+- Tested by `test/mwctest3.bas` (MWCTest3, run by the T3go Obey file in a TaskWindow): all pass on the Pi 4. Output in `results/mwctest3-0.06.txt`.
+- The module is in `dist/MWC,ffa` (md5 77e05302…). Loading it over 0.05 moves the idle cores to the new worker block.
 
 ## Results
 `results/`: Pi 4, stock 5.31 ROM, through TestAgent, 30 Nov 2026. See

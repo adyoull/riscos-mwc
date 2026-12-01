@@ -1,0 +1,26 @@
+MWC version 6, interface level 5, 3 workers
+core 0: op 0 on 8 MB took 422.20000005 us; registers back 0 &B000 &80B000
+core 0: op 1 on 8 MB took 422.70000005 us; registers back 1 &B000 &80B000
+core 0: op 2 on 8 MB took 435.10000002 us; registers back 2 &B000 &80B000
+core 0: an empty range is fine
+core 0: 64 MB up (not mapped): error &81A515 MWC: that memory can't be read (or written) by this program
+core 0: op 3: error &81A514 MWC: bad cache operation or range
+core 0: invalidate the ROM (not writable): error &81A515 MWC: that memory can't be read (or written) by this program
+core 0: 512 MB: error &81A514 MWC: bad cache operation or range
+core 0: invalidate with partial lines: 0 bytes outside it lost
+worker: op 0 on 8 MB, 20 times: 0 errors, 0 changed registers; 437.10000002 us each (with the thread's start)
+worker: op 1 on 8 MB, 20 times: 0 errors, 0 changed registers; 436.39999998 us each
+worker: 64 MB up: error &81A515 MWC: that memory can't be read (or written) by this program
+worker: invalidate with partial lines: 0 bytes outside it lost
+worker invalidates what core 0 wrote: core 0 then reads 0 old words (from memory), 1024 of its own (of 1024)
+core 0 wait: word differs: 1
+core 0 wait: deadline already passed: 4
+core 0 wait: nothing to wake it: 3 after 851 us
+core 0 wait: a 20 ms deadline: 4 after 22438.800003 us (10 calls)
+core 0 wait for a worker, try 1: 0 after 241 us, 0 other interrupts; word 1, the worker's FutexWake gave 0
+core 0 wait for a worker, try 2: 0 after 461.60000002 us, 0 other interrupts; word 1, the worker's FutexWake gave 0
+core 0 wait for a worker, try 3: 0 after 684.20000005 us, 0 other interrupts; word 1, the worker's FutexWake gave 0
+core 0 wait for a worker, try 10: 0 after 2240.5 us, 0 other interrupts; word 1, the worker's FutexWake gave 0
+core 0 wait for a worker: woken 10 times, word already changed 0 times, of 10
+worker: Core0Wait: error &81A516 MWC: this SWI is only for core 0
+pass: cacheop

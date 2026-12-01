@@ -1,4 +1,4 @@
-# MWC interface, level 4 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; levels 2 (MWC 0.03), 3 (0.04) and 4 (0.05) added the same day)
+# MWC interface, level 5 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; levels 2 (MWC 0.03), 3 (0.04), 4 (0.05) and 5 (0.06) added the same day)
 
 The contract between MWC and its clients (UnixLib first). Level 1 was
 implemented by MWC 0.02 (worker build 7). Level 2 adds `MWC_ReadStats` and
@@ -6,7 +6,7 @@ implemented by MWC 0.02 (worker build 7). Level 2 adds `MWC_ReadStats` and
 (worker build 8). Level 3 adds thread names, parents and per-core time
 (`MWC_ThreadCreate` flags, `MWC_SetThreadName`, `MWC_ReadThread`); it's
 implemented by MWC 0.04 (worker build 10). Level 4 adds core 0's time per Wimp task
-(`MWC_ReadCore0`); it's implemented by MWC 0.05 (worker build 13). All are tested on a Pi 4. Additions get a higher interface
+(`MWC_ReadCore0`); it's implemented by MWC 0.05 (worker build 13). Level 5 adds cache maintenance on the calling core (`MWC_CacheOp`) and a core-0 wait (`MWC_Core0Wait`); it's implemented by MWC 0.06 (worker build 15). All are tested on a Pi 4. Additions get a higher interface
 level (`MWC_Info` r8); nothing in level 1 changes meaning, and a level-1 client
 needs no change for level 2.
 
@@ -38,6 +38,8 @@ code that runs on an aux thread, use the X form (chunk + offset + &20000).
 | 17 | MWC_SetThreadName (level 3) | core 0; aux (goes through core 0) |
 | 18 | MWC_ReadThread (level 3) | core 0 |
 | 19 | MWC_ReadCore0 (level 4) | core 0 |
+| 20 | MWC_CacheOp (level 5) | core 0; aux (on the worker itself) |
+| 21 | MWC_Core0Wait (level 5) | core 0 only (aux: an error) |
 
 "Aux" means a thread made by `MWC_ThreadCreate`, running on a worker core.
 "Core 0" means the task's own (main or UnixLib-scheduled) threads.
@@ -228,6 +230,44 @@ MWC registers a Wimp pre-filter and post-filter (FilterManager) for all tasks.
 - **Handles:** the filters' handle may be only the low half of the Wimp task handle, so compare the low 16 bits.
 - **Without the FilterManager:** 0 entries.
 
+## Level 5: cache maintenance on any core, and a core-0 wait (MWC 0.06)
+**MWC_CacheOp** (for FFmpeg and ReelHWAccel: preparing the HEVC block's frames on a worker)
+- **In:**
+  - r0 = 0 clean and invalidate (DCCIMVAC), 1 clean (DCCMVAC), 2 invalidate (DCIMVAC), all to the point of coherency;
+  - r1 = start, r2 = end (exclusive), at most 256 MB.
+- **Out:** registers kept, V clear.
+- **Where it runs:** on the calling core. From an aux thread that's the worker itself, with no trip to core 0. Memory is Shareable on a multicore chip and every worker has SMPEN set, so the operation reaches every core's caches.
+- **Checks:** each page is checked first (ATS1CUR, or ATS1CUW for 2), so a range USR can't read (or write, for 2) gives error 21, not an abort. A bad op or a range over 256 MB gives error 20.
+- **Invalidate:** a partial line at either end is cleaned and invalidated, so nothing outside the range is lost. On the Pi 4 (Cortex-A72) the hardware turns an invalidate of Shareable memory into a clean and invalidate anyway: the test saw core 0's own unwritten data survive a worker's invalidate. So never let the CPU write a buffer while a device owns it.
+- **On a worker it can be interrupted.** It stops at a page boundary when an interrupt is waiting (its timer, or core 0 parking the workers), takes it in USR mode, and then carries on where it stopped (kept in the thread's control block). A long range doesn't hold the core.
+- **Speed (Pi 4):** about 430 µs for 8 MB, on core 0 or a worker.
+
+**MWC_Core0Wait** (for UnixLib: core 0 sleeps instead of spinning while its threads wait for aux threads)
+- **In:**
+  - r0 = the address of a word in the task's memory (word-aligned);
+  - r1 = the expected value;
+  - r2/r3 = an absolute deadline in counter ticks (`MWC_ReadCounter`), or 0/0 for none.
+- **Out:** r0 =
+  - 0 woken: an aux thread called `MWC_FutexWake` on that address;
+  - 1 the word wasn't r1;
+  - 3 another interrupt came: look again;
+  - 4 the deadline had passed.
+
+  r1–r3 are kept.
+- **How it waits:** with IRQs masked it publishes the address, checks the word, and does WFI (which still wakes on a pending interrupt). It then unmasks, so that interrupt is taken normally through the OS, and returns.
+  - Every interrupt ends the wait, so callbacks, the OS's ticker and SWIs forwarded by this task's threads all go on.
+  - The centisecond ticker means a wait never lasts much more than 10 ms.
+- **Waking:** an aux thread's `MWC_FutexWake` does a `dmb`, then compares its address with the published one and, if they match, rings core 0's doorbell. Store to the word **before** calling FutexWake.
+  - FutexWake's return counts aux threads only.
+  - A thread of another task waking the same logical address can end the wait early. That's harmless; re-check.
+- **From an aux thread:** error 22. It's never forwarded, because that would hold core 0.
+- **Tested** (`MWCTest3`):
+  - the word differing (1);
+  - a passed deadline (4);
+  - a 20 ms deadline (4 after 22 ms, over 10 calls ended by interrupts);
+  - ten wakes from a worker (all 0, with no stray interrupts);
+  - the error from an aux thread.
+
 ## Thread states and fault kinds
 States:
 - 0 queued
@@ -279,5 +319,8 @@ The error block is a placeholder (&81A500 +):
 - 17 not from one of the task's own threads
 - 18 in use
 - 19 not initialised
+- 20 bad cache operation or range (level 5)
+- 21 memory the program can't read (or write) (level 5)
+- 22 only for core 0 (level 5)
 
 Test on V set, not on these numbers.
