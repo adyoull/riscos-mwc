@@ -1,0 +1,9 @@
+woke 1 waiter(s) early from core 0
+wait 20 ms: state 3, returned 4, took 20 ms
+wait 50 ms: state 3, returned 4, took 51 ms
+wait 100 ms: state 3, returned 4, took 100 ms
+wait 2000 ms: state 3, returned 0, took 105 ms
+wait -1 ms: state 3, returned 4, took 0 ms
+MWC_ReadCounter &882387045
+crasher &205F2534: state 5, fault word &205F2534
+pass: timed

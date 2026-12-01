@@ -1,4 +1,4 @@
-# MWC 0.01 (test 6): user-mode threads on the worker cores
+# MWC 0.01 (test 7): user-mode threads on the worker cores
 
 One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
@@ -38,13 +38,16 @@ restart. This needs no threads running: the old block is held, the new one is
 built, and each idle core jumps to the new image (`SC_MOVETO`, `wk_adopt`),
 then the old block is freed. A build-1 block still needs a restart.
 
+## Interface
+Frozen as level 1: see `INTERFACE.md` (the contract). The table below is a summary.
+
 ## SWIs (chunk base + n)
 | n | Name | In | Out |
 |---|---|---|---|
 | 0 | MWC_Info | | r0 version (1), r1 worker cores, r2 timer Hz, r3/r4 CNTVCT anchor, r5 monotonic cs at the anchor, r6 thread-pointer register (0 = TPIDRURO), r7 chunk |
 | 1 | MWC_ThreadCreate | r0 entry (bit 0 = Thumb), r1 argument, r2 stack top, r3 flags (0), r4 thread pointer | r0 handle |
 | 2 | MWC_ThreadExit | r0 result (worker only; returning from the entry does the same) | |
-| 3 | MWC_FutexWait | r0 address, r1 value | r0 0 woken, 1 value differed, 3 unreadable; on core 0: 2 (can't sleep here) |
+| 3 | MWC_FutexWait | r0 address, r1 value, r2/r3 deadline (CNTVCT, 0 = none) | r0 0 woken, 1 value differed, 3 unreadable, 4 deadline passed; on core 0: 2 |
 | 4 | MWC_FutexWake | r0 address, r1 count | r0 woken |
 | 5 | MWC_Yield | | |
 | 6 | MWC_ThreadInfo | r0 handle | r0 state, r1 result, r2 fault kind, r3 FSR, r4 FAR, r5 fault pc, r6 slices, r7 moves, r8 address of the state word |
@@ -54,6 +57,8 @@ then the old block is freed. A build-1 block still needs a restart.
 | 10 | MWC_Resume | | |
 | 11 | MWC_TaskExit | | |
 | 12 | MWC_Refresh | | (re-capture this task's table) |
+| 13 | MWC_SetFaultWord | r0 word address (0 = none) | |
+| 14 | MWC_ReadCounter | | r0/r1 CNTVCT |
 
 States: 0 queued, 1 running, 2 futex wait, 3 finished, 4 killed, 5 faulted,
 6 waiting for core 0, 7 core 0 running its SWI. Fault kinds: 1 undefined,

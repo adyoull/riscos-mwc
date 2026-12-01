@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      2                @ test build number (worker image)
+        .equ BUILD,      4                @ test build number (worker image)
         .equ VERSION,    1                @ 0.01
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -119,6 +119,9 @@
         .equ SC_GEN,     96               @ bumped when private tables change
         .equ SC_REL,     100              @ bumped when core 0 releases a hold
         .equ SC_MOVETO,  104              @ a newer worker block: idle cores move to it
+        .equ SC_NDLLO,   108              @ earliest futex deadline (0: none), loosely kept
+        .equ SC_NDLHI,   112
+        .equ SC_TIMEOUTS,116
         .equ SC_Q,       128              @ 64 slots
         .equ SC_SIZE,    512
 
@@ -195,7 +198,9 @@
         .equ T_FLAGS,    404    @ bit 0: kill requested
         .equ T_MAGIC,    408
         .equ T_LINK,     412
-        .equ T_SIZE,     416
+        .equ T_DLLO,     416    @ futex wait deadline (CNTVCT), 0 = none
+        .equ T_DLHI,     420
+        .equ T_SIZE,     448
         .equ TMAGIC,     0x5443574D       @ "MWCT"
 
 @ ---- Task record (RMA): one per application space with threads
@@ -212,6 +217,7 @@
         .equ TK_OLDEXIT, 40     @ the exit handler MWC chained onto (and its r12)
         .equ TK_OLDR12,  44
         .equ TK_EXITSET, 48
+        .equ TK_FAULTW,  52     @ word in the task's memory: MWC writes a faulted thread's handle
         .equ TK_SIZE,    64
 
 @ ---- Worker image entry table (offsets of the words at its start)
@@ -289,7 +295,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.01 (30 Nov 2026) test 6"
+        .asciz  "MWC\t\t0.01 (30 Nov 2026) test 7"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -305,6 +311,8 @@ mod_swinames:
         .asciz  "Resume"
         .asciz  "TaskExit"
         .asciz  "Refresh"
+        .asciz  "SetFaultWord"
+        .asciz  "ReadCounter"
         .byte   0
         .balign 4
 mod_cmds:
@@ -1931,7 +1939,7 @@ mod_swi:
         beq     2f
         mov     r10, r11
         mov     r11, r12
-        cmp     r10, #13
+        cmp     r10, #15
         bhs     1f
         adr     r12, swi_table
         ldr     lr, [r12, r10, lsl #2]
@@ -1955,6 +1963,8 @@ swi_table:
         .word   swi_resume - swi_table
         .word   swi_taskexit - swi_table
         .word   swi_refresh - swi_table
+        .word   swi_faultword - swi_table
+        .word   swi_counter - swi_table
 
 @ MWC_Info -> r0 version (1 = 0.01), r1 worker cores, r2 generic timer Hz,
 @ r3, r4 CNTVCT at the anchor, r5 OS monotonic time (cs) at the anchor,
@@ -1969,6 +1979,7 @@ swi_info:
         mov     r6, #0
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
+        mov     r8, #1                    @ interface level
         CLRV
         bx      lr
 
@@ -2194,7 +2205,15 @@ swi_park:
         bl      find_task
         cmp     r0, #0
         beq     8f
-        ldr     r1, [r0, #TK_HOLD]
+        ldr     r1, [r11, #MW_SERVING]    @ not from one of its own threads
+        cmp     r1, #0
+        ldrne   r1, [r1, #T_TASK]
+        cmpne   r1, #0
+        beq     1f
+        cmp     r1, r0
+        adrleq  r0, e_fromaux
+        beq     9f
+1:      ldr     r1, [r0, #TK_HOLD]
         orr     r1, r1, #1
         str     r1, [r0, #TK_HOLD]
         dsb
@@ -2202,6 +2221,8 @@ swi_park:
         CLRV
         pop     {pc}
 8:      CLRV
+        pop     {pc}
+9:      SETV
         pop     {pc}
 
 swi_resume:
@@ -2253,6 +2274,26 @@ swi_refresh:
 8:      mov     r0, #0
         CLRV
         pop     {pc}
+
+@ MWC_SetFaultWord: r0 = a word in this task's memory (0: none). When one of
+@ its threads faults, MWC writes the thread's handle there.
+swi_faultword:
+        push    {r4, lr}
+        mov     r4, r0
+        bl      get_task
+        bvs     9f
+        str     r4, [r0, #TK_FAULTW]
+        mov     r0, #0
+        CLRV
+        pop     {r4, pc}
+9:      SETV
+        pop     {r4, pc}
+
+@ MWC_ReadCounter -> r0, r1: the counter the worker cores read (CNTVCT)
+swi_counter:
+        mrrc    p15, 1, r0, r1, c14
+        CLRV
+        bx      lr
 
 @ =========================================================================
 @ Service calls
@@ -2396,7 +2437,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.01 test 6: "
+        PS      "MWC 0.01 test 7: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -2490,6 +2531,9 @@ cmd_info:
         bl      pdec
         PS      ", wakes "
         ldr     r0, [r10, #SC_WAKES]
+        bl      pdec
+        PS      ", timeouts "
+        ldr     r0, [r10, #SC_TIMEOUTS]
         bl      pdec
         PS      "; SWIs for core 0 "
         ldr     r0, [r10, #SC_FWDS]
@@ -2723,8 +2767,8 @@ wk_common:
         vmsr    fpexc, r0
         vmrs    r0, fpexc
         str     r0, [r12, #D2_FPEXC]
-        mov     r0, #3
-        mcr     p15, 0, r0, c14, c1, 0    @ CNTKCTL: user mode may read the counters
+        mov     r0, #0xF7                 @ CNTKCTL: user mode may read the counters;
+        mcr     p15, 0, r0, c14, c1, 0    @ an event every 2^16 ticks (deadlines)
         mrc     p15, 0, r0, c1, c0, 0
         str     r0, [r12, #D2_SCTLR]
         mrc     p15, 0, r0, c2, c0, 0
@@ -2767,7 +2811,18 @@ sched_idle:
 1:      ldr     r1, [r10, #SC_MOVETO]     @ a newer MWC wants this core
         cmp     r1, #0
         bne     rehome
-        ldr     r1, [r10, #SC_HOLD]       @ look without the lock first: taking
+        ldr     r1, [r10, #SC_NDLLO]      @ a futex deadline passed?
+        ldr     r2, [r10, #SC_NDLHI]
+        orrs    r3, r1, r2
+        beq     2f
+        mrrc    p15, 1, r3, r4, c14
+        subs    r3, r3, r1
+        sbcs    r4, r4, r2
+        blo     2f
+        bl      sc_lock
+        bl      sc_expire
+        bl      sc_unlock
+2:      ldr     r1, [r10, #SC_HOLD]       @ look without the lock first: taking
         cmp     r1, #0                    @ it (LDREX/STREX) sets the event
         bne     3f                        @ register, so WFE wouldn't sleep
         ldr     r1, [r10, #SC_HEAD]
@@ -3104,6 +3159,58 @@ sc_unlink_fwd:
 9:      pop     {r4}
         bx      lr
 
+@ Wake the futex waiters whose deadline has passed (lock held): they return
+@ 4. Recomputes the earliest deadline. Keeps r4-r12.
+sc_expire:
+        push    {r4-r9, lr}
+        ldr     r4, [r10, #SC_NDLLO]
+        ldr     r5, [r10, #SC_NDLHI]
+        orrs    r0, r4, r5
+        beq     9f
+        mrrc    p15, 1, r6, r7, c14       @ now
+        subs    r0, r6, r4
+        sbcs    r0, r7, r5
+        blo     9f
+        mov     r8, #0                    @ the next earliest
+        mov     r9, #0
+        add     r4, r10, #SC_WAITHEAD
+1:      ldr     r5, [r4]
+        cmp     r5, #0
+        beq     8f
+        ldr     r0, [r5, #T_DLLO]
+        ldr     r1, [r5, #T_DLHI]
+        orrs    r2, r0, r1
+        beq     3f
+        subs    r2, r6, r0
+        sbcs    r2, r7, r1
+        bhs     2f
+        orrs    r2, r8, r9                @ still waiting: the earliest?
+        beq     21f
+        subs    r2, r0, r8
+        sbcs    r2, r1, r9
+        bhs     3f
+21:     mov     r8, r0
+        mov     r9, r1
+3:      add     r4, r5, #T_NEXT
+        b       1b
+2:      ldr     r0, [r5, #T_NEXT]         @ passed: off the list, returns 4
+        str     r0, [r4]
+        mov     r0, #4
+        str     r0, [r5, #T_CTX+0]
+        mov     r0, #0
+        str     r0, [r5, #T_DLLO]
+        str     r0, [r5, #T_DLHI]
+        str     r0, [r5, #T_STATE]
+        mov     r0, r5
+        bl      sc_push
+        ldr     r0, [r10, #SC_TIMEOUTS]
+        add     r0, r0, #1
+        str     r0, [r10, #SC_TIMEOUTS]
+        b       1b
+8:      str     r8, [r10, #SC_NDLLO]
+        str     r9, [r10, #SC_NDLHI]
+9:      pop     {r4-r9, pc}
+
 @ A thread that returns ends here.
 wk_exit:
         svc     #(SWIBASE + 0x20000 + 2)  @ XMWC_ThreadExit (r0 = its result)
@@ -3210,7 +3317,26 @@ f_wait: bl      sc_lock
 fw_ld:  ldrt    r0, [r2]                  @ as the thread (an abort comes back at fw_bad)
         cmp     r0, r1
         bne     8f
-        str     r2, [r3, #T_WADDR]
+        ldr     r0, [sp, #8]              @ deadline (CNTVCT; 0 = none)
+        ldr     r1, [sp, #12]
+        str     r0, [r3, #T_DLLO]
+        str     r1, [r3, #T_DLHI]
+        orrs    r4, r0, r1
+        beq     5f
+        mrrc    p15, 1, r4, r5, c14       @ already passed?
+        subs    r6, r4, r0
+        sbcs    r6, r5, r1
+        bhs     7f
+        ldr     r4, [r10, #SC_NDLLO]      @ the earliest deadline
+        ldr     r5, [r10, #SC_NDLHI]
+        orrs    r6, r4, r5
+        beq     4f
+        subs    r6, r0, r4
+        sbcs    r6, r1, r5
+        bhs     5f
+4:      str     r0, [r10, #SC_NDLLO]
+        str     r1, [r10, #SC_NDLHI]
+5:      str     r2, [r3, #T_WADDR]
         mov     r0, #2
         str     r0, [r3, #T_STATE]
         ldr     r0, [r10, #SC_WAITHEAD]
@@ -3231,6 +3357,10 @@ fw_ld:  ldrt    r0, [r2]                  @ as the thread (an abort comes back a
         ldmfd   sp!, {r0-r12, pc}^
 fw_bad: bl      sc_unlock
         mov     r0, #3
+        str     r0, [sp, #0]
+        ldmfd   sp!, {r0-r12, pc}^
+7:      bl      sc_unlock                 @ the deadline has passed
+        mov     r0, #4
         str     r0, [sp, #0]
         ldmfd   sp!, {r0-r12, pc}^
 killself:                                 @ lock held, frame on the SVC stack
@@ -3259,6 +3389,7 @@ f_yield:
         ldr     r10, [r12, #D2_SCHED]
 requeue:                                  @ (saved) back on the queue, or reaped if killed
         bl      sc_lock
+        bl      sc_expire
         ldr     r0, [r12, #D2_CUR]
         ldr     r1, [r0, #T_FLAGS]
         tst     r1, #1
@@ -3326,6 +3457,12 @@ tfault: mrc     p15, 0, r12, c13, c0, 4
         bl      savectx
         cps     #0x13
         ldr     sp, [r12, #D2_STK_SVC]
+        ldr     r3, [r12, #D2_CUR]        @ tell the task: its fault word gets
+        ldr     r2, [r3, #T_TASK]         @ this thread's handle (written as the
+        ldr     r2, [r2, #TK_FAULTW]      @ thread, through its own table)
+        cmp     r2, #0
+ff_st:  strtne  r3, [r2]
+ff_done:
         mov     r0, #0
         mcr     p15, 0, r0, c14, c2, 1
         ldr     r0, [r12, #D2_TFAULTS]
@@ -3378,10 +3515,16 @@ v_dabt: push    {r0-r3}
         sub     r2, lr, #8                @ the futex word read?
         adr     r3, fw_ld
         cmp     r2, r3
-        bne     1f
+        bne     3f
         pop     {r0-r3}
         adr     lr, fw_bad
         movs    pc, lr                    @ back to SVC mode at fw_bad
+3:      adr     r3, ff_st                 @ the fault word write?
+        cmp     r2, r3
+        bne     1f
+        pop     {r0-r3}
+        adr     lr, ff_done
+        movs    pc, lr
 2:      cmp     r1, #0x10
         bne     1f
         pop     {r0-r3}

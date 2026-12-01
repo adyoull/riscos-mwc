@@ -1,0 +1,69 @@
+queue/mwc-71.out:$ put mwc/MWC,ffa SDFS::ePic.$.Test.MWC.MWC ffa
+queue/mwc-71.out:SDFS::ePic.$.Test.MWC.MWC: 15360 bytes
+queue/mwc-71.out:$ put mwc/mjob,ffd SDFS::ePic.$.Test.MWC.mjob ffd
+queue/mwc-71.out:SDFS::ePic.$.Test.MWC.mjob: 960 bytes
+queue/mwc-71.out:$ put mwc/MWCTest2,fd1 SDFS::ePic.$.Test.MWC.MWCTest2 fd1
+queue/mwc-71.out:SDFS::ePic.$.Test.MWC.MWCTest2: 9374 bytes
+queue/mwc-71.out:$ put mwc/T2timed,feb SDFS::ePic.$.Test.MWC.T2timed feb
+queue/mwc-71.out:SDFS::ePic.$.Test.MWC.T2timed: 72 bytes
+queue/mwc-71.out:$ cli RMKill MWC
+queue/mwc-71.out:$ cli RMLoad SDFS::ePic.$.Test.MWC.MWC
+queue/mwc-71.out:$ cli MWCInfo
+queue/mwc-71.out:MWC 0.01 test 7: 3 worker cores, generic timer 54000000 Hz, worker block &20601000 (cores moved here from an older MWC)
+queue/mwc-71.out:  core 1: idle, ticks 0, runs 0, waits for work 1345, queue looks 0, SWIs sent to core 0 0, thread faults 0, other IRQs 0
+queue/mwc-71.out:  core 2: idle, ticks 0, runs 0, waits for work 1345, queue looks 0, SWIs sent to core 0 0, thread faults 0, other IRQs 0
+queue/mwc-71.out:  core 3: idle, ticks 0, runs 0, waits for work 1346, queue looks 0, SWIs sent to core 0 0, thread faults 0, other IRQs 0
+queue/mwc-71.out:  threads: 0 live, 0 created, 0 finished, 0 killed, 0 faulted
+queue/mwc-71.out:  futex sleeps 0, wakes 0, timeouts 0; SWIs for core 0 0, served 0, doorbells 0, callbacks 0
+queue/mwc-71.out:  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 0
+queue/mwc-71.out:[exit 0, 0.05 s]
+queue/mwc-71.out:$ run SDFS::ePic.$.Test.MWC.T2timed
+queue/mwc-71.out:$ sleep 8
+queue/mwc-71.out:$ var MWC$Test2Res
+queue/mwc-71.out:pass: timed
+queue/mwc-71.out:$ get SDFS::ePic.$.Test.MWC.out2timed mwc/out2timed.txt
+queue/mwc-71.out:mwc/out2timed.txt: 347 bytes
+queue/mwc-72.out:$ run SDFS::ePic.$.Test.MWC.Go6
+queue/mwc-72.out:$ sleep 8
+queue/mwc-72.out:$ var MWC$TestRes
+queue/mwc-72.out:pass: 6 threads, counter 120000/120000, 4 cs, crasher and spinner
+queue/mwc-72.out:$ run SDFS::ePic.$.Test.MWC.Go3
+queue/mwc-72.out:$ sleep 8
+queue/mwc-72.out:$ var MWC$TestRes
+queue/mwc-72.out:pass: 3 threads, counter 60000/60000, 2 cs, crasher and spinner
+queue/mwc-72.out:$ run SDFS::ePic.$.Test.MWC.T2slot
+queue/mwc-72.out:$ sleep 14
+queue/mwc-72.out:$ var MWC$Test2Res
+queue/mwc-72.out:pass: slot
+queue/mwc-72.out:$ run SDFS::ePic.$.Test.MWC.T2quit
+queue/mwc-72.out:$ sleep 5
+queue/mwc-72.out:$ var MWC$Test2Res
+queue/mwc-72.out:pass: quit
+queue/mwc-72.out:$ run SDFS::ePic.$.Test.MWC.T2nopoll
+queue/mwc-72.out:$ sleep 8
+queue/mwc-72.out:$ var MWC$Test2Res
+queue/mwc-72.out:pass: nopoll
+queue/mwc-72.out:$ run SDFS::ePic.$.Test.MWC.T2newend
+queue/mwc-72.out:$ sleep 4
+queue/mwc-72.out:$ cli MWCInfo
+queue/mwc-72.out:MWC 0.01 test 7: 3 worker cores, generic timer 54000000 Hz, worker block &20601000 (cores moved here from an older MWC)
+queue/mwc-72.out:  core 1: idle, ticks 1733, runs 12781, waits for work 421754, queue looks 13415, SWIs sent to core 0 3, thread faults 0, other IRQs 0
+queue/mwc-72.out:  core 2: idle, ticks 2343, runs 13393, waits for work 417549, queue looks 13399, SWIs sent to core 0 3, thread faults 3, other IRQs 0
+queue/mwc-72.out:  core 3: idle, ticks 1519, runs 12134, waits for work 427444, queue looks 13198, SWIs sent to core 0 3, thread faults 0, other IRQs 0
+queue/mwc-72.out:  threads: 0 live, 32 created, 21 finished, 8 killed, 3 faulted
+queue/mwc-72.out:  futex sleeps 32680, wakes 32677, timeouts 3; SWIs for core 0 9, served 9, doorbells 3, callbacks 2
+queue/mwc-72.out:  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 6
+queue/mwc-72.out:[exit 0, 0.10 s]
+queue/mwc-72.out:$ key space
+queue/mwc-72.out:$ sleep 10
+queue/mwc-72.out:$ cli MWCInfo
+queue/mwc-72.out:MWC 0.01 test 7: 3 worker cores, generic timer 54000000 Hz, worker block &20601000 (cores moved here from an older MWC)
+queue/mwc-72.out:  core 1: idle, ticks 1733, runs 12781, waits for work 489114, queue looks 13415, SWIs sent to core 0 3, thread faults 0, other IRQs 0
+queue/mwc-72.out:  core 2: idle, ticks 2343, runs 13393, waits for work 484909, queue looks 13399, SWIs sent to core 0 3, thread faults 3, other IRQs 0
+queue/mwc-72.out:  core 3: idle, ticks 1519, runs 12134, waits for work 494804, queue looks 13198, SWIs sent to core 0 3, thread faults 0, other IRQs 0
+queue/mwc-72.out:  threads: 0 live, 32 created, 21 finished, 8 killed, 3 faulted
+queue/mwc-72.out:  futex sleeps 32680, wakes 32677, timeouts 3; SWIs for core 0 9, served 9, doorbells 3, callbacks 2
+queue/mwc-72.out:  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 6
+queue/mwc-72.out:[exit 0, 0.08 s]
+queue/mwc-72.out:$ shot queue/mwc-72.png 2
+queue/mwc-72.out:queue/mwc-72.png: 960x600

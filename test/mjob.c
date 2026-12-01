@@ -23,6 +23,12 @@ static inline int futex_wait(int *a, int v)
 static inline int futex_wake(int *a, int n)
 { register int r0 __asm__("r0") = (int)a; register int r1 __asm__("r1") = n;
   __asm__ volatile("svc %2" : "+r"(r0) : "r"(r1), "i"(X + MWC + 4) : "memory", "cc"); return r0; }
+static inline int futex_wait_dl(volatile int *a, int v, unsigned long long dl)
+{ register int r0 __asm__("r0") = (int)a; register int r1 __asm__("r1") = v;
+  register unsigned r2 __asm__("r2") = (unsigned)dl; register unsigned r3 __asm__("r3") = (unsigned)(dl >> 32);
+  __asm__ volatile("svc %4" : "+r"(r0) : "r"(r1), "r"(r2), "r"(r3), "i"(X + MWC + 3) : "memory", "cc"); return r0; }
+static inline unsigned long long cntv64(void)
+{ unsigned lo, hi; __asm__ volatile("mrrc p15, 1, %0, %1, c14" : "=r"(lo), "=r"(hi)); return ((unsigned long long)hi << 32) | lo; }
 static inline int monotonic(void)
 { register int r0 __asm__("r0");
   __asm__ volatile("svc 0x20042" : "=r"(r0) : : "memory", "cc"); return r0; }
@@ -61,6 +67,13 @@ int mjob(struct targs *a)
         *(volatile int *)0x1FFF0000 = 1;
     if (a->id == 98)                    /* the spinner: until it's killed */
         for (;;) __atomic_fetch_add(&sh->spins, 1, __ATOMIC_RELAXED);
+    if (a->id == 95) {                  /* timed wait on *buf (value 0), timeout words ticks */
+        unsigned long long t0 = cntv64();
+        unsigned long long dl = a->words < 0 ? t0 - 1000 : t0 + (unsigned)a->words;
+        a->passes = futex_wait_dl(a->buf, 0, dl);
+        a->sum = (int)(cntv64() - t0);
+        return 95;
+    }
     if (a->id >= 96 && a->id < 98) {
         volatile int *b = a->buf;
         int n = a->words;

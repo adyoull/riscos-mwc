@@ -39,6 +39,7 @@ WHEN "pages" : PROCpages
 WHEN "pages0" : PROCpages
 WHEN "pagesx" : PROCpages
 WHEN "quit" : PROCquit
+WHEN "timed" : PROCtimed
 WHEN "newapp" : PROCnewapp
 OTHERWISE : PROCp("unknown mode "+m$) : ok%=FALSE
 ENDCASE
@@ -173,6 +174,41 @@ PROCp("writer 0's first page is now page "+STR$blk%!0+" (it was "+STR$ptab!0+")"
 PROCwait(30)
 IF m$<>"pagesx" THEN PROCstopcheck
 SYS "OS_DynamicArea",1,da%
+ENDPROC
+
+DEF PROCtimed
+LOCAL t%,ms%(),fr%,w%,s%,r%,el%,lo%,hi%,fw%,ch%
+SYS "MWC_Info" TO ,,fr%
+DIM ms%(4) : ms%(0)=20 : ms%(1)=50 : ms%(2)=100 : ms%(3)=2000 : ms%(4)=-1
+DIM w% 8 : !w%=0 : DIM fw% 4 : !fw%=0
+FOR t%=0 TO 4
+  a%=ag%(t%) : a%!4=95 : a%!8=w% : a%!20=0 : a%!16=-9
+  IF ms%(t%)<0 THEN a%!12=-1 ELSE a%!12=(fr% DIV 1000)*ms%(t%)
+  SYS "MWC_ThreadCreate",entry%,a%,a%!28,0,0 TO h%(t%)
+NEXT
+PROCwait(10)
+SYS "MWC_FutexWake",w%,1 TO r%
+PROCp("woke "+STR$r%+" waiter(s) early from core 0")
+t0%=TIME : REPEAT : PROCwait(2) : s%=0 : FOR t%=0 TO 4 : SYS "MWC_ThreadInfo",h%(t%) TO st% : IF st%>=3 THEN s%+=1
+NEXT : UNTIL s%=5 OR TIME-t0%>400
+FOR t%=0 TO 4
+  a%=ag%(t%) : SYS "MWC_ThreadInfo",h%(t%) TO st%,res%
+  el%=a%!20 DIV (fr% DIV 1000)
+  PROCp("wait "+STR$ms%(t%)+" ms: state "+STR$st%+", returned "+STR$a%!16+", took "+STR$el%+" ms")
+  IF st%<>3 THEN ok%=FALSE
+  IF t%<3 AND (a%!16<>4 OR el%<ms%(t%) OR el%>ms%(t%)+5) THEN ok%=FALSE
+  IF t%=3 AND (a%!16<>0 OR el%>300) THEN ok%=FALSE
+  IF t%=4 AND (a%!16<>4 OR el%>2) THEN ok%=FALSE
+  SYS "XMWC_ThreadFree",h%(t%)
+NEXT
+SYS "MWC_ReadCounter" TO lo%,hi%
+PROCp("MWC_ReadCounter &"+STR$~hi%+STR$~lo%)
+SYS "MWC_SetFaultWord",fw%
+a%=ag%(nw%+1) : a%!4=99 : SYS "MWC_ThreadCreate",entry%,a%,a%!28,0,0 TO ch%
+t0%=TIME : REPEAT : PROCwait(1) : SYS "MWC_ThreadInfo",ch% TO st% : UNTIL st%>=3 OR TIME-t0%>300
+PROCp("crasher &"+STR$~ch%+": state "+STR$st%+", fault word &"+STR$~!fw%)
+IF st%<>5 OR !fw%<>ch% THEN ok%=FALSE
+SYS "XMWC_ThreadFree",ch%
 ENDPROC
 
 DEF PROCquit
