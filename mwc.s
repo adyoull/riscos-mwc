@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      6                @ test build number (worker image)
-        .equ VERSION,    1                @ 0.01
+        .equ BUILD,      7                @ test build number (worker image)
+        .equ VERSION,    2                @ 0.02
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -297,7 +297,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.01 (30 Nov 2026) test 10"
+        .asciz  "MWC\t\t0.02 (01 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -1958,8 +1958,10 @@ serve:  push    {r4-r10, lr}
 
 @ =========================================================================
 @ SWIs (core 0). Entered with r11 = SWI offset, r12 = private word pointer.
+@ Registers not returned are kept: r1-r3 are put back for every SWI but Info,
+@ ThreadInfo and ReadCounter (which return values in them).
 mod_swi:
-        push    {lr}
+        push    {r1-r3, r11, lr}
         ldr     r12, [r12]
         cmp     r12, #0
         adrleq  r0, e_noinit
@@ -1972,10 +1974,20 @@ mod_swi:
         ldr     lr, [r12, r10, lsl #2]
         add     r12, r12, lr
         blx     r12
-        pop     {pc}
+        mrs     r12, cpsr                 @ (keep V as the routine left it)
+        ldr     r10, [sp, #12]
+        cmp     r10, #0
+        cmpne   r10, #6
+        cmpne   r10, #14
+        beq     3f
+        msr     cpsr_f, r12
+        pop     {r1-r3, r11, pc}
+3:      msr     cpsr_f, r12
+        add     sp, sp, #12
+        pop     {r11, pc}
 1:      adrl    r0, e_badswi
 2:      SETV
-        pop     {pc}
+        pop     {r1-r3, r11, pc}
 swi_table:
         .word   swi_info - swi_table
         .word   swi_create - swi_table
@@ -2471,7 +2483,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.01 test 10: "
+        PS      "MWC 0.02: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -3336,6 +3348,13 @@ v_svc:  push    {r0-r12, lr}
         bne     svc_thumb
         ldr     r11, [lr, #-4]
         bic     r11, r11, #0xff000000
+        bic     r11, r11, #0x20000
+        cmp     r11, #0x71                @ OS_CallASWIR12: the SWI is in its r12
+        ldreq   r11, [sp, #48]
+        beq     1f
+        cmp     r11, #0x6F                @ OS_CallASWI: the SWI is in its r10
+        ldreq   r11, [sp, #40]
+1:      bic     r11, r11, #0xff000000
         bic     r11, r11, #0x20000
         ldr     r9, [r12, #D2_SWIBASE]
         sub     r9, r11, r9

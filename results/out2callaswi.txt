@@ -1,0 +1,5 @@
+aux thread: state 3, result 92; monotonic via r12 46739, via r10 46739 (core 0 now 46741); FutexWait via r12 1, via r10 1 (1 = on the worker); Yield 0
+core 0 FutexWake kept r1-r3: 1 &2222 &3333
+core 0 Resume kept r1-r3: &2222 &3333 &0
+core 0 Kill kept r1-r3: &1111 &2222 &3333
+pass: callaswi

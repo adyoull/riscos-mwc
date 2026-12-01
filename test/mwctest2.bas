@@ -42,6 +42,7 @@ WHEN "quit" : PROCquit
 WHEN "timed" : PROCtimed
 WHEN "tprw" : PROCtprw
 WHEN "guard" : PROCguard
+WHEN "callaswi" : PROCcallaswi
 WHEN "rechain" : PROCrechain
 WHEN "notmine" : PROCnotmine
 WHEN "newapp" : PROCnewapp
@@ -183,6 +184,31 @@ ENDPROC
 REM UnixLib rc7's guard page: an ARMEABISupport mmap block's PROT_NONE page,
 REM read by an aux thread: a fault reported through the fault word (MWC's own
 REM abort vector; ARMEABISupport's handler mustn't see it)
+REM 0.02: SWIs through OS_CallASWIR12/OS_CallASWI from an aux thread (as
+REM _swix does), and core-0 MWC SWIs keeping r1-r3
+DEF PROCcallaswi
+LOCAL o%,ch%,st%,res%,i%,w%,b%,c%,d%,n%
+DIM o% 20 : FOR i%=0 TO 16 STEP 4 : o%!i%=-7 : NEXT
+a%=ag%(0) : a%!4=92 : a%!8=o%
+SYS "MWC_ThreadCreate",entry%,a%,a%!28,0,0 TO ch%
+t0%=TIME : REPEAT : PROCwait(1) : SYS "MWC_ThreadInfo",ch% TO st% : UNTIL st%>=3 OR TIME-t0%>300
+SYS "MWC_ThreadInfo",ch% TO st%,res%
+SYS "OS_ReadMonotonicTime" TO n%
+PROCp("aux thread: state "+STR$st%+", result "+STR$res%+"; monotonic via r12 "+STR$o%!0+", via r10 "+STR$o%!4+" (core 0 now "+STR$n%+"); FutexWait via r12 "+STR$o%!8+", via r10 "+STR$o%!12+" (1 = on the worker); Yield "+STR$(o%!16-100))
+IF st%<>3 OR res%<>92 OR o%!0<=0 OR o%!0>n% OR o%!4<=0 OR o%!8<>1 OR o%!12<>1 OR o%!16<>100 THEN ok%=FALSE
+SYS "MWC_ThreadFree",ch%
+DIM w% 4 : !w%=0
+SYS "MWC_FutexWake",w%,1,&2222,&3333 TO ,b%,c%,d%
+PROCp("core 0 FutexWake kept r1-r3: "+STR$b%+" &"+STR$~c%+" &"+STR$~d%)
+IF b%<>1 OR c%<>&2222 OR d%<>&3333 THEN ok%=FALSE
+SYS "MWC_Resume",&1111,&2222,&3333 TO ,b%,c%,d%
+PROCp("core 0 Resume kept r1-r3: &"+STR$~b%+" &"+STR$~c%+" &"+STR$~d%)
+IF b%<>&2222 OR c%<>&3333 THEN ok%=FALSE
+SYS "XMWC_Kill",0,&1111,&2222,&3333 TO ,b%,c%,d%
+PROCp("core 0 Kill kept r1-r3: &"+STR$~b%+" &"+STR$~c%+" &"+STR$~d%)
+IF b%<>&1111 OR c%<>&2222 OR d%<>&3333 THEN ok%=FALSE
+ENDPROC
+
 DEF PROCguard
 LOCAL blk%,fw%,ch%,st%,res%,fk%,fsr%,far%,fpc%,p%
 OSCLI "RMEnsure ARMEABISupport 0 RMLoad System:Modules.ARMEABISupport"

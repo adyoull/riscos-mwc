@@ -1,7 +1,7 @@
 # MWC interface, level 1 (frozen 2026-12-01; exit-handler rule tightened the same day at UnixLib's request)
 
 The contract between MWC and its clients (UnixLib first). Implemented by MWC
-0.01 test 9 (worker build 5) and tested on a Pi 4. Additions after this get a
+0.02 (worker build 7) and tested on a Pi 4. Additions after this get a
 higher interface level (`MWC_Info` r8); nothing below changes meaning.
 
 ## SWI numbers
@@ -36,8 +36,12 @@ code that runs on an aux thread, use the X form (chunk + offset + &20000).
 refuses to load where it can't run, so a loaded MWC always has at least one
 worker core.
 
+## Registers
+Every MWC SWI keeps every register it doesn't return (r1–r3 included), as
+RISC OS SWIs do. (0.01 changed r1–r3 in some core-0 SWIs: fixed in 0.02.)
+
 ## The SWIs
-**MWC_Info** → r0 module version (1 = 0.01), r1 worker cores, r2 counter
+**MWC_Info** → r0 module version (1 = 0.01, 2 = 0.02), r1 worker cores, r2 counter
 frequency (Hz), r3/r4 the counter at MWC's start (low, high), r5
 `OS_ReadMonotonicTime` at the same moment (cs), r6 the thread-pointer
 register (0 = TPIDRURO; 1 = TPIDRURW, reserved for RISC OS on Linux), r7 SWI
@@ -132,6 +136,7 @@ Fault kinds:
 ## Rules for aux threads
 - **Memory:** every page an aux thread touches must already be mapped: commit stacks and lazily mapped areas on core 0 first. A fault stops the thread (state 5, fault word), never the core or the task.
 - **SWIs:** any SWI other than offsets 2–5 runs on core 0, in the task's turn, while the thread waits off its core.
+  - A SWI called through `OS_CallASWIR12` (number in r12) or `OS_CallASWI` (number in r10) is treated as that SWI, so MWC's offsets 2–5 called that way also run on the worker. 0.01 forwarded `OS_CallASWIR12` itself, which made core 0 call itself for ever: fixed in 0.02.
   - Use X SWIs: a non-X error comes back with V set and isn't raised.
   - SWIs that need the caller's mode, a callback, or user-mode code of the task (Wimp_Poll, OS_Exit, OS_CallBack handlers) mustn't be called from aux threads.
 - **Thumb:** SVC from Thumb code faults the thread (kind 6). Call SWIs from ARM code.

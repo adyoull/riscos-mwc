@@ -1,4 +1,4 @@
-# MWC 0.01 (test 10): user-mode threads on the worker cores
+# MWC 0.02: user-mode threads on the worker cores
 
 One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
@@ -71,8 +71,10 @@ Commands: `*MWCInfo`, `*MWCKill <handle>|all`.
 - At most 63 live threads; one run queue of 64.
 - A non-X SWI from a thread comes back with V set rather than raising the
   error. SWIs from Thumb code stop the thread.
-- The OS's own TLB maintenance for high memory isn't broadcast to the
-  workers (dynamic areas shrinking under a running thread).
+- The OS's TLB maintenance does reach the workers: on a multicore chip the
+  5.31 kernel uses its ARMv7MP ARMops (TLBIMVAAIS, inner shareable), so
+  dynamic-area changes on core 0 are seen. Application space is MWC's own
+  copy and is handled by re-capture.
 - Service_PagesSafe's lists are (page number, logical, physical), 12 bytes
   each (checked in the 5.31 kernel source and on the Pi). MWC converts the
   page numbers itself. Pages above 4 GB (Service_PagesSafe64 only) are

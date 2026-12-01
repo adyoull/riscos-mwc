@@ -29,6 +29,12 @@ static inline int futex_wait_dl(volatile int *a, int v, unsigned long long dl)
   __asm__ volatile("svc %4" : "+r"(r0) : "r"(r1), "r"(r2), "r"(r3), "i"(X + MWC + 3) : "memory", "cc"); return r0; }
 static inline unsigned long long cntv64(void)
 { unsigned lo, hi; __asm__ volatile("mrrc p15, 1, %0, %1, c14" : "=r"(lo), "=r"(hi)); return ((unsigned long long)hi << 32) | lo; }
+static inline int via_r12(int num, int a0, int a1)
+{ register int r0 __asm__("r0") = a0; register int r1 __asm__("r1") = a1; register int r12 __asm__("r12") = num;
+  __asm__ volatile("svc 0x20071" : "+r"(r0), "+r"(r1), "+r"(r12) : : "memory", "cc", "r2", "r3"); return r0; }
+static inline int via_r10(int num, int a0, int a1)
+{ register int r0 __asm__("r0") = a0; register int r1 __asm__("r1") = a1; register int r10 __asm__("r10") = num;
+  __asm__ volatile("svc 0x2006F" : "+r"(r0), "+r"(r1), "+r"(r10) : : "memory", "cc", "r2", "r3"); return r0; }
 static inline int monotonic(void)
 { register int r0 __asm__("r0");
   __asm__ volatile("svc 0x20042" : "=r"(r0) : : "memory", "cc"); return r0; }
@@ -63,6 +69,16 @@ int mjob(struct targs *a)
 {
     struct shared *sh = a->sh;
     int id = a->id & 15;
+    if (a->id == 92) {                  /* SWIs through OS_CallASWIR12 / OS_CallASWI */
+        volatile int *out = a->buf;     /* [0] mono r12, [1] mono r10, [2] wait r12, [3] wait r10, [4] yield */
+        int zero = 0;
+        out[0] = via_r12(0x20042, 0, 0);                    /* XOS_ReadMonotonicTime: core 0 */
+        out[1] = via_r10(0x20042, 0, 0);
+        out[2] = via_r12(X + MWC + 3, (int)&zero, 1);       /* XMWC_FutexWait, value differs: 1 here */
+        out[3] = via_r10(X + MWC + 3, (int)&zero, 1);
+        out[4] = via_r12(X + MWC + 5, 0, 0) + 100;          /* XMWC_Yield */
+        return 92;
+    }
     if (a->id == 93)                    /* read *buf (a PROT_NONE guard page) */
         a->sum = *(volatile int *)a->buf;
     if (a->id == 99)                    /* the crasher: an unmapped address */
