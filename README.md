@@ -1,4 +1,4 @@
-# MWC 0.04: user-mode threads on the worker cores
+# MWC 0.05: user-mode threads on the worker cores
 
 One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
@@ -39,12 +39,12 @@ built, and each idle core jumps to the new image (`SC_MOVETO`, `wk_adopt`),
 then the old block is freed. A build-1 block still needs a restart.
 
 ## Interface
-Level 1 frozen. Level 2 (0.03) adds two read-only statistics SWIs; level 3 (0.04) adds thread names, parents and time per core. See `INTERFACE.md` (the contract). The table below is a summary.
+Level 1 frozen. Level 2 (0.03) adds two read-only statistics SWIs; level 3 (0.04) adds thread names, parents and time per core; level 4 (0.05) adds core 0's time per Wimp task. See `INTERFACE.md` (the contract). The table below is a summary.
 
 ## SWIs (chunk base + n)
 | n | Name | In | Out |
 |---|---|---|---|
-| 0 | MWC_Info | | r0 version (4), r1 worker cores, r2 timer Hz, r3/r4 CNTVCT anchor, r5 monotonic cs at the anchor, r6 thread-pointer register (0 = TPIDRURO), r7 chunk, r8 interface level (3) |
+| 0 | MWC_Info | | r0 version (5), r1 worker cores, r2 timer Hz, r3/r4 CNTVCT anchor, r5 monotonic cs at the anchor, r6 thread-pointer register (0 = TPIDRURO), r7 chunk, r8 interface level (4) |
 | 1 | MWC_ThreadCreate | r0 entry (bit 0 = Thumb), r1 argument, r2 stack top, r3 flags (bit 0: r5 parent tag; bit 1: r6 name), r4 thread pointer | r0 handle |
 | 2 | MWC_ThreadExit | r0 result (worker only; returning from the entry does the same) | |
 | 3 | MWC_FutexWait | r0 address, r1 value, r2/r3 deadline (CNTVCT, 0 = none) | r0 0 woken, 1 value differed, 3 unreadable, 4 deadline passed; on core 0: 2 |
@@ -63,6 +63,7 @@ Level 1 frozen. Level 2 (0.03) adds two read-only statistics SWIs; level 3 (0.04
 | 16 | MWC_EnumThreads | r0 0 or previous handle | r0 next (0 = end), r1 task id, r2 Wimp handle, r3 state, r4 last core, r5/r6 time on a core (ticks), r7 moves, r8 slices |
 | 17 | MWC_SetThreadName | r0 handle (0 = calling aux thread), r1 name (0 = none) | |
 | 18 | MWC_ReadThread | r0 handle, r1 buffer, r2 size | r0 bytes needed (80 + 8 per worker core): task, state, parent, parent tag, name, time on each core, ... |
+| 19 | MWC_ReadCore0 | r0 buffer, r1 size | r0 bytes needed (32 + 16 per task): core 0's time per Wimp task (from Wimp pre/post filters), the Wimp's and idle time |
 
 States: 0 queued, 1 running, 2 futex wait, 3 finished, 4 killed, 5 faulted,
 6 waiting for core 0, 7 core 0 running its SWI. Fault kinds: 1 undefined,
@@ -101,10 +102,12 @@ Found by FFmpeg's AV1 decode on 1 Dec.
 ## Time accounting (0.03)
 Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds the time to the thread (`T_TIME`) and to the core's busy total (`D2_BUSY`) when the thread comes off (save, exit, kill).
 
-## !Cores 0.2
-`cores/!Cores` is a desktop system monitor (BASIC, `cores/runimage.bas`). Its look follows the Linux System Monitor and RISC3D's stats panel. It uses the level 3 SWIs, and with MWC 0.03 shows everything except parents and names. It has an iconbar icon: click to open it; Menu → Quit.
+## !Cores 0.3
+`cores/!Cores` is a desktop system monitor (BASIC, `cores/runimage.bas`). It looks like RISC OS: a grey window, bevelled tab buttons, group boxes, white wells, Homerton text and Task Manager-style bars. Its layout follows the Linux System Monitor and RISC3D's stats panel. It uses the level 4 SWIs: with MWC 0.04 it has no core 0 data, and with 0.03 no parents or names either. It has an iconbar icon: click to open it; Menu → Quit.
+- **Core 0:** a line in the history graph; a card with its load, how much of the desktop is idle, and its busiest tasks in the last second.
+- **Tasks tab:** every Wimp task, with its CPU on core 0 and on the workers, its threads, its time on each, and polls a second. Busiest first.
 - **Resources tab:**
-  - a 60-second CPU history graph with one line per worker core, and a legend;
+  - a 60-second CPU history graph with one line per core (core 0 included), and a legend;
   - a card per core: its load, the thread on it and its task, which tasks used that core in the last second, and a one-bar-a-second sparkline;
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.

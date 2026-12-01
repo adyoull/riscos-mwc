@@ -1,11 +1,12 @@
-# MWC interface, level 3 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; level 2 (MWC 0.03) and level 3 (MWC 0.04) added the same day)
+# MWC interface, level 4 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; levels 2 (MWC 0.03), 3 (0.04) and 4 (0.05) added the same day)
 
 The contract between MWC and its clients (UnixLib first). Level 1 was
 implemented by MWC 0.02 (worker build 7). Level 2 adds `MWC_ReadStats` and
 `MWC_EnumThreads` for monitors such as !Cores; it's implemented by MWC 0.03
 (worker build 8). Level 3 adds thread names, parents and per-core time
 (`MWC_ThreadCreate` flags, `MWC_SetThreadName`, `MWC_ReadThread`); it's
-implemented by MWC 0.04 (worker build 10). All are tested on a Pi 4. Additions get a higher interface
+implemented by MWC 0.04 (worker build 10). Level 4 adds core 0's time per Wimp task
+(`MWC_ReadCore0`); it's implemented by MWC 0.05 (worker build 13). All are tested on a Pi 4. Additions get a higher interface
 level (`MWC_Info` r8); nothing in level 1 changes meaning, and a level-1 client
 needs no change for level 2.
 
@@ -36,6 +37,7 @@ code that runs on an aux thread, use the X form (chunk + offset + &20000).
 | 16 | MWC_EnumThreads (level 2) | core 0 |
 | 17 | MWC_SetThreadName (level 3) | core 0; aux (goes through core 0) |
 | 18 | MWC_ReadThread (level 3) | core 0 |
+| 19 | MWC_ReadCore0 (level 4) | core 0 |
 
 "Aux" means a thread made by `MWC_ThreadCreate`, running on a worker core.
 "Core 0" means the task's own (main or UnixLib-scheduled) threads.
@@ -50,11 +52,11 @@ Every MWC SWI keeps every register it doesn't return (r1–r3 included), as
 RISC OS SWIs do. (0.01 changed r1–r3 in some core-0 SWIs: fixed in 0.02.)
 
 ## The SWIs
-**MWC_Info** → r0 module version (1 = 0.01, 2 = 0.02, 3 = 0.03, 4 = 0.04), r1 worker cores, r2 counter
+**MWC_Info** → r0 module version (1 = 0.01, 2 = 0.02, 3 = 0.03, 4 = 0.04, 5 = 0.05), r1 worker cores, r2 counter
 frequency (Hz), r3/r4 the counter at MWC's start (low, high), r5
 `OS_ReadMonotonicTime` at the same moment (cs), r6 the thread-pointer
 register (0 = TPIDRURO; 1 = TPIDRURW, reserved for RISC OS on Linux), r7 SWI
-chunk base, r8 interface level (1 in 0.02; 2 in 0.03; 3 from 0.04).
+chunk base, r8 interface level (1 in 0.02; 2 in 0.03; 3 in 0.04; 4 from 0.05).
 
 **MWC_ThreadCreate**
 - **In:**
@@ -204,6 +206,27 @@ Check `MWC_Info` r8 ≥ 3. A level-1 client that passes r3 = 0 is unaffected.
   - 15 fault kind;
   - 16–19 the name (NUL-terminated);
   - from byte 80, the time on each worker core (two words each, core 1 first).
+
+## Level 4: core 0's time per Wimp task (MWC 0.05)
+MWC registers a Wimp pre-filter and post-filter (FilterManager) for all tasks.
+- **Measured:** the time from a task getting control back from `Wimp_Poll` (the post-filter) to its next `Wimp_Poll` (the pre-filter) is that task's.
+- **What's counted to the task:** interrupts and callbacks in between are counted to it.
+- **Everything else:** the Wimp's time and idle.
+- **When a task ends** (Service_WimpCloseDown), its entry is forgotten.
+- **Single-tasking programs:** one that never polls is counted to the task that started it.
+
+**MWC_ReadCore0**
+- **In:** r0 buffer, r1 size.
+- **Out:** r0 the size needed, 32 + 16 per entry (64 entries at most). The buffer is filled only if it's big enough.
+- **Header words:**
+  - 0 entries;
+  - 1 the task on core 0 now (0: the Wimp);
+  - 2/3 the counter now;
+  - 4/5 the Wimp's time and idle time;
+  - 6/7 when the current turn began. Add now minus this to the current task, or to the Wimp's and idle time.
+- **From byte 32,** for each task: handle, time (low, high) and polls.
+- **Handles:** the filters' handle may be only the low half of the Wimp task handle, so compare the low 16 bits.
+- **Without the FilterManager:** 0 entries.
 
 ## Thread states and fault kinds
 States:

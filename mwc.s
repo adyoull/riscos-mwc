@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      10                @ test build number (worker image)
-        .equ VERSION,    4                @ 0.04
+        .equ BUILD,      13                @ test build number (worker image)
+        .equ VERSION,    5                @ 0.05
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -86,7 +86,23 @@
         .equ MW_LOG,     256
         .equ MW_RECHAINS,248              @ exit handler chained again (Resume, Refresh)
         .equ MW_CAPTURES,252              @ application-space tables captured
-        .equ MW_SIZE,    384
+        .equ MW_C0,      384              @ core 0's time by Wimp task (level 4)
+        .equ MW_SWIPREG, 1440             @ Filter_RegisterPreFilter
+        .equ MW_SWIPDEREG,1444
+        .equ MW_PFILTER, 1448             @ our pre-filter is registered
+        .equ MW_SIZE,    1456
+@ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
+@ (post-filter) and its next Wimp_Poll (pre-filter) the time is that task's;
+@ the rest is the Wimp's and idle.
+        .equ C0_CUR,     0                @ Wimp task handle running now (0: in the Wimp)
+        .equ C0_STLO,    4                @ counter when that began (0: not yet)
+        .equ C0_STHI,    8
+        .equ C0_IDLELO,  12               @ the Wimp and idle
+        .equ C0_IDLEHI,  16
+        .equ C0_N,       20               @ entries in use
+        .equ C0_NEXT,    24               @ the one to reuse when full
+        .equ C0_E,       32               @ 64 x (handle, time lo, hi, polls)
+        .equ C0_MAX,     64
 
 @ ---- Worker block header (permanent, in the RMA; found again through MWC$Workers)
         .equ WH_MAGIC,   0
@@ -310,7 +326,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.04 (01 Dec 2026)"
+        .asciz  "MWC\t\t0.05 (01 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -332,6 +348,7 @@ mod_swinames:
         .asciz  "EnumThreads"
         .asciz  "SetThreadName"
         .asciz  "ReadThread"
+        .asciz  "ReadCore0"
         .byte   0
         .balign 4
 mod_cmds:
@@ -392,6 +409,8 @@ str_rama:    .asciz "PCI_RAMAlloc"
 str_ramf:    .asciz "PCI_RAMFree"
 str_freg:    .asciz "Filter_RegisterPostFilter"
 str_fdereg:  .asciz "Filter_DeRegisterPostFilter"
+str_pfreg:   .asciz "Filter_RegisterPreFilter"
+str_pfdereg: .asciz "Filter_DeRegisterPreFilter"
 str_fname:   .asciz "MWC"
         .balign 4
 
@@ -515,6 +534,14 @@ mod_init:
         swi     XOS_SWINumberFromString
         movvs   r0, #0
         str     r0, [r11, #MW_SWIFDEREG]
+        adrl    r1, str_pfreg
+        swi     XOS_SWINumberFromString
+        movvs   r0, #0
+        str     r0, [r11, #MW_SWIPREG]
+        adrl    r1, str_pfdereg
+        swi     XOS_SWINumberFromString
+        movvs   r0, #0
+        str     r0, [r11, #MW_SWIPDEREG]
         @ the worker cores: already running ours (a reload), or start them
         bl      find_workers
         bvs     init_err_free
@@ -1038,7 +1065,21 @@ filter_on:
         swi     XOS_CallASWIR12
         movvc   r0, #1
         strvc   r0, [r11, #MW_FILTER]
-9:      pop     {r0-r4, pc}
+9:      ldr     r12, [r11, #MW_SWIPREG]   @ and the pre-filter (core 0's time)
+        cmp     r12, #0
+        beq     8f
+        ldr     r0, [r11, #MW_PFILTER]
+        cmp     r0, #0
+        bne     8f
+        orr     r12, r12, #0x20000
+        adrl    r0, str_fname
+        adrl    r1, pfilt
+        mov     r2, r11
+        mov     r3, #0
+        swi     XOS_CallASWIR12
+        movvc   r0, #1
+        strvc   r0, [r11, #MW_PFILTER]
+8:      pop     {r0-r4, pc}
 
 filter_off:
         push    {r0-r4, lr}
@@ -1057,14 +1098,186 @@ filter_off:
         swi     XOS_CallASWIR12
         mov     r0, #0
         str     r0, [r11, #MW_FILTER]
-9:      pop     {r0-r4, pc}
+9:      ldr     r12, [r11, #MW_SWIPDEREG]
+        cmp     r12, #0
+        beq     8f
+        ldr     r0, [r11, #MW_PFILTER]
+        cmp     r0, #0
+        beq     8f
+        orr     r12, r12, #0x20000
+        adrl    r0, str_fname
+        adrl    r1, pfilt
+        mov     r2, r11
+        mov     r3, #0
+        swi     XOS_CallASWIR12
+        mov     r0, #0
+        str     r0, [r11, #MW_PFILTER]
+8:      pop     {r0-r4, pc}
 
 @ The Wimp post-filter: called as any task gets control back from Wimp_Poll.
 @ If threads of the task now paged in are waiting for core 0, serve them.
 filt:   push    {r0-r3, r11, lr}
         mov     r11, r12
         bl      addcb
+        push    {r4-r6}                   @ core 0's time: task r2 runs from now
+        add     r4, r11, #MW_C0
+        mrrc    p15, 1, r0, r1, c14
+        bl      c0_close
+        ldr     r2, [sp, #20]             @ its handle (r2 at entry)
+        str     r2, [r4, #C0_CUR]
+        str     r0, [r4, #C0_STLO]
+        str     r1, [r4, #C0_STHI]
+        bl      c0_find
+        ldr     r0, [r3, #12]
+        add     r0, r0, #1
+        str     r0, [r3, #12]
+        pop     {r4-r6}
         pop     {r0-r3, r11, pc}
+
+@ The Wimp pre-filter: a task (r2) calls Wimp_Poll, so its turn ends.
+pfilt:  push    {r0-r6, lr}
+        add     r4, r12, #MW_C0
+        mrrc    p15, 1, r0, r1, c14
+        bl      c0_close
+        mov     r2, #0
+        str     r2, [r4, #C0_CUR]
+        str     r0, [r4, #C0_STLO]
+        str     r1, [r4, #C0_STHI]
+        pop     {r0-r6, pc}
+
+@ r4 = C0, r0/r1 = the counter now: add the time since C0_ST to whoever
+@ had core 0 (a task, or the Wimp). Corrupts r2, r3, r5, r6.
+c0_close:
+        push    {lr}
+        ldr     r5, [r4, #C0_STLO]
+        ldr     r6, [r4, #C0_STHI]
+        orrs    r2, r5, r6
+        beq     9f
+        subs    r5, r0, r5
+        sbc     r6, r1, r6
+        ldr     r2, [r4, #C0_CUR]
+        cmp     r2, #0
+        addeq   r3, r4, #C0_IDLELO - 4    @ (so +4/+8 are the idle time)
+        blne    c0_find
+        ldr     r2, [r3, #4]
+        adds    r2, r2, r5
+        str     r2, [r3, #4]
+        ldr     r2, [r3, #8]
+        adc     r2, r2, r6
+        str     r2, [r3, #8]
+9:      pop     {pc}
+
+@ r4 = C0, r2 = task handle -> r3 = its entry (made if new; when the table
+@ is full the oldest slot is reused). Keeps everything else.
+c0_find:
+        push    {r0, r1, lr}
+        ldr     r0, [r4, #C0_N]
+        add     r3, r4, #C0_E
+        mov     r1, #0
+1:      cmp     r1, r0
+        bhs     2f
+        ldr     lr, [r3]
+        cmp     lr, r2
+        beq     9f
+        add     r3, r3, #16
+        add     r1, r1, #1
+        b       1b
+2:      cmp     r0, #C0_MAX
+        addlo   r0, r0, #1
+        strlo   r0, [r4, #C0_N]
+        blo     3f
+        ldr     r1, [r4, #C0_NEXT]
+        add     r0, r1, #1
+        and     r0, r0, #(C0_MAX - 1)
+        str     r0, [r4, #C0_NEXT]
+        add     r3, r4, #C0_E
+        add     r3, r3, r1, lsl #4
+3:      str     r2, [r3]
+        mov     r0, #0
+        str     r0, [r3, #4]
+        str     r0, [r3, #8]
+        str     r0, [r3, #12]
+9:      pop     {r0, r1, pc}
+
+@ A Wimp task (r2) has ended: forget its core-0 time (handles are reused).
+@ Keeps every register.
+c0_forget:
+        push    {r0-r6, lr}
+        add     r4, r11, #MW_C0
+        ldr     r0, [r4, #C0_CUR]
+        eor     r0, r0, r2
+        lsls    r0, r0, #16
+        bne     1f
+        mrrc    p15, 1, r0, r1, c14       @ it was on core 0: close its turn
+        bl      c0_close
+        mov     r2, #0
+        str     r2, [r4, #C0_CUR]
+        str     r0, [r4, #C0_STLO]
+        str     r1, [r4, #C0_STHI]
+1:      ldr     r2, [sp, #8]
+        ldr     r0, [r4, #C0_N]
+        add     r3, r4, #C0_E
+        mov     r1, #0
+2:      cmp     r1, r0
+        bhs     9f
+        ldr     r5, [r3]
+        eor     r5, r5, r2                @ (same slot: the filters may give
+        lsls    r5, r5, #16               @ only the low half of the handle)
+        addne   r3, r3, #16
+        addne   r1, r1, #1
+        bne     2b
+        sub     r0, r0, #1                @ the last entry fills the gap
+        str     r0, [r4, #C0_N]
+        add     r5, r4, #C0_E
+        add     r5, r5, r0, lsl #4
+        ldmia   r5, {r1, r2, r6, lr}
+        stmia   r3, {r1, r2, r6, lr}
+        ldr     r1, [r4, #C0_NEXT]        @ (keep the reuse pointer in range)
+        cmp     r1, r0
+        movhs   r1, #0
+        str     r1, [r4, #C0_NEXT]
+9:      pop     {r0-r6, pc}
+
+@ MWC_ReadCore0 (level 4): r0 buffer, r1 size -> r0 bytes needed (32 + 16
+@ per entry). Words: 0 entries, 1 the task on core 0 now (0: the Wimp), 2/3
+@ counter now, 4/5 the Wimp's and idle time, 6/7 when the current turn
+@ began; from byte 32, per Wimp task: handle, time lo, hi, polls. Times
+@ are counter ticks; add now - begun to the current one. Filled only when
+@ big enough. Needs the FilterManager (else entries 0).
+swi_core0:
+        push    {r4-r6, lr}
+        add     r4, r11, #MW_C0
+        ldr     r5, [r4, #C0_N]
+        mov     r6, #32
+        add     r6, r6, r5, lsl #4
+        cmp     r1, r6
+        blo     8f
+        str     r5, [r0, #0]
+        ldr     r2, [r4, #C0_CUR]
+        str     r2, [r0, #4]
+        mrrc    p15, 1, r2, r3, c14
+        str     r2, [r0, #8]
+        str     r3, [r0, #12]
+        ldr     r2, [r4, #C0_IDLELO]
+        str     r2, [r0, #16]
+        ldr     r2, [r4, #C0_IDLEHI]
+        str     r2, [r0, #20]
+        ldr     r2, [r4, #C0_STLO]
+        str     r2, [r0, #24]
+        ldr     r2, [r4, #C0_STHI]
+        str     r2, [r0, #28]
+        mov     r1, #0
+        add     r3, r4, #C0_E
+1:      cmp     r1, r5, lsl #4
+        bhs     8f
+        ldr     r2, [r3, r1]
+        add     lr, r0, #32
+        str     r2, [lr, r1]
+        add     r1, r1, #4
+        b       1b
+8:      mov     r0, r6
+        CLRV
+        pop     {r4-r6, pc}
 
 @ =========================================================================
 @ Finalisation
@@ -1988,7 +2201,7 @@ mod_swi:
         beq     2f
         mov     r10, r11
         mov     r11, r12
-        cmp     r10, #19
+        cmp     r10, #20
         bhs     1f
         adr     r12, swi_table
         ldr     lr, [r12, r10, lsl #2]
@@ -2029,6 +2242,7 @@ swi_table:
         .word   swi_enum - swi_table
         .word   swi_setname - swi_table
         .word   swi_readth - swi_table
+        .word   swi_core0 - swi_table
 
 @ MWC_Info -> r0 version (1 = 0.01), r1 worker cores, r2 generic timer Hz,
 @ r3, r4 CNTVCT at the anchor, r5 OS monotonic time (cs) at the anchor,
@@ -2043,7 +2257,7 @@ swi_info:
         mov     r6, #0
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #3                    @ interface level
+        mov     r8, #4                    @ interface level
         CLRV
         bx      lr
 
@@ -2390,7 +2604,7 @@ swi_stats:
         cmp     r1, r8
         blo     8f
         ldr     r10, [r11, #MW_SC]
-        mov     r1, #3                    @ interface level
+        mov     r1, #4                    @ interface level
         str     r1, [r0, #0]
         str     r9, [r0, #4]
         ldr     r1, [r11, #MW_FREQ]
@@ -2674,6 +2888,7 @@ mod_service:
         beq     s_filter
         mov     r0, #0                    @ FilterManagerDying
         str     r0, [r11, #MW_FILTER]
+        str     r0, [r11, #MW_PFILTER]
 9:      pop     {r0-r12, pc}
 s_filter:
         bl      filter_on
@@ -2702,6 +2917,7 @@ s_closedown:
         mov     r4, r2
         cmp     r4, #0
         beq     9b
+        bl      c0_forget                 @ (r2: its core-0 time goes)
 1:      bl      cur_id                    @ a task with no Wimp handle (a plain
         mov     r5, r0                    @ program) ends with the task paged in
         ldr     r0, [r11, #MW_TASKS]
@@ -2768,7 +2984,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.04: "
+        PS      "MWC 0.05: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
