@@ -102,10 +102,18 @@ Found by FFmpeg's AV1 decode on 1 Dec.
 ## Time accounting (0.03)
 Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds the time to the thread (`T_TIME`) and to the core's busy total (`D2_BUSY`) when the thread comes off (save, exit, kill).
 
-## !Cores 0.3
+## !Cores 0.4
 `cores/!Cores` is a desktop system monitor (BASIC, `cores/runimage.bas`). It looks like RISC OS: a grey window, bevelled tab buttons, group boxes, white wells, Homerton text and Task Manager-style bars. Its layout follows the Linux System Monitor and RISC3D's stats panel. It uses the level 4 SWIs: with MWC 0.04 it has no core 0 data, and with 0.03 no parents or names either. It has an iconbar icon: click to open it; Menu → Quit.
 - **Core 0:** a line in the history graph; a card with its load, how much of the desktop is idle, and its busiest tasks in the last second.
-- **Tasks tab:** every Wimp task, with its CPU on core 0 and on the workers, its threads, its time on each, and polls a second. Busiest first.
+- **Tasks tab:** every Wimp task (TaskManager's list), with its application slot, its CPU on core 0 and on the workers, its threads, its time on each, and polls a second. Busiest first, then the most memory.
+- **Memory (0.4):**
+  - a group on the Resources tab: one bar split into applications, RMA, other dynamic areas, system and other, and free, with the sizes and the total;
+  - a Memory tab listing every dynamic area, largest first, with its number, size and maximum.
+  - The sources: `OS_Memory 8` (RAM), `OS_ReadDynamicArea 6` (the free pool), `TaskManager_EnumerateTasks` and `OS_DynamicArea 2/3`.
+- **Fitting:**
+  - text that wouldn't fit its box or column is cut with "...";
+  - the window's extent follows the tab's content, so it only scrolls when the content is taller than the screen allows, and it grows or shrinks to fit (keeping its top);
+  - there's no horizontal scroll bar.
 - **Resources tab:**
   - a 60-second CPU history graph with one line per core (core 0 included), and a legend;
   - a card per core: its load, the thread on it and its task, which tasks used that core in the last second, and a one-bar-a-second sparkline;
