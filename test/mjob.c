@@ -79,6 +79,21 @@ int mjob(struct targs *a)
         out[4] = via_r12(X + MWC + 5, 0, 0) + 100;          /* XMWC_Yield */
         return 92;
     }
+    if (a->id == 94) {                  /* spawner: makes a named child (through core 0), then spins until stop */
+        volatile int *sp = a->buf;      /* [0] entry, [1] child args, [2] child stack, [3] name, [4] tag */
+        register int r0 __asm__("r0") = sp[0]; register int r1 __asm__("r1") = sp[1];
+        register int r2 __asm__("r2") = sp[2]; register int r3 __asm__("r3") = 3;
+        register int r4 __asm__("r4") = 0; register int r5 __asm__("r5") = sp[4];
+        register int r6 __asm__("r6") = sp[3];
+        __asm__ volatile("svc %7" : "+r"(r0) : "r"(r1), "r"(r2), "r"(r3), "r"(r4), "r"(r5), "r"(r6),
+                         "i"(X + MWC + 1) : "memory", "cc");
+        a->sum = r0;                    /* the child's handle */
+        { register int q0 __asm__("r0") = 0; register int q1 __asm__("r1") = sp[5];   /* rename myself */
+          __asm__ volatile("svc %2" : "+r"(q0) : "r"(q1), "i"(X + MWC + 17) : "memory", "cc"); a->words = q0; }
+        while (!__atomic_load_n(&sh->stop, __ATOMIC_ACQUIRE))
+            a->passes++;
+        return 94;
+    }
     if (a->id == 93)                    /* read *buf (a PROT_NONE guard page) */
         a->sum = *(volatile int *)a->buf;
     if (a->id == 99)                    /* the crasher: an unmapped address */

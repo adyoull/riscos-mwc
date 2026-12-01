@@ -1,4 +1,4 @@
-# MWC 0.03: user-mode threads on the worker cores
+# MWC 0.04: user-mode threads on the worker cores
 
 One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
@@ -39,13 +39,13 @@ built, and each idle core jumps to the new image (`SC_MOVETO`, `wk_adopt`),
 then the old block is freed. A build-1 block still needs a restart.
 
 ## Interface
-Level 1 frozen; level 2 (0.03) adds two read-only statistics SWIs. See `INTERFACE.md` (the contract). The table below is a summary.
+Level 1 frozen. Level 2 (0.03) adds two read-only statistics SWIs; level 3 (0.04) adds thread names, parents and time per core. See `INTERFACE.md` (the contract). The table below is a summary.
 
 ## SWIs (chunk base + n)
 | n | Name | In | Out |
 |---|---|---|---|
-| 0 | MWC_Info | | r0 version (3), r1 worker cores, r2 timer Hz, r3/r4 CNTVCT anchor, r5 monotonic cs at the anchor, r6 thread-pointer register (0 = TPIDRURO), r7 chunk, r8 interface level (2) |
-| 1 | MWC_ThreadCreate | r0 entry (bit 0 = Thumb), r1 argument, r2 stack top, r3 flags (0), r4 thread pointer | r0 handle |
+| 0 | MWC_Info | | r0 version (4), r1 worker cores, r2 timer Hz, r3/r4 CNTVCT anchor, r5 monotonic cs at the anchor, r6 thread-pointer register (0 = TPIDRURO), r7 chunk, r8 interface level (3) |
+| 1 | MWC_ThreadCreate | r0 entry (bit 0 = Thumb), r1 argument, r2 stack top, r3 flags (bit 0: r5 parent tag; bit 1: r6 name), r4 thread pointer | r0 handle |
 | 2 | MWC_ThreadExit | r0 result (worker only; returning from the entry does the same) | |
 | 3 | MWC_FutexWait | r0 address, r1 value, r2/r3 deadline (CNTVCT, 0 = none) | r0 0 woken, 1 value differed, 3 unreadable, 4 deadline passed; on core 0: 2 |
 | 4 | MWC_FutexWake | r0 address, r1 count | r0 woken |
@@ -61,6 +61,8 @@ Level 1 frozen; level 2 (0.03) adds two read-only statistics SWIs. See `INTERFAC
 | 14 | MWC_ReadCounter | | r0/r1 CNTVCT |
 | 15 | MWC_ReadStats | r0 buffer, r1 size | r0 bytes needed (80 + 32 per worker core); totals, then per core: flags, thread, busy ticks, runs, ticks, SWIs sent, faults |
 | 16 | MWC_EnumThreads | r0 0 or previous handle | r0 next (0 = end), r1 task id, r2 Wimp handle, r3 state, r4 last core, r5/r6 time on a core (ticks), r7 moves, r8 slices |
+| 17 | MWC_SetThreadName | r0 handle (0 = calling aux thread), r1 name (0 = none) | |
+| 18 | MWC_ReadThread | r0 handle, r1 buffer, r2 size | r0 bytes needed (80 + 8 per worker core): task, state, parent, parent tag, name, time on each core, ... |
 
 States: 0 queued, 1 running, 2 futex wait, 3 finished, 4 killed, 5 faulted,
 6 waiting for core 0, 7 core 0 running its SWI. Fault kinds: 1 undefined,
@@ -89,16 +91,24 @@ Commands: `*MWCInfo`, `*MWCKill <handle>|all`.
 - CNTVCT on core 0 vs the workers: the workers' CNTVOFF is set to 0; core 0's
   is assumed 0 too.
 
+## Scheduler fix (0.04, worker build 10)
+Found by FFmpeg's AV1 decode on 1 Dec.
+- **The bug:** a core's idle loop only looked at the run queue again if something new had been pushed or released since its last look. A core that took one thread and left another queued for itself could therefore go idle after the first blocked, and never take the second. That froze the program with all three cores idle; UnixLib reported that core 0 was still waiting for the big lock.
+- **The fix:**
+  - a core always looks once on entering its idle loop;
+  - when a core takes a thread and more are left queued, `SC_REL` is bumped (with an SEV), so the others look again and can take threads whose own core is now busy.
+
 ## Time accounting (0.03)
 Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds the time to the thread (`T_TIME`) and to the core's busy total (`D2_BUSY`) when the thread comes off (save, exit, kill).
 
-## !Cores
-`cores/!Cores` is a desktop monitor built on the level 2 SWIs (BASIC, `cores/runimage.bas`). It polls once a second and shows:
-- each worker core's load over the last second, as a bar, with the task whose thread is on it;
-- the tasks with threads (live, on a core now, CPU now with 100% as one core, CPU total);
-- forwarded SWIs and futex sleeps per second.
-
-It has an iconbar icon (click to open, Menu → Quit). Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+## !Cores 0.2
+`cores/!Cores` is a desktop system monitor (BASIC, `cores/runimage.bas`). Its look follows the Linux System Monitor and RISC3D's stats panel. It uses the level 3 SWIs, and with MWC 0.03 shows everything except parents and names. It has an iconbar icon: click to open it; Menu → Quit.
+- **Resources tab:**
+  - a 60-second CPU history graph with one line per worker core, and a legend;
+  - a card per core: its load, the thread on it and its task, which tasks used that core in the last second, and a one-bar-a-second sparkline;
+  - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
+- **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
+- **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go. This needs a 5 MB WimpSlot. Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
 
 ## Results
 `results/`: Pi 4, stock 5.31 ROM, through TestAgent, 30 Nov 2026. See

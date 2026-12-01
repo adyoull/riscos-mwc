@@ -1,0 +1,49 @@
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'src_720p30/mp4':
+  Metadata:
+    major_brand     : isom
+    minor_version   : 512
+    compatible_brands: isomiso2avc1mp41
+    encoder         : Lavf58.76.100
+  Duration: 00:00:10.00, start: 0.000000, bitrate: 6141 kb/s
+  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709/bt709/unknown, progressive), 1280x720 [SAR 1:1 DAR 16:9], 6138 kb/s, 30 fps, 30 tbr, 15360 tbn (default)
+    Metadata:
+      handler_name    : VideoHandler
+      vendor_id       : [0][0][0][0]
+Stream mapping:
+  Stream #0:0 -> #0:0 (h264 (native) -> h264 (libx264))
+Press [q] to stop, [?] for help
+[libx264 @ 0x699ffc60] using SAR=1/1
+[libx264 @ 0x699ffc60] using cpu capabilities: ARMv6 NEON
+[libx264 @ 0x699ffc60] profile High, level 3.1, 4:2:0, 8-bit
+Output #0, null, to 'pipe:':
+  Metadata:
+    major_brand     : isom
+    minor_version   : 512
+    compatible_brands: isomiso2avc1mp41
+    encoder         : Lavf59.27.100
+  Stream #0:0(und): Video: h264, yuv420p(tv, bt709/bt709/unknown, progressive), 1280x720 [SAR 1:1 DAR 16:9], q=2-31, 30 fps, 30 tbn (default)
+    Metadata:
+      handler_name    : VideoHandler
+      vendor_id       : [0][0][0][0]
+      encoder         : Lavc59.37.100 libx264
+    Side data:
+      cpb: bitrate max/min/avg: 0/0/0 buffer size: 0 vbv_delay: N/A
+frame=    1 fps=0.0 q=0.0 size=N/A time=00:00:00.00 bitrate=N/A speed=   0x    frame=   22 fps=0.0 q=29.0 size=N/A time=00:00:00.13 bitrate=N/A speed=0.228x    frame=   37 fps= 33 q=29.0 size=N/A time=00:00:00.63 bitrate=N/A speed=0.567x    frame=   51 fps= 31 q=29.0 size=N/A time=00:00:01.10 bitrate=N/A speed=0.678x    frame=   65 fps= 30 q=29.0 size=N/A time=00:00:01.56 bitrate=N/A speed=0.734x    frame=   78 fps= 29 q=29.0 size=N/A time=00:00:02.00 bitrate=N/A speed=0.749x    frame=   90 fps= 25 q=-1.0 Lsize=N/A time=00:00:02.93 bitrate=N/A speed=0.813x    
+video:635kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown
+bench: utime=3.620s stime=0.000s rtime=3.619s
+bench: maxrss=0kB
+[libx264 @ 0x699ffc60] frame I:1     Avg QP:19.58  size: 35301
+[libx264 @ 0x699ffc60] frame P:35    Avg QP:20.01  size: 11778
+[libx264 @ 0x699ffc60] frame B:54    Avg QP:21.48  size:  3745
+[libx264 @ 0x699ffc60] consecutive B-frames:  1.1% 51.1% 16.7% 31.1%
+[libx264 @ 0x699ffc60] mb I  I16..4: 49.6% 26.0% 24.4%
+[libx264 @ 0x699ffc60] mb P  I16..4: 22.8%  3.9%  0.6%  P16..4: 25.0% 12.7%  5.8%  0.0%  0.0%    skip:29.3%
+[libx264 @ 0x699ffc60] mb B  I16..4:  1.2%  0.1%  0.0%  B16..8: 19.4%  8.1%  0.2%  direct: 7.2%  skip:63.7%  L0:33.7% L1:35.4% BI:30.9%
+[libx264 @ 0x699ffc60] 8x8 transform intra:14.6% inter:0.7%
+[libx264 @ 0x699ffc60] coded y,uvDC,uvAC intra: 11.1% 52.5% 15.8% inter: 2.7% 16.1% 1.2%
+[libx264 @ 0x699ffc60] i16 v,h,dc,p: 77% 15%  7%  1%
+[libx264 @ 0x699ffc60] i8 v,h,dc,ddl,ddr,vr,hd,vl,hu: 11%  9% 78%  1%  0%  0%  0%  0%  0%
+[libx264 @ 0x699ffc60] i4 v,h,dc,ddl,ddr,vr,hd,vl,hu: 22% 18% 43%  2%  5%  2%  2%  2%  3%
+[libx264 @ 0x699ffc60] i8c dc,h,v,p: 52% 19% 21%  8%
+[libx264 @ 0x699ffc60] Weighted P-Frames: Y:0.0% UV:0.0%
+[libx264 @ 0x699ffc60] kb/s:1732.67

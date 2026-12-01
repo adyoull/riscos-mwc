@@ -1,0 +1,36 @@
+[libdav1d @ 0x699fbe80] libdav1d 1.5.4
+[libdav1d @ 0x699fbe80] Frame size limit reduced from 2147483647 to 67108864.
+Input #0, matroska,webm, from 'av1_1080p30/mkv':
+  Metadata:
+    MINOR_VERSION   : 512
+    COMPATIBLE_BRANDS: isomiso2mp41
+    MAJOR_BRAND     : isom
+    ENCODER         : Lavf58.76.100
+  Duration: 00:00:10.00, start: 0.000000, bitrate: 2069 kb/s
+  Stream #0:0: Video: av1 (Main), yuv420p(tv, bt709/bt709/unknown, progressive), 1920x1080 [SAR 1:1 DAR 16:9], 30 fps, 30 tbr, 1k tbn (default)
+    Metadata:
+      HANDLER_NAME    : VideoHandler
+      VENDOR_ID       : [0][0][0][0]
+      ENCODER         : Lavc58.134.100 libaom-av1
+      DURATION        : 00:00:10.000000000
+[libdav1d @ 0x699ff330] libdav1d 1.5.4
+[libdav1d @ 0x699ff330] Frame size limit reduced from 2147483647 to 67108864.
+Stream mapping:
+  Stream #0:0 -> #0:0 (av1 (libdav1d) -> wrapped_avframe (native))
+Press [q] to stop, [?] for help
+Output #0, null, to 'pipe:':
+  Metadata:
+    MINOR_VERSION   : 512
+    COMPATIBLE_BRANDS: isomiso2mp41
+    MAJOR_BRAND     : isom
+    encoder         : Lavf59.27.100
+  Stream #0:0: Video: wrapped_avframe, yuv420p(tv, bt709/bt709/unknown, progressive), 1920x1080 [SAR 1:1 DAR 16:9], q=2-31, 200 kb/s, 30 fps, 30 tbn (default)
+    Metadata:
+      HANDLER_NAME    : VideoHandler
+      VENDOR_ID       : [0][0][0][0]
+      DURATION        : 00:00:10.000000000
+      encoder         : Lavc59.37.100 wrapped_avframe
+frame=    1 fps=0.0 q=-0.0 size=N/A time=00:00:00.03 bitrate=N/A speed=3.33e+04x    frame=    9 fps=0.0 q=-0.0 size=N/A time=00:00:00.30 bitrate=N/A speed=0.574x    frame=   23 fps= 22 q=-0.0 size=N/A time=00:00:00.76 bitrate=N/A speed=0.743x    frame=   35 fps= 22 q=-0.0 size=N/A time=00:00:01.16 bitrate=N/A speed=0.73x    frame=   51 fps= 24 q=-0.0 size=N/A time=00:00:01.70 bitrate=N/A speed=0.801x    frame=   67 fps= 24 q=-0.0 size=N/A time=00:00:02.23 bitrate=N/A speed=0.79x    frame=   83 fps= 24 q=-0.0 size=N/A time=00:00:02.76 bitrate=N/A speed=0.803x    frame=   99 fps= 23 q=-0.0 size=N/A time=00:00:03.30 bitrate=N/A speed=0.781x    frame=  113 fps= 24 q=-0.0 size=N/A time=00:00:03.76 bitrate=N/A speed=0.786x    frame=  127 fps= 23 q=-0.0 size=N/A time=00:00:04.23 bitrate=N/A speed=0.773x    frame=  141 fps= 23 q=-0.0 size=N/A time=00:00:04.70 bitrate=N/A speed=0.766x    frame=  150 fps= 23 q=-0.0 Lsize=N/A time=00:00:05.00 bitrate=N/A speed=0.78x    
+video:52kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown
+bench: utime=6.410s stime=0.000s rtime=6.411s
+bench: maxrss=0kB

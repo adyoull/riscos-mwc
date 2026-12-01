@@ -1,0 +1,27 @@
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'h264_high10_1080p30/mp4':
+  Metadata:
+    major_brand     : isom
+    minor_version   : 512
+    compatible_brands: isomiso2avc1mp41
+    encoder         : Lavf58.76.100
+  Duration: 00:00:10.00, start: 0.000000, bitrate: 4305 kb/s
+  Stream #0:0[0x1](und): Video: h264 (High 10) (avc1 / 0x31637661), yuv420p10le(tv, bt709/bt709/unknown, progressive), 1920x1080 [SAR 1:1 DAR 16:9], 4302 kb/s, 30 fps, 30 tbr, 15360 tbn (default)
+    Metadata:
+      handler_name    : VideoHandler
+      vendor_id       : [0][0][0][0]
+Stream mapping:
+  Stream #0:0 -> #0:0 (h264 (native) -> rawvideo (native))
+Press [q] to stop, [?] for help
+Output #0, md5, to 'md-h10off':
+  Metadata:
+    major_brand     : isom
+    minor_version   : 512
+    compatible_brands: isomiso2avc1mp41
+    encoder         : Lavf59.27.100
+  Stream #0:0(und): Video: rawvideo (Y3[11][10] / 0xA0B3359), yuv420p10le(tv, bt709/bt709/unknown, progressive), 1920x1080 [SAR 1:1 DAR 16:9], q=2-31, 933120 kb/s, 30 fps, 30 tbn (default)
+    Metadata:
+      handler_name    : VideoHandler
+      vendor_id       : [0][0][0][0]
+      encoder         : Lavc59.37.100 rawvideo
+frame=    1 fps=0.0 q=-0.0 size=       0kB time=00:00:00.03 bitrate=   0.0kbits/s speed=0.444x    frame=    8 fps=0.0 q=-0.0 size=       0kB time=00:00:00.26 bitrate=   0.0kbits/s speed=0.424x    frame=   15 fps= 13 q=-0.0 size=       0kB time=00:00:00.50 bitrate=   0.0kbits/s speed=0.422x    frame=   22 fps= 13 q=-0.0 size=       0kB time=00:00:00.73 bitrate=   0.0kbits/s speed=0.429x    frame=   29 fps= 13 q=-0.0 size=       0kB time=00:00:00.96 bitrate=   0.0kbits/s speed=0.431x    frame=   36 fps= 13 q=-0.0 size=       0kB time=00:00:01.20 bitrate=   0.0kbits/s speed=0.437x    frame=   43 fps= 13 q=-0.0 size=       0kB time=00:00:01.43 bitrate=   0.0kbits/s speed=0.435x    frame=   50 fps= 13 q=-0.0 size=       0kB time=00:00:01.66 bitrate=   0.0kbits/s speed=0.437x    frame=   57 fps= 13 q=-0.0 size=       0kB time=00:00:01.90 bitrate=   0.0kbits/s speed=0.44x    frame=   64 fps= 13 q=-0.0 size=       0kB time=00:00:02.13 bitrate=   0.0kbits/s speed=0.439x    frame=   71 fps= 13 q=-0.0 size=       0kB time=00:00:02.36 bitrate=   0.0kbits/s speed=0.44x    frame=   78 fps= 13 q=-0.0 size=       0kB time=00:00:02.60 bitrate=   0.0kbits/s speed=0.439x    frame=   85 fps= 13 q=-0.0 size=       0kB time=00:00:02.83 bitrate=   0.0kbits/s speed=0.437x    frame=   92 fps= 13 q=-0.0 size=       0kB time=00:00:03.06 bitrate=   0.0kbits/s speed=0.437x    frame=   99 fps= 13 q=-0.0 size=       0kB time=00:00:03.30 bitrate=   0.0kbits/s speed=0.437x    frame=  106 fps= 13 q=-0.0 size=       0kB time=00:00:03.53 bitrate=   0.0kbits/s speed=0.437x    frame=  113 fps= 13 q=-0.0 size=       0kB time=00:00:03.76 bitrate=   0.0kbits/s speed=0.436x    frame=  120 fps= 13 q=-0.0 size=       0kB time=00:00:04.00 bitrate=   0.0kbits/s speed=0.436x    frame=  126 fps= 13 q=-0.0 size=       0kB time=00:00:04.20 bitrate=   0.0kbits/s speed=0.434x    frame=  133 fps= 13 q=-0.0 size=       0kB time=00:00:04.43 bitrate=   0.0kbits/s speed=0.433x    frame=  140 fps= 13 q=-0.0 size=       0kB time=00:00:04.66 bitrate=   0.0kbits/s speed=0.434x    frame=  147 fps= 13 q=-0.0 size=       0kB time=00:00:04.90 bitrate=   0.0kbits/s speed=0.434x    frame=  150 fps= 13 q=-0.0 Lsize=       0kB time=00:00:05.00 bitrate=   0.1kbits/s speed=0.431x    
+video:911250kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown

@@ -1,9 +1,11 @@
-# MWC interface, level 2 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; level 2, two read-only SWIs, added the same day in MWC 0.03)
+# MWC interface, level 3 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; level 2 (MWC 0.03) and level 3 (MWC 0.04) added the same day)
 
 The contract between MWC and its clients (UnixLib first). Level 1 was
 implemented by MWC 0.02 (worker build 7). Level 2 adds `MWC_ReadStats` and
 `MWC_EnumThreads` for monitors such as !Cores; it's implemented by MWC 0.03
-(worker build 8). Both are tested on a Pi 4. Additions get a higher interface
+(worker build 8). Level 3 adds thread names, parents and per-core time
+(`MWC_ThreadCreate` flags, `MWC_SetThreadName`, `MWC_ReadThread`); it's
+implemented by MWC 0.04 (worker build 10). All are tested on a Pi 4. Additions get a higher interface
 level (`MWC_Info` r8); nothing in level 1 changes meaning, and a level-1 client
 needs no change for level 2.
 
@@ -32,6 +34,8 @@ code that runs on an aux thread, use the X form (chunk + offset + &20000).
 | 14 | MWC_ReadCounter | core 0 (aux threads read CNTVCT themselves) |
 | 15 | MWC_ReadStats (level 2) | core 0 |
 | 16 | MWC_EnumThreads (level 2) | core 0 |
+| 17 | MWC_SetThreadName (level 3) | core 0; aux (goes through core 0) |
+| 18 | MWC_ReadThread (level 3) | core 0 |
 
 "Aux" means a thread made by `MWC_ThreadCreate`, running on a worker core.
 "Core 0" means the task's own (main or UnixLib-scheduled) threads.
@@ -46,18 +50,18 @@ Every MWC SWI keeps every register it doesn't return (r1–r3 included), as
 RISC OS SWIs do. (0.01 changed r1–r3 in some core-0 SWIs: fixed in 0.02.)
 
 ## The SWIs
-**MWC_Info** → r0 module version (1 = 0.01, 2 = 0.02, 3 = 0.03), r1 worker cores, r2 counter
+**MWC_Info** → r0 module version (1 = 0.01, 2 = 0.02, 3 = 0.03, 4 = 0.04), r1 worker cores, r2 counter
 frequency (Hz), r3/r4 the counter at MWC's start (low, high), r5
 `OS_ReadMonotonicTime` at the same moment (cs), r6 the thread-pointer
 register (0 = TPIDRURO; 1 = TPIDRURW, reserved for RISC OS on Linux), r7 SWI
-chunk base, r8 interface level (1 in 0.02; 2 from 0.03).
+chunk base, r8 interface level (1 in 0.02; 2 in 0.03; 3 from 0.04).
 
 **MWC_ThreadCreate**
 - **In:**
   - r0 entry address (bit 0 set: Thumb);
   - r1 argument (the thread's r0);
   - r2 initial sp (8-byte aligned, top of a stack that is **already mapped**: commit it first);
-  - r3 flags (must be 0);
+  - r3 flags: 0 in level 1. From level 3: bit 0, r5 is the parent tag; bit 1, r6 points to the thread's name (see Level 3). Other bits must be 0;
   - r4 the thread's thread-pointer value.
 - **Out:** r0 handle.
 - **The new thread:** starts in USR mode, IRQs on, FPSCR 0. Its lr returns into `MWC_ThreadExit`. At most 63 live threads system-wide.
@@ -167,6 +171,39 @@ anything.
 - **Errors:** an r0 that's no longer a thread (it was freed between calls) is an error ("no such thread"); start again from 0.
 - **Registers:** r1–r8 are outputs, so they're changed even at the end of the list.
 - **Task names:** `TaskManager_TaskNameFromHandle` on r2 names the task.
+
+## Level 3: names, parents and time per core (MWC 0.04)
+Check `MWC_Info` r8 ≥ 3. A level-1 client that passes r3 = 0 is unaffected.
+
+**What MWC records for each thread:**
+- **Its parent:** the aux thread that called `MWC_ThreadCreate`, or 0 if it was made on core 0. MWC knows this itself.
+- **Its parent tag:** the creator's identity on core 0, which only the client knows (UnixLib: the creating thread's `pthread_t`). Pass it with `MWC_ThreadCreate` r3 bit 0 and r5. 0 means none.
+- **Its name:** up to 15 characters, as `pthread_setname_np`. Pass it with r3 bit 1 and r6 (ended by any control character), or set it later with `MWC_SetThreadName`.
+- **When it was made:** the counter.
+- **Its time on each worker core:** the counter ticks it ran there. Their sum is its time on a core.
+
+**MWC_SetThreadName** (r0 handle, or 0 for the calling aux thread; r1 the name, or 0 for none): copies at most 15 characters.
+
+**MWC_ReadThread**
+- **In:** r0 handle, r1 buffer, r2 its size.
+- **Out:** r0 the size needed, 80 + 8 × worker cores. The buffer is filled only if it's big enough.
+- **Words:**
+  - 0 handle;
+  - 1 task identity;
+  - 2 Wimp handle;
+  - 3 state;
+  - 4 last core (−1: not yet run);
+  - 5 parent;
+  - 6 parent tag;
+  - 7 thread pointer;
+  - 8/9 time on a core;
+  - 10/11 counter when made;
+  - 12 moves;
+  - 13 slices;
+  - 14 result;
+  - 15 fault kind;
+  - 16–19 the name (NUL-terminated);
+  - from byte 80, the time on each worker core (two words each, core 1 first).
 
 ## Thread states and fault kinds
 States:

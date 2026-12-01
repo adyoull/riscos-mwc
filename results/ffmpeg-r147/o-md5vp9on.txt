@@ -1,0 +1,30 @@
+Input #0, matroska,webm, from 'vp9_1080p30/webm':
+  Metadata:
+    MINOR_VERSION   : 512
+    COMPATIBLE_BRANDS: isomiso2mp41
+    MAJOR_BRAND     : isom
+    ENCODER         : Lavf58.76.100
+  Duration: 00:00:10.00, start: 0.000000, bitrate: 2584 kb/s
+  Stream #0:0: Video: vp9 (Profile 0), yuv420p(tv, bt709/bt709/unknown, progressive), 1920x1080, SAR 1:1 DAR 16:9, 30 fps, 30 tbr, 1k tbn (default)
+    Metadata:
+      HANDLER_NAME    : VideoHandler
+      VENDOR_ID       : [0][0][0][0]
+      ENCODER         : Lavc58.134.100 libvpx-vp9
+      DURATION        : 00:00:10.000000000
+Stream mapping:
+  Stream #0:0 -> #0:0 (vp9 (native) -> rawvideo (native))
+Press [q] to stop, [?] for help
+Output #0, md5, to 'md-vp9on':
+  Metadata:
+    MINOR_VERSION   : 512
+    COMPATIBLE_BRANDS: isomiso2mp41
+    MAJOR_BRAND     : isom
+    encoder         : Lavf59.27.100
+  Stream #0:0: Video: rawvideo (I420 / 0x30323449), yuv420p(tv, bt709/bt709/unknown, progressive), 1920x1080 [SAR 1:1 DAR 16:9], q=2-31, 746496 kb/s, 30 fps, 30 tbn (default)
+    Metadata:
+      HANDLER_NAME    : VideoHandler
+      VENDOR_ID       : [0][0][0][0]
+      DURATION        : 00:00:10.000000000
+      encoder         : Lavc59.37.100 rawvideo
+frame=    1 fps=0.0 q=0.0 size=       0kB time=00:00:00.00 bitrate=N/A speed=   0x    frame=   33 fps=0.0 q=-0.0 size=       0kB time=00:00:01.03 bitrate=   0.0kbits/s speed=1.99x    frame=   66 fps= 63 q=-0.0 size=       0kB time=00:00:02.13 bitrate=   0.0kbits/s speed=2.05x    frame=   98 fps= 63 q=-0.0 size=       0kB time=00:00:03.20 bitrate=   0.0kbits/s speed=2.06x    frame=  131 fps= 63 q=-0.0 size=       0kB time=00:00:04.30 bitrate=   0.0kbits/s speed=2.07x    frame=  150 fps= 61 q=-0.0 Lsize=       0kB time=00:00:05.00 bitrate=   0.1kbits/s speed=2.03x    
+video:455625kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown

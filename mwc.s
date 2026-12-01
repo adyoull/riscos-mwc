@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      8                @ test build number (worker image)
-        .equ VERSION,    3                @ 0.03
+        .equ BUILD,      10                @ test build number (worker image)
+        .equ VERSION,    4                @ 0.04
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -209,7 +209,13 @@
         .equ T_TPRW,     424    @ the thread's TPIDRURW (user-writable: saved per thread)
         .equ T_TIMELO,   428    @ time on a core (counter ticks)
         .equ T_TIMEHI,   432
-        .equ T_SIZE,     448
+        .equ T_CTIME,    448    @ time on each worker core (core 1 first; 4 x 2 words)
+        .equ T_PARENT,   480    @ the aux thread that made it (0: made on core 0)
+        .equ T_PTAG,     484    @ the creator's core-0 identity, as the client gave it (0: none)
+        .equ T_BORNLO,   488    @ counter when it was made
+        .equ T_BORNHI,   492
+        .equ T_NAME,     496    @ 16 bytes, NUL-terminated
+        .equ T_SIZE,     512
         .equ TMAGIC,     0x5443574D       @ "MWCT"
 
 @ ---- Task record (RMA): one per application space with threads
@@ -304,7 +310,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.03 (01 Dec 2026)"
+        .asciz  "MWC\t\t0.04 (01 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -324,6 +330,8 @@ mod_swinames:
         .asciz  "ReadCounter"
         .asciz  "ReadStats"
         .asciz  "EnumThreads"
+        .asciz  "SetThreadName"
+        .asciz  "ReadThread"
         .byte   0
         .balign 4
 mod_cmds:
@@ -1980,7 +1988,7 @@ mod_swi:
         beq     2f
         mov     r10, r11
         mov     r11, r12
-        cmp     r10, #17
+        cmp     r10, #19
         bhs     1f
         adr     r12, swi_table
         ldr     lr, [r12, r10, lsl #2]
@@ -2019,6 +2027,8 @@ swi_table:
         .word   swi_counter - swi_table
         .word   swi_stats - swi_table
         .word   swi_enum - swi_table
+        .word   swi_setname - swi_table
+        .word   swi_readth - swi_table
 
 @ MWC_Info -> r0 version (1 = 0.01), r1 worker cores, r2 generic timer Hz,
 @ r3, r4 CNTVCT at the anchor, r5 OS monotonic time (cs) at the anchor,
@@ -2033,7 +2043,7 @@ swi_info:
         mov     r6, #0
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #2                    @ interface level
+        mov     r8, #3                    @ interface level
         CLRV
         bx      lr
 
@@ -2105,6 +2115,21 @@ swi_create:
         str     r0, [r4, #T_LAST]
         str     r9, [r4, #T_TASK]
         str     r8, [r4, #T_TP]
+        ldr     r0, [r11, #MW_SERVING]    @ made by an aux thread (through core 0)?
+        str     r0, [r4, #T_PARENT]
+        mrrc    p15, 1, r0, r1, c14
+        str     r0, [r4, #T_BORNLO]
+        str     r1, [r4, #T_BORNHI]
+        ldr     r3, [sp, #40]             @ caller's r3 (flags), pushed by mod_swi
+        tst     r3, #1
+        ldrne   r0, [sp, #4]              @ caller's r5: the parent tag
+        strne   r0, [r4, #T_PTAG]
+        tst     r3, #2
+        beq     2f
+        ldr     r1, [sp, #8]              @ caller's r6: the name
+        add     r0, r4, #T_NAME
+        bl      copy_name
+2:
         movw    r0, #(TMAGIC & 0xFFFF)
         movt    r0, #(TMAGIC >> 16)
         str     r0, [r4, #T_MAGIC]
@@ -2365,7 +2390,7 @@ swi_stats:
         cmp     r1, r8
         blo     8f
         ldr     r10, [r11, #MW_SC]
-        mov     r1, #2
+        mov     r1, #3                    @ interface level
         str     r1, [r0, #0]
         str     r9, [r0, #4]
         ldr     r1, [r11, #MW_FREQ]
@@ -2471,6 +2496,129 @@ swi_enum:
         pop     {pc}
 9:      SETV
         pop     {pc}
+
+@ Copy a thread name (r1, the caller's memory; ends at a control character;
+@ at most 15 characters) to r0 (16 bytes, NUL-terminated). r1 = 0 clears it.
+copy_name:
+        push    {r2, r3, lr}
+        mov     r2, #0
+        cmp     r1, #0
+        beq     2f
+1:      ldrb    r3, [r1, r2]
+        cmp     r3, #32
+        blo     2f
+        strb    r3, [r0, r2]
+        add     r2, r2, #1
+        cmp     r2, #15
+        blo     1b
+2:      mov     r3, #0
+3:      strb    r3, [r0, r2]
+        add     r2, r2, #1
+        cmp     r2, #16
+        blo     3b
+        pop     {r2, r3, pc}
+
+@ MWC_SetThreadName (level 3): r0 handle (0: the calling aux thread), r1 the
+@ name (0: none). Copied; at most 15 characters.
+swi_setname:
+        push    {r0, r4, lr}
+        mov     r4, r1
+        cmp     r0, #0
+        ldreq   r0, [r11, #MW_SERVING]    @ an aux thread calling for itself
+        cmp     r0, #0
+        adrleq  r0, e_notaux
+        beq     9f
+        bl      find_tcb
+        cmp     r0, #0
+        adrleq  r0, e_badth
+        beq     9f
+        add     r0, r0, #T_NAME
+        mov     r1, r4
+        bl      copy_name
+        CLRV
+        pop     {r0, r4, pc}
+9:      SETV
+        add     sp, sp, #4
+        pop     {r4, pc}
+
+@ MWC_ReadThread (level 3): r0 handle, r1 buffer, r2 its size -> r0 bytes
+@ needed (80 + 8 per worker core). Filled only when big enough. Words: 0
+@ handle, 1 task identity, 2 Wimp handle, 3 state, 4 last core (-1: not
+@ yet), 5 parent (the aux thread that made it; 0: made on core 0), 6 parent
+@ tag (the creator's core-0 identity as the client gave it; 0: none), 7
+@ thread pointer, 8/9 time on a core, 10/11 counter when made, 12 moves,
+@ 13 slices, 14 result, 15 fault kind, 16-19 name (NUL-terminated); then
+@ the time on each worker core (2 words each, core 1 first).
+swi_readth:
+        push    {r4-r7, lr}
+        mov     r4, r1
+        mov     r5, r2
+        bl      find_tcb
+        cmp     r0, #0
+        adrleq  r0, e_badth
+        beq     9f
+        mov     r12, r0
+        ldr     r7, [r11, #MW_NW]
+        mov     r6, #80
+        add     r6, r6, r7, lsl #3
+        cmp     r5, r6
+        blo     8f
+        str     r12, [r4, #0]
+        ldr     r1, [r12, #T_TASK]
+        ldr     r0, [r1, #TK_ID]
+        str     r0, [r4, #4]
+        ldr     r0, [r1, #TK_WIMP]
+        str     r0, [r4, #8]
+        ldr     r0, [r12, #T_STATE]
+        str     r0, [r4, #12]
+        ldr     r0, [r12, #T_LAST]
+        str     r0, [r4, #16]
+        ldr     r0, [r12, #T_PARENT]
+        str     r0, [r4, #20]
+        ldr     r0, [r12, #T_PTAG]
+        str     r0, [r4, #24]
+        ldr     r0, [r12, #T_TP]
+        str     r0, [r4, #28]
+        ldr     r0, [r12, #T_TIMELO]
+        str     r0, [r4, #32]
+        ldr     r0, [r12, #T_TIMEHI]
+        str     r0, [r4, #36]
+        ldr     r0, [r12, #T_BORNLO]
+        str     r0, [r4, #40]
+        ldr     r0, [r12, #T_BORNHI]
+        str     r0, [r4, #44]
+        ldr     r0, [r12, #T_MIGR]
+        str     r0, [r4, #48]
+        ldr     r0, [r12, #T_SLICES]
+        str     r0, [r4, #52]
+        ldr     r0, [r12, #T_RESULT]
+        str     r0, [r4, #56]
+        ldr     r0, [r12, #T_FKIND]
+        str     r0, [r4, #60]
+        mov     r1, #0
+1:      add     r0, r12, #T_NAME
+        ldr     r0, [r0, r1]
+        add     r2, r4, #64
+        str     r0, [r2, r1]
+        add     r1, r1, #4
+        cmp     r1, #16
+        blo     1b
+        mov     r1, #0                    @ per core
+2:      cmp     r1, r7, lsl #3
+        bhs     8f
+        cmp     r1, #32
+        movhs   r0, #0
+        addlo   r0, r12, #T_CTIME
+        ldrlo   r0, [r0, r1]
+        add     r2, r4, #80
+        str     r0, [r2, r1]
+        add     r1, r1, #4
+        b       2b
+8:      mov     r0, r6
+        CLRV
+        pop     {r4-r7, pc}
+9:      SETV
+        pop     {r4-r7, pc}
 
 @ MWC_ReadCounter -> r0, r1: the counter the worker cores read (CNTVCT)
 swi_counter:
@@ -2620,7 +2768,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.03: "
+        PS      "MWC 0.04: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -2997,6 +3145,9 @@ sched_idle:
         ldr     r1, [r12, #D2_CORE]
         add     r1, r10, r1, lsl #2
         str     r0, [r1, #SC_CUR]
+        ldr     r1, [r10, #SC_PUSHES]     @ look at the queue once whatever we
+        mvn     r1, r1                    @ saw last time: we may have taken
+        str     r1, [r12, #D2_SEENP]      @ one thread and left ours queued
 1:      ldr     r1, [r10, #SC_MOVETO]     @ a newer MWC wants this core
         cmp     r1, #0
         bne     rehome
@@ -3212,6 +3363,10 @@ pop:    push    {r4-r9, lr}
         mov     r7, r8
         b       2b
 3:      str     r7, [r10, #SC_TAIL]
+        cmp     r2, r7                    @ more left: the others look again
+        ldrne   r9, [r10, #SC_REL]        @ (one whose own core is now busy is
+        addne   r9, r9, #1                @ theirs to take)
+        strne   r9, [r10, #SC_REL]
         mov     r9, #1
         str     r9, [r0, #T_STATE]
         add     r8, r10, r5, lsl #2
@@ -3224,7 +3379,13 @@ pop:    push    {r4-r9, lr}
         mov     r0, #0
 8:      mov     r4, r0
         bl      sc_unlock
-        mov     r0, r4
+        cmp     r4, #0
+        beq     1f
+        ldr     r1, [r10, #SC_HEAD]
+        ldr     r2, [r10, #SC_TAIL]
+        cmp     r1, r2
+        sevne
+1:      mov     r0, r4
         pop     {r4-r9, pc}
 
 @ ---- Shared scheduler routines (r10 = SC; core 0 calls them too)
@@ -3490,6 +3651,18 @@ acct:   ldr     r3, [r12, #D2_CUR]
         adc     r5, r5, r1
         str     r4, [r3, #T_TIMELO]
         str     r5, [r3, #T_TIMEHI]
+        ldr     r2, [r12, #D2_CORE]       @ and on this core
+        sub     r2, r2, #1
+        cmp     r2, #4
+        bhs     1f
+        add     r2, r3, r2, lsl #3
+        ldr     r4, [r2, #T_CTIME]
+        ldr     r5, [r2, #T_CTIME+4]
+        adds    r4, r4, r0
+        adc     r5, r5, r1
+        str     r4, [r2, #T_CTIME]
+        str     r5, [r2, #T_CTIME+4]
+1:
         ldr     r4, [r12, #D2_BUSYLO]
         ldr     r5, [r12, #D2_BUSYHI]
         adds    r4, r4, r0

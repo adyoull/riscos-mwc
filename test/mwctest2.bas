@@ -48,6 +48,7 @@ WHEN "rechain" : PROCrechain
 WHEN "notmine" : PROCnotmine
 WHEN "newapp" : PROCnewapp
 WHEN "load" : PROCload
+WHEN "family" : PROCfamily
 OTHERWISE : PROCp("unknown mode "+m$) : ok%=FALSE
 ENDCASE
 PROCp(FNok(ok%)+": "+m$)
@@ -106,6 +107,65 @@ SYS "MWC_ThreadCreate",entry%,ag%(2),ag%(2)!28,0,2 TO h%(2)
 PROCwait(800)
 PROCstopcheck
 ENDPROC
+
+REM family (MWC 0.04, level 3): named threads with parent tags; a spawner
+REM thread makes a named child through core 0 and renames itself
+DEF PROCfamily
+LOCAL sp%,nm%,rt%,hs%,hc%,i%,t0%,s%,ok2%,j%
+DIM sp% 32, nm% 128, rt% 160
+FOR t%=0 TO 2 : FOR i%=0 TO words%-1 : bf%(t%)!(i%*4)=0 : NEXT : NEXT
+$nm%="writer 0" : $(nm%+32)="spawner" : $(nm%+64)="spawner child" : $(nm%+96)="spawner renamed"
+sh%!292=0
+a%=ag%(0) : a%!4=96 : a%!8=bf%(0) : a%!12=words% : a%!16=0
+SYS "MWC_ThreadCreate",entry%,a%,a%!28,3,0,&C0DE0001,nm% TO h%(0)
+a%=ag%(1) : a%!4=96 : a%!8=bf%(1) : a%!12=words% : a%!16=0
+sp%!0=entry% : sp%!4=ag%(1) : sp%!8=ag%(1)!28 : sp%!12=nm%+64 : sp%!16=&5EA00001 : sp%!20=nm%+96
+a%=ag%(3) : a%!4=94 : a%!8=sp% : a%!12=-1 : a%!16=0 : a%!20=0
+SYS "MWC_ThreadCreate",entry%,a%,a%!28,3,0,&C0DE0001,nm%+32 TO hs%
+t0%=TIME : REPEAT : PROCwait(5) : UNTIL ag%(3)!20<>0 OR TIME-t0%>300
+hc%=ag%(3)!20 : h%(1)=hc%
+PROCwait(300)
+PROCp("writer 0 &"+STR$~h%(0)+": "+FNrt(h%(0)))
+PROCp("spawner &"+STR$~hs%+": "+FNrt(hs%)+"; its rename gave "+STR$ag%(3)!12)
+IF rt%!20<>0 OR rt%!24<>&C0DE0001 OR FNz(rt%+64)<>"spawner renamed" OR ag%(3)!12<>0 THEN ok%=FALSE : PROCp("spawner: wrong parent, tag or name")
+PROCp("child &"+STR$~hc%+": "+FNrt(hc%))
+IF hc%=0 OR rt%!20<>hs% OR rt%!24<>&5EA00001 OR FNz(rt%+64)<>"spawner child" THEN ok%=FALSE : PROCp("child: wrong parent, tag or name")
+SYS "MWC_ReadThread",h%(0),rt%,160
+IF rt%!20<>0 OR rt%!24<>&C0DE0001 OR FNz(rt%+64)<>"writer 0" THEN ok%=FALSE : PROCp("writer 0: wrong parent, tag or name")
+PROCwait(500)
+sh%!292=1
+t0%=TIME : REPEAT : PROCwait(2) : SYS "MWC_ThreadInfo",h%(0) TO s% : SYS "MWC_ThreadInfo",hc% TO s2% : SYS "MWC_ThreadInfo",hs% TO s3% : UNTIL (s%>=3 AND s2%>=3 AND s3%>=3) OR TIME-t0%>500
+FOR j%=0 TO 2
+  IF j%=0 THEN hh%=h%(0)
+  IF j%=1 THEN hh%=hs%
+  IF j%=2 THEN hh%=hc%
+  PROCp("ended &"+STR$~hh%+": "+FNrt(hh%))
+  IF rt%!12<>3 THEN ok%=FALSE
+  IF ABS(FNsum-FNu64(rt%+32))>2 THEN ok%=FALSE : PROCp("  per-core times don't add up to the total")
+  SYS "XMWC_ThreadFree",hh%
+NEXT
+ENDPROC
+
+DEF FNu(x%) : IF x%<0 THEN =x%+2^32
+=x%
+DEF FNu64(p%) =FNu(p%!0)+FNu(p%!4)*2^32
+DEF FNz(p%)
+LOCAL z$ : z$=""
+WHILE ?p%<>0 AND LEN z$<40 : z$+=CHR$?p% : p%+=1 : ENDWHILE
+=z$
+
+DEF FNsum
+LOCAL c%,t : t=0
+FOR c%=0 TO nw%-1 : t+=FNu64(rt%+80+c%*8) : NEXT
+=t
+
+REM read a thread with MWC_ReadThread into rt% and describe it
+DEF FNrt(hh%)
+LOCAL n%,c%,o$
+SYS "MWC_ReadThread",hh%,rt%,160 TO n%
+o$="state "+STR$rt%!12+" core "+STR$rt%!16+" parent &"+STR$~rt%!20+" tag &"+STR$~rt%!24+" name """+FNz(rt%+64)+""" result "+STR$rt%!56+" time "+STR$(INT(FNu64(rt%+32)/1E4)/100)+" Mticks; by core"
+FOR c%=0 TO nw%-1 : o$+=" "+STR$(INT(FNu64(rt%+80+c%*8)/1E4)/100) : NEXT
+=o$+" (bytes "+STR$n%+")"
 
 DEF PROCnopoll
 LOCAL t0%,tk%

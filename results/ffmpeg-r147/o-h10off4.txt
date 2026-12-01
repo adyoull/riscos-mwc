@@ -1,0 +1,29 @@
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'h264_high10_1080p30/mp4':
+  Metadata:
+    major_brand     : isom
+    minor_version   : 512
+    compatible_brands: isomiso2avc1mp41
+    encoder         : Lavf58.76.100
+  Duration: 00:00:10.00, start: 0.000000, bitrate: 4305 kb/s
+  Stream #0:0[0x1](und): Video: h264 (High 10) (avc1 / 0x31637661), yuv420p10le(tv, bt709/bt709/unknown, progressive), 1920x1080 [SAR 1:1 DAR 16:9], 4302 kb/s, 30 fps, 30 tbr, 15360 tbn (default)
+    Metadata:
+      handler_name    : VideoHandler
+      vendor_id       : [0][0][0][0]
+Stream mapping:
+  Stream #0:0 -> #0:0 (h264 (native) -> wrapped_avframe (native))
+Press [q] to stop, [?] for help
+Output #0, null, to 'pipe:':
+  Metadata:
+    major_brand     : isom
+    minor_version   : 512
+    compatible_brands: isomiso2avc1mp41
+    encoder         : Lavf59.27.100
+  Stream #0:0(und): Video: wrapped_avframe, yuv420p10le(tv, bt709/bt709/unknown, progressive), 1920x1080 [SAR 1:1 DAR 16:9], q=2-31, 200 kb/s, 30 fps, 30 tbn (default)
+    Metadata:
+      handler_name    : VideoHandler
+      vendor_id       : [0][0][0][0]
+      encoder         : Lavc59.37.100 wrapped_avframe
+frame=    1 fps=0.0 q=-0.0 size=N/A time=00:00:00.03 bitrate=N/A speed=0.249x    frame=   10 fps=0.0 q=-0.0 size=N/A time=00:00:00.33 bitrate=N/A speed=0.495x    frame=   19 fps= 16 q=-0.0 size=N/A time=00:00:00.63 bitrate=N/A speed=0.54x    frame=   30 fps= 18 q=-0.0 size=N/A time=00:00:01.00 bitrate=N/A speed=0.598x    frame=   40 fps= 18 q=-0.0 size=N/A time=00:00:01.33 bitrate=N/A speed=0.603x    frame=   51 fps= 19 q=-0.0 size=N/A time=00:00:01.70 bitrate=N/A speed=0.617x    frame=   63 fps= 19 q=-0.0 size=N/A time=00:00:02.10 bitrate=N/A speed=0.632x    frame=   73 fps= 19 q=-0.0 size=N/A time=00:00:02.43 bitrate=N/A speed=0.635x    frame=   84 fps= 19 q=-0.0 size=N/A time=00:00:02.80 bitrate=N/A speed=0.631x    frame=   96 fps= 19 q=-0.0 size=N/A time=00:00:03.20 bitrate=N/A speed=0.644x    frame=  105 fps= 19 q=-0.0 size=N/A time=00:00:03.50 bitrate=N/A speed=0.639x    frame=  115 fps= 19 q=-0.0 size=N/A time=00:00:03.83 bitrate=N/A speed=0.642x    frame=  123 fps= 19 q=-0.0 size=N/A time=00:00:04.10 bitrate=N/A speed=0.626x    frame=  135 fps= 19 q=-0.0 size=N/A time=00:00:04.50 bitrate=N/A speed=0.631x    frame=  146 fps= 19 q=-0.0 size=N/A time=00:00:04.86 bitrate=N/A speed=0.636x    frame=  150 fps= 19 q=-0.0 Lsize=N/A time=00:00:05.00 bitrate=N/A speed=0.625x    
+video:52kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown
+bench: utime=8.020s stime=0.000s rtime=8.020s
+bench: maxrss=0kB

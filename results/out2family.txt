@@ -1,0 +1,7 @@
+writer 0 &205EB034: state 1 core 2 parent &0 tag &C0DE0001 name "writer 0" result 0 time 165.18000001 Mticks; by core 0 165.18000001 0 (bytes 104)
+spawner &205ED194: state 1 core 3 parent &0 tag &C0DE0001 name "spawner renamed" result 0 time 165.17000002 Mticks; by core 0 0 165.17000002 (bytes 104); its rename gave 0
+child &205ECF74: state 1 core 1 parent &205ED194 tag &5EA00001 name "spawner child" result 0 time 165.18000001 Mticks; by core 165.18000001 0 0 (bytes 104)
+ended &205EB034: state 3 core 2 parent &0 tag &C0DE0001 name "writer 0" result 96 time 435.63999999 Mticks; by core 0 435.63999999 0 (bytes 104)
+ended &205ED194: state 3 core 3 parent &0 tag &C0DE0001 name "spawner renamed" result 94 time 435.62 Mticks; by core 0 0 435.62 (bytes 104)
+ended &205ECF74: state 3 core 1 parent &205ED194 tag &5EA00001 name "spawner child" result 96 time 435.64999998 Mticks; by core 435.64999998 0 0 (bytes 104)
+pass: family
