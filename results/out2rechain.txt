@@ -1,0 +1,3 @@
+exit handler: before MWC &FC1BC3CC, MWC's &205FE014, after the switch and Resume &205FE014
+ending without MWC_TaskExit, 2 spinners running, spins 5547881
+pass: rechain

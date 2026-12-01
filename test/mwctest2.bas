@@ -28,7 +28,7 @@ FOR t%=0 TO nw%+1
   DIM k% 16400 : sk%=(k%+16384) AND NOT 7 : a%!28=sk%
 NEXT
 FOR t%=0 TO nw%-1 : DIM b% words%*4+4096 : b%=(b%+4095) AND NOT 4095 : bf%(t%)=b% : ag%(t%)!8=b% : ag%(t%)!12=words% : NEXT
-IF m$<>"newapp" THEN SYS "Wimp_Initialise",310,&4B534154,"MWC test 2",0 TO ,task%
+IF m$<>"newapp" AND m$<>"rechain" AND m$<>"notmine" THEN SYS "Wimp_Initialise",310,&4B534154,"MWC test 2",0 TO ,task%
 fh%=OPENOUT(d$+"out2"+m$)
 ok%=TRUE
 CASE m$ OF
@@ -40,6 +40,8 @@ WHEN "pages0" : PROCpages
 WHEN "pagesx" : PROCpages
 WHEN "quit" : PROCquit
 WHEN "timed" : PROCtimed
+WHEN "rechain" : PROCrechain
+WHEN "notmine" : PROCnotmine
 WHEN "newapp" : PROCnewapp
 OTHERWISE : PROCp("unknown mode "+m$) : ok%=FALSE
 ENDCASE
@@ -209,6 +211,37 @@ t0%=TIME : REPEAT : PROCwait(1) : SYS "MWC_ThreadInfo",ch% TO st% : UNTIL st%>=3
 PROCp("crasher &"+STR$~ch%+": state "+STR$st%+", fault word &"+STR$~!fw%)
 IF st%<>5 OR !fw%<>ch% THEN ok%=FALSE
 SYS "XMWC_ThreadFree",ch%
+ENDPROC
+
+REM UnixLib's vfork/system: its own handler goes over MWC's chain, then
+REM Park/Resume; MWC must chain again, so exiting without MWC_TaskExit still
+REM stops the threads (checked with *MWCInfo after the program ends)
+DEF PROCrechain
+LOCAL h0%,r0%,h1%,r1%,h2%,r2%
+SYS "OS_ChangeEnvironment",11,0,0,0 TO ,h0%,r0%
+a%=ag%(nw%+1) : a%!4=98 : SYS "MWC_ThreadCreate",entry%,a%,a%!28,0,0 TO h%(nw%+1)
+a%=ag%(nw%) : a%!4=98 : SYS "MWC_ThreadCreate",entry%,a%,a%!28,0,0 TO h%(nw%)
+SYS "OS_ChangeEnvironment",11,0,0,0 TO ,h1%,r1%
+SYS "OS_ChangeEnvironment",11,h0%,r0%,0
+SYS "MWC_Park" : SYS "MWC_Resume"
+SYS "OS_ChangeEnvironment",11,0,0,0 TO ,h2%,r2%
+PROCp("exit handler: before MWC &"+STR$~h0%+", MWC's &"+STR$~h1%+", after the switch and Resume &"+STR$~h2%)
+IF h1%=h0% OR h2%<>h1% OR r2%<>r1% THEN ok%=FALSE
+t0%=TIME : REPEAT : UNTIL TIME-t0%>10
+PROCp("ending without MWC_TaskExit, 2 spinners running, spins "+STR$sh%!288)
+ENDPROC
+
+REM MWC_TaskExit while the program's own handler is in force must leave it alone
+DEF PROCnotmine
+LOCAL h0%,r0%,h1%,h2%,r2%
+SYS "OS_ChangeEnvironment",11,0,0,0 TO ,h0%,r0%
+a%=ag%(nw%+1) : a%!4=98 : SYS "MWC_ThreadCreate",entry%,a%,a%!28,0,0 TO h%(nw%+1)
+SYS "OS_ChangeEnvironment",11,0,0,0 TO ,h1%
+SYS "OS_ChangeEnvironment",11,h0%,r0%,0
+SYS "MWC_TaskExit"
+SYS "OS_ChangeEnvironment",11,0,0,0 TO ,h2%,r2%
+PROCp("exit handler: before &"+STR$~h0%+", MWC's &"+STR$~h1%+", after the switch and TaskExit &"+STR$~h2%)
+IF h1%=h0% OR h2%<>h0% OR r2%<>r0% THEN ok%=FALSE
 ENDPROC
 
 DEF PROCquit

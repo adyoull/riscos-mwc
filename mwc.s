@@ -84,6 +84,7 @@
         .equ MW_PSRAW,   220              @ first PagesSafe entry, before and after (6 words)
         .equ MW_LOGN,    244              @ service log: count (8 entries of r1, r0, r2, cur_id)
         .equ MW_LOG,     256
+        .equ MW_RECHAINS,248              @ exit handler chained again (Resume, Refresh)
         .equ MW_SIZE,    384
 
 @ ---- Worker block header (permanent, in the RMA; found again through MWC$Workers)
@@ -295,7 +296,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.01 (30 Nov 2026) test 7"
+        .asciz  "MWC\t\t0.01 (30 Nov 2026) test 8"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -1389,6 +1390,38 @@ free_task:
         swi     XOS_Module
 8:      pop     {r4-r6, pc}
 
+@ Chain onto the current exit handler for task r0 (paged in now), unless
+@ MWC's own handler is already the current one. A client's handler switching
+@ (UnixLib's around vfork/system) can undo the chain; MWC_Resume and
+@ MWC_Refresh redo it. Keeps r4-r11.
+chain_exit:
+        push    {r4, lr}
+        mov     r4, r0
+        mov     r0, #11
+        mov     r1, #0
+        mov     r2, #0
+        mov     r3, #0
+        swi     XOS_ChangeEnvironment     @ read it
+        bvs     9f
+        adrl    r0, exit_h
+        cmp     r1, r0
+        cmpeq   r2, r4
+        beq     9f                        @ already ours
+        mov     r0, #11
+        adrl    r1, exit_h
+        mov     r2, r4
+        mov     r3, #0
+        swi     XOS_ChangeEnvironment
+        strvc   r1, [r4, #TK_OLDEXIT]
+        strvc   r2, [r4, #TK_OLDR12]
+        movvc   r0, #1
+        strvc   r0, [r4, #TK_EXITSET]
+        ldrvc   r0, [r11, #MW_RECHAINS]
+        addvc   r0, r0, #1
+        strvc   r0, [r11, #MW_RECHAINS]
+9:      CLRV
+        pop     {r4, pc}
+
 @ The exit handler MWC chains onto (user mode, r12 = the task record): stop
 @ the task's threads, then go on to the handler it replaced.
 exit_h: ldr     r4, [r12, #TK_OLDEXIT]
@@ -1630,16 +1663,9 @@ get_task:
         ldr     r0, [r11, #MW_TASKS]
         str     r0, [r5, #TK_NEXT]
         str     r5, [r11, #MW_TASKS]
-        mov     r0, #11                   @ chain onto the exit handler, so that a
-        adrl    r1, exit_h                @ program ending without MWC_TaskExit
-        mov     r2, r5                    @ still stops its threads first
-        mov     r3, #0
-        swi     XOS_ChangeEnvironment
-        strvc   r1, [r5, #TK_OLDEXIT]
-        strvc   r2, [r5, #TK_OLDR12]
-        movvc   r0, #1
-        strvc   r0, [r5, #TK_EXITSET]
-        mov     r0, r5
+        mov     r0, r5                    @ chain onto the exit handler, so that a
+        bl      chain_exit                @ program ending without MWC_TaskExit
+        mov     r0, r5                    @ still stops its threads first
         CLRV
         pop     {r4-r6, pc}
 5:      mov     r5, r0
@@ -2234,7 +2260,10 @@ swi_resume:
         ldr     r1, [r0, #TK_HOLD]
         bic     r1, r1, #1
         str     r1, [r0, #TK_HOLD]
+        push    {r0}
         bl      bump_rel
+        pop     {r0}
+        bl      chain_exit
 8:      mov     r0, #0
         CLRV
         pop     {pc}
@@ -2269,8 +2298,12 @@ swi_refresh:
         bl      find_task
         cmp     r0, #0
         beq     8f
+        push    {r0}
         bl      refresh
+        pop     {r1}
         popvs   {pc}
+        mov     r0, r1
+        bl      chain_exit
 8:      mov     r0, #0
         CLRV
         pop     {pc}
@@ -2437,7 +2470,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.01 test 7: "
+        PS      "MWC 0.01 test 8: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -2563,6 +2596,9 @@ cmd_info:
         bl      pdec
         PS      "; tasks ended by the OS "
         ldr     r0, [r11, #MW_FREED]
+        bl      pdec
+        PS      "; exit handler chained again "
+        ldr     r0, [r11, #MW_RECHAINS]
         bl      pdec
         ldr     r0, [r11, #MW_SAFE]
         cmp     r0, #0
