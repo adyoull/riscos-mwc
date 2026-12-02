@@ -1,4 +1,4 @@
-# MWC 0.11: user-mode threads on the worker cores
+# MWC 0.12: user-mode threads on the worker cores
 
 One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
@@ -39,7 +39,7 @@ built, and each idle core jumps to the new image (`SC_MOVETO`, `wk_adopt`),
 then the old block is freed. A build-1 block still needs a restart.
 
 ## Interface
-Level 1 frozen. Level 2 (0.03) adds two read-only statistics SWIs; level 3 (0.04) adds thread names, parents and time per core; level 4 (0.05) adds core 0's time per Wimp task; level 5 (0.06) adds `MWC_CacheOp` and `MWC_Core0Wait`; level 6 (0.08) adds `MWC_ThreadSuspend` and `MWC_ThreadResume`; level 7 (0.09) adds `MWC_SetForwardWord`. See `INTERFACE.md` (the contract). The table below is a summary.
+Level 1 frozen. Level 8 (0.12) bounds the serving of forwarded SWIs (no new SWI). Level 2 (0.03) adds two read-only statistics SWIs; level 3 (0.04) adds thread names, parents and time per core; level 4 (0.05) adds core 0's time per Wimp task; level 5 (0.06) adds `MWC_CacheOp` and `MWC_Core0Wait`; level 6 (0.08) adds `MWC_ThreadSuspend` and `MWC_ThreadResume`; level 7 (0.09) adds `MWC_SetForwardWord`. See `INTERFACE.md` (the contract). The table below is a summary.
 
 ## SWIs (chunk base + n)
 | n | Name | In | Out |
@@ -127,6 +127,16 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.12 (worker build 18): level 8, serving of forwarded SWIs bounded
+- **The problem (0.11 and before):** a thread making SWIs nonstop starved core 0. Each forwarded SWI rang the doorbell, and the interrupt plus callback served it at once. At about 350,000 SWIs a second, core 0's own code got 1% (MWCTest8). In Strada's stage 2 that kept the pump's `usleep` and Wimp_Poll from ever running (the 07:45 stop on 2 Dec).
+- **The fix:** core 0 spends at most 40% of each 10 ms window serving forwarded SWIs (SERVE_PCT). The time counted is each callback's own, plus 2.5 µs for its interrupt and callback (SERVE_OVH).
+  - When the budget is used up and SWIs are still waiting, serving pauses until the next centisecond tick (`OS_CallAfter 1`), which starts a new window.
+  - While paused, neither doorbells nor the Wimp post-filter ask for a callback.
+- **Visible to clients:** `MWC_Info` r8 = 8. `*MWCInfo` adds "serving paused at the limit N".
+- **Tested** by `test/mwctest8.bas` (T8go): a BASIC loop on core 0 kept **83%** of its speed against a nonstop SWI stream (1% on the first try, which bounded each callback alone). The stream was still served, at about 61,000 SWIs a second, and serving paused 26 times. MWCTest4–7 pass on 0.12. Output in `results/mwc-0.12/`.
+- **The cost:** a SWI-heavy aux thread now gets at most about 40% of core 0, even when core 0 has nothing else to do. Batch the I/O: one SWI that reads 64 KB costs as much of the budget as one that reads 1 byte.
+- **The module** is `dist/MWC,ffa`, with 0.11 kept as `dist/MWC11,ffa`; on the Pi as `Test.MWC.MWC12`, loaded.
 
 ## 0.11 (worker build 18): no RMKill/RMLoad under a running task
 - **The bug (0.10 and before):** RMKill, or an RMLoad over MWC, is a *fatal* finalisation, and MWC only refused non-fatal ones (RMTidy). So it freed the threads and task records of tasks still running. Their exit handler was still MWC's, in the old module's freed code, with r12 a freed record. Such a task's exit then jumped into freed RMA. This is the likely cause of the hard freeze at 21:20 on 1 Dec, as Strada's window closed after MWC had been reloaded under it.

@@ -320,6 +320,12 @@ For a task whose work runs on aux threads, such as Strada's stage 2, where the f
   - with no threads it stays 0;
   - after `MWC_SetForwardWord 0` it isn't touched.
 
+## Level 8: forwarded SWIs are served within a budget (MWC 0.12)
+No new SWI. From level 8, core 0 spends at most about 40% of each 10 ms serving the SWIs aux threads forward. The rest is left for the task's own core-0 code (its pump, its Wimp_Poll) and for other tasks. When the budget is used up, waiting SWIs are served from the next centisecond tick.
+- A client that relies on core 0 always getting back to its own code (Strada's stage 2) should require level 8.
+- A SWI-heavy aux thread is slower than before: about 61,000 trivial SWIs a second instead of about 350,000. Batch I/O into fewer, larger SWIs.
+- `*MWCInfo`: "serving paused at the limit N".
+
 ## Thread states and fault kinds
 States:
 - 0 queued

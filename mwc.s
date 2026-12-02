@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      18                @ test build number (worker image)
-        .equ VERSION,    11               @ 0.11
+        .equ VERSION,    12               @ 0.12
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -39,6 +39,8 @@
         .equ XOS_ConvertCardinal4, 0x200D8
         .equ XWimp_ReadSysInfo, 0x600F2
         .equ XOS_ChangeEnvironment, 0x20040
+        .equ XOS_CallAfter,     0x2003B
+        .equ XOS_RemoveTickerEvent, 0x2003D
 
 @ ---- Module workspace (MW)
         .equ MW_WB,      0
@@ -90,7 +92,14 @@
         .equ MW_SWIPREG, 1440             @ Filter_RegisterPreFilter
         .equ MW_SWIPDEREG,1444
         .equ MW_PFILTER, 1448             @ our pre-filter is registered
-        .equ MW_SIZE,    1456
+        .equ MW_DEFER,   1452             @ (level 8) serving paused: a ticker event will resume it
+        .equ MW_DEFERS,  1456             @ times serving stopped at the limit
+        .equ MW_SRVST,   1460             @ counter (low word) when this callback's serving began
+        .equ MW_WINST,   1464             @ counter (low word) when this 10 ms window began
+        .equ MW_WINUSE,  1468             @ core 0's serving time in this window (ticks)
+        .equ MW_SIZE,    1472
+        .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
+        .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
 @ (post-filter) and its next Wimp_Poll (pre-filter) the time is that task's;
 @ the rest is the Wimp's and idle.
@@ -335,7 +344,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.11 (02 Dec 2026)"
+        .asciz  "MWC\t\t0.12 (02 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -1330,7 +1339,13 @@ mod_final:
         adrleq  r0, e_stuck
         beq     8f
 3:      bl      free_all
-5:      ldr     r0, [r11, #MW_CBPEND]
+5:      ldr     r0, [r11, #MW_DEFER]
+        cmp     r0, #0
+        beq     51f
+        adrl    r0, hub_after
+        mov     r1, r11
+        swi     XOS_RemoveTickerEvent
+51:     ldr     r0, [r11, #MW_CBPEND]
         cmp     r0, #0
         beq     6f
         adrl    r0, hub_cb
@@ -2131,6 +2146,9 @@ hub_irq:
 
 @ Ask for a callback if any thread waits for core 0. Any mode; r11 = MW.
 addcb:  push    {r0-r3, lr}
+        ldr     r0, [r11, #MW_DEFER]      @ (level 8) paused: the ticker resumes
+        cmp     r0, #0
+        bne     9f
         ldr     r0, [r11, #MW_SC]
         ldr     r0, [r0, #SC_FWDHEAD]
         cmp     r0, #0
@@ -2173,6 +2191,19 @@ hub_cb: push    {r0-r12, lr}
 @ Run the SWIs of every thread of the task paged in now, one at a time.
 serve:  push    {r4-r10, lr}
         mov     r5, #0                    @ anything served?
+        mrrc    p15, 1, r0, r1, c14       @ (level 8) this callback starts now;
+        str     r0, [r11, #MW_SRVST]      @ a new 10 ms window?
+        ldr     r1, [r11, #MW_WINST]
+        sub     r2, r0, r1
+        ldr     r3, [r11, #MW_FREQ]
+        mov     r1, #100
+        udiv    r3, r3, r1
+        cmp     r2, r3
+        strhs   r0, [r11, #MW_WINST]
+        movhs   r1, #0
+        strhs   r1, [r11, #MW_WINUSE]
+        bl      overbudget                @ already used up: pause at once
+        bhs     8f
 1:      ldr     r10, [r11, #MW_SC]
         bl      cur_id
         mov     r7, r0
@@ -2236,10 +2267,74 @@ serve:  push    {r4-r10, lr}
 7:      WCALL   IMG_UNLOCK
         msr     cpsr_c, r8
         sev
-        b       1b
-9:      cmp     r5, #0
+        bl      overbudget                @ (level 8) over budget? Let core 0's
+        blo     1b                        @ own code run until the next tick
+8:      ldr     r0, [r11, #MW_SC]
+        ldr     r0, [r0, #SC_FWDHEAD]
+        cmp     r0, #0
+        blne    defer
+9:      mrrc    p15, 1, r0, r1, c14       @ (level 8) charge this callback to
+        ldr     r1, [r11, #MW_SRVST]      @ the window
+        sub     r0, r0, r1
+        ldr     r1, [r11, #MW_FREQ]
+        ldr     r2, =SERVE_OVH
+        udiv    r1, r1, r2
+        add     r0, r0, r1
+        ldr     r1, [r11, #MW_WINUSE]
+        add     r1, r1, r0
+        str     r1, [r11, #MW_WINUSE]
+        cmp     r5, #0
         blne    refresh_if_changed
         pop     {r4-r10, pc}
+        .ltorg
+
+@ (level 8) Flags HS if this window's serving (so far, plus this callback's
+@ time) has reached SERVE_PCT % of 10 ms (freq / (10000 / PCT) ticks).
+@ Corrupts r0-r3.
+overbudget:
+        mrrc    p15, 1, r0, r1, c14
+        ldr     r1, [r11, #MW_SRVST]
+        sub     r0, r0, r1
+        ldr     r1, [r11, #MW_WINUSE]
+        add     r0, r0, r1
+        ldr     r1, [r11, #MW_FREQ]
+        mov     r2, #(10000 / SERVE_PCT)
+        udiv    r1, r1, r2
+        cmp     r0, r1
+        bx      lr
+
+@ (level 8) Pause serving until the next centisecond tick. SVC mode, r11 = MW.
+@ Corrupts r0-r2.
+defer:  push    {lr}
+        ldr     r0, [r11, #MW_DEFER]
+        cmp     r0, #0
+        popne   {pc}
+        mov     r0, #1
+        str     r0, [r11, #MW_DEFER]
+        ldr     r0, [r11, #MW_DEFERS]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_DEFERS]
+        mov     r0, #1
+        adrl    r1, hub_after
+        mov     r2, r11
+        swi     XOS_CallAfter
+        movvs   r0, #0                    @ (couldn't: ask for a callback now)
+        strvs   r0, [r11, #MW_DEFER]
+        blvs    addcb
+        pop     {pc}
+
+@ (level 8) The ticker event after a pause: resume serving. IRQ or SVC
+@ mode, r12 = MW; keeps every register.
+hub_after:
+        push    {r0-r3, r11, lr}
+        mov     r11, r12
+        mov     r0, #0
+        str     r0, [r11, #MW_DEFER]
+        str     r0, [r11, #MW_WINUSE]     @ a new window from this tick
+        mrrc    p15, 1, r0, r1, c14
+        str     r0, [r11, #MW_WINST]
+        bl      addcb
+        pop     {r0-r3, r11, pc}
 
 @ =========================================================================
 @ SWIs (core 0). Entered with r11 = SWI offset, r12 = private word pointer.
@@ -2501,7 +2596,7 @@ swi_info:
         mov     r6, #0
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #7                    @ interface level
+        mov     r8, #8                    @ interface level
         CLRV
         bx      lr
 
@@ -3260,7 +3355,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.11: "
+        PS      "MWC 0.12: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -3371,6 +3466,9 @@ cmd_info:
         bl      pdec
         PS      ", callbacks "
         ldr     r0, [r11, #MW_CBRUNS]
+        bl      pdec
+        PS      ", serving paused at the limit "
+        ldr     r0, [r11, #MW_DEFERS]
         bl      pdec
         ldr     r0, [r11, #MW_FILTER]
         cmp     r0, #0

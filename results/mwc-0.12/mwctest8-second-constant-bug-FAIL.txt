@@ -1,0 +1,5 @@
+MWC version 12, interface level 8
+core 0 alone: 1237253 loops in 0.5 s
+with a thread making SWIs nonstop: 19261 loops in 0.5 s (1%); its SWIs then 176112
+thread state 3; SWIs in all 176573; serving paused at the limit 0 times
+FAIL: serving bounded
