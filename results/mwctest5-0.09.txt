@@ -1,0 +1,6 @@
+MWC version 9, interface level 7
+a word in application space: error &81A519 MWC: the forward word must be in the RMA (a word the OS can write in any task)
+a thread making SWIs: the word was set 20 times in 20 looks; SWIs made 20
+no threads: the word stays 0
+word cleared (0): word 0 while 4722 SWIs were made
+pass: forward word

@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      16                @ test build number (worker image)
-        .equ VERSION,    8                @ 0.08
+        .equ BUILD,      17                @ test build number (worker image)
+        .equ VERSION,    9                @ 0.09
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -254,6 +254,7 @@
         .equ TK_OLDR12,  44
         .equ TK_EXITSET, 48
         .equ TK_FAULTW,  52     @ word in the task's memory: MWC writes a faulted thread's handle
+        .equ TK_FWDW,    56     @ RMA word set non-zero when a thread forwards a SWI or faults (level 7)
         .equ TK_SIZE,    64
 
 @ ---- Worker image entry table (offsets of the words at its start)
@@ -331,7 +332,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.08 (01 Dec 2026)"
+        .asciz  "MWC\t\t0.09 (02 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -358,6 +359,7 @@ mod_swinames:
         .asciz  "Core0Wait"
         .asciz  "ThreadSuspend"
         .asciz  "ThreadResume"
+        .asciz  "SetForwardWord"
         .byte   0
         .balign 4
 mod_cmds:
@@ -412,6 +414,7 @@ syn_kill:
         ERR e_inuse, 18, "MWC is in use: a task with threads hasn't ended yet"
         ERR e_ended, 23, "MWC: that thread has ended"
         ERR e_self, 24, "MWC: a thread can't suspend itself"
+        ERR e_fwdw, 25, "MWC: the forward word must be in the RMA (a word the OS can write in any task)"
 
 str_smp:     .asciz "SMP"
 str_var:     .asciz "MWC$Workers"
@@ -2217,7 +2220,7 @@ mod_swi:
         beq     2f
         mov     r10, r11
         mov     r11, r12
-        cmp     r10, #24
+        cmp     r10, #25
         bhs     1f
         adr     r12, swi_table
         ldr     lr, [r12, r10, lsl #2]
@@ -2263,6 +2266,7 @@ swi_table:
         .word   swi_c0wait - swi_table
         .word   swi_susp - swi_table
         .word   swi_tresume - swi_table
+        .word   swi_fwdword - swi_table
 
 @ MWC_CacheOp (level 5): r0 = 0 clean and invalidate, 1 clean,
 @ 2 invalidate (to the point of coherency), r1 start, r2 end (exclusive).
@@ -2464,7 +2468,7 @@ swi_info:
         mov     r6, #0
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #6                    @ interface level
+        mov     r8, #7                    @ interface level
         CLRV
         bx      lr
 
@@ -2781,6 +2785,38 @@ swi_refresh:
 8:      mov     r0, #0
         CLRV
         pop     {pc}
+
+@ MWC_SetForwardWord (level 7): r0 = a word in the RMA (0: none). Whenever
+@ one of this task's threads forwards a SWI to core 0, or faults, MWC makes
+@ the word non-zero (the task clears it), so it can be Wimp_Poll's poll word
+@ and the task gets its turn sooner. The word must be writable by the OS in
+@ any task (checked: privileged write, and not application space).
+swi_fwdword:
+        push    {r4, r5, lr}
+        mov     r4, r0
+        cmp     r4, #0
+        beq     2f
+        tst     r4, #3
+        bne     8f
+        cmp     r4, #0x20000000           @ (application space: not in every task)
+        blo     8f
+        mrs     r5, cpsr
+        cpsid   i
+        mcr     p15, 0, r4, c7, c8, 1     @ ATS1CPW
+        isb
+        mrc     p15, 0, r0, c7, c4, 0     @ PAR
+        msr     cpsr_c, r5
+        tst     r0, #1
+        bne     8f
+2:      bl      get_task
+        bvs     9f
+        str     r4, [r0, #TK_FWDW]
+        mov     r0, #0
+        CLRV
+        pop     {r4, r5, pc}
+8:      adrl    r0, e_fwdw
+9:      SETV
+        pop     {r4, r5, pc}
 
 @ MWC_SetFaultWord: r0 = a word in this task's memory (0: none). When one of
 @ its threads faults, MWC writes the thread's handle there.
@@ -3191,7 +3227,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.08: "
+        PS      "MWC 0.09: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -4464,11 +4500,26 @@ fwd:    orr     r11, r11, #0x20000
         mov     r0, #0
         str     r0, [r1, #SC_BUSY]
         bl      sc_unlock
+        bl      set_fwdw                  @ (level 7: the task's poll word)
         ldr     r0, [r12, #D2_DBELL]      @ ring core 0
         mov     r1, #1
         ldr     r2, [r0, #68]
         blx     r2
         b       sched_idle
+
+@ The current thread's task's forward word (an RMA word, checked when it was
+@ set), if any, made non-zero, for the task's Wimp_Poll poll word. Corrupts
+@ r0-r2.
+set_fwdw:
+        ldr     r0, [r12, #D2_CUR]
+        ldr     r0, [r0, #T_TASK]
+        cmp     r0, #0
+        ldrne   r2, [r0, #TK_FWDW]
+        cmpne   r2, #0
+        movne   r1, #1
+        strne   r1, [r2]
+        dmb
+        bx      lr
 
 @ A thread fault: r0 kind, r1 FSR, r2 FAR; the frame (r0-r12, faulting pc)
 @ is on this mode's stack. The thread stops; the core carries on.
@@ -4488,6 +4539,7 @@ tfault: mrc     p15, 0, r12, c13, c0, 4
         cmp     r2, #0
 ff_st:  strtne  r3, [r2]
 ff_done:
+        bl      set_fwdw
         mov     r0, #0
         mcr     p15, 0, r0, c14, c2, 1
         ldr     r0, [r12, #D2_TFAULTS]

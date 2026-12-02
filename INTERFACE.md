@@ -1,4 +1,4 @@
-# MWC interface, level 6 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; levels 2 (MWC 0.03), 3 (0.04), 4 (0.05), 5 (0.06) and 6 (0.08) added the same day)
+# MWC interface, level 7 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; levels 2 (MWC 0.03), 3 (0.04), 4 (0.05), 5 (0.06), 6 (0.08) and 7 (0.09, 2 Dec) added since)
 
 The contract between MWC and its clients (UnixLib first). Level 1 was
 implemented by MWC 0.02 (worker build 7). Level 2 adds `MWC_ReadStats` and
@@ -6,7 +6,7 @@ implemented by MWC 0.02 (worker build 7). Level 2 adds `MWC_ReadStats` and
 (worker build 8). Level 3 adds thread names, parents and per-core time
 (`MWC_ThreadCreate` flags, `MWC_SetThreadName`, `MWC_ReadThread`); it's
 implemented by MWC 0.04 (worker build 10). Level 4 adds core 0's time per Wimp task
-(`MWC_ReadCore0`); it's implemented by MWC 0.05 (worker build 13). Level 5 adds cache maintenance on the calling core (`MWC_CacheOp`) and a core-0 wait (`MWC_Core0Wait`); it's implemented by MWC 0.06 (worker build 15). Level 6 adds suspending an aux thread (`MWC_ThreadSuspend`, `MWC_ThreadResume`); it's implemented by MWC 0.08 (worker build 16). All are tested on a Pi 4. Additions get a higher interface
+(`MWC_ReadCore0`); it's implemented by MWC 0.05 (worker build 13). Level 5 adds cache maintenance on the calling core (`MWC_CacheOp`) and a core-0 wait (`MWC_Core0Wait`); it's implemented by MWC 0.06 (worker build 15). Level 6 adds suspending an aux thread (`MWC_ThreadSuspend`, `MWC_ThreadResume`); it's implemented by MWC 0.08 (worker build 16). Level 7 adds a forward word for the task's Wimp_Poll (`MWC_SetForwardWord`); it's implemented by MWC 0.09 (worker build 17). All are tested on a Pi 4. Additions get a higher interface
 level (`MWC_Info` r8); nothing in level 1 changes meaning, and a level-1 client
 needs no change for level 2.
 
@@ -42,6 +42,7 @@ code that runs on an aux thread, use the X form (chunk + offset + &20000).
 | 21 | MWC_Core0Wait (level 5) | core 0 only (aux: an error) |
 | 22 | MWC_ThreadSuspend (level 6) | core 0; aux (goes through core 0) |
 | 23 | MWC_ThreadResume (level 6) | core 0; aux (goes through core 0) |
+| 24 | MWC_SetForwardWord (level 7) | core 0 |
 
 "Aux" means a thread made by `MWC_ThreadCreate`, running on a worker core.
 "Core 0" means the task's own (main or UnixLib-scheduled) threads.
@@ -306,6 +307,19 @@ For JavaScriptCore's garbage collector (Strada), through UnixLib's `pthread_susp
 
 **Known limit:** a worker thread that makes SWIs without pause, hundreds of thousands a second, can keep core 0 in MWC's serving callback almost all the time. The program's own core-0 code then barely runs. This was seen in a stress test, not in real programs. A fair-share limit in that callback is to do.
 
+## Level 7: a forward word for Wimp_Poll (MWC 0.09)
+For a task whose work runs on aux threads, such as Strada's stage 2, where the first thread is a core-0 pump in Wimp_Poll. Those threads' SWIs are served only in the task's turn, so the task should get its turn soon after one is forwarded.
+
+**MWC_SetForwardWord**
+- **In:** r0 = the address of a word in the RMA, or 0 to stop. The word must be one the OS can write in any task: word-aligned, outside application space, and passing a privileged write check. Otherwise error 25.
+- **What MWC does:** whenever one of this task's aux threads forwards a SWI to core 0, or faults, the worker stores 1 in the word (then a `dmb`) before ringing core 0's doorbell.
+- **The task's side:** pass the word to `Wimp_Poll` as its poll word (mask bit 22, and bit 23 for fast poll words if you want priority). Clear it after each return, then let the threads run, which serves the queued SWIs.
+- **Tested** (`MWCTest5`, all pass):
+  - an application-space address is refused (error 25);
+  - with an aux thread making SWIs, the word was set every time it was cleared (20 of 20);
+  - with no threads it stays 0;
+  - after `MWC_SetForwardWord 0` it isn't touched.
+
 ## Thread states and fault kinds
 States:
 - 0 queued
@@ -362,5 +376,6 @@ The error block is a placeholder (&81A500 +):
 - 22 only for core 0 (level 5)
 - 23 the thread has ended (level 6)
 - 24 a thread can't suspend itself (level 6)
+- 25 the forward word must be in the RMA (level 7)
 
 Test on V set, not on these numbers.
