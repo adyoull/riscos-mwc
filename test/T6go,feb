@@ -1,0 +1,2 @@
+Unset MWC$Test6Done
+TaskWindow "Obey SDFS::ePic.$.Test.MWC.T6run" -wimpslot 1000K -name "MWCTest6" -quit

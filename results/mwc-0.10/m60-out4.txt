@@ -1,0 +1,20 @@
+MWC version 10, interface level 7, 3 workers
+spinning: off its core after 45 more looks, 286.5 us
+spinning, suspended: counter 46107138 then 46107138 100 ms later; state 8; saved pc &16E4C (code &16E4C-&16E8C)
+suspended twice, resumed once: 0 more (0 expected); context the same: -1
+resumed: 23348685 more; state 1
+in a futex wait: suspended at once: -1; state 2
+woken while suspended: woken 1, state 8 (8), its count 0 (0)
+resumed: its count 1, state 2
+in SWIs: off its core after 2 more looks, 27.600000001 us
+making SWIs, suspended: count 2480 then 2480; state 8
+resumed: 2392 more SWIs
+spinning, to kill: off its core after 34 more looks, 238.19999999 us
+killed while suspended: 1 stopped, state 4 (4)
+ended thread: error &81A517 MWC: that thread has ended
+waiter woken again (not suspended): woken 1, its count 2 (2), state 2
+the end: woken 1
+ends: state 3
+ends: state 3
+50 core-0 waits took 119822.60001 us; core 0's idle grew by 117004.5 us
+pass: suspend

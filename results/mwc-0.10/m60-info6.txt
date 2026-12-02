@@ -1,0 +1,21 @@
+MWC 0.10: 3 worker cores, generic timer 54000000 Hz, worker block &2074A000
+  core 1: idle, ticks 0, runs 0, waits for work 605389, queue looks 6, SWIs sent to core 0 0, thread faults 0, other IRQs 0
+  core 2: idle, ticks 0, runs 6, waits for work 605387, queue looks 6, SWIs sent to core 0 0, thread faults 4, other IRQs 0
+  core 3: idle, ticks 0, runs 0, waits for work 605385, queue looks 6, SWIs sent to core 0 0, thread faults 0, other IRQs 0
+  threads: 0 live, 6 created, 2 finished, 0 killed, 4 faulted
+  thread fault: &206A4F94 (Wimp task &1FE03A0C), data abort at pc &00011AE8, address &001F0010, FSR &00000007, lr &2074A8D8, sp &00011A80, 156 ms ago
+  thread fault: &206A51B4 (Wimp task &1FE03A0C), undefined instruction at pc &00011ADC, address &00011ADC, FSR &00000000, lr &00001234, sp &0000DA70, 253 ms ago
+  thread fault: &206A51B4 (Wimp task &1F803A0C), undefined instruction at pc &00011AE0, address &00011AE0, FSR &00000000, lr &00001234, sp &0000DA70, 29733 ms ago
+  core 0: Wimp task &00003A0C since its Wimp_Poll returned, 58 ms ago; paged in &12DEA000
+  futex sleeps 0, wakes 0, timeouts 0; SWIs for core 0 0, served 0, doorbells 0, callbacks 0
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 0; exit handler chained again 3; tables captured 3
+  service &00000053 r0 &00000000 r2 &1FA03A14 paged in &12DD9000
+  service &0000002A r0 &00000100 r2 &FC34F6DC paged in &12DD9000
+  service &00000053 r0 &00000000 r2 &1F803A0C paged in &12DEA000
+  service &00000053 r0 &00000000 r2 &1FC03A0C paged in &12DEA000
+  service &0000002A r0 &00000100 r2 &FC34F6DC paged in &12DEA000
+  service &0000002A r0 &00000100 r2 &FC1BBFDC paged in &12DEA000
+  service &00000053 r0 &00000000 r2 &20003A14 paged in &12DD9000
+  service &0000002A r0 &00000100 r2 &FC34F6DC paged in &12DD9000
+  task &12DEA000 (Wimp &1FE03A0C): 0 live threads, table 2 MB, slot end &00102000
+

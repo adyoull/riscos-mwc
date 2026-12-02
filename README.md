@@ -1,4 +1,4 @@
-# MWC 0.09: user-mode threads on the worker cores
+# MWC 0.10: user-mode threads on the worker cores
 
 One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
@@ -127,6 +127,13 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.10 (worker build 18): level 7, *MWCInfo for post-mortems
+- **The last 3 thread faults are kept** after their threads and tasks have gone (in the scheduler block). `*MWCInfo` shows them, newest first: the handle, the Wimp task, the kind, pc, address, FSR, the thread's lr and sp, and how long ago. Before, a faulted thread's details went with its task (Strada's stage-2 freeze, 2 Dec).
+- **`*MWCInfo` says who has core 0:** "in the Wimp", or "Wimp task &… since its Wimp_Poll returned, N ms ago", and the task paged in. A desktop that has stopped while `*MWCInfo` still answers then names the task that isn't calling Wimp_Poll.
+- No interface change (still level 7).
+- **Tested** by `test/mwctest6.bas` (T6go): pass, with an undefined instruction and a data abort, read back after `MWC_ThreadFree`. `MWCTest4` and `MWCTest5` pass on 0.10. Output in `results/mwc-0.10/`.
+- **The module** is `dist/MWC,ffa`, with 0.09 kept as `dist/MWC09,ffa`; on the Pi as `Test.MWC.MWC10`.
 
 ## 0.09 (worker build 17): level 7
 - `MWC_SetForwardWord`, for Strada's stage 2 (see `INTERFACE.md`).

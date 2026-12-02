@@ -330,6 +330,9 @@ States:
 - 5 faulted
 - 6 waiting for core 0 (a SWI)
 - 7 core 0 running its SWI
+- 8 suspended (level 6)
+
+Only 3, 4 and 5 mean the thread has ended. 6, 7 and 8 are live: a test such as `state >= 3` is wrong.
 
 Fault kinds:
 - 1 undefined instruction
@@ -350,6 +353,9 @@ Fault kinds:
 - **VFP:** each aux thread has its own VFP/NEON context. Aux threads never move to core 0, nor core-0 threads to workers.
 - **The counter:** user mode on the worker cores may read the counter (CNTVCT, CNTPCT). Core 0 and the workers see the same count.
 - **Preemption:** a 1 ms slice per core. Threads prefer the core they last ran on.
+
+## Faults after the task has gone (MWC 0.10)
+`*MWCInfo` keeps the last 3 thread faults, for any task, after the thread and its task have gone: handle, Wimp task, kind, pc, address, FSR, the thread's lr and sp, and how long ago. It also says which Wimp task has core 0 (since its Wimp_Poll returned) and which is paged in. Text only; no SWI.
 
 ## Task end
 - **The safety net:** MWC chains onto the task's exit handler when it makes the task's first thread. A program that exits without `MWC_TaskExit` still stops its threads first.

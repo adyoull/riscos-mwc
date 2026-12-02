@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      17                @ test build number (worker image)
-        .equ VERSION,    9                @ 0.09
+        .equ BUILD,      18                @ test build number (worker image)
+        .equ VERSION,    10               @ 0.10
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -143,6 +143,9 @@
         .equ SC_C0WADDR, 120              @ the word core 0 waits on (MWC_Core0Wait), or 0
         .equ SC_C0WOKE,  124              @ set by a worker's FutexWake on that word
         .equ SC_Q,       128              @ 64 slots
+        .equ SC_FLOGN,   384              @ thread faults logged (0.10), kept after the task ends
+        .equ SC_FLOGI,   388              @ the entry to write next (0-2)
+        .equ SC_FLOG,    392              @ 3 x 40: TCB, Wimp task, kind, FSR, FAR, pc, lr, sp, counter lo, hi
         .equ SC_SIZE,    512
 
 @ ---- Per-core data (D2); TPIDRPRW points at it on each worker
@@ -332,7 +335,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.09 (02 Dec 2026)"
+        .asciz  "MWC\t\t0.10 (02 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -3227,7 +3230,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.09: "
+        PS      "MWC 0.10: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -3316,6 +3319,8 @@ cmd_info:
         bl      pdec
         PS      " faulted"
         bl      pnl
+        bl      info_flog
+        bl      info_c0
         PS      "  futex sleeps "
         ldr     r0, [r10, #SC_WAITS]
         bl      pdec
@@ -3465,6 +3470,123 @@ cmd_info:
         b       81b
 89:     CLRV
         pop     {r7-r11, pc}
+
+@ *MWCInfo (0.10): the last 3 thread faults, newest first, kept after
+@ their tasks have gone. r10 = SC, r11 = MW. Keeps r7-r11.
+info_flog:
+        push    {r4-r9, lr}
+        ldr     r9, [r10, #SC_FLOGN]
+        cmp     r9, #0
+        beq     9f
+        mrrc    p15, 1, r4, r5, c14       @ now
+        cmp     r9, #3
+        movhi   r9, #3
+        ldr     r8, [r10, #SC_FLOGI]
+        mov     r7, #0
+1:      cmp     r7, r9
+        bhs     9f
+        subs    r8, r8, #1
+        movlo   r8, #2
+        mov     r0, #40
+        mul     r6, r8, r0
+        add     r6, r6, r10
+        add     r6, r6, #SC_FLOG
+        PS      "  thread fault: &"
+        ldr     r0, [r6, #0]
+        bl      phex
+        PS      " (Wimp task &"
+        ldr     r0, [r6, #4]
+        bl      phex
+        PS      "), "
+        ldr     r0, [r6, #8]
+        cmp     r0, #1
+        bne     2f
+        PS      "undefined instruction"
+        b       4f
+2:      cmp     r0, #3
+        bne     3f
+        PS      "prefetch abort"
+        b       4f
+3:      cmp     r0, #4
+        bne     31f
+        PS      "data abort"
+        b       4f
+31:     PS      "kind "
+        bl      pdec
+4:      PS      " at pc &"
+        ldr     r0, [r6, #20]
+        bl      phex
+        PS      ", address &"
+        ldr     r0, [r6, #16]
+        bl      phex
+        PS      ", FSR &"
+        ldr     r0, [r6, #12]
+        bl      phex
+        PS      ", lr &"
+        ldr     r0, [r6, #24]
+        bl      phex
+        PS      ", sp &"
+        ldr     r0, [r6, #28]
+        bl      phex
+        PS      ", "
+        ldr     r0, [r6, #32]
+        ldr     r1, [r6, #36]
+        subs    r0, r4, r0
+        sbc     r1, r5, r1
+        bl      pago
+        bl      pnl
+        add     r7, r7, #1
+        b       1b
+9:      pop     {r4-r9, pc}
+
+@ Print a time in counter ticks (r0 low, r1 high) as "N ms ago" or "N s ago".
+pago:   push    {r4, lr}
+        ldr     r2, [r11, #MW_FREQ]
+        cmp     r1, #0
+        bne     1f
+        movw    r3, #1000
+        udiv    r2, r2, r3
+        cmp     r2, #0
+        moveq   r2, #1
+        udiv    r0, r0, r2
+        bl      pdec
+        PS      " ms ago"
+        pop     {r4, pc}
+1:      lsr     r0, r0, #6
+        orr     r0, r0, r1, lsl #26
+        lsr     r2, r2, #6
+        udiv    r0, r0, r2
+        bl      pdec
+        PS      " s ago"
+        pop     {r4, pc}
+
+@ *MWCInfo (0.10): which Wimp task has core 0 now, and since when (its
+@ return from Wimp_Poll). Keeps r7-r11.
+info_c0:
+        push    {r4-r6, lr}
+        add     r4, r11, #MW_C0
+        PS      "  core 0: "
+        ldr     r0, [r4, #C0_CUR]
+        cmp     r0, #0
+        bne     1f
+        PS      "in the Wimp"
+        b       8f
+1:      PS      "Wimp task &"
+        bl      phex
+        PS      " since its Wimp_Poll returned, "
+        ldr     r0, [r4, #C0_STLO]
+        ldr     r1, [r4, #C0_STHI]
+        orrs    r2, r0, r1
+        beq     8f
+        mrrc    p15, 1, r2, r3, c14
+        subs    r0, r2, r0
+        sbc     r1, r3, r1
+        bl      pago
+8:      PS      "; paged in &"
+        bl      cur_id
+        bl      phex
+        bl      pnl
+        pop     {r4-r6, pc}
 
 cmd_kill:
         push    {r7-r11, lr}
@@ -4547,6 +4669,39 @@ ff_done:
         str     r0, [r12, #D2_TFAULTS]
         ldr     r10, [r12, #D2_SCHED]
         bl      sc_lock
+        ldr     r3, [r12, #D2_CUR]        @ log it (0.10): kept after the task
+        ldr     r0, [r10, #SC_FLOGI]      @ and its TCB have gone
+        add     r1, r0, #1
+        cmp     r1, #3
+        movhs   r1, #0
+        str     r1, [r10, #SC_FLOGI]
+        mov     r1, #40
+        mul     r0, r0, r1
+        add     r0, r0, r10
+        add     r0, r0, #SC_FLOG
+        str     r3, [r0, #0]
+        ldr     r1, [r3, #T_TASK]
+        cmp     r1, #0
+        ldrne   r1, [r1, #TK_WIMP]
+        str     r1, [r0, #4]
+        ldr     r1, [r3, #T_FKIND]
+        str     r1, [r0, #8]
+        ldr     r1, [r3, #T_FSR]
+        str     r1, [r0, #12]
+        ldr     r1, [r3, #T_FAR]
+        str     r1, [r0, #16]
+        ldr     r1, [r3, #T_FPC]
+        str     r1, [r0, #20]
+        ldr     r1, [r3, #T_CTX+56]
+        str     r1, [r0, #24]
+        ldr     r1, [r3, #T_CTX+52]
+        str     r1, [r0, #28]
+        mrrc    p15, 1, r1, r2, c14
+        str     r1, [r0, #32]
+        str     r2, [r0, #36]
+        ldr     r1, [r10, #SC_FLOGN]
+        add     r1, r1, #1
+        str     r1, [r10, #SC_FLOGN]
         ldr     r0, [r12, #D2_CUR]
         mov     r1, #5
         bl      sc_reap
