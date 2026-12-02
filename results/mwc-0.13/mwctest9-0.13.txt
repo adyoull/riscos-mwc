@@ -1,0 +1,19 @@
+MWCTest9 on MWC 0.13 (Pi 4, 2 Dec 2026 11:2x). A BASIC Wimp task started
+single-tasking: one Wimp_Poll, a 3 s busy loop, Wimp_CloseDown, 3 s more.
+*MWCInfo by TestAgent:
+
+before:  core 0: in the Wimp
+         core 0's pc sampler: on (IRQ stack top &FA102000), no samples yet; ticks 2, last &00000001
+2.5 s:   core 0: Wimp task &00003A0C since its Wimp_Poll returned, 2602 ms ago; paged in &0BB33000
+         core 0's user-mode pc while a task kept it over 1 s (61 samples in all; newest first):
+           pc &FC1BF8F0, lr &FC1BF8D4, 45 ms ago
+           pc &FC1BF8F0, lr &FC1BF8D4, 85 ms ago
+           pc &FC1C0B18, lr &FC1BF89C, 105 ms ago
+           ... (all in BBC BASIC V's ROM code)
+5.5 s:   core 0: Wimp task &00003A0C (it has called Wimp_CloseDown: it's ending) since its Wimp_Poll returned, 5702 ms ago
+         (172 samples in all, all in BASIC's code)
+8.5 s:   core 0: in the Wimp
+         core 0's user-mode pc ... (184 samples in all) ... 2808 ms ago (kept after the task ended)
+
+Earlier builds: no samples (OS_CallEvery with r0 = 0 is refused; now r0 = 1, every 2 cs),
+and the line said "in the Wimp" after Wimp_CloseDown (c0_forget clears C0_CUR; now MW_HOLD).

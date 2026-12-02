@@ -1,4 +1,4 @@
-# MWC 0.12: user-mode threads on the worker cores
+# MWC 0.13: user-mode threads on the worker cores
 
 One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
@@ -127,6 +127,18 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.13 (worker build 18): *MWCInfo says where core 0 is stuck
+- **A pc sampler.** Every 2 cs a ticker checks whether one Wimp task has had core 0 for over a second (since its Wimp_Poll returned). If the interrupt it runs under came from user mode, it keeps the interrupted pc and the user lr.
+  - **Where it reads them:** the kernel's outermost interrupt frame, at the IRQ stack's top: SPSR at −12, pc at −4. This was found with a probe (`*MWCSnap`, not kept) on this ROM. The frame is only used when its SPSR says user mode, so another layout gives no samples rather than wrong ones.
+  - **What `*MWCInfo` shows:** the last 8, newest first, kept after the task has gone, with the total count. With none, it shows the sampler's state.
+  - **How to read them:** look the pcs up in the program's symbols to see where it's stuck. Strada's 09:50 stop needed a manual memory read to get these.
+- **A closed-down note.** The "core 0:" line keeps the task core 0 was last given to (MW_HOLD), even after Wimp_CloseDown. It adds "(it has called Wimp_CloseDown: it's ending)" when that task has closed down but not yet exited.
+- **Interface:** no change (level 8). The worker code is unchanged.
+- **Tested:**
+  - `test/mwctest9.bas` (T9go, started single-tasking on purpose: it stops the desktop for about 6 s). Its samples were all in BBC BASIC's ROM code, and the note appeared after its Wimp_CloseDown. See `results/mwc-0.13/`.
+  - MWCTest4–8 pass on 0.13 (core 0 83% under a SWI stream).
+- **The module** is `dist/MWC,ffa`, with 0.12 kept as `dist/MWC12,ffa`; on the Pi as `Test.MWC.MWC13`, loaded.
 
 ## 0.12 (worker build 18): level 8, serving of forwarded SWIs bounded
 - **The problem (0.11 and before):** a thread making SWIs nonstop starved core 0. Each forwarded SWI rang the doorbell, and the interrupt plus callback served it at once. At about 350,000 SWIs a second, core 0's own code got 1% (MWCTest8). In Strada's stage 2 that kept the pump's `usleep` and Wimp_Poll from ever running (the 07:45 stop on 2 Dec).

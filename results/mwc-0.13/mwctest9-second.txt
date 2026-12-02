@@ -1,0 +1,29 @@
+$ put mwc/m10/MWC13b,ffa SDFS::ePic.$.Test.MWC.MWC13 ffa
+SDFS::ePic.$.Test.MWC.MWC13: 21504 bytes
+$ cli RMLoad SDFS::ePic.$.Test.MWC.MWC13
+$ cli MWCInfo
+MWC 0.13: 3 worker cores, generic timer 54000000 Hz, worker block &206AE000 (cores started by an earlier load)
+  core 0: in the Wimp; paged in &04059000
+  core 0's pc sampler: on (IRQ stack top &FA102000), no samples yet
+[exit 0, 0.05 s]
+$ run SDFS::ePic.$.Test.MWC.T9go
+$ sleep 2.5
+$ cli MWCInfo
+MWC 0.13: 3 worker cores, generic timer 54000000 Hz, worker block &206AE000 (cores started by an earlier load)
+  core 0: Wimp task &00003A0C since its Wimp_Poll returned, 2602 ms ago; paged in &0BB33000
+  core 0's pc sampler: on (IRQ stack top &FA102000), no samples yet
+[exit 0, 0.08 s]
+$ sleep 3
+$ cli MWCInfo
+MWC 0.13: 3 worker cores, generic timer 54000000 Hz, worker block &206AE000 (cores started by an earlier load)
+  core 0: Wimp task &00003A0C (it has called Wimp_CloseDown: it's ending) since its Wimp_Poll returned, 5702 ms ago; paged in &0BB33000
+  core 0's pc sampler: on (IRQ stack top &FA102000), no samples yet
+[exit 0, 0.08 s]
+$ sleep 3
+$ cli MWCInfo
+MWC 0.13: 3 worker cores, generic timer 54000000 Hz, worker block &206AE000 (cores started by an earlier load)
+  core 0: in the Wimp; paged in &00000000
+  core 0's pc sampler: on (IRQ stack top &FA102000), no samples yet
+[exit 0, 0.08 s]
+$ shot queue/m131-04.png 2
+queue/m131-04.png: 960x600

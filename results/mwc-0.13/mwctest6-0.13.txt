@@ -1,0 +1,9 @@
+MWC version 13, interface level 8
+undefined: state 5 kind 1 pc &11ADC (code &11ADC)
+abort: state 5 kind 4 pc &11AE8 address &1F0010 (code &11AE8)
+  thread fault: &204D7814 (Wimp task &22C03A0C), data abort at pc &00011AE8, address &001F0010, FSR &00000007, lr &206AE8D8, sp &00011A80, 103 ms ago
+  thread fault: &204D7A34 (Wimp task &22C03A0C), undefined instruction at pc &00011ADC, address &00011ADC, FSR &00000000, lr &00001234, sp &0000DA70, 200 ms ago
+  thread fault: &206BD694 (Wimp task &00000000), data abort at pc &0000B2C0, address &81DEB000, FSR &0000000F, lr &0000B2B0, sp &81E2BFD8, 919 s ago
+  core 0: Wimp task &00003A0C since its Wimp_Poll returned, 14 ms ago; paged in &0BB33000
+after ThreadFree, *MWCInfo shows 3 faults; the undefined one: -1; the abort: -1; core 0 line: -1
+pass: fault log

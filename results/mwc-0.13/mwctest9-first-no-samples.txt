@@ -1,0 +1,47 @@
+$ shot queue/m131-01.png 2
+queue/m131-01.png: 960x600
+$ cli MWCInfo
+MWC 0.12: 3 worker cores, generic timer 54000000 Hz, worker block &206AE000 (cores started by an earlier load)
+  threads: 0 live, 0 created, 1004 finished, 6 killed, 6 faulted
+  thread fault: &206BD694 (Wimp task &00000000), data abort at pc &0000B2C0, address &81DEB000, FSR &0000000F, lr &0000B2B0, sp &81E2BFD8, 742 s ago
+  thread fault: &206BC974 (Wimp task &1E203A0C), data abort at pc &00008688, address &81DEB000, FSR &0000000F, lr &00008688, sp &825EBFD0, 770 s ago
+  thread fault: &204D95D4 (Wimp task &1E003A0C), data abort at pc &00008674, address &81DEB000, FSR &0000000F, lr &00034F20, sp &825EBFD0, 770 s ago
+  core 0: in the Wimp; paged in &00000000
+[exit 0, 0.11 s]
+$ put mwc/m10/MWC13,ffa SDFS::ePic.$.Test.MWC.MWC13 ffa
+SDFS::ePic.$.Test.MWC.MWC13: 21504 bytes
+$ put mwc/m10/MWCTest9,ffb SDFS::ePic.$.Test.MWC.MWCTest9 ffb
+SDFS::ePic.$.Test.MWC.MWCTest9: 498 bytes
+$ put mwc/m10/T9go,feb SDFS::ePic.$.Test.MWC.T9go feb
+SDFS::ePic.$.Test.MWC.T9go: 43 bytes
+$ cli RMLoad SDFS::ePic.$.Test.MWC.MWC13
+$ run SDFS::ePic.$.Test.MWC.T9go
+$ sleep 2.5
+$ cli MWCInfo
+MWC 0.13: 3 worker cores, generic timer 54000000 Hz, worker block &206AE000 (cores started by an earlier load)
+  threads: 0 live, 0 created, 1004 finished, 6 killed, 6 faulted
+  thread fault: &206BD694 (Wimp task &00000000), data abort at pc &0000B2C0, address &81DEB000, FSR &0000000F, lr &0000B2B0, sp &81E2BFD8, 745 s ago
+  thread fault: &206BC974 (Wimp task &1E203A0C), data abort at pc &00008688, address &81DEB000, FSR &0000000F, lr &00008688, sp &825EBFD0, 773 s ago
+  thread fault: &204D95D4 (Wimp task &1E003A0C), data abort at pc &00008674, address &81DEB000, FSR &0000000F, lr &00034F20, sp &825EBFD0, 773 s ago
+  core 0: Wimp task &00003A0C since its Wimp_Poll returned, 2604 ms ago; paged in &0BB33000
+[exit 0, 0.09 s]
+$ sleep 3
+$ cli MWCInfo
+MWC 0.13: 3 worker cores, generic timer 54000000 Hz, worker block &206AE000 (cores started by an earlier load)
+  threads: 0 live, 0 created, 1004 finished, 6 killed, 6 faulted
+  thread fault: &206BD694 (Wimp task &00000000), data abort at pc &0000B2C0, address &81DEB000, FSR &0000000F, lr &0000B2B0, sp &81E2BFD8, 748 s ago
+  thread fault: &206BC974 (Wimp task &1E203A0C), data abort at pc &00008688, address &81DEB000, FSR &0000000F, lr &00008688, sp &825EBFD0, 776 s ago
+  thread fault: &204D95D4 (Wimp task &1E003A0C), data abort at pc &00008674, address &81DEB000, FSR &0000000F, lr &00034F20, sp &825EBFD0, 776 s ago
+  core 0: in the Wimp; paged in &0BB33000
+[exit 0, 0.07 s]
+$ sleep 3
+$ cli MWCInfo
+MWC 0.13: 3 worker cores, generic timer 54000000 Hz, worker block &206AE000 (cores started by an earlier load)
+  threads: 0 live, 0 created, 1004 finished, 6 killed, 6 faulted
+  thread fault: &206BD694 (Wimp task &00000000), data abort at pc &0000B2C0, address &81DEB000, FSR &0000000F, lr &0000B2B0, sp &81E2BFD8, 751 s ago
+  thread fault: &206BC974 (Wimp task &1E203A0C), data abort at pc &00008688, address &81DEB000, FSR &0000000F, lr &00008688, sp &825EBFD0, 779 s ago
+  thread fault: &204D95D4 (Wimp task &1E003A0C), data abort at pc &00008674, address &81DEB000, FSR &0000000F, lr &00034F20, sp &825EBFD0, 779 s ago
+  core 0: in the Wimp; paged in &00000000
+[exit 0, 0.08 s]
+$ shot queue/m131-02.png 2
+queue/m131-02.png: 960x600

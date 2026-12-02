@@ -363,6 +363,9 @@ Fault kinds:
 ## Faults after the task has gone (MWC 0.10)
 `*MWCInfo` keeps the last 3 thread faults, for any task, after the thread and its task have gone: handle, Wimp task, kind, pc, address, FSR, the thread's lr and sp, and how long ago. It also says which Wimp task has core 0 (since its Wimp_Poll returned) and which is paged in. Text only; no SWI.
 
+## Where core 0 is (MWC 0.13)
+`*MWCInfo` says which Wimp task core 0 was last given to, and how long ago, and whether that task has since called Wimp_CloseDown. While one task keeps core 0 for over a second, it also samples the task's user-mode pc and lr every 2 cs, and shows the last 8. Text only; no SWI.
+
 ## Task end
 - **The safety net:** MWC chains onto the task's exit handler when it makes the task's first thread. A program that exits without `MWC_TaskExit` still stops its threads first.
   - **It can be undone:** a client that switches environment handlers itself (UnixLib's `__env_riscos`/`__env_unixlib`) can install its own over MWC's.

@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      18                @ test build number (worker image)
-        .equ VERSION,    12               @ 0.12
+        .equ VERSION,    13               @ 0.13
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -40,6 +40,7 @@
         .equ XWimp_ReadSysInfo, 0x600F2
         .equ XOS_ChangeEnvironment, 0x20040
         .equ XOS_CallAfter,     0x2003B
+        .equ XOS_CallEvery,     0x2003C
         .equ XOS_RemoveTickerEvent, 0x2003D
 
 @ ---- Module workspace (MW)
@@ -97,7 +98,16 @@
         .equ MW_SRVST,   1460             @ counter (low word) when this callback's serving began
         .equ MW_WINST,   1464             @ counter (low word) when this 10 ms window began
         .equ MW_WINUSE,  1468             @ core 0's serving time in this window (ticks)
-        .equ MW_SIZE,    1472
+        .equ MW_IRQTOP,  1472             @ (0.13) sp_irq at init: the IRQ stack's top
+        .equ MW_C0CLOSED,1476             @ (0.13) core 0's task has called Wimp_CloseDown
+        .equ MW_SMPN,    1480             @ (0.13) user-mode pc samples taken
+        .equ MW_HOLD,    1484             @ (0.13) the Wimp task core 0 was last given to (0: the Wimp)
+        .equ MW_SMP,     1488             @ 8 x 12: pc, lr_usr, counter lo
+        .equ MW_HOLDLO,  1584             @ when (counter)
+        .equ MW_HOLDHI,  1588
+        .equ MW_SMPTK,   1592             @ the sampler's ticks
+        .equ MW_SMPWHY,  1596             @ why the last tick took nothing (1-4), or 0
+        .equ MW_SIZE,    1600
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -344,7 +354,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.12 (02 Dec 2026)"
+        .asciz  "MWC\t\t0.13 (02 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -604,6 +614,19 @@ mod_init:
         str     r1, [r11, #MW_AHI]
         swi     XOS_ReadMonotonicTime
         str     r0, [r11, #MW_ACS]
+        mrs     r0, sp_irq                @ (0.13) the IRQ stack's top, for the
+        add     r0, r0, #0xFF0            @ pc sampler: the end of sp_irq's page
+        add     r0, r0, #0xF              @ (RMLoad may run in a callback, with
+        bic     r0, r0, #0xFF0            @ a frame still on the IRQ stack)
+        bic     r0, r0, #0xF
+        str     r0, [r11, #MW_IRQTOP]
+        mov     r0, #1                    @ every 2 cs (0 was refused)
+        adrl    r1, smp_tick
+        mov     r2, r11
+        swi     XOS_CallEvery
+        movvs   r0, #0                    @ (no ticker: no sampler)
+        strvs   r0, [r11, #MW_IRQTOP]
+        CLRV
         ldr     r12, [sp, #20]
         str     r11, [r12]
         pop     {r7-r12, lr}
@@ -1151,6 +1174,11 @@ filt:   push    {r0-r3, r11, lr}
         bl      c0_close
         ldr     r2, [sp, #20]             @ its handle (r2 at entry)
         str     r2, [r4, #C0_CUR]
+        mov     r5, #0
+        str     r5, [r11, #MW_C0CLOSED]
+        str     r2, [r11, #MW_HOLD]       @ (0.13) for *MWCInfo and the sampler
+        str     r0, [r11, #MW_HOLDLO]
+        str     r1, [r11, #MW_HOLDHI]
         str     r0, [r4, #C0_STLO]
         str     r1, [r4, #C0_STHI]
         bl      c0_find
@@ -1169,6 +1197,7 @@ pfilt:  push    {r0-r6, lr}
         str     r2, [r4, #C0_CUR]
         str     r0, [r4, #C0_STLO]
         str     r1, [r4, #C0_STHI]
+        str     r2, [r12, #MW_HOLD]       @ (0.13)
         pop     {r0-r6, pc}
 
 @ r4 = C0, r0/r1 = the counter now: add the time since C0_ST to whoever
@@ -1339,7 +1368,10 @@ mod_final:
         adrleq  r0, e_stuck
         beq     8f
 3:      bl      free_all
-5:      ldr     r0, [r11, #MW_DEFER]
+5:      adrl    r0, smp_tick              @ (0.13) the pc sampler
+        mov     r1, r11
+        swi     XOS_RemoveTickerEvent
+        ldr     r0, [r11, #MW_DEFER]
         cmp     r0, #0
         beq     51f
         adrl    r0, hub_after
@@ -3288,6 +3320,11 @@ s_closedown:
         mov     r4, r2
         cmp     r4, #0
         beq     9b
+        ldr     r0, [r11, #MW_HOLD]       @ (0.13) the task that has core 0?
+        eor     r0, r0, r4
+        movs    r0, r0, lsl #16
+        moveq   r0, #1
+        streq   r0, [r11, #MW_C0CLOSED]
         bl      c0_forget                 @ (r2: its core-0 time goes)
 1:      bl      cur_id                    @ a task with no Wimp handle (a plain
         mov     r5, r0                    @ program) ends with the task paged in
@@ -3355,7 +3392,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.12: "
+        PS      "MWC 0.13: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -3694,16 +3731,20 @@ info_c0:
         push    {r4-r6, lr}
         add     r4, r11, #MW_C0
         PS      "  core 0: "
-        ldr     r0, [r4, #C0_CUR]
+        ldr     r0, [r11, #MW_HOLD]
         cmp     r0, #0
         bne     1f
         PS      "in the Wimp"
         b       8f
 1:      PS      "Wimp task &"
         bl      phex
-        PS      " since its Wimp_Poll returned, "
-        ldr     r0, [r4, #C0_STLO]
-        ldr     r1, [r4, #C0_STHI]
+        ldr     r0, [r11, #MW_C0CLOSED]
+        cmp     r0, #0
+        beq     11f
+        PS      " (it has called Wimp_CloseDown: it's ending)"
+11:     PS      " since its Wimp_Poll returned, "
+        ldr     r0, [r11, #MW_HOLDLO]
+        ldr     r1, [r11, #MW_HOLDHI]
         orrs    r2, r0, r1
         beq     8f
         mrrc    p15, 1, r2, r3, c14
@@ -3714,7 +3755,124 @@ info_c0:
         bl      cur_id
         bl      phex
         bl      pnl
+        bl      info_smp
         pop     {r4-r6, pc}
+
+@ (0.13) The last user-mode pc samples, taken while one Wimp task had had
+@ core 0 for over a second (newest first). Keeps r7-r11.
+info_smp:
+        push    {r4-r9, lr}
+        ldr     r9, [r11, #MW_SMPN]
+        cmp     r9, #0
+        bne     0f
+        PS      "  core 0's pc sampler: "
+        ldr     r0, [r11, #MW_IRQTOP]
+        cmp     r0, #0
+        beq     01f
+        PS      "on (IRQ stack top &"
+        bl      phex
+        PS      "), no samples yet; ticks "
+        ldr     r0, [r11, #MW_SMPTK]
+        bl      pdec
+        PS      ", last &"
+        ldr     r0, [r11, #MW_SMPWHY]
+        bl      phex
+        bl      pnl
+        b       9f
+01:     PS      "off"
+        bl      pnl
+        b       9f
+0:      PS      "  core 0's user-mode pc while a task kept it over 1 s ("
+        mov     r0, r9
+        bl      pdec
+        PS      " samples in all; newest first):"
+        bl      pnl
+        mrrc    p15, 1, r4, r5, c14
+        cmp     r9, #8
+        movhi   r9, #8
+        ldr     r8, [r11, #MW_SMPN]
+        mov     r7, #0
+1:      cmp     r7, r9
+        bhs     9f
+        sub     r8, r8, #1
+        and     r6, r8, #7
+        mov     r0, #12
+        mul     r6, r6, r0
+        add     r6, r6, r11
+        add     r6, r6, #MW_SMP
+        PS      "    pc &"
+        ldr     r0, [r6, #0]
+        bl      phex
+        PS      ", lr &"
+        ldr     r0, [r6, #4]
+        bl      phex
+        PS      ", "
+        ldr     r0, [r6, #8]
+        subs    r0, r4, r0
+        mov     r1, #0
+        bl      pago
+        bl      pnl
+        add     r7, r7, #1
+        b       1b
+9:      pop     {r4-r9, pc}
+
+@ (0.13) The ticker, every 2 cs (SVC mode, IRQs off, r12 = MW): if
+@ one Wimp task has had core 0 for over a second, and the interrupt being
+@ handled came from user mode, keep the interrupted pc. The kernel's
+@ outermost interrupt frame is at the IRQ stack's top: its SPSR at -12 and
+@ the interrupted pc at -4 (found with a probe on this ROM; checked by the
+@ SPSR's mode, so another layout gives no samples, not wrong ones).
+smp_tick:
+        push    {r0-r4, lr}
+        ldr     r0, [r12, #MW_SMPTK]
+        add     r0, r0, #1
+        str     r0, [r12, #MW_SMPTK]
+        mov     r0, #1
+        str     r0, [r12, #MW_SMPWHY]
+        ldr     r4, [r12, #MW_IRQTOP]
+        cmp     r4, #0
+        beq     9f
+        ldr     r0, [r12, #MW_HOLD]
+        cmp     r0, #0
+        beq     9f
+        mov     r0, #2
+        str     r0, [r12, #MW_SMPWHY]
+        mrrc    p15, 1, r0, r1, c14
+        ldr     r2, [r12, #MW_HOLDLO]
+        ldr     r3, [r12, #MW_HOLDHI]
+        subs    r2, r0, r2
+        sbc     r3, r1, r3
+        cmp     r3, #0
+        bne     1f
+        ldr     r1, [r12, #MW_FREQ]
+        cmp     r2, r1
+        blo     9f
+1:      mov     r1, #3
+        str     r1, [r12, #MW_SMPWHY]
+        mrs     r1, sp_irq
+        cmp     r1, r4
+        bhs     9f                        @ (no interrupt frame)
+        ldr     r1, [r4, #-12]
+        str     r1, [r12, #MW_SMPWHY]     @ (the SPSR seen, if not user mode)
+        and     r1, r1, #0x1F
+        cmp     r1, #0x10
+        bne     9f
+        mov     r1, #0
+        str     r1, [r12, #MW_SMPWHY]
+        ldr     r2, [r12, #MW_SMPN]
+        and     r3, r2, #7
+        add     r2, r2, #1
+        str     r2, [r12, #MW_SMPN]
+        mov     r2, #12
+        mul     r3, r3, r2
+        add     r3, r3, r12
+        add     r3, r3, #MW_SMP
+        ldr     r1, [r4, #-4]
+        str     r1, [r3, #0]
+        mrs     r1, lr_usr
+        str     r1, [r3, #4]
+        str     r0, [r3, #8]
+9:      pop     {r0-r4, pc}
 
 cmd_kill:
         push    {r7-r11, lr}
