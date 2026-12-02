@@ -1,4 +1,4 @@
-# MWC 0.10: user-mode threads on the worker cores
+# MWC 0.11: user-mode threads on the worker cores
 
 One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
@@ -127,6 +127,16 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.11 (worker build 18): no RMKill/RMLoad under a running task
+- **The bug (0.10 and before):** RMKill, or an RMLoad over MWC, is a *fatal* finalisation, and MWC only refused non-fatal ones (RMTidy). So it freed the threads and task records of tasks still running. Their exit handler was still MWC's, in the old module's freed code, with r12 a freed record. Such a task's exit then jumped into freed RMA. This is the likely cause of the hard freeze at 21:20 on 1 Dec, as Strada's window closed after MWC had been reloaded under it.
+- **The fix:** finalisation is refused with "MWC is in use: a task that has used it is still running (quit it first)" while any task with an MWC record is still running: a Wimp task TaskManager still knows, or the program paged in. Records of tasks that have gone don't block it.
+- **The worker image is byte-identical to 0.10's,** so the build stays 18 and the cores aren't restarted.
+- **Tested** by `test/mwctest7.bas` (T7go): a task makes a thread, then TestAgent RMLoads MWC under it.
+  - On 0.10: the RMLoad went through and the task's exit handler (&206C2724) pointed into the old, freed module. The test put the original back by hand.
+  - On 0.11: both RMLoad and RMKill are refused, the handler and the thread are intact, and an RMLoad once the task has gone works.
+  - MWCTest4, 5 and 6 pass on 0.11. Output in `results/mwc-0.11/`.
+- **The module** is `dist/MWC,ffa`, with 0.10 kept as `dist/MWC10,ffa`; on the Pi as `Test.MWC.MWC11`, loaded.
 
 ## 0.10 (worker build 18): level 7, *MWCInfo for post-mortems
 - **The last 3 thread faults are kept** after their threads and tasks have gone (in the scheduler block). `*MWCInfo` shows them, newest first: the handle, the Wimp task, the kind, pc, address, FSR, the thread's lr and sp, and how long ago. Before, a faulted thread's details went with its task (Strada's stage-2 freeze, 2 Dec).

@@ -1,0 +1,3 @@
+WimpSlot -min 1000K -max 1000K
+Run SDFS::ePic.$.Test.MWC.MWCTest7
+Set MWC$Test7Done 1

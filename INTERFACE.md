@@ -363,7 +363,7 @@ Fault kinds:
   - **MWC_Resume and MWC_Refresh chain again** when MWC's handler is no longer the current one. So resume after re-installing your handlers.
 - **Putting the handler back:** `MWC_TaskExit` puts back the handler MWC chained onto *only if MWC's handler is still the current one*. Otherwise the current handler is left alone. Call `MWC_TaskExit` before switching handlers back for exit or `exec`.
 - **Other ways a task ends:** Service_WimpCloseDown and Service_NewApplication end the task's threads too, unless the task is parked (`MWC_Park`). A parked task's threads are its own to manage.
-- **Unloading MWC:** RMKill MWC refuses while a task with threads is alive.
+- **Unloading MWC:** RMKill MWC, or an RMLoad over it, is refused ("MWC is in use") while any task that has used MWC is still running, since its exit handler is in MWC's code (0.11; 0.10 and before allowed it, with a crash at that task's exit). Quit such tasks first.
 
 ## Errors
 The error block is a placeholder (&81A500 +):

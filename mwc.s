@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      18                @ test build number (worker image)
-        .equ VERSION,    10               @ 0.10
+        .equ VERSION,    11               @ 0.11
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -335,7 +335,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.10 (02 Dec 2026)"
+        .asciz  "MWC\t\t0.11 (02 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -414,7 +414,7 @@ syn_kill:
         ERR e_stuck, 16, "MWC: a worker core didn't stop its threads"
         ERR e_fromaux, 17, "MWC: a thread can't end its own task"
         ERR e_noinit, 19, "MWC isn't initialised"
-        ERR e_inuse, 18, "MWC is in use: a task with threads hasn't ended yet"
+        ERR e_inuse, 18, "MWC is in use: a task that has used it is still running (quit it first)"
         ERR e_ended, 23, "MWC: that thread has ended"
         ERR e_self, 24, "MWC: a thread can't suspend itself"
         ERR e_fwdw, 25, "MWC: the forward word must be in the RMA (a word the OS can write in any task)"
@@ -1310,6 +1310,11 @@ mod_final:
         cmp     r0, #0
         adrleq  r0, e_inuse
         beq     8f
+        bl      live_tasks                @ (0.11) fatal too (RMKill, RMLoad over
+        cmp     r0, #0                    @ us): a live task's exit handler and
+        beq     1f                        @ r12 point into this module and its
+        adrl    r0, e_inuse               @ record, so it would crash at its exit
+        b       8f
 1:      ldr     r10, [r11, #MW_SC]
         cmp     r10, #0
         beq     5f
@@ -1359,6 +1364,31 @@ mod_final:
 8:      pop     {r7-r12, lr}
         SETV
         mov     pc, lr
+
+@ (0.11) How many of MWC's task records are for tasks still running: a
+@ Wimp task TaskManager still knows, or (no Wimp handle) the program paged
+@ in now. Keeps r4-r11.
+live_tasks:
+        push    {r4, r5, lr}
+        ldr     r4, [r11, #MW_TASKS]
+        mov     r5, #0
+1:      cmp     r4, #0
+        beq     8f
+        ldr     r0, [r4, #TK_WIMP]
+        cmp     r0, #0
+        beq     2f
+        swi     0x62680                   @ XTaskManager_TaskNameFromHandle
+        addvc   r5, r5, #1
+        b       3f
+2:      bl      cur_id
+        ldr     r1, [r4, #TK_ID]
+        cmp     r0, r1
+        addeq   r5, r5, #1
+3:      ldr     r4, [r4, #TK_NEXT]
+        b       1b
+8:      mov     r0, r5
+        CLRV
+        pop     {r4, r5, pc}
 
 @ Free every thread and task record (no thread may be on a core).
 free_all:
@@ -3230,7 +3260,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.10: "
+        PS      "MWC 0.11: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "

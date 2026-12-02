@@ -1,0 +1,6 @@
+MWC version 10
+exit handler &FC1BC3CC before, &206C2724 (r12 &20482894) after a thread; MWC at &206C0DB4
+after the RMLoad: exit handler &206C2724, MWC at &204E85D4
+our thread's handle: gone
+FAIL: the exit handler points into the old MWC's freed code; put back by hand
+FAIL: RMLoad under a running task
