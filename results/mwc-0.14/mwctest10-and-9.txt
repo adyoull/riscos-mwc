@@ -1,0 +1,65 @@
+$ put mwc/m10/MWC14,ffa SDFS::ePic.$.Test.MWC.MWC14 ffa
+SDFS::ePic.$.Test.MWC.MWC14: 21504 bytes
+[exit 0, 0.12 s]
+$ put mwc/m10/MWCTest10,ffb SDFS::ePic.$.Test.MWC.MWCTest10 ffb
+SDFS::ePic.$.Test.MWC.MWCTest10: 366 bytes
+[exit 0, 0.08 s]
+$ put mwc/m10/T10go,feb SDFS::ePic.$.Test.MWC.T10go feb
+SDFS::ePic.$.Test.MWC.T10go: 44 bytes
+[exit 0, 0.08 s]
+$ cli RMLoad SDFS::ePic.$.Test.MWC.MWC14
+[exit 0, 0.04 s]
+$ run SDFS::ePic.$.Test.MWC.T10go
+[exit 0, 0.04 s]
+$ sleep 2.5
+[exit 0, 2.53 s]
+$ cli MWCInfo
+MWC 0.14: 3 worker cores, generic timer 54000000 Hz, worker block &20688000 (cores started by an earlier load)
+  threads: 0 live, 0 created, 537 finished, 8 killed, 5 faulted
+  core 0: Wimp task &00003A14 since its Wimp_Poll returned, 2607 ms ago; paged in &0F724000
+  core 0's pc while a task kept it over 1 s (80 samples in all; newest first):
+    SVC  pc &FC376DE0, 10 ms ago
+    SVC  pc &FC19A5D4, 30 ms ago
+    SVC  pc &FC0467A8, 50 ms ago
+    SVC  pc &FC0467A8, 70 ms ago
+    SVC  pc &FC0467A8, 90 ms ago
+    SVC  pc &FC0467A8, 110 ms ago
+    SVC  pc &FC0467A8, 130 ms ago
+    SVC  pc &FC0467A8, 150 ms ago
+  futex sleeps 59688, wakes 59414, timeouts 266; SWIs for core 0 86324, served 0, doorbells 0, callbacks 0, serving paused at the limit 0
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 0; exit handler chained again 0; tables captured 0
+  service &00000053 r0 &00000000 r2 &23C03A14 paged in &0F724000
+  service &0000002A r0 &00000100 r2 &FC1BBFDC paged in &0F724000
+[exit 0, 0.09 s]
+$ sleep 2
+[exit 0, 2.01 s]
+$ run SDFS::ePic.$.Test.MWC.T9go
+[exit 0, 0.03 s]
+$ sleep 2.5
+[exit 0, 2.56 s]
+$ cli MWCInfo
+MWC 0.14: 3 worker cores, generic timer 54000000 Hz, worker block &20688000 (cores started by an earlier load)
+  threads: 0 live, 0 created, 537 finished, 8 killed, 5 faulted
+  core 0: Wimp task &00003A14 since its Wimp_Poll returned, 2594 ms ago; paged in &0F724000
+  core 0's pc while a task kept it over 1 s (180 samples in all; newest first):
+    SVC  pc &FAFF33E8, 5 ms ago
+    SVC  pc &FC19A5D8, 25 ms ago
+    user pc &FC1C0B18, lr &FC1BF89C, 45 ms ago
+    SVC  pc &FAFF33E8, 65 ms ago
+    user pc &FC1C0B18, lr &FC1BF89C, 85 ms ago
+    SVC  pc &FAFF33E8, 105 ms ago
+    SVC  pc &FAFF33E8, 125 ms ago
+    user pc &FC1C021C, lr &FC1BF8D4, 145 ms ago
+  futex sleeps 59688, wakes 59414, timeouts 266; SWIs for core 0 86324, served 0, doorbells 0, callbacks 0, serving paused at the limit 0
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 0; exit handler chained again 0; tables captured 0
+  service &00000053 r0 &00000000 r2 &23C03A14 paged in &0F724000
+  service &0000002A r0 &00000100 r2 &FC1BBFDC paged in &0F724000
+  service &00000053 r0 &00000000 r2 &23E03A14 paged in &0F724000
+  service &00000053 r0 &00000000 r2 &24003A14 paged in &0F724000
+  service &0000002A r0 &00000100 r2 &FC1BBFDC paged in &0F724000
+[exit 0, 0.10 s]
+$ sleep 5
+[exit 0, 5.01 s]
+$ shot queue/m180-03.png 2
+queue/m180-03.png: 960x600
+[exit 0, 0.41 s]

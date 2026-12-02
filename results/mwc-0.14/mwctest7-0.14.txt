@@ -1,0 +1,6 @@
+MWC version 14
+exit handler &FC1BC3CC before, &207A3D9C (r12 &20682AF4) after a thread; MWC at &207A2334
+after the RMLoad: exit handler &207A3D9C, MWC at &207A2334
+our thread's handle: state 3
+MWC wasn't replaced (refused while this task runs)
+pass: RMLoad under a running task

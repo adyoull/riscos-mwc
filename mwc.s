@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      18                @ test build number (worker image)
-        .equ VERSION,    13               @ 0.13
+        .equ VERSION,    14               @ 0.14
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -102,12 +102,13 @@
         .equ MW_C0CLOSED,1476             @ (0.13) core 0's task has called Wimp_CloseDown
         .equ MW_SMPN,    1480             @ (0.13) user-mode pc samples taken
         .equ MW_HOLD,    1484             @ (0.13) the Wimp task core 0 was last given to (0: the Wimp)
-        .equ MW_SMP,     1488             @ 8 x 12: pc, lr_usr, counter lo
+        @ 1488-1583 spare (0.13's 12-byte samples)
         .equ MW_HOLDLO,  1584             @ when (counter)
         .equ MW_HOLDHI,  1588
         .equ MW_SMPTK,   1592             @ the sampler's ticks
         .equ MW_SMPWHY,  1596             @ why the last tick took nothing (1-4), or 0
-        .equ MW_SIZE,    1600
+        .equ MW_SMP,     1600             @ (0.14) 8 x 16: pc, lr_usr (0 if not user mode), counter lo, SPSR
+        .equ MW_SIZE,    1728
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -354,7 +355,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.13 (02 Dec 2026)"
+        .asciz  "MWC\t\t0.14 (02 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -3392,7 +3393,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.13: "
+        PS      "MWC 0.14: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -3782,7 +3783,7 @@ info_smp:
 01:     PS      "off"
         bl      pnl
         b       9f
-0:      PS      "  core 0's user-mode pc while a task kept it over 1 s ("
+0:      PS      "  core 0's pc while a task kept it over 1 s ("
         mov     r0, r9
         bl      pdec
         PS      " samples in all; newest first):"
@@ -3796,17 +3797,29 @@ info_smp:
         bhs     9f
         sub     r8, r8, #1
         and     r6, r8, #7
-        mov     r0, #12
-        mul     r6, r6, r0
-        add     r6, r6, r11
+        add     r6, r11, r6, lsl #4
         add     r6, r6, #MW_SMP
-        PS      "    pc &"
+        ldr     r0, [r6, #12]
+        and     r0, r0, #0x1F
+        cmp     r0, #0x10
+        bne     2f
+        PS      "    user pc &"
         ldr     r0, [r6, #0]
         bl      phex
         PS      ", lr &"
         ldr     r0, [r6, #4]
         bl      phex
-        PS      ", "
+        b       3f
+2:      cmp     r0, #0x13
+        bne     21f
+        PS      "    SVC  pc &"
+        b       22f
+21:     PS      "    mode &"
+        bl      phex
+        PS      " pc &"
+22:     ldr     r0, [r6, #0]
+        bl      phex
+3:      PS      ", "
         ldr     r0, [r6, #8]
         subs    r0, r4, r0
         mov     r1, #0
@@ -3852,26 +3865,24 @@ smp_tick:
         mrs     r1, sp_irq
         cmp     r1, r4
         bhs     9f                        @ (no interrupt frame)
-        ldr     r1, [r4, #-12]
-        str     r1, [r12, #MW_SMPWHY]     @ (the SPSR seen, if not user mode)
-        and     r1, r1, #0x1F
-        cmp     r1, #0x10
-        bne     9f
-        mov     r1, #0
-        str     r1, [r12, #MW_SMPWHY]
+        mov     r1, #0                    @ (0.14: any mode; SVC shows where a
+        str     r1, [r12, #MW_SMPWHY]     @ task is stuck in a SWI or a handler)
         ldr     r2, [r12, #MW_SMPN]
         and     r3, r2, #7
         add     r2, r2, #1
         str     r2, [r12, #MW_SMPN]
-        mov     r2, #12
-        mul     r3, r3, r2
-        add     r3, r3, r12
+        add     r3, r12, r3, lsl #4
         add     r3, r3, #MW_SMP
         ldr     r1, [r4, #-4]
         str     r1, [r3, #0]
-        mrs     r1, lr_usr
-        str     r1, [r3, #4]
         str     r0, [r3, #8]
+        ldr     r2, [r4, #-12]
+        str     r2, [r3, #12]
+        and     r2, r2, #0x1F
+        cmp     r2, #0x10
+        mrseq   r1, lr_usr
+        movne   r1, #0
+        str     r1, [r3, #4]
 9:      pop     {r0-r4, pc}
 
 cmd_kill:

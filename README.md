@@ -1,4 +1,4 @@
-# MWC 0.13: user-mode threads on the worker cores
+# MWC 0.14: user-mode threads on the worker cores
 
 One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
@@ -127,6 +127,18 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.14 (worker build 18): the sampler also shows SVC-mode pcs
+- **Samples in any mode.** 0.13 kept a sample only when the interrupted code was in user mode. So a task stuck inside a SWI, a handler or a filter (Strada's 16:56 stop: 44 s with no samples) showed nothing.
+  - 0.14 keeps every sample, with its mode.
+  - `*MWCInfo` prints `user pc &… , lr &…`, or `SVC  pc &…` (no lr: the ticker can't see the interrupted SVC lr), or `mode &…  pc &…`.
+  - An SVC pc in ROM (&FC……) is the kernel or a ROM module. One in RMA is a module or a handler a program left behind.
+- **Samples are 16 bytes now** (pc, lr, time, SPSR), at MW_SMP 1600. MW_SIZE is 1728.
+- **Tested:**
+  - `test/mwctest10.bas` (T10go: a Wimp task waiting 3 s in `INKEY`, so in OS_Byte 129) gave `SVC pc &FC0467A8` samples;
+  - MWCTest9 gave user samples in BASIC as before, with SVC ones between;
+  - MWCTest4–8 pass (core 0 at 81% under a SWI stream). Output in `results/mwc-0.14/`.
+- **The module** is `dist/MWC,ffa`, with 0.13 kept as `dist/MWC13,ffa`; on the Pi as `Test.MWC.MWC14`, loaded.
 
 ## 0.13 (worker build 18): *MWCInfo says where core 0 is stuck
 - **A pc sampler.** Every 2 cs a ticker checks whether one Wimp task has had core 0 for over a second (since its Wimp_Poll returned). If the interrupt it runs under came from user mode, it keeps the interrupted pc and the user lr.
