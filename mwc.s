@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      20                @ test build number (worker image)
-        .equ VERSION,    17               @ 0.17
+        .equ VERSION,    18               @ 0.18
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -378,7 +378,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.17 (03 Dec 2026)"
+        .asciz  "MWC\t\t0.18 (03 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -2799,9 +2799,10 @@ swi_info:
         mov     r6, #0
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #9                    @ interface level
-        CLRV
-        bx      lr
+        mov     r8, #10                   @ interface level
+        add     r9, r11, #MW_SERVING      @ (level 10) the "serving" word: the
+        CLRV                              @ handle of the aux thread whose SWI
+        bx      lr                        @ core 0 is running now, else 0
 
 swi_notaux:
         adrl    r0, e_notaux
@@ -3572,7 +3573,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.17: "
+        PS      "MWC 0.18: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "

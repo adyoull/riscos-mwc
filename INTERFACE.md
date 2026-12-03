@@ -1,4 +1,4 @@
-# MWC interface, level 9 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; levels 2 (MWC 0.03), 3 (0.04), 4 (0.05), 5 (0.06), 6 (0.08) and 7 (0.09, 2 Dec) added since)
+# MWC interface, level 10 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; levels 2 (MWC 0.03), 3 (0.04), 4 (0.05), 5 (0.06), 6 (0.08) and 7 (0.09, 2 Dec) added since)
 
 The contract between MWC and its clients (UnixLib first). Level 1 was
 implemented by MWC 0.02 (worker build 7). Level 2 adds `MWC_ReadStats` and
@@ -341,6 +341,9 @@ No interface change. `*MWCInfo` shows how long forwarded SWIs waited for core 0 
 
 ## MWC_Core0Wait and pending callbacks (MWC 0.17)
 From 0.17, `MWC_Core0Wait` doesn't sleep while a forwarded SWI's callback is pending (its doorbell came while core 0 was in a SWI or handler that returned to user mode without running callbacks): it returns r0 = 3 at once, and the callback runs as the SWI returns. Callers already treat 3 as "woken by an interrupt: look again".
+
+## Level 10: the "serving" word (MWC 0.18)
+`MWC_Info` also returns **r9 = the address of the serving word** (level 10; check r8 >= 10 first). The word holds the handle of the aux thread whose forwarded SWI core 0 is running now, and 0 at all other times. MWC sets it just before calling the SWI and clears it just after, in its callback on core 0. Read it (no SWI) from code that can be entered from inside such a SWI, such as an UpCall handler, to tell "a forwarded SWI is being served" from "one of the task's own core-0 threads called this". The address stays the same while MWC is loaded; an RMLoad of MWC moves it, so read `MWC_Info` again after one.
 
 ## Thread states and fault kinds
 States:

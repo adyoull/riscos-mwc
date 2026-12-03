@@ -1,4 +1,4 @@
-# MWC 0.17: user-mode threads on the worker cores
+# MWC 0.18: user-mode threads on the worker cores
 
 **Using MWC in a program:** see [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md).
 
@@ -129,6 +129,10 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.18: level 10, the "serving" word
+- **For UnixLib** (rc20 asked for it, for its UpCall 6 handler): `MWC_Info` now returns r9 = the address of a word that holds the handle of the aux thread whose forwarded SWI core 0 is running right now (set before the SWI is called and cleared after), else 0. It's in MWC's workspace, read without a SWI. It is exact, unlike scanning the aux threads for states 6 and 7.
+- **MWCTest13:** a thread takes the word's CRC with a forwarded `OS_CRC`; it matches the CRC of the thread's handle, and core 0 reads 0 before and after. MWCTest12 passes too. Output in `results/mwc-0.18/`.
 
 ## 0.17: MWC_Core0Wait doesn't sleep past a pending forwarded SWI
 - **The stall 0 A.D. found** (riscos-mesa 28test7; about 2 forwarded SWIs a frame waiting 1–10 ms, the GL thread's busy checks):

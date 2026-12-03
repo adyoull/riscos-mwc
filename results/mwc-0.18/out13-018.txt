@@ -1,0 +1,5 @@
+MWC version 18, interface level 10, serving word at &203565D8
+on core 0 the word reads &0
+thread state 3; CRC of the word while its SWI was served &9FF2; of its handle &201A4CD4 &9FF2 (of 0: &0)
+afterwards on core 0 &0
+pass: the serving word
