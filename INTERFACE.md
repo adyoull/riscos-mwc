@@ -336,6 +336,9 @@ No new SWI. From level 8, core 0 spends at most about 40% of each 10 ms serving 
 
 **MWC_CurrentCore** (SWI 25) → r0 the core the caller runs on (0 = core 0, 1–3 a worker), r1 its MWC thread handle (0 on core 0). From an aux thread it's answered on the worker, without a trip to core 0, so it's cheap enough to ask before each wait. Reading the thread register (`MWC_Info` r6) also tells a worker from core 0, but only for threads made with a non-zero thread pointer.
 
+## Forwarded-SWI wait times (MWC 0.16)
+No interface change. `*MWCInfo` shows how long forwarded SWIs waited for core 0 (count, average, longest, and under 10 µs / 100 µs / 1 ms / 10 ms / longer), how long core 0 ran them, and where core 0 was when each doorbell rang (user mode with IRQs on, or elsewhere). Counts are since MWC was loaded: compare two `*MWCInfo`s to measure a run.
+
 ## Thread states and fault kinds
 States:
 - 0 queued

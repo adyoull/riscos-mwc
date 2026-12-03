@@ -1,4 +1,4 @@
-# MWC 0.15: user-mode threads on the worker cores
+# MWC 0.16: user-mode threads on the worker cores
 
 **Using MWC in a program:** see [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md).
 
@@ -129,6 +129,15 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.16 (worker build 20): how long forwarded SWIs wait for core 0
+- **Why:** 0 A.D. (riscos-mesa 28test7, GL thread on a worker) measured a GPU busy check taking about 600 µs while core 0 ran the game's own code, and 6–30 µs while core 0 slept.
+- **`*MWCInfo` now shows,** since MWC was loaded:
+  - "waits for core 0": how many forwarded SWIs (and fault refreshes), their average and longest wait from being sent to being served (with the SWI), and how many waited under 10 µs, 100 µs, 1 ms, 10 ms and longer;
+  - how long core 0 took to run them (average, longest, which SWI);
+  - how many doorbells found core 0 in user mode with IRQs on (the callback runs as that IRQ returns) and how many elsewhere (in a SWI, a handler, or with IRQs off: served when core 0 next gets back to user mode).
+- **No interface change** (level 9).
+- **Pi 4, MWCTest8** (a thread making SWIs nonstop while core 0 runs BASIC): 30,208 waits, average 14 µs, 30,153 under 10 µs; the 25 over 10 ms are the level-8 pauses (longest 16 ms). Core 0 in user mode at 18,047 doorbells, elsewhere at 12,161. MWCTest11 passes. Output in `results/mwc-0.16/`.
 
 ## 0.15 (worker build 19): level 9, slot growth seen by worker threads; MWC_CurrentCore
 - **The fault:** riscos-mesa's GL thread on a worker (28test3, 8000K slot) stopped with a data abort in `sysmalloc` (FSR &807) after UnixLib grew the slot with a forwarded `Wimp_SlotSize`. MWC re-captured the task's tables only at the end of the serving callback, after the thread was back on the queue, so it could touch the new memory first. MWCTest11 reproduces it on 0.14 (A), and also a slot grown on core 0 while a thread runs (B).

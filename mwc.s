@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      19                @ test build number (worker image)
-        .equ VERSION,    15               @ 0.15
+        .equ BUILD,      20                @ test build number (worker image)
+        .equ VERSION,    16               @ 0.16
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -105,7 +105,22 @@
         .equ MW_SLOTSV,  1488             @ (0.15) tables refreshed straight after a served slot SWI
         .equ MW_RFLT,    1492             @ (0.15) translation faults sent to core 0 for a refresh
         .equ MW_RFLTN,   1496             @ (0.15) ... of which a refresh was made
-        @ 1500-1583 spare
+        .equ MW_LATN,    1500             @ (0.16) forwarded SWIs (and fault refreshes) served
+        .equ MW_LATSUM,  1504             @ ... total µs from being sent to core 0 to being served
+        .equ MW_LATMAX,  1508             @ ... the longest (µs)
+        .equ MW_LATB0,   1512             @ ... under 10 µs
+        .equ MW_LATB1,   1516             @ ... under 100 µs
+        .equ MW_LATB2,   1520             @ ... under 1 ms
+        .equ MW_LATB3,   1524             @ ... under 10 ms
+        .equ MW_LATB4,   1528             @ ... longer
+        .equ MW_SRVSUM,  1532             @ ... total µs core 0 spent running them
+        .equ MW_SRVMAX,  1536             @ ... the longest (µs)
+        .equ MW_DBUSR,   1540             @ doorbells taken with core 0 in user mode, IRQs on
+        .equ MW_DBOTH,   1544             @ ... in any other mode (a SWI, handler, IRQs off)
+        .equ MW_LATMAXN, 1548             @ the SWI that waited longest
+        .equ MW_SRVMAXN, 1552             @ the SWI that ran longest
+        .equ MW_SVT0,    1556             @ counter when the current SWI began
+        @ 1560-1583 spare
         .equ MW_HOLDLO,  1584             @ when (counter)
         .equ MW_HOLDHI,  1588
         .equ MW_SMPTK,   1592             @ the sampler's ticks
@@ -262,6 +277,7 @@
         .equ T_BORNLO,   488    @ counter when it was made
         .equ T_BORNHI,   492
         .equ T_RTRY,     496    @ (0.15) address of a translation fault retried after a refresh (0: none)
+        .equ T_FWDT,     500    @ (0.16) counter (low word) when the thread was sent to core 0
         .equ T_NAME,     496    @ 16 bytes, NUL-terminated
         .equ T_SIZE,     512
         .equ TMAGIC,     0x5443574D       @ "MWCT"
@@ -359,7 +375,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.15 (03 Dec 2026)"
+        .asciz  "MWC\t\t0.16 (03 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -2179,7 +2195,19 @@ hub_irq:
         ldr     r9, [r11, #MW_HALSB]
         ldr     r2, [r11, #MW_IRQCLR]
         blx     r2
-        bl      addcb
+        ldr     r4, [r11, #MW_IRQTOP]     @ (0.16) where was core 0? In user
+        cmp     r4, #0                    @ mode with IRQs on, the callback
+        beq     1f                        @ runs as this IRQ returns; else
+        ldr     r0, [r4, #-12]            @ when it next gets back to user
+        and     r0, r0, #0x9F             @ mode (or the next tick)
+        cmp     r0, #0x10
+        ldreq   r0, [r11, #MW_DBUSR]
+        addeq   r0, r0, #1
+        streq   r0, [r11, #MW_DBUSR]
+        ldrne   r0, [r11, #MW_DBOTH]
+        addne   r0, r0, #1
+        strne   r0, [r11, #MW_DBOTH]
+1:      bl      addcb
         pop     {r0-r4, r9, r11, pc}
 
 @ Ask for a callback if any thread waits for core 0. Any mode; r11 = MW.
@@ -2267,6 +2295,12 @@ serve:  push    {r4-r10, lr}
         msr     cpsr_c, r8
         cmp     r4, #0
         beq     9f
+        mrrc    p15, 1, r0, r1, c14       @ (0.16) how long it waited for core 0
+        str     r0, [r11, #MW_SVT0]
+        ldr     r1, [r4, #T_FWDT]
+        sub     r0, r0, r1
+        bl      ticks_us
+        bl      latrec
         str     r4, [r11, #MW_SERVING]
         ldr     r12, [r4, #T_SWI]
         cmn     r12, #1                   @ (0.15) a translation fault: refresh only
@@ -2285,6 +2319,18 @@ serve:  push    {r4-r10, lr}
         orrvs   r1, r1, #0x10000000       @ V, as the SWI returned
         str     r1, [r10, #64]
         pop     {r4, r11}
+        mrrc    p15, 1, r0, r1, c14       @ (0.16) how long core 0 ran it
+        ldr     r1, [r11, #MW_SVT0]
+        sub     r0, r0, r1
+        bl      ticks_us
+        ldr     r1, [r11, #MW_SRVSUM]
+        add     r1, r1, r0
+        str     r1, [r11, #MW_SRVSUM]
+        ldr     r1, [r11, #MW_SRVMAX]
+        cmp     r0, r1
+        strhi   r0, [r11, #MW_SRVMAX]
+        ldrhi   r1, [r4, #T_SWI]
+        strhi   r1, [r11, #MW_SRVMAXN]
         ldr     r0, [r4, #T_SWI]          @ (0.15) a SWI that can change the slot?
         bic     r0, r0, #0x20000          @ Then refresh the task's table now,
         movw    r1, #0x00EC               @ before the thread runs again (it
@@ -2370,6 +2416,58 @@ overbudget:
         udiv    r1, r1, r2
         cmp     r0, r1
         bx      lr
+
+@ (0.16) r0 counter ticks -> r0 µs. Keeps r1-r12.
+ticks_us:
+        push    {r1, r2}
+        ldr     r1, [r11, #MW_FREQ]
+        movw    r2, #(1000000 & 0xFFFF)
+        movt    r2, #(1000000 >> 16)
+        udiv    r1, r1, r2
+        cmp     r1, #0
+        moveq   r1, #1
+        udiv    r0, r0, r1
+        pop     {r1, r2}
+        bx      lr
+
+@ (0.16) Record a forwarded SWI's wait: r0 µs, r4 the thread. Keeps all.
+latrec: push    {r0, r1, lr}
+        ldr     r1, [r11, #MW_LATN]
+        add     r1, r1, #1
+        str     r1, [r11, #MW_LATN]
+        ldr     r1, [r11, #MW_LATSUM]
+        add     r1, r1, r0
+        str     r1, [r11, #MW_LATSUM]
+        ldr     r1, [r11, #MW_LATMAX]
+        cmp     r0, r1
+        strhi   r0, [r11, #MW_LATMAX]
+        ldrhi   r1, [r4, #T_SWI]
+        strhi   r1, [r11, #MW_LATMAXN]
+        cmp     r0, #10
+        ldrlo   r1, [r11, #MW_LATB0]
+        addlo   r1, r1, #1
+        strlo   r1, [r11, #MW_LATB0]
+        blo     9f
+        cmp     r0, #100
+        ldrlo   r1, [r11, #MW_LATB1]
+        addlo   r1, r1, #1
+        strlo   r1, [r11, #MW_LATB1]
+        blo     9f
+        cmp     r0, #1000
+        ldrlo   r1, [r11, #MW_LATB2]
+        addlo   r1, r1, #1
+        strlo   r1, [r11, #MW_LATB2]
+        blo     9f
+        movw    r1, #10000
+        cmp     r0, r1
+        ldrlo   r1, [r11, #MW_LATB3]
+        addlo   r1, r1, #1
+        strlo   r1, [r11, #MW_LATB3]
+        blo     9f
+        ldr     r1, [r11, #MW_LATB4]
+        add     r1, r1, #1
+        str     r1, [r11, #MW_LATB4]
+9:      pop     {r0, r1, pc}
 
 @ (level 8) Pause serving until the next centisecond tick. SVC mode, r11 = MW.
 @ Corrupts r0-r2.
@@ -3438,7 +3536,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.15: "
+        PS      "MWC 0.16: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -3558,6 +3656,56 @@ cmd_info:
         bne     6f
         PS      " (no Wimp filter)"
 6:      bl      pnl
+        PS      "  waits for core 0: "        @ (0.16)
+        ldr     r0, [r11, #MW_LATN]
+        bl      pdec
+        PS      ", average "
+        ldr     r0, [r11, #MW_LATSUM]
+        ldr     r1, [r11, #MW_LATN]
+        cmp     r1, #0
+        udivne  r0, r0, r1
+        bl      pdec
+        PS      " us, longest "
+        ldr     r0, [r11, #MW_LATMAX]
+        bl      pdec
+        PS      " us (SWI &"
+        ldr     r0, [r11, #MW_LATMAXN]
+        bl      phex
+        PS      "); under 10 us "
+        ldr     r0, [r11, #MW_LATB0]
+        bl      pdec
+        PS      ", 100 us "
+        ldr     r0, [r11, #MW_LATB1]
+        bl      pdec
+        PS      ", 1 ms "
+        ldr     r0, [r11, #MW_LATB2]
+        bl      pdec
+        PS      ", 10 ms "
+        ldr     r0, [r11, #MW_LATB3]
+        bl      pdec
+        PS      ", longer "
+        ldr     r0, [r11, #MW_LATB4]
+        bl      pdec
+        bl      pnl
+        PS      "  core 0 ran them in average "
+        ldr     r0, [r11, #MW_SRVSUM]
+        ldr     r1, [r11, #MW_LATN]
+        cmp     r1, #0
+        udivne  r0, r0, r1
+        bl      pdec
+        PS      " us, longest "
+        ldr     r0, [r11, #MW_SRVMAX]
+        bl      pdec
+        PS      " us (SWI &"
+        ldr     r0, [r11, #MW_SRVMAXN]
+        bl      phex
+        PS      "); doorbells with core 0 in user mode "
+        ldr     r0, [r11, #MW_DBUSR]
+        bl      pdec
+        PS      ", elsewhere "
+        ldr     r0, [r11, #MW_DBOTH]
+        bl      pdec
+        bl      pnl
         PS      "  pages moved: unsafe "
         ldr     r0, [r11, #MW_UNSAFE]
         bl      pdec
@@ -4957,7 +5105,10 @@ fwd:    orr     r11, r11, #0x20000
         mov     r0, #0
         mcr     p15, 0, r0, c14, c2, 1
         bl      savectx
-fwdq:   ldr     r10, [r12, #D2_SCHED]     @ (0.15: a fault for a refresh joins here)
+fwdq:   mrrc    p15, 1, r0, r1, c14       @ (0.16) when it was sent
+        ldr     r2, [r12, #D2_CUR]
+        str     r0, [r2, #T_FWDT]
+        ldr     r10, [r12, #D2_SCHED]     @ (0.15: a fault for a refresh joins here)
         bl      sc_lock
         ldr     r0, [r12, #D2_CUR]
         ldr     r1, [r0, #T_FLAGS]
@@ -5143,7 +5294,7 @@ v_dabt: push    {r0-r3}
         cmp     r1, #0x13
         bne     2f
         sub     r2, lr, #8                @ the futex word read?
-        adr     r3, fw_ld
+        adrl    r3, fw_ld
         cmp     r2, r3
         bne     3f
         pop     {r0-r3}

@@ -1,0 +1,13 @@
+MWC 0.16: 3 worker cores, generic timer 54000000 Hz, worker block &20518000 (cores moved here from an older MWC)
+  core 1: idle, ticks 0, runs 241977, waits for work 317224, queue looks 272188, SWIs sent to core 0 1, thread faults 0, other IRQs 0
+  core 2: idle, ticks 0, runs 4, waits for work 801425, queue looks 272188, SWIs sent to core 0 2, thread faults 1, other IRQs 0
+  core 3: idle, ticks 0, runs 30207, waits for work 801354, queue looks 272188, SWIs sent to core 0 30205, thread faults 0, other IRQs 0
+  threads: 0 live, 5 created, 4 finished, 0 killed, 1 faulted
+  thread fault: &201A7214 (Wimp task &412039F8), data abort at pc &0001A27C, address &01E08000, FSR &00000805, lr &205188D8, sp &000161C8, 35276 ms ago
+  core 0: in the Wimp; paged in &1290B000
+  core 0's pc sampler: on (IRQ stack top &FA102000), no samples yet; ticks 2045, last &00000001
+  futex sleeps 0, wakes 0, timeouts 0; SWIs for core 0 30208, served 30208, doorbells 30208, callbacks 30230, serving paused at the limit 25
+  waits for core 0: 30208, average 14 us, longest 16330 us (SWI &00020042); under 10 us 30153, 100 us 30, 1 ms 0, 10 ms 0, longer 25
+  core 0 ran them in average 0 us, longest 61 us (SWI &00020042); doorbells with core 0 in user mode 18047, elsewhere 12161
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 0; exit handler chained again 2; tables captured 4; after a slot SWI 1; faults retried 2 (1 refreshed)
+  service &0000002A r0 &00000100 r2 &FC1BBFDC paged in &52393000
