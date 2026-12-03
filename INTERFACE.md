@@ -1,4 +1,4 @@
-# MWC interface, level 7 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; levels 2 (MWC 0.03), 3 (0.04), 4 (0.05), 5 (0.06), 6 (0.08) and 7 (0.09, 2 Dec) added since)
+# MWC interface, level 9 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; levels 2 (MWC 0.03), 3 (0.04), 4 (0.05), 5 (0.06), 6 (0.08) and 7 (0.09, 2 Dec) added since)
 
 The contract between MWC and its clients (UnixLib first). Level 1 was
 implemented by MWC 0.02 (worker build 7). Level 2 adds `MWC_ReadStats` and
@@ -43,6 +43,7 @@ code that runs on an aux thread, use the X form (chunk + offset + &20000).
 | 22 | MWC_ThreadSuspend (level 6) | core 0; aux (goes through core 0) |
 | 23 | MWC_ThreadResume (level 6) | core 0; aux (goes through core 0) |
 | 24 | MWC_SetForwardWord (level 7) | core 0 |
+| 25 | MWC_CurrentCore (level 9) | core 0; aux (on the worker itself) |
 
 "Aux" means a thread made by `MWC_ThreadCreate`, running on a worker core.
 "Core 0" means the task's own (main or UnixLib-scheduled) threads.
@@ -326,6 +327,15 @@ No new SWI. From level 8, core 0 spends at most about 40% of each 10 ms serving 
 - A SWI-heavy aux thread is slower than before: about 61,000 trivial SWIs a second instead of about 350,000. Batch I/O into fewer, larger SWIs.
 - `*MWCInfo`: "serving paused at the limit N".
 
+## Level 9: slot growth seen at once; MWC_CurrentCore (MWC 0.15)
+**Slot growth.** Each task's aux threads run on a private copy of its application-space tables, captured when the slot last changed. Up to 0.14 a new capture was made only at the end of the callback that served forwarded SWIs, so an aux thread that grew the slot itself (UnixLib's `malloc` → SUL → `Wimp_SlotSize`) could touch the new memory before it, and faulted (FSR &807). From level 9:
+- after serving a forwarded `Wimp_SlotSize`, `OS_ChangeEnvironment` or `OS_ChangeDynamicArea`, MWC re-captures the tables (if the slot changed) *before* the thread runs again;
+- a translation fault (section or page) by an aux thread in application space is first sent to core 0 like a SWI: in the task's turn MWC re-captures if the slot has changed, and the thread retries the instruction. A second fault at the same address with no SWI in between is a real fault (state 5, as before). This covers a slot grown on core 0 (by the task's own code) while aux threads run.
+- `MWC_Refresh` from an aux thread (UnixLib rc19 calls it after growing the slot) still works; with level 9 it isn't needed.
+- `*MWCInfo`: "after a slot SWI N; faults retried N (N refreshed)".
+
+**MWC_CurrentCore** (SWI 25) → r0 the core the caller runs on (0 = core 0, 1–3 a worker), r1 its MWC thread handle (0 on core 0). From an aux thread it's answered on the worker, without a trip to core 0, so it's cheap enough to ask before each wait. Reading the thread register (`MWC_Info` r6) also tells a worker from core 0, but only for threads made with a non-zero thread pointer.
+
 ## Thread states and fault kinds
 States:
 - 0 queued
@@ -347,7 +357,7 @@ Fault kinds:
 - 6 SWI from Thumb code
 
 ## Rules for aux threads
-- **Memory:** every page an aux thread touches must already be mapped: commit stacks and lazily mapped areas on core 0 first. A fault stops the thread (state 5, fault word), never the core or the task.
+- **Memory:** every page an aux thread touches must already be mapped: commit stacks and lazily mapped areas on core 0 first. A fault stops the thread (state 5, fault word), never the core or the task. The exception (level 9): memory the task's slot has gained since its tables were captured, which is picked up on the first fault.
 - **SWIs:** any SWI other than offsets 2–5 runs on core 0, in the task's turn, while the thread waits off its core.
   - A SWI called through `OS_CallASWIR12` (number in r12) or `OS_CallASWI` (number in r10) is treated as that SWI, so MWC's offsets 2–5 called that way also run on the worker. 0.01 forwarded `OS_CallASWIR12` itself, which made core 0 call itself for ever: fixed in 0.02.
   - Use X SWIs: a non-X error comes back with V set and isn't raised.

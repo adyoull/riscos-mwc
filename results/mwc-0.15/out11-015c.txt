@@ -1,0 +1,10 @@
+MWC version 15, interface level 9, 3 workers
+slot at the start 1000K
+D: core 0 asks: core 0, thread 0
+D: a thread asks: state 3, core 2, handle given: -1
+A: finished, read back &5A5A0001; slot now 1600K
+B: thread state 1 before core 0 grows the slot
+B: finished, read back &5A5A0002; slot 2200K
+C: state 5, kind 4, FSR &805, address &1E08000, pc &1A27C (code &1A27C)
+MWCInfo: after a slot SWI 1; faults retried 2 (1 refreshed)
+pass: slot growth seen by worker threads

@@ -1,4 +1,4 @@
-# MWC 0.14: user-mode threads on the worker cores
+# MWC 0.15: user-mode threads on the worker cores
 
 **Using MWC in a program:** see [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md).
 
@@ -129,6 +129,15 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.15 (worker build 19): level 9, slot growth seen by worker threads; MWC_CurrentCore
+- **The fault:** riscos-mesa's GL thread on a worker (28test3, 8000K slot) stopped with a data abort in `sysmalloc` (FSR &807) after UnixLib grew the slot with a forwarded `Wimp_SlotSize`. MWC re-captured the task's tables only at the end of the serving callback, after the thread was back on the queue, so it could touch the new memory first. MWCTest11 reproduces it on 0.14 (A), and also a slot grown on core 0 while a thread runs (B).
+- **0.15:**
+  - re-captures straight after serving `Wimp_SlotSize`, `OS_ChangeEnvironment` or `OS_ChangeDynamicArea`, before the thread runs again;
+  - sends a worker's first translation fault in application space to core 0 for a re-capture, then retries the instruction; a second fault at the same address is real.
+- **New SWI 25, `MWC_CurrentCore`:** r0 the core (0 = core 0), r1 the thread handle; answered on the worker.
+- **Pi 4:** MWCTest11 passes (A, B, C, D), and MWCTest6 and 8 still pass. riscos-mesa's `gpu-glestest` with `V3DM$GLThread 1` and an 8000K slot, which faulted on 0.14, ran its 10 s at 59.7 fps; `*MWCInfo`: "after a slot SWI 12". Output in `results/mwc-0.15/`.
+- **Worker build 19:** an RMLoad over 0.14 moves the cores to the new worker image (the build number changed).
 
 ## 0.14 (worker build 18): the sampler also shows SVC-mode pcs
 - **Samples in any mode.** 0.13 kept a sample only when the interrupted code was in user mode. So a task stuck inside a SWI, a handler or a filter (Strada's 16:56 stop: 44 s with no samples) showed nothing.

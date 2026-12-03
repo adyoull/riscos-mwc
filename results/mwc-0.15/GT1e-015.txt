@@ -1,0 +1,16 @@
+V3DM$CallTime: timing 108 GL entry points (70 functions, with their ARB/EXT names; one call in 16 timed), a line each every 5 s
+riscos-mesa: V3DM$GLThread 1: GL calls on their own thread, asked for an MWC worker core
+V3DM$CallTime: glDrawArrays 299 calls (1 a frame), 26.7 us each, 0.03 ms a frame
+V3DM$CallTime: glUniformMatrix4fv 299 calls (1 a frame), 1.3 us each, 0.00 ms a frame
+V3DM$CallTime: glVertexAttribPointer 2 calls (0 a frame), 2.0 us each, 0.00 ms a frame
+V3DM$CallTime: glEnableVertexAttribArray 2 calls (0 a frame), 2.0 us each, 0.00 ms a frame
+V3DM$CallTime: glEnable 1 calls (0 a frame), 2.0 us each, 0.00 ms a frame
+V3DM$CallTime: glClear 299 calls (1 a frame), 1.5 us each, 0.00 ms a frame
+V3DM$CallTime: glViewport 2 calls (0 a frame), 2.0 us each, 0.00 ms a frame
+V3DM$CallTime: glScissor 1 calls (0 a frame), 1.0 us each, 0.00 ms a frame
+V3DM$CallTime: glGetUniformLocation 1 calls (0 a frame), 4.0 us each, 0.00 ms a frame
+V3DM$CallTime: 5.0 s, 299 frames (59.7 a second): the timed functions 0.03 ms a frame (3 calls), and the ones that give a value back 0.00 ms a frame (0 calls)
+V3DM$CallTime: glDrawArrays 298 calls (1 a frame), 2.4 us each, 0.00 ms a frame
+V3DM$CallTime: glUniformMatrix4fv 298 calls (1 a frame), 1.3 us each, 0.00 ms a frame
+V3DM$CallTime: glClear 298 calls (1 a frame), 1.2 us each, 0.00 ms a frame
+V3DM$CallTime: 5.0 s, 298 frames (59.6 a second): the timed functions 0.00 ms a frame (3 calls), and the ones that give a value back 0.00 ms a frame (0 calls)

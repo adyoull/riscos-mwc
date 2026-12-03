@@ -1,0 +1,7 @@
+MWC version 14, interface level 8, 3 workers
+slot at the start 1000K
+A: state 5, kind 4, FSR &807, address &17F000, pc &1A244; slot now 1600K
+B: thread state 1 before core 0 grows the slot
+B: state 5, kind 4, FSR &805, address &215000, pc &1A26C
+C: state 5, kind 4, FSR &805, address &1E08000, pc &1A27C (code &1A27C)
+FAIL: slot growth seen by worker threads

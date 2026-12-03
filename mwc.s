@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      18                @ test build number (worker image)
-        .equ VERSION,    14               @ 0.14
+        .equ BUILD,      19                @ test build number (worker image)
+        .equ VERSION,    15               @ 0.15
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -102,7 +102,10 @@
         .equ MW_C0CLOSED,1476             @ (0.13) core 0's task has called Wimp_CloseDown
         .equ MW_SMPN,    1480             @ (0.13) user-mode pc samples taken
         .equ MW_HOLD,    1484             @ (0.13) the Wimp task core 0 was last given to (0: the Wimp)
-        @ 1488-1583 spare (0.13's 12-byte samples)
+        .equ MW_SLOTSV,  1488             @ (0.15) tables refreshed straight after a served slot SWI
+        .equ MW_RFLT,    1492             @ (0.15) translation faults sent to core 0 for a refresh
+        .equ MW_RFLTN,   1496             @ (0.15) ... of which a refresh was made
+        @ 1500-1583 spare
         .equ MW_HOLDLO,  1584             @ when (counter)
         .equ MW_HOLDHI,  1588
         .equ MW_SMPTK,   1592             @ the sampler's ticks
@@ -258,6 +261,7 @@
         .equ T_PTAG,     484    @ the creator's core-0 identity, as the client gave it (0: none)
         .equ T_BORNLO,   488    @ counter when it was made
         .equ T_BORNHI,   492
+        .equ T_RTRY,     496    @ (0.15) address of a translation fault retried after a refresh (0: none)
         .equ T_NAME,     496    @ 16 bytes, NUL-terminated
         .equ T_SIZE,     512
         .equ TMAGIC,     0x5443574D       @ "MWCT"
@@ -355,7 +359,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.14 (02 Dec 2026)"
+        .asciz  "MWC\t\t0.15 (03 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -383,6 +387,7 @@ mod_swinames:
         .asciz  "ThreadSuspend"
         .asciz  "ThreadResume"
         .asciz  "SetForwardWord"
+        .asciz  "CurrentCore"
         .byte   0
         .balign 4
 mod_cmds:
@@ -2263,8 +2268,12 @@ serve:  push    {r4-r10, lr}
         cmp     r4, #0
         beq     9f
         str     r4, [r11, #MW_SERVING]
-        push    {r4, r11}
         ldr     r12, [r4, #T_SWI]
+        cmn     r12, #1                   @ (0.15) a translation fault: refresh only
+        beq     20f
+        mov     r0, #0
+        str     r0, [r4, #T_RTRY]
+        push    {r4, r11}
         add     r10, r4, #T_CTX
         ldm     r10, {r0-r9}
         swi     XOS_CallASWIR12
@@ -2276,7 +2285,33 @@ serve:  push    {r4-r10, lr}
         orrvs   r1, r1, #0x10000000       @ V, as the SWI returned
         str     r1, [r10, #64]
         pop     {r4, r11}
-        mov     r0, #0
+        ldr     r0, [r4, #T_SWI]          @ (0.15) a SWI that can change the slot?
+        bic     r0, r0, #0x20000          @ Then refresh the task's table now,
+        movw    r1, #0x00EC               @ before the thread runs again (it
+        movt    r1, #0x0004               @ was done only after the whole
+        cmp     r0, r1                    @ callback, by when the thread
+        cmpne   r0, #0x40                 @ could have used the new memory)
+        cmpne   r0, #0x2A
+        bne     21f
+        ldr     r6, [r11, #MW_CAPTURES]
+        bl      refresh_if_changed
+        ldr     r0, [r11, #MW_CAPTURES]
+        cmp     r0, r6
+        ldrne   r0, [r11, #MW_SLOTSV]
+        addne   r0, r0, #1
+        strne   r0, [r11, #MW_SLOTSV]
+        b       21f
+20:     ldr     r0, [r11, #MW_RFLT]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_RFLT]
+        ldr     r6, [r11, #MW_CAPTURES]
+        bl      refresh_if_changed
+        ldr     r0, [r11, #MW_CAPTURES]
+        cmp     r0, r6
+        ldrne   r0, [r11, #MW_RFLTN]
+        addne   r0, r0, #1
+        strne   r0, [r11, #MW_RFLTN]
+21:     mov     r0, #0
         str     r0, [r11, #MW_SERVING]
         ldr     r0, [r11, #MW_SERVED]
         add     r0, r0, #1
@@ -2381,7 +2416,7 @@ mod_swi:
         beq     2f
         mov     r10, r11
         mov     r11, r12
-        cmp     r10, #25
+        cmp     r10, #26
         bhs     1f
         adr     r12, swi_table
         ldr     lr, [r12, r10, lsl #2]
@@ -2428,6 +2463,7 @@ swi_table:
         .word   swi_susp - swi_table
         .word   swi_tresume - swi_table
         .word   swi_fwdword - swi_table
+        .word   swi_curcore - swi_table
 
 @ MWC_CacheOp (level 5): r0 = 0 clean and invalidate, 1 clean,
 @ 2 invalidate (to the point of coherency), r1 start, r2 end (exclusive).
@@ -2629,13 +2665,22 @@ swi_info:
         mov     r6, #0
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #8                    @ interface level
+        mov     r8, #9                    @ interface level
         CLRV
         bx      lr
 
 swi_notaux:
         adrl    r0, e_notaux
         SETV
+        bx      lr
+
+@ MWC_CurrentCore (level 9) -> r0 the core this thread runs on (0 = core 0),
+@ r1 its MWC thread handle (0 on core 0). On a worker it's answered there,
+@ without core 0 (f_curcore), so it's cheap enough to ask often.
+swi_curcore:
+        mov     r0, #0
+        mov     r1, #0
+        CLRV
         bx      lr
 
 @ MWC_FutexWait on core 0: r0 = 2 (can't sleep here: the caller spins or yields)
@@ -3393,7 +3438,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.14: "
+        PS      "MWC 0.15: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -3531,6 +3576,16 @@ cmd_info:
         PS      "; tables captured "
         ldr     r0, [r11, #MW_CAPTURES]
         bl      pdec
+        PS      "; after a slot SWI "
+        ldr     r0, [r11, #MW_SLOTSV]
+        bl      pdec
+        PS      "; faults retried "
+        ldr     r0, [r11, #MW_RFLT]
+        bl      pdec
+        PS      " ("
+        ldr     r0, [r11, #MW_RFLTN]
+        bl      pdec
+        PS      " refreshed)"
         ldr     r0, [r11, #MW_SAFE]
         cmp     r0, #0
         beq     69f
@@ -4603,7 +4658,19 @@ v_svc:  push    {r0-r12, lr}
         beq     f_cache
         cmp     r9, #21
         beq     f_c0only
+        cmp     r9, #25
+        beq     f_curcore
         b       fwd
+
+@ MWC_CurrentCore on a worker (level 9): r0 this core (1-3), r1 the thread.
+f_curcore:
+        ldr     r0, [r12, #D2_CORE]
+        ldr     r1, [r12, #D2_CUR]
+        stmia   sp, {r0, r1}
+        mrs     r9, spsr
+        bic     r9, r9, #0x10000000
+        msr     spsr_cxsf, r9
+        ldmfd   sp!, {r0-r12, pc}^
 
 @ MWC_Core0Wait from a worker thread: an error (it would hold core 0).
 f_c0only:
@@ -4890,7 +4957,7 @@ fwd:    orr     r11, r11, #0x20000
         mov     r0, #0
         mcr     p15, 0, r0, c14, c2, 1
         bl      savectx
-        ldr     r10, [r12, #D2_SCHED]
+fwdq:   ldr     r10, [r12, #D2_SCHED]     @ (0.15: a fault for a refresh joins here)
         bl      sc_lock
         ldr     r0, [r12, #D2_CUR]
         ldr     r1, [r0, #T_FLAGS]
@@ -4939,6 +5006,40 @@ set_fwdw:
         strne   r1, [r2]
         dmb
         bx      lr
+
+@ (0.15) A translation fault in application space may only mean the task's
+@ slot grew (on core 0, or by a SWI this thread forwarded) after its private
+@ table was captured. The first time at an address, send the thread to core 0
+@ as if for a SWI (T_SWI = -1): in the task's turn core 0 refreshes the table
+@ if the slot changed, and the thread retries the instruction. A second fault
+@ at the same address with no SWI in between is a real one. r0 kind, r1 FSR,
+@ r2 FAR, frame on this mode's stack (as tfault).
+tfchk:  and     r3, r1, #0x400
+        and     r12, r1, #0xF
+        orr     r3, r12, r3, lsr #6       @ FS[4:0]
+        cmp     r3, #5                    @ translation fault: section
+        cmpne   r3, #7                    @ or page
+        bne     tfault
+        cmp     r2, #0x20000000           @ application space (TTBR0) only
+        bhs     tfault
+        mrc     p15, 0, r12, c13, c0, 4
+        ldr     r3, [r12, #D2_CUR]
+        ldr     r12, [r3, #T_RTRY]
+        cmp     r12, r2
+        beq     tfault                    @ the second time: a real fault
+        ldr     r12, [r3, #T_TASK]
+        cmp     r12, #0
+        beq     tfault
+        str     r2, [r3, #T_RTRY]
+        mvn     r0, #0
+        str     r0, [r3, #T_SWI]          @ -1: refresh only, then retry
+        mrc     p15, 0, r12, c13, c0, 4
+        mov     r0, #0
+        mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        bl      savectx                   @ (pc = the faulting instruction)
+        cps     #0x13
+        ldr     sp, [r12, #D2_STK_SVC]
+        b       fwdq
 
 @ A thread fault: r0 kind, r1 FSR, r2 FAR; the frame (r0-r12, faulting pc)
 @ is on this mode's stack. The thread stops; the core carries on.
@@ -5032,7 +5133,7 @@ v_pabt: push    {r0-r3}
         mov     r0, #3
         mrc     p15, 0, r1, c5, c0, 1     @ IFSR
         mrc     p15, 0, r2, c6, c0, 2     @ IFAR
-        b       tfault
+        b       tfchk
 1:      pop     {r0-r3}
         mov     r0, #4
         b       fault
@@ -5062,7 +5163,7 @@ v_dabt: push    {r0-r3}
         mov     r0, #4
         mrc     p15, 0, r1, c5, c0, 0     @ DFSR
         mrc     p15, 0, r2, c6, c0, 0     @ DFAR
-        b       tfault
+        b       tfchk
 1:      pop     {r0-r3}
         mov     r0, #5
         b       fault
