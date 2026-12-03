@@ -1,0 +1,16 @@
+$ var MWC$Test11Res
+pass: slot growth seen by worker threads
+$ var MWC$Test8Res
+pass: serving bounded
+$ var MWC$Test6Res
+pass: fault log
+$ cli MWCInfo
+  futex sleeps 258974, wakes 258709, timeouts 260; SWIs for core 0 487456, served 30376, doorbells 30376, callbacks 30394, serving paused at the limit 25, core-0 waits not slept for a callback 30
+  waits for core 0: 30376, average 16 us, longest 16540 us (SWI &00020042); under 10 us 30321, 100 us 0, 1 ms 0, 10 ms 30, longer 25
+  core 0 ran them in average 0 us, longest 17 us (SWI &000600EC); doorbells with core 0 in user mode 8849, elsewhere 21527
+  core 0 while a forwarded SWI waited over 1 ms (26 samples), the last:
+    pc &FC1C0B18 mode &00000010 in BASIC +&00004B3C; SWI &00020042 had waited 16530 us
+    pc &FAFF33E8 mode &00000013 (no module); SWI &00020042 had waited 16501 us
+    pc &FAFF33E8 mode &00000013 (no module); SWI &00020042 had waited 16515 us
+    pc &FC1C0B18 mode &00000010 in BASIC +&00004B3C; SWI &00020042 had waited 16526 us
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 0; exit handler chained again 4; tables captured 6; after a slot SWI 1; faults retried 3 (1 refreshed)

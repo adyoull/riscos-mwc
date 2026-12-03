@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      20                @ test build number (worker image)
-        .equ VERSION,    16               @ 0.16
+        .equ VERSION,    17               @ 0.17
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -120,13 +120,16 @@
         .equ MW_LATMAXN, 1548             @ the SWI that waited longest
         .equ MW_SRVMAXN, 1552             @ the SWI that ran longest
         .equ MW_SVT0,    1556             @ counter when the current SWI began
-        @ 1560-1583 spare
+        .equ MW_WSN,     1560             @ (0.16b) samples of core 0 while a forwarded SWI waited over 1 ms
+        .equ MW_C0WCB,   1564             @ (0.17) MWC_Core0Waits that didn't sleep: a callback was pending
+        @ 1568-1583 spare
+        .equ MW_WSMP,    1728             @ ... the last 4: pc, SPSR, µs waited so far, the waiting SWI
         .equ MW_HOLDLO,  1584             @ when (counter)
         .equ MW_HOLDHI,  1588
         .equ MW_SMPTK,   1592             @ the sampler's ticks
         .equ MW_SMPWHY,  1596             @ why the last tick took nothing (1-4), or 0
         .equ MW_SMP,     1600             @ (0.14) 8 x 16: pc, lr_usr (0 if not user mode), counter lo, SPSR
-        .equ MW_SIZE,    1728
+        .equ MW_SIZE,    1792
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -375,7 +378,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.16 (03 Dec 2026)"
+        .asciz  "MWC\t\t0.17 (03 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -1489,6 +1492,31 @@ free_all:
 @ =========================================================================
 @ Shared helpers (core 0)
 
+@ (0.16b) Print " in <module> +&offset" for address r0, or " (no module)".
+@ Keeps every register.
+pmod:   push    {r0-r7, lr}
+        mov     r6, r0
+        mov     r1, #0
+        mov     r2, #0
+1:      mov     r0, #12
+        swi     XOS_Module
+        bvs     8f
+        ldr     r4, [r3, #-4]
+        sub     r5, r6, r3
+        cmp     r5, r4
+        bhs     1b
+        PS      " in "
+        ldr     r0, [r3, #16]
+        add     r0, r3, r0
+        swi     XOS_Write0
+        PS      " +&"
+        mov     r0, r5
+        bl      phex
+        pop     {r0-r7, pc}
+8:      PS      " (no module)"
+        CLRV
+        pop     {r0-r7, pc}
+
 @ Print the string after the call. Keeps every register.
 pinl:   push    {r0-r3}
         mov     r0, lr
@@ -2599,7 +2627,15 @@ swi_c0wait:
         mov     r5, #0
         str     r5, [r4, #SC_C0WOKE]
         dmb                               @ (published before the word is read)
-        ldr     r5, [r0]
+        ldr     r5, [r11, #MW_CBPEND]     @ (0.17) a forwarded SWI's callback
+        cmp     r5, #0                    @ is pending (its doorbell came while
+        beq     10f                       @ core 0 was in a SWI or a handler
+        ldr     r5, [r11, #MW_C0WCB]      @ that went back to user mode without
+        add     r5, r5, #1                @ running callbacks): don't sleep, so
+        str     r5, [r11, #MW_C0WCB]      @ it runs as this SWI returns. Else it
+        mov     r6, #3                    @ waited for the next interrupt, up to
+        b       8f                        @ a centisecond (0 A.D.'s 1-10 ms)
+10:     ldr     r5, [r0]
         cmp     r5, r1
         movne   r6, #1
         bne     8f
@@ -3536,7 +3572,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.16: "
+        PS      "MWC 0.17: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -3651,6 +3687,9 @@ cmd_info:
         PS      ", serving paused at the limit "
         ldr     r0, [r11, #MW_DEFERS]
         bl      pdec
+        PS      ", core-0 waits not slept for a callback "
+        ldr     r0, [r11, #MW_C0WCB]
+        bl      pdec
         ldr     r0, [r11, #MW_FILTER]
         cmp     r0, #0
         bne     6f
@@ -3706,6 +3745,41 @@ cmd_info:
         ldr     r0, [r11, #MW_DBOTH]
         bl      pdec
         bl      pnl
+        ldr     r0, [r11, #MW_WSN]        @ (0.16b)
+        cmp     r0, #0
+        beq     39f
+        PS      "  core 0 while a forwarded SWI waited over 1 ms ("
+        bl      pdec
+        PS      " samples), the last:"
+        bl      pnl
+        ldr     r5, [r11, #MW_WSN]
+        mov     r6, #4
+        cmp     r5, #4
+        movlo   r6, r5
+31:     sub     r5, r5, #1
+        and     r0, r5, #3
+        add     r7, r11, r0, lsl #4
+        add     r7, r7, #MW_WSMP
+        PS      "    pc &"
+        ldr     r0, [r7, #0]
+        bl      phex
+        PS      " mode &"
+        ldr     r0, [r7, #4]
+        and     r0, r0, #0xFF
+        bl      phex
+        ldr     r0, [r7, #0]
+        bl      pmod
+        PS      "; SWI &"
+        ldr     r0, [r7, #12]
+        bl      phex
+        PS      " had waited "
+        ldr     r0, [r7, #8]
+        bl      pdec
+        PS      " us"
+        bl      pnl
+        subs    r6, r6, #1
+        bne     31b
+39:
         PS      "  pages moved: unsafe "
         ldr     r0, [r11, #MW_UNSAFE]
         bl      pdec
@@ -4043,6 +4117,43 @@ smp_tick:
         ldr     r0, [r12, #MW_SMPTK]
         add     r0, r0, #1
         str     r0, [r12, #MW_SMPTK]
+        ldr     r4, [r12, #MW_IRQTOP]     @ (0.16b) a forwarded SWI waiting
+        cmp     r4, #0                    @ over 1 ms: where is core 0?
+        beq     19f
+        ldr     r0, [r12, #MW_SC]
+        ldr     r0, [r0, #SC_FWDHEAD]
+        cmp     r0, #0
+        beq     19f
+        ldr     r1, [r0, #T_FWDT]
+        mrrc    p15, 1, r2, r3, c14
+        sub     r1, r2, r1
+        ldr     r2, [r12, #MW_FREQ]
+        mov     r3, #1000
+        udiv    r2, r2, r3
+        cmp     r1, r2
+        blo     19f
+        mrs     r2, sp_irq
+        cmp     r2, r4
+        bhs     19f
+        ldr     r2, [r12, #MW_FREQ]
+        movw    r3, #(1000000 & 0xFFFF)
+        movt    r3, #(1000000 >> 16)
+        udiv    r2, r2, r3
+        udiv    r1, r1, r2
+        ldr     r2, [r12, #MW_WSN]
+        and     r3, r2, #3
+        add     r2, r2, #1
+        str     r2, [r12, #MW_WSN]
+        add     r3, r12, r3, lsl #4
+        add     r3, r3, #MW_WSMP
+        ldr     r2, [r4, #-4]
+        str     r2, [r3, #0]
+        ldr     r2, [r4, #-12]
+        str     r2, [r3, #4]
+        str     r1, [r3, #8]
+        ldr     r2, [r0, #T_SWI]
+        str     r2, [r3, #12]
+19:
         mov     r0, #1
         str     r0, [r12, #MW_SMPWHY]
         ldr     r4, [r12, #MW_IRQTOP]

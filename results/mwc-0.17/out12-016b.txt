@@ -1,0 +1,4 @@
+MWC version 16, interface level 9
+Core0Wait after a doorbell in SVC: average 2126 us, longest 5528 us; returned 3 (not slept) 30 of 30
+thread state 3, its SWIs 32
+FAIL: Core0Wait doesn't sleep past a pending callback

@@ -1,0 +1,28 @@
+$ var MWC$Test8Res
+pass: serving bounded
+[exit 0, 0.02 s]
+$ cli MWCInfo
+MWC 0.16: 3 worker cores, generic timer 54000000 Hz, worker block &20518000 (cores started by an earlier load)
+  core 1: idle, ticks 0, runs 241977, waits for work 38237259, queue looks 876031, SWIs sent to core 0 1, thread faults 0, other IRQs 0
+  core 2: idle, ticks 0, runs 30540, waits for work 38721024, queue looks 876037, SWIs sent to core 0 30534, thread faults 1, other IRQs 0
+  core 3: idle, ticks 72948, runs 603551, waits for work 37606227, queue looks 876068, SWIs sent to core 0 332066, thread faults 0, other IRQs 0
+  threads: 0 live, 1 created, 13 finished, 0 killed, 1 faulted
+  thread fault: &201A7214 (Wimp task &412039F8), data abort at pc &0001A27C, address &01E08000, FSR &00000805, lr &205188D8, sp &000161C8, 2530 s ago
+  core 0: in the Wimp; paged in &1290B000
+  core 0's pc sampler: on (IRQ stack top &FA102000), no samples yet; ticks 1264, last &00000001
+  futex sleeps 197918, wakes 197918, timeouts 0; SWIs for core 0 362601, served 30532, doorbells 30532, callbacks 30551, serving paused at the limit 25
+  waits for core 0: 30532, average 14 us, longest 16541 us (SWI &00020042); under 10 us 30500, 100 us 6, 1 ms 1, 10 ms 0, longer 25
+  core 0 ran them in average 0 us, longest 1 us (SWI &00020042); doorbells with core 0 in user mode 23047, elsewhere 7485
+  core 0 while a forwarded SWI waited over 1 ms (25 samples), the last:
+    pc &FC01080C mode &00000013 (no module); SWI &00020042 had waited 6512 us
+    pc &FC1C0B18 mode &00000010 in BASIC +&00004B3C; SWI &00020042 had waited 6528 us
+    pc &FAFF33E8 mode &00000013 (no module); SWI &00020042 had waited 6508 us
+    pc &FC1BF8F0 mode &00000010 in BASIC +&00003914; SWI &00020042 had waited 6489 us
+  pages moved: unsafe 0, safe 0, table entries patched 0; tasks ended by the OS 0; exit handler chained again 1; tables captured 1; after a slot SWI 0; faults retried 0 (0 refreshed)
+  service &00000053 r0 &00000000 r2 &42C039F8 paged in &74FC9000
+  service &0000002A r0 &00000100 r2 &FC34F6DC paged in &74FC9000
+  service &0000002A r0 &00000100 r2 &FC1BBFDC paged in &74FC9000
+  service &00000053 r0 &00000000 r2 &43003A00 paged in &74ECE000
+  service &0000002A r0 &00000100 r2 &FC34F6DC paged in &74ECE000
+  service &00000053 r0 &00000000 r2 &42E039F8 paged in &74FC9000
+[exit 0, 0.10 s]

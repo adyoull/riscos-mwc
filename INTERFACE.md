@@ -339,6 +339,9 @@ No new SWI. From level 8, core 0 spends at most about 40% of each 10 ms serving 
 ## Forwarded-SWI wait times (MWC 0.16)
 No interface change. `*MWCInfo` shows how long forwarded SWIs waited for core 0 (count, average, longest, and under 10 µs / 100 µs / 1 ms / 10 ms / longer), how long core 0 ran them, and where core 0 was when each doorbell rang (user mode with IRQs on, or elsewhere). Counts are since MWC was loaded: compare two `*MWCInfo`s to measure a run.
 
+## MWC_Core0Wait and pending callbacks (MWC 0.17)
+From 0.17, `MWC_Core0Wait` doesn't sleep while a forwarded SWI's callback is pending (its doorbell came while core 0 was in a SWI or handler that returned to user mode without running callbacks): it returns r0 = 3 at once, and the callback runs as the SWI returns. Callers already treat 3 as "woken by an interrupt: look again".
+
 ## Thread states and fault kinds
 States:
 - 0 queued

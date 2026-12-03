@@ -1,4 +1,4 @@
-# MWC 0.16: user-mode threads on the worker cores
+# MWC 0.17: user-mode threads on the worker cores
 
 **Using MWC in a program:** see [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md).
 
@@ -129,6 +129,15 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.17: MWC_Core0Wait doesn't sleep past a pending forwarded SWI
+- **The stall 0 A.D. found** (riscos-mesa 28test7; about 2 forwarded SWIs a frame waiting 1–10 ms, the GL thread's busy checks):
+  - A forwarded SWI's doorbell can come while core 0 is in a SWI or a handler. Its callback then waits for core 0's next return to user mode through the kernel.
+  - UnixLib's thread switcher returns to user mode by itself (from its callback handler), so the callback stays pending. If the next thing core 0 does is sleep in `MWC_Core0Wait` (UnixLib's idle thread, when the program's threads all wait, e.g. at riscos-mesa's swap), the WFI waits for the *next* interrupt, up to a centisecond. Only then does the SWI return and the callback run.
+- **0.17:** `MWC_Core0Wait` returns at once (r0 = 3, as for an interrupt) when a forwarded SWI's callback is pending, so it runs as the SWI returns. `*MWCInfo`: "core-0 waits not slept for a callback N".
+- **0.16b (in 0.17 too):** `*MWCInfo` also samples where core 0 is (pc, mode, module) whenever a forwarded SWI has waited over 1 ms, at each 2 cs tick, and shows the last 4.
+- **MWCTest12** (a doorbell while core 0 spins in SVC, then `MWC_Core0Wait`): on 0.16 each wait slept 2.1 ms on average (longest 5.5 ms); on 0.17 it returns at once (0 µs). MWCTest6, 8 and 11 pass. Output in `results/mwc-0.17/`.
+- No interface change (level 9); worker build 20 unchanged.
 
 ## 0.16 (worker build 20): how long forwarded SWIs wait for core 0
 - **Why:** 0 A.D. (riscos-mesa 28test7, GL thread on a worker) measured a GPU busy check taking about 600 µs while core 0 ran the game's own code, and 6–30 µs while core 0 slept.
