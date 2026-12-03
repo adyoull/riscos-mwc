@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      20                @ test build number (worker image)
-        .equ VERSION,    18               @ 0.18
+        .equ VERSION,    19               @ 0.19
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -41,6 +41,8 @@
         .equ XOS_ChangeEnvironment, 0x20040
         .equ XOS_CallAfter,     0x2003B
         .equ XOS_CallEvery,     0x2003C
+        .equ XOS_Claim,         0x2001F
+        .equ XOS_Release,       0x20020
         .equ XOS_RemoveTickerEvent, 0x2003D
 
 @ ---- Module workspace (MW)
@@ -122,7 +124,10 @@
         .equ MW_SVT0,    1556             @ counter when the current SWI began
         .equ MW_WSN,     1560             @ (0.16b) samples of core 0 while a forwarded SWI waited over 1 ms
         .equ MW_C0WCB,   1564             @ (0.17) MWC_Core0Waits that didn't sleep: a callback was pending
-        @ 1568-1583 spare
+        .equ MW_UPCV,    1568             @ (0.19) 1: on UpCallV
+        .equ MW_INUPC,   1572             @ ... in its handler now
+        .equ MW_UPCN,    1576             @ ... V3DRender's marked UpCall 6s seen
+        .equ MW_UPCSRV,  1580             @ ... forwarded SWIs served inside them
         .equ MW_WSMP,    1728             @ ... the last 4: pc, SPSR, µs waited so far, the waiting SWI
         .equ MW_HOLDLO,  1584             @ when (counter)
         .equ MW_HOLDHI,  1588
@@ -378,7 +383,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.18 (03 Dec 2026)"
+        .asciz  "MWC\t\t0.19 (03 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -651,6 +656,13 @@ mod_init:
         swi     XOS_CallEvery
         movvs   r0, #0                    @ (no ticker: no sampler)
         strvs   r0, [r11, #MW_IRQTOP]
+        mov     r0, #0x1D                 @ (0.19) UpCallV: serve inside
+        adrl    r1, upc_h                 @ V3DRender's marked GPU waits
+        mov     r2, r11
+        swi     XOS_Claim
+        movvc   r0, #1
+        movvs   r0, #0
+        str     r0, [r11, #MW_UPCV]
         CLRV
         ldr     r12, [sp, #20]
         str     r11, [r12]
@@ -1393,7 +1405,16 @@ mod_final:
         adrleq  r0, e_stuck
         beq     8f
 3:      bl      free_all
-5:      adrl    r0, smp_tick              @ (0.13) the pc sampler
+5:      ldr     r0, [r11, #MW_UPCV]       @ (0.19)
+        cmp     r0, #0
+        beq     52f
+        mov     r0, #0x1D
+        adrl    r1, upc_h
+        mov     r2, r11
+        swi     XOS_Release
+        mov     r0, #0
+        str     r0, [r11, #MW_UPCV]
+52:     adrl    r0, smp_tick              @ (0.13) the pc sampler
         mov     r1, r11
         swi     XOS_RemoveTickerEvent
         ldr     r0, [r11, #MW_DEFER]
@@ -2272,6 +2293,73 @@ addcb:  push    {r0-r3, lr}
 9:      pop     {r0-r3, pc}
 
 @ The callback (SVC mode, r12 = MW).
+@ (0.19) UpCallV. V3DRender (0.56+) makes OS_UpCall 6 (r1 = its poll word,
+@ r2 = "V3DR") as a program's GPU wait is about to block in its SWI: a point
+@ it has said is safe to re-enter. Serve the paged-in task's forwarded SWIs
+@ there, sleeping (WFI) between doorbells, until the poll word is set or
+@ 2 cs pass; then pass the UpCall on, unclaimed, so V3DRender's own wait
+@ carries on as before. Not when nested in a serve, or in here already.
+upc_h:  cmp     r0, #6
+        movne   pc, lr
+        push    {r3}
+        movw    r3, #0x3356
+        movt    r3, #0x5244
+        cmp     r2, r3
+        pop     {r3}
+        movne   pc, lr
+        push    {r0-r12, lr}
+        mov     r11, r12
+        mrs     r5, cpsr                  @ (put IRQs back as found)
+        ldr     r0, [r11, #MW_UPCN]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_UPCN]
+        ldr     r0, [r11, #MW_SERVING]
+        ldr     r2, [r11, #MW_INUPC]
+        orrs    r0, r0, r2
+        bne     9f
+        tst     r1, #3
+        bne     9f
+        mov     r0, #1
+        str     r0, [r11, #MW_INUPC]
+        mov     r6, r1                    @ the poll word
+        mrrc    p15, 1, r7, r8, c14       @ when we came in
+        ldr     r9, [r11, #MW_FREQ]
+        mov     r0, #50
+        udiv    r9, r9, r0                @ 2 cs of the counter
+1:      ldr     r0, [r6]
+        cmp     r0, #0
+        bne     8f
+        mrrc    p15, 1, r0, r1, c14
+        sub     r0, r0, r7
+        cmp     r0, r9
+        bhs     8f
+        ldr     r10, [r11, #MW_IRQS]      @ doorbells so far
+        ldr     r4, [r11, #MW_SERVED]
+        bl      serve
+        ldr     r0, [r11, #MW_SERVED]
+        subs    r0, r0, r4
+        beq     2f
+        ldr     r1, [r11, #MW_UPCSRV]
+        add     r1, r1, r0
+        str     r1, [r11, #MW_UPCSRV]
+        b       1b                        @ served some: look again
+2:      cpsid   i                         @ nothing to do: sleep until the
+        ldr     r0, [r6]                  @ next interrupt, unless the word
+        cmp     r0, #0                    @ is set or a doorbell came since
+        bne     3f                        @ serve looked
+        ldr     r0, [r11, #MW_IRQS]
+        cmp     r0, r10
+        bne     3f
+        dsb
+        wfi
+3:      cpsie   i                         @ (the interrupt is taken here)
+        b       1b
+8:      mov     r0, #0
+        str     r0, [r11, #MW_INUPC]
+        msr     cpsr_c, r5
+9:      pop     {r0-r12, lr}
+        mov     pc, lr
+
 hub_cb: push    {r0-r12, lr}
         mov     r11, r12
         mov     r0, #0
@@ -3573,7 +3661,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.18: "
+        PS      "MWC 0.19: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -3691,6 +3779,17 @@ cmd_info:
         PS      ", core-0 waits not slept for a callback "
         ldr     r0, [r11, #MW_C0WCB]
         bl      pdec
+        PS      "; V3DRender GPU waits "
+        ldr     r0, [r11, #MW_UPCN]
+        bl      pdec
+        PS      ", SWIs served inside them "
+        ldr     r0, [r11, #MW_UPCSRV]
+        bl      pdec
+        ldr     r0, [r11, #MW_UPCV]
+        cmp     r0, #0
+        bne     7f
+        PS      " (not on UpCallV)"
+7:
         ldr     r0, [r11, #MW_FILTER]
         cmp     r0, #0
         bne     6f

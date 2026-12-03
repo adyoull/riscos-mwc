@@ -1,0 +1,7 @@
+MWC version 19, interface level 10
+marked: inside the UpCall 1 cs, the thread's SWIs served meanwhile 301, poll word 1
+marked, word never set: 2 cs, SWIs served meanwhile 971
+unmarked: SWIs served meanwhile 0
+thread state 3
+MWCInfo: V3DRender GPU waits 4, SWIs served inside them 1270
+pass: forwarded SWIs served inside V3DRender's marked UpCall 6

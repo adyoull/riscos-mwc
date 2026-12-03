@@ -1,0 +1,32 @@
+$ get SDFS::ePic.$.Test.Cache.VSS.GT1e mwc/r15/GT1e-019.txt
+mwc/r15/GT1e-019.txt: 1507 bytes
+[exit 0, 0.10 s]
+$ cli MWCInfo
+MWC 0.19: 3 worker cores, generic timer 54000000 Hz, worker block &206B7000 (cores started by an earlier load)
+  core 1: idle, ticks 68, runs 2192, waits for work 129410032, queue looks 1629990, SWIs sent to core 0 43, thread faults 0, other IRQs 0
+  core 2: idle, ticks 247109, runs 1628503, waits for work 125279926, queue looks 1630285, SWIs sent to core 0 837422, thread faults 0, other IRQs 0
+  core 3: idle, ticks 17, runs 142, waits for work 129410992, queue looks 1630588, SWIs sent to core 0 41, thread faults 0, other IRQs 0
+  threads: 0 live, 3 created, 41 finished, 0 killed, 0 faulted
+  core 0: in the Wimp; paged in &00000000
+  core 0's pc while a task kept it over 1 s (24 samples in all; newest first):
+    user pc &000C423C, lr &7ABC7A48, 26984 ms ago
+    SVC  pc &FC19A5D8, 27004 ms ago
+    SVC  pc &FC016CCC, 27024 ms ago
+    SVC  pc &FAFF33E8, 27044 ms ago
+    SVC  pc &FAFF3364, 27064 ms ago
+    SVC  pc &FAFF33E8, 27084 ms ago
+    SVC  pc &FAFF33E8, 27104 ms ago
+    SVC  pc &FAFF33E8, 27124 ms ago
+  futex sleeps 542524, wakes 542524, timeouts 0; SWIs for core 0 837506, served 1292, doorbells 1295, callbacks 22, serving paused at the limit 0, core-0 waits not slept for a callback 1; V3DRender GPU waits 1191, SWIs served inside them 1270
+  waits for core 0: 1292, average 1 us, longest 50 us (SWI &00020042); under 10 us 1284, 100 us 8, 1 ms 0, 10 ms 0, longer 0
+  core 0 ran them in average 1 us, longest 976 us (SWI &0002000D); doorbells with core 0 in user mode 2, elsewhere 1293
+  pages moved: unsafe 3569, safe 3569, table entries patched 0; tasks ended by the OS 1; exit handler chained again 2; tables captured 57; after a slot SWI 11; faults retried 0 (0 refreshed); first move &0004C180 FAFF8000 54180000 0004C180 FAFF8000 54180000 
+  service &00000053 r0 &00000000 r2 &21E03A0C paged in &52C8C000
+  service &0000002A r0 &00000100 r2 &FC1BBFDC paged in &52C8C000
+  service &00000053 r0 &00000000 r2 &22003A0C paged in &72126000
+  service &0000002A r0 &00000100 r2 &00030AB8 paged in &72126000
+  service &00000053 r0 &00000000 r2 &22203A0C paged in &72126000
+[exit 0, 0.05 s]
+$ shot queue/mc19-a11.png 4
+queue/mc19-a11.png: 480x300
+[exit 0, 0.12 s]

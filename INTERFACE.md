@@ -345,6 +345,9 @@ From 0.17, `MWC_Core0Wait` doesn't sleep while a forwarded SWI's callback is pen
 ## Level 10: the "serving" word (MWC 0.18)
 `MWC_Info` also returns **r9 = the address of the serving word** (level 10; check r8 >= 10 first). The word holds the handle of the aux thread whose forwarded SWI core 0 is running now, and 0 at all other times. MWC sets it just before calling the SWI and clears it just after, in its callback on core 0. Read it (no SWI) from code that can be entered from inside such a SWI, such as an UpCall handler, to tell "a forwarded SWI is being served" from "one of the task's own core-0 threads called this". The address stays the same while MWC is loaded; an RMLoad of MWC moves it, so read `MWC_Info` again after one.
 
+## Serving inside V3DRender's GPU waits (MWC 0.19)
+No interface change. MWC is on UpCallV: at V3DRender's marked `OS_UpCall 6` (r2 = &52443356, V3DRender 0.56+) it serves the paged-in task's forwarded SWIs until the poll word is set or 2 cs pass, then passes the UpCall on unclaimed. A module that wants the same can make `OS_UpCall 6` with that mark only if it's safe for the task's own SWIs (its own included) to run at that point.
+
 ## Thread states and fault kinds
 States:
 - 0 queued

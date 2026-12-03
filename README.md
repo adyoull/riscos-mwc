@@ -1,4 +1,4 @@
-# MWC 0.18: user-mode threads on the worker cores
+# MWC 0.19: user-mode threads on the worker cores
 
 **Using MWC in a program:** see [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md).
 
@@ -129,6 +129,14 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.19: forwarded SWIs served inside V3DRender's GPU waits
+- **Why:** while a core-0 thread waits in V3DRender's `plat_wait` (SVC, WFI), MWC couldn't serve the task's forwarded SWIs: they waited for the whole GPU wait (0 A.D. with `V3DM$GLSpin 0`: about 3 a frame at 1–10 ms, the GL thread's busy checks).
+- **0.19 claims UpCallV.** On V3DRender 0.56's marked `OS_UpCall 6` (r2 = &52443356 "V3DR", made before each GPU wait a program asks for, with `sleep` on or off), a point V3DRender declares safe to re-enter, MWC serves the paged-in task's forwarded SWIs, sleeping (WFI) between doorbells, until the poll word is set or 2 cs pass. Then it passes the UpCall on, unclaimed, so V3DRender's wait carries on as before. Other UpCall 6s (unmarked: FileSwitch's and the rest) are passed straight on. Not when nested inside a serve.
+- `*MWCInfo`: "V3DRender GPU waits N, SWIs served inside them M".
+- **UpCallV order:** handlers claimed later are called first. UnixLib (claimed when its ticker starts) sees the UpCall before MWC; if it claims (rc21: only for its own core-0 threads, `sleep on`), V3DRender ends the SWI at once and MWC's callback serves as usual. A TaskWindow (claimed at its load, before MWC) sees it after MWC.
+- **MWCTest14** (not in a TaskWindow, which would claim it): a marked UpCall 6 from core 0 while a worker thread forwards SWIs: 301 served inside it before the thread set the word (1 cs); with the word never set, 971 served and back after 2 cs; unmarked, none. riscos-mesa's `gpu-glestest` with the GL thread on a worker (V3DRender 0.56) ran at 57.5 fps with 1,191 marked waits seen. Output in `results/mwc-0.19/`.
+- No interface change (level 10); worker build 20.
 
 ## 0.18: level 10, the "serving" word
 - **For UnixLib** (rc20 asked for it, for its UpCall 6 handler): `MWC_Info` now returns r9 = the address of a word that holds the handle of the aux thread whose forwarded SWI core 0 is running right now (set before the SWI is called and cleared after), else 0. It's in MWC's workspace, read without a SWI. It is exact, unlike scanning the aux threads for states 6 and 7.
