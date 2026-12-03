@@ -1,5 +1,7 @@
 # MWC 0.14: user-mode threads on the worker cores
 
+**Using MWC in a program:** see [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md).
+
 One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
 (generic timer; timer PPIs numbered as the BCM2711 HAL numbers them).
