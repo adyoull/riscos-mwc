@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      26                @ test build number (worker image)
-        .equ VERSION,    26               @ 0.26
+        .equ BUILD,      27                @ test build number (worker image)
+        .equ VERSION,    27               @ 0.27
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -167,7 +167,10 @@
         .equ MW_WDLAST,  2228             @ (0.26) when the record was last drawn
         .equ MW_WDGAP,   2232             @ ... the longest gap between a worker's looks
         .equ MW_WDY,     2236             @ ... y of the copy being drawn
-        .equ MW_SIZE,    2240
+        .equ MW_SVCTOP,  2240             @ (0.27) the SVC stack's top (page end)
+        .equ MW_WDFRN,   2244             @ ... SWI frames found on it
+        .equ MW_WDFR,    2248             @ ... up to 10: SWI, return address (80)
+        .equ MW_SIZE,    2336
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -419,7 +422,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.26 (04 Dec 2026)"
+        .asciz  "MWC\t\t0.27 (04 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -697,6 +700,12 @@ mod_init:
         bic     r0, r0, #0xFF0            @ a frame still on the IRQ stack)
         bic     r0, r0, #0xF
         str     r0, [r11, #MW_IRQTOP]
+        mov     r0, sp                    @ (0.27) the SVC stack's top, for the
+        add     r0, r0, #0xFF0            @ watchdog: the end of sp's page
+        add     r0, r0, #0xF
+        bic     r0, r0, #0xFF0
+        bic     r0, r0, #0xF
+        str     r0, [r11, #MW_SVCTOP]
         mov     r0, #1                    @ every 2 cs (0 was refused)
         adrl    r1, smp_tick
         mov     r2, r11
@@ -3951,7 +3960,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.26: "
+        PS      "MWC 0.27: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -6189,8 +6198,8 @@ wd_draw:
         str     r0, [r11, #MW_WDY]
         bl      wd_draw1
         ldr     r0, [r11, #MW_WDH]
-        sub     r0, r0, #7*24+96
-        cmp     r0, #7*24+16
+        sub     r0, r0, #10*24+96
+        cmp     r0, #10*24+16
         strge   r0, [r11, #MW_WDY]
         blge    wd_draw1
         pop     {r0, r1, pc}
@@ -6365,8 +6374,115 @@ wd_draw1:
         adrl    r0, wds_ms
         bl      wd_put
         bl      wd_line
+        @ (0.27) line 7: the IRQ stack's last frame now, the SVC stack's top
+        mov     r9, r8
+        adrl    r0, wds_irqf
+        bl      wd_put
+        ldr     r4, [r11, #MW_IRQTOP]
+        ldr     r0, [r4, #-4]
+        bl      wd_hex
+        mov     r0, #'/'
+        strb    r0, [r9], #1
+        ldr     r0, [r4, #-12]
+        and     r0, r0, #0xFF
+        bl      wd_hex2
+        adrl    r0, wds_svct
+        bl      wd_put
+        ldr     r0, [r11, #MW_SVCTOP]
+        bl      wd_hex
+        bl      wd_line
+        @ lines 8 and 9: SWI calls still on the SVC stack, outermost first
+        bl      wd_svcscan
+        mov     r4, #0                    @ frame index
+        mov     r6, #2
+8:      mov     r9, r8
+        adrl    r0, wds_swis
+        bl      wd_put
+        mov     r5, #5
+81:     ldr     r0, [r11, #MW_WDFRN]
+        cmp     r4, r0
+        bhs     82f
+        add     r1, r11, #0x800
+        add     r1, r1, #MW_WDFR-0x800
+        add     r1, r1, r4, lsl #3
+        ldr     r0, [r1]
+        bl      wd_hex
+        mov     r0, #':'
+        strb    r0, [r9], #1
+        ldr     r0, [r1, #4]
+        bl      wd_hex
+        mov     r0, #' '
+        strb    r0, [r9], #1
+        add     r4, r4, #1
+        subs    r5, r5, #1
+        bne     81b
+82:     bl      wd_line
+        subs    r6, r6, #1
+        bne     8b
         dsb
 99:     pop     {r0-r10, pc}
+
+@ (0.27) Find SWI entry frames on core 0's SVC stack: the kernel pushes
+@ {SWI number, return address, r10, r11, r12}. A frame counts when the word
+@ before its return address can be read here and is that SWI instruction.
+@ Up to 10, from the top (outermost) down, into MW_WDFR.
+wd_svcscan:
+        push    {r0-r8, lr}
+        mov     r8, #0
+        ldr     r4, [r11, #MW_SVCTOP]
+        cmp     r4, #0
+        beq     9f
+        sub     r5, r4, #0x1000           @ the bottom: one page, or two if
+        sub     r0, r4, #0x2000           @ the page below can be read
+        bl      wd_canread
+        subeq   r5, r4, #0x2000
+        sub     r4, r4, #20               @ the highest place a frame can be
+1:      cmp     r4, r5
+        blo     9f
+        cmp     r8, #10
+        bhs     9f
+        ldr     r6, [r4]                  @ the SWI number?
+        bic     r0, r6, #0x20000
+        cmp     r0, #0x100000
+        bhs     5f
+        ldr     r7, [r4, #4]              @ the return address?
+        tst     r7, #3
+        bne     5f
+        cmp     r7, #0x8000
+        blo     5f
+        sub     r0, r7, #4
+        bl      wd_canread
+        bne     5f
+        ldr     r0, [r7, #-4]
+        and     r1, r0, #0x0F000000
+        cmp     r1, #0x0F000000
+        bne     5f
+        eor     r0, r0, r6
+        lsls    r0, r0, #8                @ the low 24 bits match?
+        bne     5f
+        add     r1, r11, #0x800
+        add     r1, r1, #MW_WDFR-0x800
+        add     r1, r1, r8, lsl #3
+        stmia   r1, {r6, r7}
+        add     r8, r8, #1
+        sub     r4, r4, #20               @ (past this frame)
+        b       1b
+5:      sub     r4, r4, #4
+        b       1b
+9:      str     r8, [r11, #MW_WDFRN]
+        pop     {r0-r8, pc}
+
+@ Z set if the word at r0 can be read here (a privileged read, ATS1CPR).
+wd_canread:
+        push    {r1, lr}
+        mrs     r1, cpsr
+        cpsid   i
+        mcr     p15, 0, r0, c7, c8, 0
+        isb
+        mrc     p15, 0, lr, c7, c4, 0     @ PAR: bit 0 set = it would fault
+        msr     cpsr_c, r1
+        tst     lr, #1
+        pop     {r1, pc}
 
 @ Append the NUL-terminated string r0 at r9.
 wd_put: push    {r1, lr}
@@ -6525,6 +6641,9 @@ wds_lock:   .asciz "  SCHED LOCK "
 wds_fwd:    .asciz "  FWD QUEUE "
 wds_in:     .asciz "INSIDE GPU WAITS: "
 wds_wk:     .asciz "WORKERS THREAD/MS SINCE LOOK: "
+wds_irqf:   .asciz "LAST IRQ FRAME NOW: "
+wds_svct:   .asciz "  SVC STACK TOP "
+wds_swis:   .asciz "SWIS ON SVC STACK (SWI:RET): "
 wds_gap:    .asciz "LONGEST GAP "
 wd_chars:   .asciz "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ :/&.-(),"
             .balign 4
