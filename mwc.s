@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      29                @ test build number (worker image)
-        .equ VERSION,    29               @ 0.29
+        .equ BUILD,      30                @ test build number (worker image)
+        .equ VERSION,    30               @ 0.30
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -175,7 +175,9 @@
         .equ MW_ANYOK,   2344             @ ... answered (done) that way
         .equ MW_ANYN,    2348             @ ... not done yet
         .equ MW_TTBDROP, 2352             @ (0.28) idle workers sent back to the OS's table
-        .equ MW_SIZE,    2368
+        .equ MW_GICD,    2368             @ (0.30) the GIC distributor, mapped (0: not)
+        .equ MW_WDDRAWS, 2372             @ ... records drawn since on
+        .equ MW_SIZE,    2384
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -429,7 +431,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.29 (04 Dec 2026)"
+        .asciz  "MWC\t\t0.30 (04 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -724,6 +726,14 @@ mod_init:
         bic     r0, r0, #0xFF0
         bic     r0, r0, #0xF
         str     r0, [r11, #MW_SVCTOP]
+        mov     r0, #13                   @ (0.30) the GIC-400 distributor
+        mov     r1, #0xFF000000           @ (&FF841000 on the Pi 4) for the
+        orr     r1, r1, #0x00840000       @ watchdog: which interrupts are
+        orr     r1, r1, #0x1000           @ active or pending. Read only.
+        mov     r2, #0x1000
+        swi     0x20068                   @ XOS_Memory 13: map in IO
+        movvs   r3, #0
+        str     r3, [r11, #MW_GICD]
         mov     r0, #1                    @ every 2 cs (0 was refused)
         adrl    r1, smp_tick
         mov     r2, r11
@@ -4128,7 +4138,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.29: "
+        PS      "MWC 0.30: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -6419,8 +6429,8 @@ wd_draw:
         str     r0, [r11, #MW_WDY]
         bl      wd_draw1
         ldr     r0, [r11, #MW_WDH]
-        sub     r0, r0, #10*24+96
-        cmp     r0, #10*24+16
+        sub     r0, r0, #13*24+96
+        cmp     r0, #13*24+16
         strge   r0, [r11, #MW_WDY]
         blge    wd_draw1
         pop     {r0, r1, pc}
@@ -6439,6 +6449,12 @@ wd_draw1:
         mov     r9, r8
         adrl    r0, wds_title
         bl      wd_put
+        ldr     r0, [r11, #MW_WDDRAWS]    @ (0.30) the draw number: if it stops
+        add     r0, r0, #1                @ going up, the workers stopped too
+        str     r0, [r11, #MW_WDDRAWS]
+        bl      wd_dec
+        mov     r0, #' '
+        strb    r0, [r9], #1
         ldr     r0, [r11, #MW_WDSIL]
         cmn     r0, #1
         adrleq  r0, wds_test
@@ -6640,8 +6656,61 @@ wd_draw1:
 82:     bl      wd_line
         subs    r6, r6, #1
         bne     8b
+        @ (0.30) line 10: the GIC's active and pending interrupts 32-255
+        @ (the words for 0-31 are each core's own; not shown)
+        mov     r9, r8
+        adrl    r0, wds_gic
+        bl      wd_put
+        ldr     r4, [r11, #MW_GICD]
+        cmp     r4, #0
+        beq     87f
+        add     r5, r4, #0x300            @ GICD_ISACTIVERn
+        bl      wd_gicw
+        adrl    r0, wds_pend
+        bl      wd_put
+        add     r5, r4, #0x200            @ GICD_ISPENDRn
+        bl      wd_gicw
+87:     bl      wd_line
+        @ lines 11 and 12: the top 20 words of the IRQ stack, newest frame at
+        @ the top: lr and spsr of the interrupted code, and what IRQ handlers
+        @ have pushed
+        ldr     r4, [r11, #MW_IRQTOP]
+        mov     r6, #2
+88:     mov     r9, r8
+        adrl    r0, wds_irqs
+        bl      wd_put
+        mov     r5, #10
+89:     ldr     r0, [r4, #-4]!
+        bl      wd_hex
+        mov     r0, #' '
+        strb    r0, [r9], #1
+        subs    r5, r5, #1
+        bne     89b
+        bl      wd_line
+        subs    r6, r6, #1
+        bne     88b
         dsb
 99:     pop     {r0-r10, pc}
+
+@ (0.30) Append "n:word " for each non-zero GIC word n (1-7) at r5.
+wd_gicw:
+        push    {r0-r2, lr}
+        mov     r1, #1
+1:      ldr     r2, [r5, r1, lsl #2]
+        cmp     r2, #0
+        beq     2f
+        add     r0, r1, #'0'
+        strb    r0, [r9], #1
+        mov     r0, #':'
+        strb    r0, [r9], #1
+        mov     r0, r2
+        bl      wd_hex
+        mov     r0, #' '
+        strb    r0, [r9], #1
+2:      add     r1, r1, #1
+        cmp     r1, #8
+        blo     1b
+        pop     {r0-r2, pc}
 
 @ (0.27) Find SWI entry frames on core 0's SVC stack: the kernel pushes
 @ {SWI number, return address, r10, r11, r12}. A frame counts when the word
@@ -6865,6 +6934,9 @@ wds_wk:     .asciz "WORKERS THREAD/MS SINCE LOOK: "
 wds_irqf:   .asciz "LAST IRQ FRAME NOW: "
 wds_svct:   .asciz "  SVC STACK TOP "
 wds_swis:   .asciz "SWIS ON SVC STACK (SWI:RET): "
+wds_gic:    .asciz "GIC ACTIVE (WORD:BITS) "
+wds_pend:   .asciz " PENDING "
+wds_irqs:   .asciz "IRQ STACK: "
 wds_gap:    .asciz "LONGEST GAP "
 wd_chars:   .asciz "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ :/&.-(),"
             .balign 4
