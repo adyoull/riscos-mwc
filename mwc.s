@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      27                @ test build number (worker image)
-        .equ VERSION,    27               @ 0.27
+        .equ BUILD,      28                @ test build number (worker image)
+        .equ VERSION,    28               @ 0.28
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -170,7 +170,12 @@
         .equ MW_SVCTOP,  2240             @ (0.27) the SVC stack's top (page end)
         .equ MW_WDFRN,   2244             @ ... SWI frames found on it
         .equ MW_WDFR,    2248             @ ... up to 10: SWI, return address (80)
-        .equ MW_SIZE,    2336
+        .equ MW_ANYPRB,  2336             @ (0.28) *MWCProbe on: probe other tasks' GPU waits
+        .equ MW_PRBANY,  2340             @ ... this probe is one of those
+        .equ MW_ANYOK,   2344             @ ... answered (done) that way
+        .equ MW_ANYN,    2348             @ ... not done yet
+        .equ MW_TTBDROP, 2352             @ (0.28) idle workers sent back to the OS's table
+        .equ MW_SIZE,    2368
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -283,6 +288,7 @@
         .equ D2_BUSYHI,  196
         .equ D2_WDMW,    200              @ (0.25) the MW whose watchdog is on (0: off)
         .equ D2_WDLC,    204              @ (0.26) when this worker last looked
+        .equ D2_TTBDROP, 208              @ (0.28) set by core 0: leave the private table
         .equ D2_SIZE,    256
         .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
 
@@ -326,6 +332,7 @@
         .equ T_RTRY,     512    @ (0.15) address of a translation fault retried after a refresh (0: none)
         .equ T_FWDT,     516    @ (0.16) counter (low word) when the thread was sent to core 0
         .equ T_PRBG,     520    @ (0.21) MW_SRVGEN when its GPU wait was last probed
+        .equ T_ANYG,     524    @ (0.28) MW_SMPTK when probed while another task was paged in
         .equ T_SIZE,     528    @ (0.21: 512 before; 0.15-0.20 had T_RTRY/T_FWDT on top of T_NAME)
         .equ TMAGIC,     0x5443574D       @ "MWCT"
 
@@ -422,7 +429,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.27 (04 Dec 2026)"
+        .asciz  "MWC\t\t0.28 (04 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -472,7 +479,18 @@ mod_cmds:
         .word   0x00020000
         .word   syn_wdog - mod_base
         .word   help_wdog - mod_base
+        .asciz  "MWCProbe"
+        .balign 4
+        .word   cmd_prb - mod_base
+        .word   0x00010000
+        .word   syn_prb - mod_base
+        .word   help_prb - mod_base
         .word   0
+help_prb:
+        .asciz  "*MWCProbe on lets MWC try a worker thread's V3DRender GPU wait (WAIT_BO, SYNCOBJ_WAIT) with timeout 0 at each 2 cs tick, whatever task is paged in, when all its memory is outside the application slot. A wait that is done is answered at once instead of at its task's next turn on core 0. Off by default: needs V3DRender 0.59 or later if the program imports memory from its application slot. With no argument, shows the counts.\r"
+syn_prb:
+        .asciz  "Syntax: *MWCProbe [on | off]"
+        .balign 4
 help_wdog:
         .asciz  "*MWCWatchdog on has a worker core watch core 0. If core 0's ticker stops for the given time (default 2 s: interrupts dead, as in a hard lock), the worker writes a record straight onto the screen: where core 0 was at its last ticks, the SWI MWC was serving, the last served inside GPU waits. Photograph it before restarting. *MWCWatchdog test draws the record now. Off by default.\r"
 syn_wdog:
@@ -1836,7 +1854,9 @@ free_task:
         ldr     r2, [r4, #TK_OLDR12]
         mov     r3, #0
         swi     XOS_ChangeEnvironment
-65:     ldr     r2, [r4, #TK_BLOCK]
+65:     ldr     r0, [r4, #TK_TTB]         @ (0.28) idle workers may still have
+        bl      ttb_drop                  @ its table in TTBR0: off it first
+        ldr     r2, [r4, #TK_BLOCK]
         cmp     r2, #0
         movne   r0, #7
         swine   XOS_Module
@@ -1844,6 +1864,58 @@ free_task:
         mov     r2, r4
         swi     XOS_Module
 8:      pop     {r4-r6, pc}
+
+@ (0.28) Any worker whose TTBR0 is r0 (a task's private table, about to be
+@ freed) goes back to the OS's table: it's idle (the task's threads are
+@ gone), and its idle loop does that when asked. Wait for it up to 2 ms.
+ttb_drop:
+        push    {r0-r7, lr}
+        mov     r7, r0
+        cmp     r7, #0
+        beq     9f
+        ldr     r4, [r11, #MW_WB]
+        cmp     r4, #0
+        beq     9f
+        mov     r6, #0                    @ asked
+        ldr     r5, [r11, #MW_NW]
+        mov     r3, #1
+1:      cmp     r3, r5
+        bhi     2f
+        add     r0, r4, #WH_D2
+        ldr     r0, [r0, r3, lsl #2]
+        ldr     r1, [r0, #D2_CURTTB]
+        cmp     r1, r7
+        moveq   r1, #1
+        streq   r1, [r0, #D2_TTBDROP]
+        addeq   r6, r6, #1
+        add     r3, r3, #1
+        b       1b
+2:      cmp     r6, #0
+        beq     9f
+        ldr     r0, [r11, #MW_TTBDROP]
+        add     r0, r0, r6
+        str     r0, [r11, #MW_TTBDROP]
+        dsb
+        sev
+        mrrc    p15, 1, r6, r1, c14
+        ldr     r2, [r11, #MW_FREQ]
+        mov     r0, #500
+        udiv    r2, r2, r0                @ 2 ms
+3:      mov     r3, #1                    @ all done?
+4:      cmp     r3, r5
+        bhi     9f
+        add     r0, r4, #WH_D2
+        ldr     r0, [r0, r3, lsl #2]
+        ldr     r1, [r0, #D2_TTBDROP]
+        cmp     r1, #0
+        bne     5f
+        add     r3, r3, #1
+        b       4b
+5:      mrrc    p15, 1, r0, r1, c14
+        sub     r0, r0, r6
+        cmp     r0, r2
+        blo     3b
+9:      pop     {r0-r7, pc}
 
 @ Chain onto the current exit handler for task r0 (paged in now), unless
 @ MWC's own handler is already the current one. A client's handler switching
@@ -2452,6 +2524,73 @@ isblk:  push    {r0-r3, lr}
 8:      movs    r0, #1                    @ Z clear
         pop     {r0-r3, pc}
 
+@ (0.28) Z set if thread r4's forwarded SWI is a V3DRender WAIT_BO or
+@ SYNCOBJ_WAIT whose structure (and handle array) lie wholly at or above
+@ &20000000 (never the application slot: dynamic areas, PMPs, RMA) and can
+@ be read and written now. Such a wait can be tried with timeout 0 whatever
+@ task is paged in (V3DRender, 4 Dec: neither request looks at the task).
+@ Keeps r0-r12.
+isany:  push    {r0-r5, lr}
+        ldr     r0, [r4, #T_FLAGS]
+        tst     r0, #1
+        bne     8f
+        ldr     r0, [r4, #T_SWI]
+        bic     r0, r0, #0x20000
+        movw    r1, #0xAFC3
+        movt    r1, #0x0005
+        cmp     r0, r1
+        bne     8f
+        ldr     r0, [r4, #T_CTX+4]        @ the request
+        movw    r1, #0xFFFF
+        and     r2, r0, r1
+        movw    r1, #0x6441               @ WAIT_BO
+        cmp     r2, r1
+        movw    r1, #0x64C3               @ SYNCOBJ_WAIT
+        cmpne   r2, r1
+        bne     8f
+        mov     r5, r2
+        ubfx    r3, r0, #16, #14          @ the structure's size
+        cmp     r3, #16
+        blo     8f
+        cmp     r3, #64
+        bhi     8f
+        ldr     r1, [r4, #T_CTX+8]        @ the structure
+        cmp     r1, #0x20000000
+        blo     8f
+        bl      okmem
+        bne     8f
+        add     r1, r1, r3
+        sub     r1, r1, #16
+        bl      okmem
+        bne     8f
+        sub     r1, r1, r3
+        add     r1, r1, #16
+        movw    r2, #0x64C3
+        cmp     r5, r2
+        bne     7f
+        ldr     r2, [r1, #16]             @ SYNCOBJ_WAIT: count_handles
+        ldr     r1, [r1]                  @ and the handle array
+        cmp     r2, #0
+        beq     7f
+        cmp     r2, #256
+        bhi     8f
+        cmp     r1, #0x20000000
+        blo     8f
+        tst     r1, #3
+        bne     8f
+        cmp     r2, #4                    @ (okmem checks 16 bytes from r1)
+        movlo   r2, #4
+        bl      okmem
+        bne     8f
+        add     r1, r1, r2, lsl #2
+        sub     r1, r1, #16
+        bl      okmem
+        bne     8f
+7:      movs    r0, #0                    @ Z set
+        pop     {r0-r5, pc}
+8:      movs    r0, #1
+        pop     {r0-r5, pc}
+
 @ (0.23) Can user mode read and write the 16 bytes at r1 with the tables in
 @ use now (the task paged in)? The MMU's own check (ATS1CUW, both ends), so
 @ no SWI and no abort: fine with IRQs off and the image lock held. Z set if
@@ -2592,7 +2731,21 @@ serve:  push    {r4-r10, lr}
         ldr     r0, [r0, #TK_ID]
         cmp     r0, r7
         beq     3f
-        ldr     r4, [r4, #T_NEXT]
+        ldr     r0, [r11, #MW_ANYPRB]     @ (0.28) another task's thread: a GPU
+        cmp     r0, #0                    @ wait whose memory is all outside
+        beq     34f                       @ the application slot can be tried
+        bl      isany                     @ with timeout 0 now, once a tick
+        bne     34f
+        ldr     r0, [r4, #T_ANYG]
+        ldr     r1, [r11, #MW_SMPTK]
+        cmp     r0, r1
+        beq     34f
+        str     r1, [r4, #T_ANYG]
+        mov     r0, #1
+        str     r0, [r11, #MW_PRBON]
+        str     r0, [r11, #MW_PRBANY]
+        b       31f
+34:     ldr     r4, [r4, #T_NEXT]
         b       2b
 3:      ldr     r0, [r11, #MW_NOBLK]      @ (0.20) inside a GPU wait: not a
         cmp     r0, #0                    @ forwarded GPU wait that could block
@@ -2729,6 +2882,14 @@ serve:  push    {r4-r10, lr}
         str     r4, [r10, #SC_FWDTAIL]
         WCALL   IMG_UNLOCK
         msr     cpsr_c, r8
+        ldr     r0, [r11, #MW_PRBANY]     @ (0.28) another task's: it waits for
+        cmp     r0, #0                    @ its own task's turn (or the next tick)
+        mov     r0, #0
+        str     r0, [r11, #MW_PRBANY]
+        ldrne   r0, [r11, #MW_ANYN]
+        addne   r0, r0, #1
+        strne   r0, [r11, #MW_ANYN]
+        bne     1b
         bl      addcb                     @ (served when core 0 is back in user mode)
         b       1b
 48:     ldr     r0, [r11, #MW_PRBN]
@@ -2772,7 +2933,14 @@ serve:  push    {r4-r10, lr}
         ldrne   r0, [r11, #MW_RFLTN]
         addne   r0, r0, #1
         strne   r0, [r11, #MW_RFLTN]
-21:     mov     r0, #0
+21:     ldr     r0, [r11, #MW_PRBANY]     @ (0.28)
+        cmp     r0, #0
+        mov     r0, #0
+        str     r0, [r11, #MW_PRBANY]
+        ldrne   r0, [r11, #MW_ANYOK]
+        addne   r0, r0, #1
+        strne   r0, [r11, #MW_ANYOK]
+        mov     r0, #0
         str     r0, [r11, #MW_SERVING]
         ldr     r0, [r11, #MW_SERVED]
         add     r0, r0, #1
@@ -3960,7 +4128,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.27: "
+        PS      "MWC 0.28: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -4577,7 +4745,14 @@ smp_tick:
         add     r3, r3, #MW_WDPC-1024
         add     r3, r3, #1024
         stmia   r3, {r1, r2}
-29:
+29:     ldr     r0, [r12, #MW_ANYPRB]     @ (0.28) other tasks' GPU waits are
+        cmp     r0, #0                    @ tried from the callback, each tick
+        beq     27f
+        push    {r11}
+        mov     r11, r12
+        bl      addcb
+        pop     {r11}
+27:
         ldr     r4, [r12, #MW_IRQTOP]     @ (0.16b) a forwarded SWI waiting
         cmp     r4, #0                    @ over 1 ms: where is core 0?
         beq     19f
@@ -4784,6 +4959,41 @@ cmd_wdog:
 8:      CLRV
         pop     {r7-r11, pc}
 
+@ (0.28) *MWCProbe [on | off]
+cmd_prb:
+        push    {r7-r11, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        adrleq  r0, e_noinit
+        beq     cmd_err
+        cmp     r1, #0
+        beq     5f
+        ldrb    r1, [r0, #1]
+        orr     r1, r1, #0x20
+        cmp     r1, #'n'
+        moveq   r1, #1
+        movne   r1, #0
+        str     r1, [r11, #MW_ANYPRB]
+5:      PS      "MWC probe of other tasks' GPU waits: "
+        ldr     r0, [r11, #MW_ANYPRB]
+        cmp     r0, #0
+        bne     1f
+        PS      "off"
+        b       2f
+1:      PS      "on"
+2:      PS      "; answered at once "
+        ldr     r0, [r11, #MW_ANYOK]
+        bl      pdec
+        PS      ", not done yet "
+        ldr     r0, [r11, #MW_ANYN]
+        bl      pdec
+        PS      "; idle workers moved off a freed table "
+        ldr     r0, [r11, #MW_TTBDROP]
+        bl      pdec
+        bl      pnl
+        CLRV
+        pop     {r7-r11, pc}
+
 @ (0.25) Watchdog on, limit r7 seconds: note the screen, arm, tell the workers.
 wd_on:  push    {r0-r6, lr}
         sub     sp, sp, #48
@@ -4988,7 +5198,15 @@ sched_idle:
         bl      pop
         cmp     r0, #0
         bne     run
-3:      bl      wd_check                  @ (0.25)
+3:      ldr     r1, [r12, #D2_TTBDROP]    @ (0.28) core 0 is freeing the
+        cmp     r1, #0                    @ private table we're on: the OS's
+        beq     4f
+        mov     r1, #0
+        bl      setttb
+        str     r1, [r12, #D2_CURTTB]
+        dsb
+        str     r1, [r12, #D2_TTBDROP]
+4:      bl      wd_check                  @ (0.25)
         ldr     r1, [r12, #D2_WFES]
         add     r1, r1, #1
         str     r1, [r12, #D2_WFES]

@@ -364,6 +364,11 @@ The record has these lines:
 
 The screen's address and format are read at `on`, so do `on` again after a mode change. Only 16 and 32 bits per pixel are drawn. From 0.26 the record is drawn twice, at the top of the screen and near the bottom, and is redrawn every second while core 0 stays stopped. A 7th line shows each worker's thread and how long since that worker last looked. From 0.27 three more lines: the IRQ stack's last frame as it is when drawn (a different pc than the last tick means core 0 took an IRQ after its ticks stopped), and up to 10 SWI calls found on core 0's SVC stack, as SWI:return address, outermost first. Each is checked: the word before the return address must be that SWI instruction. Lower ones may be left over from earlier calls. 0.25 could fire falsely: a race between workers gave a negative time, shown as 79536 ms. While the watchdog is on, idle workers wake about every 1.2 ms (the generic timer's event stream) to look. It is off by default.
 
+## Other tasks' GPU waits, and freed tables (MWC 0.28)
+No interface change.
+- **`*MWCProbe [on | off]`** (off by default). When on, at each 2 cs tick a worker's forwarded V3DRender WAIT_BO or SYNCOBJ_WAIT is called once with timeout 0, whatever task is paged in, if all the memory it touches is at or above &20000000 (never the application slot). If the wait is done, the thread is answered at once; otherwise it waits for its task's turn as before. Needs V3DRender 0.59 if the program imports memory from its application slot.
+- **Freed tables:** when a task ends, idle workers still using its private page table are moved back to the OS's table before the table is freed.
+
 ## Thread states and fault kinds
 States:
 - 0 queued
