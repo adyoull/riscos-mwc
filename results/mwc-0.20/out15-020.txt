@@ -1,0 +1,6 @@
+MWC version 20, interface level 10
+SYNCOBJ_WAIT with a timeout: served inside the UpCall 1, then 0 more by the callback; result 542052236
+SYNCOBJ_WAIT, timeout 0: served inside the UpCall 963
+WAIT_BO with a timeout: served inside the UpCall 1
+MWCInfo: V3DRender GPU waits 5, SWIs served inside them 962, GPU waits left for l
+pass: GPU waits not served inside another GPU wait

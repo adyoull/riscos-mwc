@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      20                @ test build number (worker image)
-        .equ VERSION,    19               @ 0.19
+        .equ VERSION,    20               @ 0.20
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -134,7 +134,9 @@
         .equ MW_SMPTK,   1592             @ the sampler's ticks
         .equ MW_SMPWHY,  1596             @ why the last tick took nothing (1-4), or 0
         .equ MW_SMP,     1600             @ (0.14) 8 x 16: pc, lr_usr (0 if not user mode), counter lo, SPSR
-        .equ MW_SIZE,    1792
+        .equ MW_NOBLK,   1792             @ (0.20) serving inside a GPU wait: leave GPU waits
+        .equ MW_UPCSKIP, 1796             @ ... forwarded GPU waits left for later
+        .equ MW_SIZE,    1808
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -383,7 +385,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.19 (03 Dec 2026)"
+        .asciz  "MWC\t\t0.20 (04 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -2293,6 +2295,49 @@ addcb:  push    {r0-r3, lr}
 9:      pop     {r0-r3, pc}
 
 @ The callback (SVC mode, r12 = MW).
+@ (0.20) Is thread r4's forwarded SWI a GPU wait that could block: V3DRender's
+@ ioctl (&5AFC3) with WAIT_BO or SYNCOBJ_WAIT and a timeout other than 0, or
+@ any RISC OS ('R') request? Then Z set. Served inside another thread's GPU
+@ wait it could wait for work that thread has yet to do (Strada 0.0.0.131:
+@ 150-230 ms waits, and a hang at close). Keeps r4-r12. No SWIs (IRQs may be
+@ off and the image lock held).
+isblk:  push    {r0-r3, lr}
+        ldr     r0, [r4, #T_SWI]
+        bic     r0, r0, #0x20000
+        movw    r1, #0xAFC3
+        movt    r1, #0x0005
+        cmp     r0, r1
+        bne     8f
+        ldr     r0, [r4, #T_CTX+4]        @ the request
+        and     r1, r0, #0xFF00
+        cmp     r1, #0x5200               @ 'R': RISC OS requests (the sync-file
+        beq     7f                        @ wait among them)
+        movw    r1, #0xFFFF
+        and     r2, r0, r1
+        movw    r1, #0x6441               @ DRM_IOCTL_V3D_WAIT_BO
+        cmp     r2, r1
+        movw    r1, #0x64C3               @ DRM_IOCTL_SYNCOBJ_WAIT
+        cmpne   r2, r1
+        bne     8f
+        ldr     r1, [r4, #T_CTX+8]        @ its structure: timeout at +8 (64 bits)
+        tst     r1, #3
+        bne     7f
+        cmp     r1, #0x8000
+        blo     7f
+        ldr     r2, [r4, #T_TASK]
+        ldr     r2, [r2, #TK_LIMIT]
+        add     r3, r1, #16
+        cmp     r3, r2
+        bhi     7f                        @ (not in the slot: say it could block)
+        ldr     r2, [r1, #8]
+        ldr     r3, [r1, #12]
+        orrs    r2, r2, r3
+        beq     8f                        @ timeout 0: a busy check, never blocks
+7:      movs    r0, #0                    @ Z set: could block
+        pop     {r0-r3, pc}
+8:      movs    r0, #1                    @ Z clear
+        pop     {r0-r3, pc}
+
 @ (0.19) UpCallV. V3DRender (0.56+) makes OS_UpCall 6 (r1 = its poll word,
 @ r2 = "V3DR") as a program's GPU wait is about to block in its SWI: a point
 @ it has said is safe to re-enter. Serve the paged-in task's forwarded SWIs
@@ -2335,7 +2380,11 @@ upc_h:  cmp     r0, #6
         bhs     8f
         ldr     r10, [r11, #MW_IRQS]      @ doorbells so far
         ldr     r4, [r11, #MW_SERVED]
+        mov     r0, #1                    @ (0.20) not GPU waits that could
+        str     r0, [r11, #MW_NOBLK]      @ block: they're left for the callback
         bl      serve
+        mov     r0, #0
+        str     r0, [r11, #MW_NOBLK]
         ldr     r0, [r11, #MW_SERVED]
         subs    r0, r0, r4
         beq     2f
@@ -2403,7 +2452,17 @@ serve:  push    {r4-r10, lr}
         beq     3f
         ldr     r4, [r4, #T_NEXT]
         b       2b
-3:      mov     r0, r4
+3:      ldr     r0, [r11, #MW_NOBLK]      @ (0.20) inside a GPU wait: not a
+        cmp     r0, #0                    @ forwarded GPU wait that could block
+        beq     31f
+        bl      isblk
+        bne     31f
+        ldr     r0, [r11, #MW_UPCSKIP]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_UPCSKIP]
+        ldr     r4, [r4, #T_NEXT]
+        b       2b
+31:     mov     r0, r4
         WCALL   IMG_UFWD
         mov     r0, #7
         str     r0, [r4, #T_STATE]
@@ -3661,7 +3720,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.19: "
+        PS      "MWC 0.20: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -3784,6 +3843,9 @@ cmd_info:
         bl      pdec
         PS      ", SWIs served inside them "
         ldr     r0, [r11, #MW_UPCSRV]
+        bl      pdec
+        PS      ", GPU waits left for later "
+        ldr     r0, [r11, #MW_UPCSKIP]
         bl      pdec
         ldr     r0, [r11, #MW_UPCV]
         cmp     r0, #0

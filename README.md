@@ -1,4 +1,4 @@
-# MWC 0.19: user-mode threads on the worker cores
+# MWC 0.20: user-mode threads on the worker cores
 
 **Using MWC in a program:** see [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md).
 
@@ -129,6 +129,12 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.20: not a GPU wait inside another GPU wait
+- **Why:** Strada 0.0.0.131 on 0.19 (its compositor on a worker): GPU fence waits of 150–230 ms (0.5 ms on 0.18), and a hang of the whole machine at close. 0.19 served *every* forwarded SWI inside a core-0 thread's GPU wait, including another thread's blocking GPU wait. That inner wait can be for work the outer thread has still to do, so it waits until its timeout (or for ever, at close) while the outer thread can't move.
+- **0.20:** inside the marked UpCall 6, a forwarded V3DRender_Ioctl SYNCOBJ_WAIT or WAIT_BO with a timeout other than 0, or any RISC OS ('R') request, is left on the queue for the callback, which runs when core 0 is back in user mode. Busy checks (timeout 0) and everything else are still served inside. The check reads the request's structure in the task's slot, without a SWI. `*MWCInfo`: "GPU waits left for later N".
+- **MWCTest15:** inside a marked UpCall, SYNCOBJ_WAIT and WAIT_BO with timeouts weren't served (at most the one in progress); with timeout 0, 963 were. MWCTest13 and 14 pass. Output in `results/mwc-0.20/`.
+- No interface change (level 10).
 
 ## 0.19: forwarded SWIs served inside V3DRender's GPU waits
 - **Why:** while a core-0 thread waits in V3DRender's `plat_wait` (SVC, WFI), MWC couldn't serve the task's forwarded SWIs: they waited for the whole GPU wait (0 A.D. with `V3DM$GLSpin 0`: about 3 a frame at 1–10 ms, the GL thread's busy checks).
