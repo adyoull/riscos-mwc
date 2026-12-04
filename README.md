@@ -1,4 +1,4 @@
-# MWC 0.20: user-mode threads on the worker cores
+# MWC 0.21: user-mode threads on the worker cores
 
 **Using MWC in a program:** see [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md).
 
@@ -129,6 +129,13 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.21 (worker build 21): a GPU wait inside a GPU wait is tried with timeout 0 first
+- **Why:** 0.20 left *every* forwarded GPU wait with a timeout for the callback, including 0 A.D.'s GL thread's command-list waits, which are nearly always already done. The GL thread then stalled until core 0 was back in user mode, and 0 A.D. lost 2–4 frames a second (as on 0.18).
+- **0.21 (0 A.D.'s suggestion):** inside V3DRender's marked UpCall 6, such a wait (WAIT_BO or SYNCOBJ_WAIT) is first run with its timeout set to 0. If it's done (anything but -ETIME), that's its answer, served there, with the thread's own timeout put back in its structure. If not (-ETIME), the thread's registers are put back as they were and it goes back on the queue for the callback (once per serve). RISC OS ('R') requests are still left for later without trying. `*MWCInfo`: "(probed: done N, not done M)".
+- **Also fixed:** T_RTRY (0.15) and T_FWDT (0.16) had been put on top of T_NAME's last 12 bytes; they and the new T_PRBG now follow it (T_SIZE 528). So worker build 21.
+- **A Pi freeze on the way (12:38):** the first 0.21 build (without these two fixes, and without asking for a callback after putting a thread back) froze the Pi in MWCTest16; run again later it stopped BASIC with an instruction-fetch abort. The build here passes MWCTest16 in all three phases (signalled: 1,378 probes done, served inside; not signalled with a 3 cs deadline; not signalled with a deadline of now: 18 probes not done, put back, then served by the callback with -ETIME), and MWCTest11, 13 and 14.
+- No interface change (level 10).
 
 ## 0.20: not a GPU wait inside another GPU wait
 - **Why:** Strada 0.0.0.131 on 0.19 (its compositor on a worker): GPU fence waits of 150–230 ms (0.5 ms on 0.18), and a hang of the whole machine at close. 0.19 served *every* forwarded SWI inside a core-0 thread's GPU wait, including another thread's blocking GPU wait. That inner wait can be for work the outer thread has still to do, so it waits until its timeout (or for ever, at close) while the outer thread can't move.

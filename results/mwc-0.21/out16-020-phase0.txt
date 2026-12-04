@@ -1,0 +1,4 @@
+MWC version 21, interface level 10
+not signalled: probes done 0, not done 0; served inside 0
+  thread state 3, its waits 40, last result -62
+FAIL: GPU waits probed inside V3DRender's marked UpCall 6

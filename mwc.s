@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      20                @ test build number (worker image)
-        .equ VERSION,    20               @ 0.20
+        .equ BUILD,      21                @ test build number (worker image)
+        .equ VERSION,    21               @ 0.21
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -136,7 +136,14 @@
         .equ MW_SMP,     1600             @ (0.14) 8 x 16: pc, lr_usr (0 if not user mode), counter lo, SPSR
         .equ MW_NOBLK,   1792             @ (0.20) serving inside a GPU wait: leave GPU waits
         .equ MW_UPCSKIP, 1796             @ ... forwarded GPU waits left for later
-        .equ MW_SIZE,    1808
+        .equ MW_PRBON,   1800             @ (0.21) this serve is a probe (timeout 0)
+        .equ MW_PRBOK,   1804             @ ... isblk: the wait can be probed
+        .equ MW_PRBT,    1808             @ ... the request's own timeout (2 words)
+        .equ MW_PRBR,    1816             @ ... the thread's r0-r9 and PSR (11 words)
+        .equ MW_SRVGEN,  1860             @ serve calls (a probe once each)
+        .equ MW_PRBN,    1864             @ probes that found the wait done (served)
+        .equ MW_PRBD,    1868             @ ... that didn't (left for later)
+        .equ MW_SIZE,    1872
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -286,10 +293,11 @@
         .equ T_PTAG,     484    @ the creator's core-0 identity, as the client gave it (0: none)
         .equ T_BORNLO,   488    @ counter when it was made
         .equ T_BORNHI,   492
-        .equ T_RTRY,     496    @ (0.15) address of a translation fault retried after a refresh (0: none)
-        .equ T_FWDT,     500    @ (0.16) counter (low word) when the thread was sent to core 0
         .equ T_NAME,     496    @ 16 bytes, NUL-terminated
-        .equ T_SIZE,     512
+        .equ T_RTRY,     512    @ (0.15) address of a translation fault retried after a refresh (0: none)
+        .equ T_FWDT,     516    @ (0.16) counter (low word) when the thread was sent to core 0
+        .equ T_PRBG,     520    @ (0.21) MW_SRVGEN when its GPU wait was last probed
+        .equ T_SIZE,     528    @ (0.21: 512 before; 0.15-0.20 had T_RTRY/T_FWDT on top of T_NAME)
         .equ TMAGIC,     0x5443574D       @ "MWCT"
 
 @ ---- Task record (RMA): one per application space with threads
@@ -385,7 +393,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.20 (04 Dec 2026)"
+        .asciz  "MWC\t\t0.21 (04 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -2302,6 +2310,8 @@ addcb:  push    {r0-r3, lr}
 @ 150-230 ms waits, and a hang at close). Keeps r4-r12. No SWIs (IRQs may be
 @ off and the image lock held).
 isblk:  push    {r0-r3, lr}
+        mov     r0, #0
+        str     r0, [r11, #MW_PRBOK]
         ldr     r0, [r4, #T_SWI]
         bic     r0, r0, #0x20000
         movw    r1, #0xAFC3
@@ -2333,6 +2343,8 @@ isblk:  push    {r0-r3, lr}
         ldr     r3, [r1, #12]
         orrs    r2, r2, r3
         beq     8f                        @ timeout 0: a busy check, never blocks
+        mov     r0, #1                    @ (0.21) can be probed
+        str     r0, [r11, #MW_PRBOK]
 7:      movs    r0, #0                    @ Z set: could block
         pop     {r0-r3, pc}
 8:      movs    r0, #1                    @ Z clear
@@ -2405,6 +2417,7 @@ upc_h:  cmp     r0, #6
         b       1b
 8:      mov     r0, #0
         str     r0, [r11, #MW_INUPC]
+        bl      addcb                     @ (0.21) anything left: the callback
         msr     cpsr_c, r5
 9:      pop     {r0-r12, lr}
         mov     pc, lr
@@ -2421,6 +2434,9 @@ hub_cb: push    {r0-r12, lr}
 
 @ Run the SWIs of every thread of the task paged in now, one at a time.
 serve:  push    {r4-r10, lr}
+        ldr     r5, [r11, #MW_SRVGEN]     @ (0.21)
+        add     r5, r5, #1
+        str     r5, [r11, #MW_SRVGEN]
         mov     r5, #0                    @ anything served?
         mrrc    p15, 1, r0, r1, c14       @ (level 8) this callback starts now;
         str     r0, [r11, #MW_SRVST]      @ a new 10 ms window?
@@ -2457,7 +2473,17 @@ serve:  push    {r4-r10, lr}
         beq     31f
         bl      isblk
         bne     31f
-        ldr     r0, [r11, #MW_UPCSKIP]
+        ldr     r0, [r11, #MW_PRBOK]      @ (0.21) a WAIT_BO or SYNCOBJ_WAIT:
+        cmp     r0, #0                    @ try it with timeout 0 first, once
+        beq     32f                       @ in this serve
+        ldr     r0, [r4, #T_PRBG]
+        ldr     r1, [r11, #MW_SRVGEN]
+        cmp     r0, r1
+        beq     32f
+        mov     r0, #1
+        str     r0, [r11, #MW_PRBON]
+        b       31f
+32:     ldr     r0, [r11, #MW_UPCSKIP]
         add     r0, r0, #1
         str     r0, [r11, #MW_UPCSKIP]
         ldr     r4, [r4, #T_NEXT]
@@ -2482,7 +2508,28 @@ serve:  push    {r4-r10, lr}
         beq     20f
         mov     r0, #0
         str     r0, [r4, #T_RTRY]
-        push    {r4, r11}
+        ldr     r0, [r11, #MW_PRBON]      @ (0.21) a probe: keep the thread's
+        cmp     r0, #0                    @ registers and the timeout, and ask
+        beq     40f                       @ with timeout 0
+        add     r0, r4, #T_CTX
+        movw    r1, #MW_PRBR
+        add     r1, r11, r1
+        mov     r2, #10
+42:     ldr     r3, [r0], #4
+        str     r3, [r1], #4
+        subs    r2, r2, #1
+        bne     42b
+        ldr     r3, [r4, #T_CTX+64]
+        str     r3, [r1]
+        ldr     r0, [r4, #T_CTX+8]
+        ldr     r1, [r0, #8]
+        str     r1, [r11, #MW_PRBT]
+        ldr     r1, [r0, #12]
+        str     r1, [r11, #MW_PRBT+4]
+        mov     r1, #0
+        str     r1, [r0, #8]
+        str     r1, [r0, #12]
+40:     push    {r4, r11}
         add     r10, r4, #T_CTX
         ldm     r10, {r0-r9}
         swi     XOS_CallASWIR12
@@ -2494,7 +2541,60 @@ serve:  push    {r4-r10, lr}
         orrvs   r1, r1, #0x10000000       @ V, as the SWI returned
         str     r1, [r10, #64]
         pop     {r4, r11}
-        mrrc    p15, 1, r0, r1, c14       @ (0.16) how long core 0 ran it
+        ldr     r0, [r11, #MW_PRBON]      @ (0.21) after a probe: the timeout
+        cmp     r0, #0                    @ back; if it wasn't done (-ETIME),
+        beq     49f                       @ the thread back as it was, on the
+        mov     r0, #0                    @ queue for the callback
+        str     r0, [r11, #MW_PRBON]
+        ldr     r0, [r11, #MW_PRBR+8]
+        ldr     r1, [r11, #MW_PRBT]
+        str     r1, [r0, #8]
+        ldr     r1, [r11, #MW_PRBT+4]
+        str     r1, [r0, #12]
+        ldr     r0, [r4, #T_CTX]
+        cmn     r0, #62
+        bne     48f
+        ldr     r1, [r4, #T_FLAGS]
+        tst     r1, #1
+        bne     48f
+        movw    r0, #MW_PRBR
+        add     r0, r11, r0
+        add     r1, r4, #T_CTX
+        mov     r2, #10
+43:     ldr     r3, [r0], #4
+        str     r3, [r1], #4
+        subs    r2, r2, #1
+        bne     43b
+        ldr     r3, [r0]
+        str     r3, [r4, #T_CTX+64]
+        ldr     r0, [r11, #MW_SRVGEN]
+        str     r0, [r4, #T_PRBG]
+        ldr     r0, [r11, #MW_PRBD]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_PRBD]
+        mov     r0, #0
+        str     r0, [r11, #MW_SERVING]
+        ldr     r10, [r11, #MW_SC]
+        mrs     r8, cpsr
+        cpsid   i
+        WCALL   IMG_LOCK
+        mov     r0, #6
+        str     r0, [r4, #T_STATE]
+        mov     r0, #0
+        str     r0, [r4, #T_NEXT]
+        ldr     r2, [r10, #SC_FWDTAIL]
+        cmp     r2, #0
+        streq   r4, [r10, #SC_FWDHEAD]
+        strne   r4, [r2, #T_NEXT]
+        str     r4, [r10, #SC_FWDTAIL]
+        WCALL   IMG_UNLOCK
+        msr     cpsr_c, r8
+        bl      addcb                     @ (served when core 0 is back in user mode)
+        b       1b
+48:     ldr     r0, [r11, #MW_PRBN]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_PRBN]
+49:     mrrc    p15, 1, r0, r1, c14       @ (0.16) how long core 0 ran it
         ldr     r1, [r11, #MW_SVT0]
         sub     r0, r0, r1
         bl      ticks_us
@@ -3720,7 +3820,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.20: "
+        PS      "MWC 0.21: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -3847,6 +3947,13 @@ cmd_info:
         PS      ", GPU waits left for later "
         ldr     r0, [r11, #MW_UPCSKIP]
         bl      pdec
+        PS      " (probed: done "
+        ldr     r0, [r11, #MW_PRBN]
+        bl      pdec
+        PS      ", not done "
+        ldr     r0, [r11, #MW_PRBD]
+        bl      pdec
+        PS      ")"
         ldr     r0, [r11, #MW_UPCV]
         cmp     r0, #0
         bne     7f
