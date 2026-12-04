@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      22                @ test build number (worker image)
+        .equ BUILD,      24                @ test build number (worker image)
         .equ VERSION,    25               @ 0.25
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -4732,10 +4732,10 @@ cmd_wdog:
         dsb
         sev
         swi     XOS_ReadMonotonicTime
-        add     r7, r0, #50
+        add     r7, r0, #200              @ (drawing takes ~0.5 s)
 41:     ldr     r1, [r11, #MW_WDFIRED]
-        cmp     r1, #0
-        bne     42f
+        cmp     r1, #2                    @ drawn
+        beq     42f
         swi     XOS_ReadMonotonicTime
         cmp     r0, r7
         blo     41b
@@ -6130,7 +6130,7 @@ wd_check:
         bne     9f
         ldr     r0, [r11, #MW_WDFORCE]
         cmp     r0, #0
-        movne   r5, #0
+        mvnne   r5, #0                    @ (a test: MW_WDSIL -1)
         bne     5f
         ldr     r1, [r11, #MW_SMPTK]
         ldr     r2, [r11, #MW_WDSEEN]
@@ -6156,6 +6156,9 @@ wd_check:
         dmb
         str     r5, [r11, #MW_WDSIL]
         bl      wd_draw
+        mov     r0, #2                    @ drawn
+        dmb
+        str     r0, [r11, #MW_WDFIRED]
 9:      pop     {r0-r11, pc}
 
 @ Draw the record (r11 = MW). Lines of text built in MW_WDBUF.
@@ -6172,9 +6175,9 @@ wd_draw:
         mov     r9, r8
         adrl    r0, wds_title
         bl      wd_put
-        ldr     r0, [r11, #MW_WDFORCE]
-        cmp     r0, #0
-        adrlne  r0, wds_test
+        ldr     r0, [r11, #MW_WDSIL]
+        cmn     r0, #1
+        adrleq  r0, wds_test
         bne     1f
         adrl    r0, wds_stop
         bl      wd_put
