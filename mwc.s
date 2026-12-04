@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      21                @ test build number (worker image)
-        .equ VERSION,    24               @ 0.24
+        .equ BUILD,      22                @ test build number (worker image)
+        .equ VERSION,    25               @ 0.25
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -25,6 +25,7 @@
         .equ XOS_SetVarVal,     0x20024
         .equ XOS_SWINumberFromString, 0x20039
         .equ XOS_ReadMonotonicTime, 0x20042
+        .equ XOS_ReadVduVariables, 0x20031
         .equ XOS_ClaimDeviceVector, 0x2004B
         .equ XOS_ReleaseDeviceVector, 0x2004C
         .equ XOS_AddCallBack,   0x20054
@@ -148,7 +149,22 @@
         .equ MW_SKIPT,   1888             @ (0.24) left for later: a GPU close (BO, sync object, sync file, file)
         .equ MW_INLOGN,  1892             @ ... SWIs served inside GPU waits, logged
         .equ MW_INLOG,   1896             @ ... the last 8: SWI, r1 (8 x 8 bytes)
-        .equ MW_SIZE,    1984
+        .equ MW_WDFIRED, 1984             @ (0.25) the watchdog: 1 once it has drawn its record
+        .equ MW_WDFORCE, 1988             @ ... *MWCWatchdog test: draw now
+        .equ MW_WDSEEN,  1992             @ ... MW_SMPTK when a worker last saw it move
+        .equ MW_WDT0,    1996             @ ... counter (low word) then
+        .equ MW_WDLIM,   2000             @ ... counter ticks of silence before it fires
+        .equ MW_WDSCR,   2004             @ ... the screen: start, line length, log2 bpp, width, height
+        .equ MW_WDLL,    2008
+        .equ MW_WDBPP,   2012
+        .equ MW_WDW,     2016
+        .equ MW_WDH,     2020
+        .equ MW_WDPCI,   2024             @ ... core 0's interrupted pc and PSR at its last 4 ticks
+        .equ MW_WDPC,    2028             @ (4 x 8)
+        .equ MW_WDON,    2060
+        .equ MW_WDSIL,   2064             @ ... how long core 0 had been silent (ticks)
+        .equ MW_WDBUF,   2068             @ ... a line of text (160 bytes)
+        .equ MW_SIZE,    2240
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -259,6 +275,7 @@
         .equ D2_RUNSTHI, 188
         .equ D2_BUSYLO,  192              @ time spent running threads (counter ticks)
         .equ D2_BUSYHI,  196
+        .equ D2_WDMW,    200              @ (0.25) the MW whose watchdog is on (0: off)
         .equ D2_SIZE,    256
         .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
 
@@ -398,7 +415,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.24 (04 Dec 2026)"
+        .asciz  "MWC\t\t0.25 (04 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -442,7 +459,18 @@ mod_cmds:
         .word   0x00010001
         .word   syn_kill - mod_base
         .word   help_kill - mod_base
+        .asciz  "MWCWatchdog"
+        .balign 4
+        .word   cmd_wdog - mod_base
+        .word   0x00020000
+        .word   syn_wdog - mod_base
+        .word   help_wdog - mod_base
         .word   0
+help_wdog:
+        .asciz  "*MWCWatchdog on has a worker core watch core 0. If core 0's ticker stops for the given time (default 2 s: interrupts dead, as in a hard lock), the worker writes a record straight onto the screen: where core 0 was at its last ticks, the SWI MWC was serving, the last served inside GPU waits. Photograph it before restarting. *MWCWatchdog test draws the record now. Off by default.\r"
+syn_wdog:
+        .asciz  "Syntax: *MWCWatchdog [on [<seconds>] | off | test]"
+        .balign 4
 help_info:
         .asciz  "*MWCInfo shows MWC's worker cores, tasks and threads.\r"
 syn_info:
@@ -1405,7 +1433,8 @@ mod_final:
         beq     1f                        @ r12 point into this module and its
         adrl    r0, e_inuse               @ record, so it would crash at its exit
         b       8f
-1:      ldr     r10, [r11, #MW_SC]
+1:      bl      wd_off                    @ (0.25) before the workers' blocks go
+        ldr     r10, [r11, #MW_SC]
         cmp     r10, #0
         beq     5f
         mov     r0, #0
@@ -3918,7 +3947,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.24: "
+        PS      "MWC 0.25: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -4514,6 +4543,28 @@ smp_tick:
         ldr     r0, [r12, #MW_SMPTK]
         add     r0, r0, #1
         str     r0, [r12, #MW_SMPTK]
+        ldr     r0, [r12, #MW_WDON]       @ (0.25) the watchdog's record: where
+        cmp     r0, #0                    @ core 0 was at each of its last ticks
+        beq     29f
+        ldr     r4, [r12, #MW_IRQTOP]
+        mvn     r1, #0
+        mvn     r2, #0
+        cmp     r4, #0
+        beq     28f
+        mrs     r0, sp_irq
+        cmp     r0, r4
+        bhs     28f
+        ldr     r1, [r4, #-4]
+        ldr     r2, [r4, #-12]
+28:     ldr     r0, [r12, #MW_WDPCI]
+        and     r3, r0, #3
+        add     r0, r0, #1
+        str     r0, [r12, #MW_WDPCI]
+        add     r3, r12, r3, lsl #3
+        add     r3, r3, #MW_WDPC-1024
+        add     r3, r3, #1024
+        stmia   r3, {r1, r2}
+29:
         ldr     r4, [r12, #MW_IRQTOP]     @ (0.16b) a forwarded SWI waiting
         cmp     r4, #0                    @ over 1 ms: where is core 0?
         beq     19f
@@ -4624,6 +4675,160 @@ cmd_kill:
 cmd_err:
         SETV
         pop     {r7-r11, pc}
+
+@ (0.25) *MWCWatchdog [on [<s>] | off | test]
+cmd_wdog:
+        push    {r7-r11, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        adrleq  r0, e_noinit
+        beq     cmd_err
+        cmp     r1, #0
+        beq     5f
+        ldrb    r1, [r0]
+        orr     r1, r1, #0x20
+        cmp     r1, #'t'
+        beq     4f
+        ldrb    r1, [r0, #1]
+        orr     r1, r1, #0x20
+        cmp     r1, #'f'                  @ "off"
+        beq     3f
+        mov     r7, #2                    @ "on [<s>]"
+        add     r1, r0, #2
+6:      ldrb    r2, [r1]
+        cmp     r2, #' '
+        addeq   r1, r1, #1
+        beq     6b
+        cmp     r2, #'0'
+        blo     7f
+        cmp     r2, #'9'
+        bhi     7f
+        mov     r0, #10
+        swi     XOS_ReadUnsigned
+        movvc   r7, r2
+        cmp     r7, #1
+        movlo   r7, #1
+        cmp     r7, #60
+        movhi   r7, #60
+7:      bl      wd_on
+        PS      "MWC watchdog on: a worker draws a record on the screen if core 0's ticker stops for "
+        mov     r0, r7
+        bl      pdec
+        PS      " s"
+        bl      pnl
+        b       8f
+3:      bl      wd_off
+        PS      "MWC watchdog off"
+        bl      pnl
+        b       8f
+4:      ldr     r0, [r11, #MW_WDON]       @ test: draw now (turning it on first)
+        cmp     r0, #0
+        moveq   r7, #2
+        bleq    wd_on
+        mov     r0, #0
+        str     r0, [r11, #MW_WDFIRED]
+        mov     r0, #1
+        str     r0, [r11, #MW_WDFORCE]
+        dsb
+        sev
+        swi     XOS_ReadMonotonicTime
+        add     r7, r0, #50
+41:     ldr     r1, [r11, #MW_WDFIRED]
+        cmp     r1, #0
+        bne     42f
+        swi     XOS_ReadMonotonicTime
+        cmp     r0, r7
+        blo     41b
+42:     mov     r0, #0
+        str     r0, [r11, #MW_WDFORCE]
+        ldr     r7, [r11, #MW_WDFIRED]
+        str     r0, [r11, #MW_WDFIRED]    @ (armed again)
+        PS      "MWC watchdog test: "
+        cmp     r7, #0
+        bne     43f
+        PS      "no worker drew the record (are the workers running?)"
+        b       44f
+43:     PS      "the record is on the screen (a redraw clears it); the watchdog is on"
+44:     bl      pnl
+        b       8f
+5:      PS      "MWC watchdog "
+        ldr     r0, [r11, #MW_WDON]
+        cmp     r0, #0
+        bne     51f
+        PS      "off"
+        b       52f
+51:     PS      "on, limit "
+        ldr     r0, [r11, #MW_WDLIM]
+        ldr     r1, [r11, #MW_FREQ]
+        udiv    r0, r0, r1
+        bl      pdec
+        PS      " s"
+        ldr     r0, [r11, #MW_WDFIRED]
+        cmp     r0, #0
+        beq     52f
+        PS      "; it has fired"
+52:     bl      pnl
+8:      CLRV
+        pop     {r7-r11, pc}
+
+@ (0.25) Watchdog on, limit r7 seconds: note the screen, arm, tell the workers.
+wd_on:  push    {r0-r6, lr}
+        sub     sp, sp, #48
+        adr     r0, wd_vars
+        mov     r1, sp
+        swi     XOS_ReadVduVariables
+        ldmvcia sp, {r0-r4}
+        movvs   r0, #0
+        str     r0, [r11, #MW_WDSCR]
+        str     r1, [r11, #MW_WDLL]
+        str     r2, [r11, #MW_WDBPP]
+        add     r3, r3, #1
+        add     r4, r4, #1
+        str     r3, [r11, #MW_WDW]
+        str     r4, [r11, #MW_WDH]
+        add     sp, sp, #48
+        ldr     r0, [r11, #MW_FREQ]
+        mul     r0, r7, r0
+        str     r0, [r11, #MW_WDLIM]
+        ldr     r0, [r11, #MW_SMPTK]
+        str     r0, [r11, #MW_WDSEEN]
+        mrrc    p15, 1, r0, r1, c14
+        str     r0, [r11, #MW_WDT0]
+        mov     r0, #0
+        str     r0, [r11, #MW_WDFIRED]
+        mov     r0, #1
+        str     r0, [r11, #MW_WDON]
+        mov     r0, r11
+        bl      wd_tell
+        pop     {r0-r6, pc}
+wd_vars: .word  148, 6, 9, 11, 12, -1     @ ScreenStart, LineLength, Log2BPP, XWindLimit, YWindLimit
+
+@ (0.25) Watchdog off (also at finalisation).
+wd_off: push    {r0, lr}
+        mov     r0, #0
+        str     r0, [r11, #MW_WDON]
+        bl      wd_tell
+        pop     {r0, pc}
+
+@ r0 -> each worker's D2_WDMW, then wake them.
+wd_tell:
+        push    {r1-r4, lr}
+        ldr     r1, [r11, #MW_WB]
+        cmp     r1, #0
+        beq     9f
+        ldr     r2, [r11, #MW_NW]
+        mov     r3, #1
+1:      cmp     r3, r2
+        bhi     8f
+        add     r4, r1, #WH_D2
+        ldr     r4, [r4, r3, lsl #2]
+        cmp     r4, #0
+        strne   r0, [r4, #D2_WDMW]
+        add     r3, r3, #1
+        b       1b
+8:      dsb
+        sev
+9:      pop     {r1-r4, pc}
 
 @ =========================================================================
 @ The worker image: copied into the worker block, run by the worker cores
@@ -4770,7 +4975,8 @@ sched_idle:
         bl      pop
         cmp     r0, #0
         bne     run
-3:      ldr     r1, [r12, #D2_WFES]
+3:      bl      wd_check                  @ (0.25)
+        ldr     r1, [r12, #D2_WFES]
         add     r1, r1, #1
         str     r1, [r12, #D2_WFES]
         wfe
@@ -5864,6 +6070,7 @@ tick:   mov     r1, #0
         ldr     r1, [r12, #D2_TICKS]
         add     r1, r1, #1
         str     r1, [r12, #D2_TICKS]
+        bl      wd_check                  @ (0.25)
         ldr     r3, [r12, #D2_CUR]
         cmp     r3, #0
         bne     1f
@@ -5899,6 +6106,388 @@ fault:  mrc     p15, 0, r12, c13, c0, 4
         sev
 2:      wfe
         b       2b
+
+@ (0.25) The watchdog, on a worker (r12 = D2). Keeps every register. With
+@ D2_WDMW set: the generic timer's event stream wakes idle workers (about
+@ every 1.2 ms), and if core 0's ticker (MW_SMPTK, every 2 cs) hasn't moved
+@ for MW_WDLIM, one worker draws the record on the screen, once.
+wd_check:
+        push    {r0-r11, lr}
+        ldr     r11, [r12, #D2_WDMW]
+        mrc     p15, 0, r0, c14, c1, 0    @ CNTKCTL: event stream on while on
+        bic     r1, r0, #0xFC
+        cmp     r11, #0
+        orrne   r1, r1, #0xF4             @ EVNTI 15, EVNTEN
+        cmp     r1, r0
+        mcrne   p15, 0, r1, c14, c1, 0
+        cmp     r11, #0
+        beq     9f
+        ldr     r0, [r11, #MW_WDON]
+        cmp     r0, #0
+        beq     9f
+        ldr     r0, [r11, #MW_WDFIRED]
+        cmp     r0, #0
+        bne     9f
+        ldr     r0, [r11, #MW_WDFORCE]
+        cmp     r0, #0
+        movne   r5, #0
+        bne     5f
+        ldr     r1, [r11, #MW_SMPTK]
+        ldr     r2, [r11, #MW_WDSEEN]
+        mrrc    p15, 1, r3, r4, c14
+        cmp     r1, r2
+        beq     1f
+        str     r1, [r11, #MW_WDSEEN]
+        str     r3, [r11, #MW_WDT0]
+        b       9f
+1:      ldr     r5, [r11, #MW_WDT0]
+        sub     r5, r3, r5
+        ldr     r6, [r11, #MW_WDLIM]
+        cmp     r5, r6
+        blo     9f
+5:      add     r0, r11, #MW_WDFIRED
+6:      ldrex   r1, [r0]
+        cmp     r1, #0
+        bne     9f
+        mov     r1, #1
+        strex   r2, r1, [r0]
+        cmp     r2, #0
+        bne     6b
+        dmb
+        str     r5, [r11, #MW_WDSIL]
+        bl      wd_draw
+9:      pop     {r0-r11, pc}
+
+@ Draw the record (r11 = MW). Lines of text built in MW_WDBUF.
+wd_draw:
+        push    {r0-r10, lr}
+        ldr     r0, [r11, #MW_WDBPP]
+        cmp     r0, #5
+        cmpne   r0, #4
+        bne     99f
+        mov     r10, #0                   @ the row
+        @ line 0
+        add     r8, r11, #0x800           @ MW_WDBUF
+        add     r8, r8, #MW_WDBUF-0x800
+        mov     r9, r8
+        adrl    r0, wds_title
+        bl      wd_put
+        ldr     r0, [r11, #MW_WDFORCE]
+        cmp     r0, #0
+        adrlne  r0, wds_test
+        bne     1f
+        adrl    r0, wds_stop
+        bl      wd_put
+        ldr     r0, [r11, #MW_WDSIL]
+        ldr     r1, [r11, #MW_FREQ]
+        mov     r2, #1000
+        udiv    r1, r1, r2
+        udiv    r0, r0, r1
+        bl      wd_dec
+        adrl    r0, wds_ms
+1:      bl      wd_put
+        bl      wd_line
+        @ line 1: core 0's pcs at its last 4 ticks, newest first
+        mov     r9, r8
+        adrl    r0, wds_pcs
+        bl      wd_put
+        ldr     r4, [r11, #MW_WDPCI]
+        mov     r5, #4
+2:      sub     r4, r4, #1
+        and     r1, r4, #3
+        add     r1, r11, r1, lsl #3
+        add     r1, r1, #MW_WDPC-1024
+        add     r1, r1, #1024
+        ldr     r0, [r1]
+        bl      wd_hex
+        mov     r0, #'/'
+        strb    r0, [r9], #1
+        ldr     r0, [r1, #4]
+        and     r0, r0, #0xFF
+        bl      wd_hex2
+        mov     r0, #' '
+        strb    r0, [r9], #1
+        subs    r5, r5, #1
+        bne     2b
+        bl      wd_line
+        @ line 2: what MWC was serving
+        mov     r9, r8
+        adrl    r0, wds_serv
+        bl      wd_put
+        ldr     r4, [r11, #MW_SERVING]
+        mov     r0, r4
+        bl      wd_hex
+        cmp     r4, #0
+        beq     3f
+        adrl    r0, wds_swi
+        bl      wd_put
+        ldr     r0, [r4, #T_SWI]
+        bl      wd_hex
+        adrl    r0, wds_r1
+        bl      wd_put
+        ldr     r0, [r4, #T_CTX+4]
+        bl      wd_hex
+3:      adrl    r0, wds_inup
+        bl      wd_put
+        ldr     r0, [r11, #MW_INUPC]
+        bl      wd_hex2
+        adrl    r0, wds_cbp
+        bl      wd_put
+        ldr     r0, [r11, #MW_CBPEND]
+        bl      wd_hex2
+        adrl    r0, wds_def
+        bl      wd_put
+        ldr     r0, [r11, #MW_DEFER]
+        bl      wd_hex2
+        bl      wd_line
+        @ line 3: the task and the scheduler lock
+        mov     r9, r8
+        adrl    r0, wds_hold
+        bl      wd_put
+        ldr     r0, [r11, #MW_HOLD]
+        bl      wd_hex
+        adrl    r0, wds_lock
+        bl      wd_put
+        ldr     r4, [r11, #MW_SC]
+        ldr     r0, [r4, #SC_LOCK]
+        bl      wd_hex
+        adrl    r0, wds_fwd
+        bl      wd_put
+        ldr     r0, [r4, #SC_FWDHEAD]
+        bl      wd_hex
+        bl      wd_line
+        @ lines 4 and 5: the last 8 served inside GPU waits, newest first
+        ldr     r4, [r11, #MW_INLOGN]
+        mov     r6, #2
+4:      mov     r9, r8
+        adrl    r0, wds_in
+        bl      wd_put
+        mov     r5, #4
+41:     sub     r4, r4, #1
+        and     r1, r4, #7
+        add     r1, r11, r1, lsl #3
+        add     r1, r1, #MW_INLOG-1024
+        add     r1, r1, #1024
+        ldr     r0, [r1]
+        bl      wd_hex
+        mov     r0, #'/'
+        strb    r0, [r9], #1
+        ldr     r0, [r1, #4]
+        bl      wd_hex
+        mov     r0, #' '
+        strb    r0, [r9], #1
+        subs    r5, r5, #1
+        bne     41b
+        bl      wd_line
+        subs    r6, r6, #1
+        bne     4b
+        dsb
+99:     pop     {r0-r10, pc}
+
+@ Append the NUL-terminated string r0 at r9.
+wd_put: push    {r1, lr}
+1:      ldrb    r1, [r0], #1
+        cmp     r1, #0
+        strneb  r1, [r9], #1
+        bne     1b
+        pop     {r1, pc}
+@ Append r0 as 8 hex digits (wd_hex) or 2 (wd_hex2) at r9.
+wd_hex: push    {r1-r3, lr}
+        mov     r2, #28
+        b       1f
+wd_hex2:
+        push    {r1-r3, lr}
+        mov     r2, #4
+1:      mov     r1, r0, lsr r2
+        and     r1, r1, #15
+        cmp     r1, #10
+        addlo   r1, r1, #'0'
+        addhs   r1, r1, #'A'-10
+        strb    r1, [r9], #1
+        subs    r2, r2, #4
+        bpl     1b
+        pop     {r1-r3, pc}
+@ Append r0 in decimal at r9.
+wd_dec: push    {r0-r4, lr}
+        mov     r3, #0
+        mov     r4, #10
+1:      udiv    r1, r0, r4
+        mls     r2, r1, r4, r0
+        add     r2, r2, #'0'
+        push    {r2}
+        add     r3, r3, #1
+        movs    r0, r1
+        bne     1b
+2:      pop     {r2}
+        strb    r2, [r9], #1
+        subs    r3, r3, #1
+        bne     2b
+        pop     {r0-r4, pc}
+
+@ Draw the text r8..r9 as row r10 (then r10 += 1), white on dark red, at
+@ twice the font's size: 16 x 24 pixels a character, from (8, 8).
+@ r11 = MW. Registers: r12 the row's first screen line, r7 line length,
+@ r6 log2 bpp, r5 the character's x, r4 the text, r3 colours.
+wd_line:
+        push    {r0-r12, lr}
+        mov     r0, #0
+        strb    r0, [r9]
+        ldr     r12, [r11, #MW_WDSCR]
+        ldr     r7, [r11, #MW_WDLL]
+        ldr     r6, [r11, #MW_WDBPP]
+        mov     r0, #24
+        mul     r0, r10, r0
+        add     r0, r0, #8                @ y of the row
+        ldr     r1, [r11, #MW_WDH]
+        add     r2, r0, #24
+        cmp     r2, r1
+        bhi     10f
+        mla     r12, r0, r7, r12          @ the row's first line
+        mov     r5, #8                    @ x in pixels
+        mov     r4, r8
+1:      ldrb    r0, [r4], #1
+        cmp     r0, #0
+        beq     9f
+        ldr     r2, [r11, #MW_WDW]
+        add     r1, r5, #16
+        cmp     r1, r2
+        bhi     9f
+        bl      wd_glyph                  @ r0 -> the glyph's 12 rows
+        mov     r1, #0                    @ screen line in the row, 0-23
+2:      ldrb    r2, [r0, r1, lsr #1]      @ the glyph row's bits
+        mla     r9, r1, r7, r12
+        cmp     r6, #5
+        addeq   r9, r9, r5, lsl #2
+        addne   r9, r9, r5, lsl #1
+        mov     lr, #0x80                 @ glyph column bit
+3:      tst     r2, lr
+        beq     4f
+        cmp     r6, #5
+        ldreq   r3, wd_white
+        ldrne   r3, wd_white16
+        b       5f
+4:      cmp     r6, #5
+        ldreq   r3, wd_red
+        ldrne   r3, wd_red16
+5:      streq   r3, [r9], #4              @ 32 bpp: 2 pixels
+        streq   r3, [r9], #4
+        strne   r3, [r9], #4              @ 16 bpp: 2 pixels in one word
+        movs    lr, lr, lsr #1
+        bne     3b
+        add     r1, r1, #1
+        cmp     r1, #24
+        blo     2b
+        add     r5, r5, #16
+        b       1b
+9:      mov     r1, #0                    @ clean what was drawn to memory, in
+        cmp     r6, #5                    @ case the screen is cached here
+        moveq   r3, r5, lsl #2
+        movne   r3, r5, lsl #1
+        moveq   r2, #8*4
+        movne   r2, #8*2
+11:     mla     r0, r1, r7, r12
+        add     r4, r0, r3                @ the line's end
+        add     r0, r0, r2
+        bic     r0, r0, #63
+12:     mcr     p15, 0, r0, c7, c10, 1    @ DCCMVAC
+        add     r0, r0, #64
+        cmp     r0, r4
+        blo     12b
+        add     r1, r1, #1
+        cmp     r1, #24
+        blo     11b
+        dsb
+10:     pop     {r0-r12, lr}
+        add     r10, r10, #1
+        mov     pc, lr
+
+@ r0 = a character -> r0 = its glyph (unknown: space).
+wd_glyph:
+        push    {r1-r3, lr}
+        cmp     r0, #'a'
+        subhs   r0, r0, #0x20
+        adrl    r1, wd_chars
+        mov     r2, #0
+1:      ldrb    r3, [r1, r2]
+        cmp     r3, #0
+        moveq   r2, #36                   @ (space)
+        beq     2f
+        cmp     r3, r0
+        addne   r2, r2, #1
+        bne     1b
+2:      adrl    r0, wd_font
+        mov     r1, #12
+        mla     r0, r2, r1, r0
+        pop     {r1-r3, pc}
+
+wd_white:   .word 0x00FFFFFF
+wd_red:     .word 0x00000080
+wd_white16: .word 0x7FFF7FFF
+wd_red16:   .word 0x00100010
+wds_title:  .asciz "MWC WATCHDOG: "
+wds_test:   .asciz "TEST (NOT A HANG)"
+wds_stop:   .asciz "CORE 0 STOPPED: NO TICK FOR "
+wds_ms:     .asciz " MS"
+wds_pcs:    .asciz "CORE 0 PC/MODE, LAST TICKS: "
+wds_serv:   .asciz "SERVING "
+wds_swi:    .asciz " SWI "
+wds_r1:     .asciz " R1 "
+wds_inup:   .asciz "  IN GPU WAIT "
+wds_cbp:    .asciz " CB "
+wds_def:    .asciz " DEFER "
+wds_hold:   .asciz "CORE 0 TASK "
+wds_lock:   .asciz "  SCHED LOCK "
+wds_fwd:    .asciz "  FWD QUEUE "
+wds_in:     .asciz "INSIDE GPU WAITS: "
+wd_chars:   .asciz "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ :/&.-(),"
+            .balign 4
+wd_font:   @ 8x12, one byte a row (bit 7 = left), for: 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ :/&.-(),
+        .byte   0x00, 0x00, 0x38, 0x6C, 0x4C, 0x4C, 0x7C, 0x4C, 0x6C, 0x38, 0x00, 0x00   @ '0'
+        .byte   0x00, 0x00, 0x70, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x7C, 0x00, 0x00   @ '1'
+        .byte   0x00, 0x00, 0x78, 0x0C, 0x0C, 0x08, 0x18, 0x30, 0x60, 0x7C, 0x00, 0x00   @ '2'
+        .byte   0x00, 0x00, 0x78, 0x0C, 0x0C, 0x38, 0x0C, 0x0C, 0x0C, 0x78, 0x00, 0x00   @ '3'
+        .byte   0x00, 0x00, 0x18, 0x18, 0x38, 0x68, 0x48, 0xFC, 0x08, 0x08, 0x00, 0x00   @ '4'
+        .byte   0x00, 0x00, 0x78, 0x40, 0x40, 0x78, 0x0C, 0x0C, 0x0C, 0x78, 0x00, 0x00   @ '5'
+        .byte   0x00, 0x00, 0x3C, 0x60, 0x40, 0x78, 0x6C, 0x4C, 0x6C, 0x38, 0x00, 0x00   @ '6'
+        .byte   0x00, 0x00, 0x7C, 0x0C, 0x18, 0x18, 0x18, 0x30, 0x30, 0x20, 0x00, 0x00   @ '7'
+        .byte   0x00, 0x00, 0x38, 0x6C, 0x6C, 0x38, 0x6C, 0x4C, 0x6C, 0x38, 0x00, 0x00   @ '8'
+        .byte   0x00, 0x00, 0x78, 0x4C, 0x4C, 0x4C, 0x7C, 0x0C, 0x08, 0x78, 0x00, 0x00   @ '9'
+        .byte   0x00, 0x00, 0x30, 0x38, 0x38, 0x68, 0x6C, 0x7C, 0x4C, 0xC4, 0x00, 0x00   @ 'A'
+        .byte   0x00, 0x00, 0x78, 0x4C, 0x4C, 0x78, 0x4C, 0x44, 0x4C, 0x78, 0x00, 0x00   @ 'B'
+        .byte   0x00, 0x00, 0x38, 0x64, 0x60, 0x60, 0x60, 0x60, 0x64, 0x38, 0x00, 0x00   @ 'C'
+        .byte   0x00, 0x00, 0x78, 0x4C, 0x4C, 0x4C, 0x4C, 0x4C, 0x4C, 0x78, 0x00, 0x00   @ 'D'
+        .byte   0x00, 0x00, 0x7C, 0x60, 0x60, 0x7C, 0x60, 0x60, 0x60, 0x7C, 0x00, 0x00   @ 'E'
+        .byte   0x00, 0x00, 0x7C, 0x60, 0x60, 0x7C, 0x60, 0x60, 0x60, 0x60, 0x00, 0x00   @ 'F'
+        .byte   0x00, 0x00, 0x38, 0x64, 0x60, 0x40, 0x4C, 0x64, 0x64, 0x3C, 0x00, 0x00   @ 'G'
+        .byte   0x00, 0x00, 0x4C, 0x4C, 0x4C, 0x7C, 0x4C, 0x4C, 0x4C, 0x4C, 0x00, 0x00   @ 'H'
+        .byte   0x00, 0x00, 0x7C, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x7C, 0x00, 0x00   @ 'I'
+        .byte   0x00, 0x00, 0x38, 0x08, 0x08, 0x08, 0x08, 0x08, 0x18, 0x78, 0x00, 0x00   @ 'J'
+        .byte   0x00, 0x00, 0x4C, 0x58, 0x78, 0x70, 0x78, 0x58, 0x4C, 0x4C, 0x00, 0x00   @ 'K'
+        .byte   0x00, 0x00, 0x60, 0x60, 0x60, 0x60, 0x60, 0x60, 0x60, 0x7C, 0x00, 0x00   @ 'L'
+        .byte   0x00, 0x00, 0xEC, 0xEC, 0xFC, 0xFC, 0xF4, 0xC4, 0xC4, 0xC4, 0x00, 0x00   @ 'M'
+        .byte   0x00, 0x00, 0x64, 0x64, 0x64, 0x74, 0x5C, 0x5C, 0x4C, 0x4C, 0x00, 0x00   @ 'N'
+        .byte   0x00, 0x00, 0x38, 0x6C, 0x4C, 0xCC, 0xCC, 0x4C, 0x6C, 0x38, 0x00, 0x00   @ 'O'
+        .byte   0x00, 0x00, 0x78, 0x6C, 0x6C, 0x6C, 0x78, 0x60, 0x60, 0x60, 0x00, 0x00   @ 'P'
+        .byte   0x00, 0x00, 0x38, 0x6C, 0x4C, 0xCC, 0xCC, 0x4C, 0x6C, 0x38, 0x08, 0x00   @ 'Q'
+        .byte   0x00, 0x00, 0x78, 0x4C, 0x4C, 0x4C, 0x78, 0x58, 0x4C, 0x44, 0x00, 0x00   @ 'R'
+        .byte   0x00, 0x00, 0x38, 0x60, 0x60, 0x70, 0x3C, 0x0C, 0x4C, 0x78, 0x00, 0x00   @ 'S'
+        .byte   0x00, 0x00, 0xFC, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x00, 0x00   @ 'T'
+        .byte   0x00, 0x00, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0x4C, 0x6C, 0x78, 0x00, 0x00   @ 'U'
+        .byte   0x00, 0x00, 0xC4, 0x4C, 0x4C, 0x6C, 0x68, 0x38, 0x38, 0x38, 0x00, 0x00   @ 'V'
+        .byte   0x00, 0x00, 0xC6, 0xC6, 0xF4, 0xF4, 0xFC, 0x6C, 0x6C, 0x6C, 0x00, 0x00   @ 'W'
+        .byte   0x00, 0x00, 0xCC, 0x6C, 0x38, 0x30, 0x38, 0x38, 0x6C, 0xCC, 0x00, 0x00   @ 'X'
+        .byte   0x00, 0x00, 0xC4, 0x6C, 0x68, 0x38, 0x30, 0x30, 0x30, 0x30, 0x00, 0x00   @ 'Y'
+        .byte   0x00, 0x00, 0x7C, 0x0C, 0x18, 0x18, 0x30, 0x60, 0x60, 0x7C, 0x00, 0x00   @ 'Z'
+        .byte   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00   @ ' '
+        .byte   0x00, 0x00, 0x00, 0x00, 0x30, 0x30, 0x00, 0x00, 0x30, 0x30, 0x00, 0x00   @ ':'
+        .byte   0x00, 0x00, 0x04, 0x08, 0x08, 0x10, 0x10, 0x30, 0x20, 0x60, 0x40, 0x00   @ '/'
+        .byte   0x00, 0x00, 0x38, 0x68, 0x60, 0x70, 0xF6, 0xDC, 0xCC, 0x7C, 0x00, 0x00   @ '&'
+        .byte   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x30, 0x30, 0x00, 0x00   @ '.'
+        .byte   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x38, 0x38, 0x00, 0x00, 0x00, 0x00   @ '-'
+        .byte   0x00, 0x18, 0x10, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x10, 0x18, 0x00   @ '('
+        .byte   0x00, 0x20, 0x30, 0x10, 0x10, 0x18, 0x18, 0x10, 0x10, 0x30, 0x20, 0x00   @ ')'
+        .byte   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x30, 0x30, 0x30, 0x20   @ ','
+        .balign 4
         .balign 64
 wk_end:
 

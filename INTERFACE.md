@@ -348,6 +348,22 @@ From 0.17, `MWC_Core0Wait` doesn't sleep while a forwarded SWI's callback is pen
 ## Serving inside V3DRender's GPU waits (MWC 0.19)
 No interface change. MWC is on UpCallV: at V3DRender's marked `OS_UpCall 6` (r2 = &52443356, V3DRender 0.56+) it serves the paged-in task's forwarded SWIs until the poll word is set or 2 cs pass, then passes the UpCall on unclaimed. A module that wants the same can make `OS_UpCall 6` with that mark only if it's safe for the task's own SWIs (its own included) to run at that point. From 0.20 a forwarded GPU wait that could block (V3DRender_Ioctl SYNCOBJ_WAIT or WAIT_BO with a timeout, or any RISC OS 'R' request) isn't served there: it waits for core 0's return to user mode. From 0.21 such a SYNCOBJ_WAIT or WAIT_BO is first tried there with its timeout set to 0 (then put back in its structure): if it's done, it's answered there; only if not (-ETIME) does it wait for the callback. From 0.23 the structure may be anywhere the task can read and write (not only the WimpSlot), and of the 'R' requests only the sync-file wait (with a timeout) and RESERVE are left for later. From 0.24 closes (GEM_CLOSE, SYNCOBJ_DESTROY, the sync-file close) and RISC3D/V3DRender SWIs other than the ioctl are never served there either.
 
+## The core-0 watchdog (MWC 0.25)
+No interface change. The `*MWCWatchdog [on [<seconds>] | off | test]` command is for hard locks. These are locks where core 0's interrupts stop and Ctrl+Break doesn't work.
+
+With `on`, the worker cores watch core 0's ticker. MWC's OS_CallEvery word moves every 2 cs while interrupts run. If the word doesn't move for the given time (default 2 s, 1–60), one worker writes a record straight into the screen memory, as white text on dark red at the top left. The screen stays up in a lock, so the record can be photographed. It is drawn once per `on`.
+
+The record has these lines:
+- how long core 0 has been stopped;
+- core 0's interrupted pc and mode at its last 4 ticks, newest first;
+- what MWC was serving: the handle, the SWI and r1, whether it was inside a GPU wait, a pending callback, and a deferral;
+- the Wimp task core 0 was last given to, the scheduler lock and the forwarded-SWI queue;
+- the last 8 SWIs served inside GPU waits, as SWI/r1, newest first.
+
+`test` draws the record now, and turns the watchdog on if it was off. Use it to check the screen setup. `off` stops it, and so does RMKill or RMLoad of MWC. Without arguments, the command says whether the watchdog is on.
+
+The screen's address and format are read at `on`, so do `on` again after a mode change. Only 16 and 32 bits per pixel are drawn. While the watchdog is on, idle workers wake about every 1.2 ms (the generic timer's event stream) to look. It is off by default.
+
 ## Thread states and fault kinds
 States:
 - 0 queued
