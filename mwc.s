@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      24                @ test build number (worker image)
-        .equ VERSION,    25               @ 0.25
+        .equ BUILD,      25                @ test build number (worker image)
+        .equ VERSION,    26               @ 0.26
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -164,6 +164,9 @@
         .equ MW_WDON,    2060
         .equ MW_WDSIL,   2064             @ ... how long core 0 had been silent (ticks)
         .equ MW_WDBUF,   2068             @ ... a line of text (160 bytes)
+        .equ MW_WDLAST,  2228             @ (0.26) when the record was last drawn
+        .equ MW_WDGAP,   2232             @ ... the longest gap between a worker's looks
+        .equ MW_WDY,     2236             @ ... y of the copy being drawn
         .equ MW_SIZE,    2240
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
@@ -276,6 +279,7 @@
         .equ D2_BUSYLO,  192              @ time spent running threads (counter ticks)
         .equ D2_BUSYHI,  196
         .equ D2_WDMW,    200              @ (0.25) the MW whose watchdog is on (0: off)
+        .equ D2_WDLC,    204              @ (0.26) when this worker last looked
         .equ D2_SIZE,    256
         .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
 
@@ -415,7 +419,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.25 (04 Dec 2026)"
+        .asciz  "MWC\t\t0.26 (04 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -3947,7 +3951,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.25: "
+        PS      "MWC 0.26: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -6114,55 +6118,85 @@ fault:  mrc     p15, 0, r12, c13, c0, 4
 wd_check:
         push    {r0-r11, lr}
         ldr     r11, [r12, #D2_WDMW]
-        mrc     p15, 0, r0, c14, c1, 0    @ CNTKCTL: event stream on while on
-        bic     r1, r0, #0xFC
-        cmp     r11, #0
-        orrne   r1, r1, #0xF4             @ EVNTI 15, EVNTEN
-        cmp     r1, r0
-        mcrne   p15, 0, r1, c14, c1, 0
         cmp     r11, #0
         beq     9f
         ldr     r0, [r11, #MW_WDON]
         cmp     r0, #0
         beq     9f
-        ldr     r0, [r11, #MW_WDFIRED]
+        mrrc    p15, 1, r3, r4, c14
+        ldr     r0, [r12, #D2_WDLC]       @ (0.26) the longest gap between looks
+        str     r3, [r12, #D2_WDLC]
         cmp     r0, #0
-        bne     9f
-        ldr     r0, [r11, #MW_WDFORCE]
+        beq     2f
+        sub     r0, r3, r0
+        ldr     r1, [r11, #MW_WDGAP]
+        cmp     r0, r1
+        strhi   r0, [r11, #MW_WDGAP]
+2:      ldr     r0, [r11, #MW_WDFORCE]
         cmp     r0, #0
         mvnne   r5, #0                    @ (a test: MW_WDSIL -1)
         bne     5f
         ldr     r1, [r11, #MW_SMPTK]
         ldr     r2, [r11, #MW_WDSEEN]
-        mrrc    p15, 1, r3, r4, c14
         cmp     r1, r2
         beq     1f
         str     r1, [r11, #MW_WDSEEN]
         str     r3, [r11, #MW_WDT0]
         b       9f
 1:      ldr     r5, [r11, #MW_WDT0]
+        dmb                               @ (0.26) read the counter after WDT0:
+        mrrc    p15, 1, r3, r4, c14       @ another worker may have just set it
         sub     r5, r3, r5
         ldr     r6, [r11, #MW_WDLIM]
         cmp     r5, r6
         blo     9f
-5:      add     r0, r11, #MW_WDFIRED
-6:      ldrex   r1, [r0]
-        cmp     r1, #0
-        bne     9f
+        ldr     r0, [r11, #MW_WDFIRED]    @ (0.26) drawn already: again each
+        cmp     r0, #2                    @ second while core 0 stays stopped
+        bne     5f                        @ (a window may have covered it)
+        ldr     r0, [r11, #MW_WDLAST]
+        sub     r0, r3, r0
+        ldr     r1, [r11, #MW_FREQ]
+        cmp     r0, r1
+        blo     9f
+        mov     r7, #2
+        b       6f
+5:      mov     r7, #0
+6:      add     r0, r11, #MW_WDFIRED
+7:      ldrex   r1, [r0]
+        cmp     r1, r7
+        bne     8f
         mov     r1, #1
         strex   r2, r1, [r0]
         cmp     r2, #0
-        bne     6b
+        bne     7b
         dmb
         str     r5, [r11, #MW_WDSIL]
         bl      wd_draw
+        mrrc    p15, 1, r3, r4, c14
+        str     r3, [r11, #MW_WDLAST]
         mov     r0, #2                    @ drawn
         dmb
         str     r0, [r11, #MW_WDFIRED]
+        b       9f
+8:      clrex
 9:      pop     {r0-r11, pc}
 
-@ Draw the record (r11 = MW). Lines of text built in MW_WDBUF.
+@ (0.26) Two copies: at the top and near the bottom (a GPU plane over part
+@ of the screen hides what's under it).
 wd_draw:
+        push    {r0, r1, lr}
+        mov     r0, #8
+        str     r0, [r11, #MW_WDY]
+        bl      wd_draw1
+        ldr     r0, [r11, #MW_WDH]
+        sub     r0, r0, #7*24+96
+        cmp     r0, #7*24+16
+        strge   r0, [r11, #MW_WDY]
+        blge    wd_draw1
+        pop     {r0, r1, pc}
+
+@ Draw the record (r11 = MW) at y MW_WDY. Lines of text built in MW_WDBUF.
+wd_draw1:
         push    {r0-r10, lr}
         ldr     r0, [r11, #MW_WDBPP]
         cmp     r0, #5
@@ -6178,7 +6212,7 @@ wd_draw:
         ldr     r0, [r11, #MW_WDSIL]
         cmn     r0, #1
         adrleq  r0, wds_test
-        bne     1f
+        beq     1f
         adrl    r0, wds_stop
         bl      wd_put
         ldr     r0, [r11, #MW_WDSIL]
@@ -6284,6 +6318,48 @@ wd_draw:
         bl      wd_line
         subs    r6, r6, #1
         bne     4b
+        @ (0.26) line 6: each worker's thread, and how long since it looked
+        mov     r9, r8
+        adrl    r0, wds_wk
+        bl      wd_put
+        mrrc    p15, 1, r6, r7, c14
+        ldr     r7, [r11, #MW_FREQ]
+        mov     r0, #1000
+        udiv    r7, r7, r0                @ ticks a ms
+        mov     r5, #1
+5:      ldr     r0, [r11, #MW_NW]
+        cmp     r5, r0
+        bhi     6f
+        ldr     r4, [r11, #MW_WB]
+        add     r4, r4, #WH_D2
+        ldr     r4, [r4, r5, lsl #2]
+        mov     r0, #'C'
+        strb    r0, [r9], #1
+        add     r0, r5, #'0'
+        strb    r0, [r9], #1
+        mov     r0, #' '
+        strb    r0, [r9], #1
+        ldr     r0, [r4, #D2_CUR]
+        bl      wd_hex
+        mov     r0, #'/'
+        strb    r0, [r9], #1
+        ldr     r0, [r4, #D2_WDLC]
+        sub     r0, r6, r0
+        udiv    r0, r0, r7
+        bl      wd_dec
+        mov     r0, #' '
+        strb    r0, [r9], #1
+        strb    r0, [r9], #1
+        add     r5, r5, #1
+        b       5b
+6:      adrl    r0, wds_gap
+        bl      wd_put
+        ldr     r0, [r11, #MW_WDGAP]
+        udiv    r0, r0, r7
+        bl      wd_dec
+        adrl    r0, wds_ms
+        bl      wd_put
+        bl      wd_line
         dsb
 99:     pop     {r0-r10, pc}
 
@@ -6340,7 +6416,8 @@ wd_line:
         ldr     r6, [r11, #MW_WDBPP]
         mov     r0, #24
         mul     r0, r10, r0
-        add     r0, r0, #8                @ y of the row
+        ldr     r1, [r11, #MW_WDY]
+        add     r0, r0, r1                @ y of the row
         ldr     r1, [r11, #MW_WDH]
         add     r2, r0, #24
         cmp     r2, r1
@@ -6442,6 +6519,8 @@ wds_hold:   .asciz "CORE 0 TASK "
 wds_lock:   .asciz "  SCHED LOCK "
 wds_fwd:    .asciz "  FWD QUEUE "
 wds_in:     .asciz "INSIDE GPU WAITS: "
+wds_wk:     .asciz "WORKERS THREAD/MS SINCE LOOK: "
+wds_gap:    .asciz "LONGEST GAP "
 wd_chars:   .asciz "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ :/&.-(),"
             .balign 4
 wd_font:   @ 8x12, one byte a row (bit 7 = left), for: 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ :/&.-(),

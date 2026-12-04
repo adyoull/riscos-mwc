@@ -362,7 +362,7 @@ The record has these lines:
 
 `test` draws the record now, and turns the watchdog on if it was off. Use it to check the screen setup. `off` stops it, and so does RMKill or RMLoad of MWC. Without arguments, the command says whether the watchdog is on.
 
-The screen's address and format are read at `on`, so do `on` again after a mode change. Only 16 and 32 bits per pixel are drawn. While the watchdog is on, idle workers wake about every 1.2 ms (the generic timer's event stream) to look. It is off by default.
+The screen's address and format are read at `on`, so do `on` again after a mode change. Only 16 and 32 bits per pixel are drawn. From 0.26 the record is drawn twice, at the top of the screen and near the bottom, and is redrawn every second while core 0 stays stopped. A 7th line shows each worker's thread and how long since that worker last looked. 0.25 could fire falsely: a race between workers gave a negative time, shown as 79536 ms. While the watchdog is on, idle workers wake about every 1.2 ms (the generic timer's event stream) to look. It is off by default.
 
 ## Thread states and fault kinds
 States:
