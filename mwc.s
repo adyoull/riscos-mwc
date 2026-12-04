@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      28                @ test build number (worker image)
-        .equ VERSION,    28               @ 0.28
+        .equ BUILD,      29                @ test build number (worker image)
+        .equ VERSION,    29               @ 0.29
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -429,7 +429,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.28 (04 Dec 2026)"
+        .asciz  "MWC\t\t0.29 (04 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -4128,7 +4128,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.28: "
+        PS      "MWC 0.29: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -6372,8 +6372,11 @@ wd_check:
         b       9f
 1:      ldr     r5, [r11, #MW_WDT0]
         dmb                               @ (0.26) read the counter after WDT0:
-        mrrc    p15, 1, r3, r4, c14       @ another worker may have just set it
+        isb                               @ (0.29) and really after: a counter
+        mrrc    p15, 1, r3, r4, c14       @ read isn't ordered by DMB alone
         sub     r5, r3, r5
+        cmp     r5, #0                    @ (0.29) behind another core's reading
+        blt     9f                        @ (by a tick): not a stop
         ldr     r6, [r11, #MW_WDLIM]
         cmp     r5, r6
         blo     9f
