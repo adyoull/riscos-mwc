@@ -1,4 +1,4 @@
-# MWC 0.21: user-mode threads on the worker cores
+# MWC 0.23: user-mode threads on the worker cores
 
 **Using MWC in a program:** see [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md).
 
@@ -129,6 +129,16 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.23: GPU checks from anywhere in the task's memory are served inside a GPU wait
+- **Why:** on 0.20 and 0.21, 0 A.D.'s GL thread's GPU checks (riscos-mesa always sends them with timeout 0) were still left for later, about 6 a frame, and 0.21's probe never ran. `isblk` only read a request's structure if it lay inside the WimpSlot; the GL thread's lives on its stack, which UnixLib puts in a dynamic area. So every request "could block".
+- **0.23:** the structure is read wherever the task can read and write it now, checked by the MMU itself (ATS1CUW on its first and last byte: no SWI, no abort). Timeout 0 is served inside; a timeout is probed (0.21); unreadable ones are left for later and counted.
+- **RISC OS ('R') requests:** only R&00 (the sync-file wait, unless its timeout_ms is 0) and R&05 (RESERVE) are left for later; the rest (the sync-file close the GL thread makes per job, PRESENT, ...) never wait, and are served inside.
+- `*MWCInfo`: "GPU waits left for later N (sync-file waits A, not readable B; probed: done C, not done D)".
+- **MWCTest16** now has a fourth case, the request's structure in a dynamic area: 1,751 probed and served inside. All four cases pass; MWCTest11, 13 and 14 pass.
+
+## 0.22: the Wimp task of a task whose threads came first
+- !Cores showed a worker running "(not a Wimp task)" for 0 A.D.: its first threads were made before it called Wimp_Initialise, when Wimp_ReadSysInfo 5 gives 0, and MWC kept that. 0.22 fills the task's Wimp handle in when it serves the task, if it's still 0. That also lets Service_WimpCloseDown end such a task's threads. MWCTest17 (a thread made before Wimp_Initialise): *MWCInfo names the Wimp task.
 
 ## 0.21 (worker build 21): a GPU wait inside a GPU wait is tried with timeout 0 first
 - **Why:** 0.20 left *every* forwarded GPU wait with a timeout for the callback, including 0 A.D.'s GL thread's command-list waits, which are nearly always already done. The GL thread then stalled until core 0 was back in user mode, and 0 A.D. lost 2–4 frames a second (as on 0.18).

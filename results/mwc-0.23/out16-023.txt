@@ -1,0 +1,10 @@
+MWC version 23, interface level 10
+not signalled (deadline +3 cs): probes done 0, not done 0; served inside 0
+  thread state 3, its waits 40, last result -62
+signalled: probes done 1831, not done 0; served inside 3662
+  thread state 3, its waits 1836, last result 0
+not signalled (deadline +0 cs): probes done 0, not done 19; served inside 1
+  thread state 3, its waits 445, last result -62
+signalled, structure in a dynamic area: probes done 1751, not done 0; served inside 3502
+  thread state 3, its waits 2476, last result 0
+pass: GPU waits probed inside V3DRender's marked UpCall 6

@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      21                @ test build number (worker image)
-        .equ VERSION,    21               @ 0.21
+        .equ VERSION,    23               @ 0.23
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -143,7 +143,9 @@
         .equ MW_SRVGEN,  1860             @ serve calls (a probe once each)
         .equ MW_PRBN,    1864             @ probes that found the wait done (served)
         .equ MW_PRBD,    1868             @ ... that didn't (left for later)
-        .equ MW_SIZE,    1872
+        .equ MW_SKIPR,   1872             @ (0.23) left for later: a sync-file wait or RESERVE
+        .equ MW_SKIPA,   1876             @ ... its structure not readable and writable now
+        .equ MW_SIZE,    1888
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -393,7 +395,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.21 (04 Dec 2026)"
+        .asciz  "MWC\t\t0.23 (04 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -2303,6 +2305,30 @@ addcb:  push    {r0-r3, lr}
 9:      pop     {r0-r3, pc}
 
 @ The callback (SVC mode, r12 = MW).
+@ (0.22) The task paged in now: if its record has no Wimp task handle yet
+@ (its first thread was made before it called Wimp_Initialise, as UnixLib's
+@ and SpiderMonkey's threads are in 0 A.D.), read it now. !Cores showed
+@ such a task's threads as "(not a Wimp task)". Keeps every register.
+fill_wimp:
+        push    {r0-r3, lr}
+        bl      cur_id
+        cmp     r0, #0
+        beq     9f
+        bl      find_task
+        cmp     r0, #0
+        beq     9f
+        ldr     r1, [r0, #TK_WIMP]
+        cmp     r1, #0
+        bne     9f
+        mov     r3, r0
+        mov     r0, #5
+        swi     XWimp_ReadSysInfo
+        bvs     9f
+        cmp     r0, #0
+        strne   r0, [r3, #TK_WIMP]
+9:      CLRV
+        pop     {r0-r3, pc}
+
 @ (0.20) Is thread r4's forwarded SWI a GPU wait that could block: V3DRender's
 @ ioctl (&5AFC3) with WAIT_BO or SYNCOBJ_WAIT and a timeout other than 0, or
 @ any RISC OS ('R') request? Then Z set. Served inside another thread's GPU
@@ -2320,9 +2346,24 @@ isblk:  push    {r0-r3, lr}
         bne     8f
         ldr     r0, [r4, #T_CTX+4]        @ the request
         and     r1, r0, #0xFF00
-        cmp     r1, #0x5200               @ 'R': RISC OS requests (the sync-file
-        beq     7f                        @ wait among them)
-        movw    r1, #0xFFFF
+        cmp     r1, #0x5200               @ 'R': RISC OS requests. (0.23) Only
+        bne     2f                        @ two can wait: R&00, the sync-file
+        ands    r1, r0, #0xFF             @ wait (timeout_ms at +4, 0 = a poll),
+        beq     1f                        @ and R&05, RESERVE. The rest (the
+        cmp     r1, #5                    @ sync-file close the GL thread makes
+        bne     8f                        @ per job, PRESENT, ...) never wait
+        b       6f
+1:      ldr     r1, [r4, #T_CTX+8]
+        bl      okmem
+        bne     5f
+        ldr     r2, [r1, #4]
+        cmp     r2, #0
+        beq     8f
+6:      ldr     r0, [r11, #MW_SKIPR]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_SKIPR]
+        b       7f
+2:      movw    r1, #0xFFFF
         and     r2, r0, r1
         movw    r1, #0x6441               @ DRM_IOCTL_V3D_WAIT_BO
         cmp     r2, r1
@@ -2330,25 +2371,45 @@ isblk:  push    {r0-r3, lr}
         cmpne   r2, r1
         bne     8f
         ldr     r1, [r4, #T_CTX+8]        @ its structure: timeout at +8 (64 bits)
-        tst     r1, #3
-        bne     7f
-        cmp     r1, #0x8000
-        blo     7f
-        ldr     r2, [r4, #T_TASK]
-        ldr     r2, [r2, #TK_LIMIT]
-        add     r3, r1, #16
-        cmp     r3, r2
-        bhi     7f                        @ (not in the slot: say it could block)
+        bl      okmem                     @ (0.23: wherever the task has it, a
+        bne     5f                        @ dynamic area or a thread's stack)
         ldr     r2, [r1, #8]
         ldr     r3, [r1, #12]
         orrs    r2, r2, r3
         beq     8f                        @ timeout 0: a busy check, never blocks
         mov     r0, #1                    @ (0.21) can be probed
         str     r0, [r11, #MW_PRBOK]
+        b       7f
+5:      ldr     r0, [r11, #MW_SKIPA]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_SKIPA]
 7:      movs    r0, #0                    @ Z set: could block
         pop     {r0-r3, pc}
 8:      movs    r0, #1                    @ Z clear
         pop     {r0-r3, pc}
+
+@ (0.23) Can user mode read and write the 16 bytes at r1 with the tables in
+@ use now (the task paged in)? The MMU's own check (ATS1CUW, both ends), so
+@ no SWI and no abort: fine with IRQs off and the image lock held. Z set if
+@ so. Keeps r1-r12.
+okmem:  push    {r1-r3, lr}
+        tst     r1, #3
+        bne     8f
+        mrs     r3, cpsr
+        cpsid   i                         @ (PAR is this core's, one at a time)
+        mcr     p15, 0, r1, c7, c8, 3     @ ATS1CUW
+        isb
+        mrc     p15, 0, r2, c7, c4, 0     @ PAR: bit 0 = would fault
+        add     r1, r1, #15
+        mcr     p15, 0, r1, c7, c8, 3
+        isb
+        mrc     p15, 0, r0, c7, c4, 0
+        msr     cpsr_c, r3
+        orr     r0, r0, r2
+        tst     r0, #1
+        pop     {r1-r3, pc}
+8:      movs    r0, #1                    @ (Z clear)
+        pop     {r1-r3, pc}
 
 @ (0.19) UpCallV. V3DRender (0.56+) makes OS_UpCall 6 (r1 = its poll word,
 @ r2 = "V3DR") as a program's GPU wait is about to block in its SWI: a point
@@ -2449,6 +2510,7 @@ serve:  push    {r4-r10, lr}
         strhs   r0, [r11, #MW_WINST]
         movhs   r1, #0
         strhs   r1, [r11, #MW_WINUSE]
+        bl      fill_wimp                 @ (0.22)
         bl      overbudget                @ already used up: pause at once
         bhs     8f
 1:      ldr     r10, [r11, #MW_SC]
@@ -3820,7 +3882,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.21: "
+        PS      "MWC 0.23: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -3947,7 +4009,13 @@ cmd_info:
         PS      ", GPU waits left for later "
         ldr     r0, [r11, #MW_UPCSKIP]
         bl      pdec
-        PS      " (probed: done "
+        PS      " (sync-file waits "
+        ldr     r0, [r11, #MW_SKIPR]
+        bl      pdec
+        PS      ", not readable "
+        ldr     r0, [r11, #MW_SKIPA]
+        bl      pdec
+        PS      "; probed: done "
         ldr     r0, [r11, #MW_PRBN]
         bl      pdec
         PS      ", not done "
