@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      25                @ test build number (worker image)
+        .equ BUILD,      26                @ test build number (worker image)
         .equ VERSION,    26               @ 0.26
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -6344,9 +6344,14 @@ wd_draw1:
         mov     r0, #'/'
         strb    r0, [r9], #1
         ldr     r0, [r4, #D2_WDLC]
+        cmp     r0, #0                    @ (not looked yet)
+        moveq   r0, #'-'
+        strbeq  r0, [r9], #1
+        beq     7f
         sub     r0, r6, r0
         udiv    r0, r0, r7
         bl      wd_dec
+7:
         mov     r0, #' '
         strb    r0, [r9], #1
         strb    r0, [r9], #1
