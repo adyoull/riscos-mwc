@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      21                @ test build number (worker image)
-        .equ VERSION,    23               @ 0.23
+        .equ VERSION,    24               @ 0.24
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -145,7 +145,10 @@
         .equ MW_PRBD,    1868             @ ... that didn't (left for later)
         .equ MW_SKIPR,   1872             @ (0.23) left for later: a sync-file wait or RESERVE
         .equ MW_SKIPA,   1876             @ ... its structure not readable and writable now
-        .equ MW_SIZE,    1888
+        .equ MW_SKIPT,   1888             @ (0.24) left for later: a GPU close (BO, sync object, sync file, file)
+        .equ MW_INLOGN,  1892             @ ... SWIs served inside GPU waits, logged
+        .equ MW_INLOG,   1896             @ ... the last 8: SWI, r1 (8 x 8 bytes)
+        .equ MW_SIZE,    1984
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -395,7 +398,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.23 (04 Dec 2026)"
+        .asciz  "MWC\t\t0.24 (04 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -2340,13 +2343,28 @@ isblk:  push    {r0-r3, lr}
         str     r0, [r11, #MW_PRBOK]
         ldr     r0, [r4, #T_SWI]
         bic     r0, r0, #0x20000
+        movw    r1, #0xAF80               @ (0.24) RISC3D's and V3DRender's
+        movt    r1, #0x0005               @ SWIs other than the ioctl (Open,
+        sub     r2, r0, r1                @ Close, Reset...): never inside
+        cmp     r2, #0x80                 @ another thread's GPU wait
+        bhs     8f
         movw    r1, #0xAFC3
         movt    r1, #0x0005
         cmp     r0, r1
-        bne     8f
+        bne     4f
         ldr     r0, [r4, #T_CTX+4]        @ the request
+        movw    r1, #0xFFFF               @ (0.24) closes: GEM_CLOSE (&09),
+        and     r2, r0, r1                @ SYNCOBJ_DESTROY (&C0), the sync-
+        movw    r1, #0x6409               @ file close (R&01). The outer wait
+        cmp     r2, r1                    @ may be on what they free (Strada's
+        movw    r1, #0x64C0               @ hang at close, 0.19 and 0.23)
+        cmpne   r2, r1
+        movw    r1, #0x5201
+        cmpne   r2, r1
+        beq     4f
         and     r1, r0, #0xFF00
         cmp     r1, #0x5200               @ 'R': RISC OS requests. (0.23) Only
+        @ (R&01, the close, is taken above)
         bne     2f                        @ two can wait: R&00, the sync-file
         ands    r1, r0, #0xFF             @ wait (timeout_ms at +4, 0 = a poll),
         beq     1f                        @ and R&05, RESERVE. The rest (the
@@ -2383,6 +2401,10 @@ isblk:  push    {r0-r3, lr}
 5:      ldr     r0, [r11, #MW_SKIPA]
         add     r0, r0, #1
         str     r0, [r11, #MW_SKIPA]
+        b       7f
+4:      ldr     r0, [r11, #MW_SKIPT]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_SKIPT]
 7:      movs    r0, #0                    @ Z set: could block
         pop     {r0-r3, pc}
 8:      movs    r0, #1                    @ Z clear
@@ -2550,7 +2572,21 @@ serve:  push    {r4-r10, lr}
         str     r0, [r11, #MW_UPCSKIP]
         ldr     r4, [r4, #T_NEXT]
         b       2b
-31:     mov     r0, r4
+31:     ldr     r0, [r11, #MW_NOBLK]      @ (0.24) log what's served inside
+        cmp     r0, #0                    @ a GPU wait: SWI and r1
+        beq     33f
+        ldr     r0, [r11, #MW_INLOGN]
+        and     r1, r0, #7
+        add     r0, r0, #1
+        str     r0, [r11, #MW_INLOGN]
+        add     r1, r11, r1, lsl #3
+        add     r1, r1, #MW_INLOG-1024
+        add     r1, r1, #1024
+        ldr     r0, [r4, #T_SWI]
+        str     r0, [r1]
+        ldr     r0, [r4, #T_CTX+4]
+        str     r0, [r1, #4]
+33:     mov     r0, r4
         WCALL   IMG_UFWD
         mov     r0, #7
         str     r0, [r4, #T_STATE]
@@ -3882,7 +3918,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.23: "
+        PS      "MWC 0.24: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -4009,7 +4045,10 @@ cmd_info:
         PS      ", GPU waits left for later "
         ldr     r0, [r11, #MW_UPCSKIP]
         bl      pdec
-        PS      " (sync-file waits "
+        PS      " (GPU closes "
+        ldr     r0, [r11, #MW_SKIPT]
+        bl      pdec
+        PS      ", sync-file waits "
         ldr     r0, [r11, #MW_SKIPR]
         bl      pdec
         PS      ", not readable "
@@ -4032,7 +4071,28 @@ cmd_info:
         bne     6f
         PS      " (no Wimp filter)"
 6:      bl      pnl
-        PS      "  waits for core 0: "        @ (0.16)
+        ldr     r5, [r11, #MW_INLOGN]     @ (0.24) the last SWIs served inside
+        cmp     r5, #0                    @ GPU waits (SWI/r1), newest first
+        beq     69f
+        PS      "  served inside GPU waits, the last:"
+        mov     r6, #8
+        cmp     r5, #8
+        movlo   r6, r5
+68:     sub     r5, r5, #1
+        and     r0, r5, #7
+        add     r7, r11, r0, lsl #3
+        add     r7, r7, #MW_INLOG-1024
+        add     r7, r7, #1024
+        PS      " &"
+        ldr     r0, [r7]
+        bl      phex
+        PS      "/&"
+        ldr     r0, [r7, #4]
+        bl      phex
+        subs    r6, r6, #1
+        bne     68b
+        bl      pnl
+69:     PS      "  waits for core 0: "        @ (0.16)
         ldr     r0, [r11, #MW_LATN]
         bl      pdec
         PS      ", average "

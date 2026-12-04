@@ -1,0 +1,6 @@
+MWC version 24, interface level 10
+request &40086409: served inside the UpCall 1
+request &C00864C0: served inside the UpCall 1
+request &40105201: served inside the UpCall 1
+MWCInfo: V3DRender GPU waits 5, SWIs served inside them 0, GPU waits left for later 27 (GPU cl
+pass: GPU closes not served inside a GPU wait

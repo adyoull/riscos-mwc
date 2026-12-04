@@ -1,4 +1,4 @@
-# MWC 0.23: user-mode threads on the worker cores
+# MWC 0.24: user-mode threads on the worker cores
 
 **Using MWC in a program:** see [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md).
 
@@ -129,6 +129,12 @@ Each worker stamps the counter when it starts a thread (`D2_RUNST`), and adds th
   - an MWC card: threads, SWIs sent to core 0, and futex sleeps and wakes.
 - **Threads tab:** a tree like `top`'s forest view. Under each task come its core-0 parents (the tags the client gave), then their aux threads, each with the threads it made nested below. The columns are handle, core, state, CPU, time, moves, and a bar showing how its time split across the cores.
 - **No flicker:** each frame is drawn into a sprite off the screen, then copied to the window in one go.  Tested on the Pi 4 with `T2load` (`MWCTest2 load`: two writers for 8 s, then three): the bars went 100/100/0 and then 100/100/100, the task showed 200% and then 300%, and the totals matched.
+
+## 0.24: no GPU close inside another thread's GPU wait
+- **Why:** Strada's close hard-locked the Pi on 0.19 and 0.23 (not even Ctrl+Break), and was clean on 0.20. The difference is what's served inside a core-0 thread's GPU wait. 0.23 serves everything there but waits that could block; 0.20 (by accident) left nearly all GPU requests for later. At a program's exit, a worker thread (Strada's compositor) closes its buffers and sync objects; served inside the main thread's wait, a close can free what that wait is on.
+- **0.24:** inside a marked UpCall 6, never: V3DRender_Ioctl GEM_CLOSE, SYNCOBJ_DESTROY, R&01 (the sync-file close), nor any RISC3D/V3DRender SWI but the ioctl (Open, Close, Reset...). They're left for the callback, when core 0 is back in user mode. Waits are as in 0.23.
+- `*MWCInfo`: "GPU closes N" among "left for later", and a line with the last 8 SWIs served inside GPU waits (SWI/r1), to see what was served if something goes wrong.
+- **Not proved to be the cause** (a hard lock leaves nothing to read); it's the class of request that 0.20 kept out and 0.19/0.23 let in. **MWCTest18:** GEM_CLOSE, SYNCOBJ_DESTROY and R&01 from a worker aren't served inside a marked UpCall. MWCTest14 and 16 pass.
 
 ## 0.23: GPU checks from anywhere in the task's memory are served inside a GPU wait
 - **Why:** on 0.20 and 0.21, 0 A.D.'s GL thread's GPU checks (riscos-mesa always sends them with timeout 0) were still left for later, about 6 a frame, and 0.21's probe never ran. `isblk` only read a request's structure if it lay inside the WimpSlot; the GL thread's lives on its stack, which UnixLib puts in a dynamic area. So every request "could block".
