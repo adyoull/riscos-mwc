@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      32                @ test build number (worker image)
-        .equ VERSION,    33               @ 0.33
+        .equ VERSION,    34               @ 0.34
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
@@ -433,7 +433,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.33 (05 Dec 2026)"
+        .asciz  "MWC\t\t0.34 (05 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -3439,7 +3439,9 @@ swi_info:
         ldr     r3, [r11, #MW_ALO]
         ldr     r4, [r11, #MW_AHI]
         ldr     r5, [r11, #MW_ACS]
-        mov     r6, #MAXLIVE              @ (level 11) the most live threads, all tasks
+        mov     r6, #0                    @ the thread-pointer register: 0 = TPIDRURO
+                                          @ (0.33 put the thread limit here by mistake;
+                                          @ level 11 itself now means 255 live threads)
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
         mov     r8, #11                   @ interface level
@@ -4216,7 +4218,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.33: "
+        PS      "MWC 0.34: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "

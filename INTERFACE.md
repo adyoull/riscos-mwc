@@ -370,7 +370,7 @@ No interface change.
 - **Freed tables:** when a task ends, idle workers still using its private page table are moved back to the OS's table before the table is freed.
 
 ## Level 11: up to 255 live threads; idle workers sleep (MWC 0.33)
-- **`MWC_Info` r6** = the most live threads there can be, across all tasks: 255 from 0.33. Before level 11 r6 was 0 and the limit was 63. `MWC_ThreadCreate` fails with "MWC: too many threads" beyond it.
+- **Level 11 means up to 255 live threads** across all tasks (63 before). `MWC_ThreadCreate` fails with "MWC: too many threads" beyond it. (0.33 returned the limit in `MWC_Info` r6 by mistake, which broke UnixLib: r6 is the thread-pointer register field and is 0 again from 0.34.)
 - **No interface change otherwise.** Idle worker cores no longer wake every 1.2 ms on the timer's event stream unless a futex deadline is pending or the watchdog is on. They sleep until there's work (a SEV). Futex deadlines are kept as before (test19: 100 ms waits end after 100-101 ms).
 
 ## Thread states and fault kinds
