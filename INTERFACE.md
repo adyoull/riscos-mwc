@@ -1,4 +1,4 @@
-# MWC interface, level 10 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; levels 2 (MWC 0.03), 3 (0.04), 4 (0.05), 5 (0.06), 6 (0.08) and 7 (0.09, 2 Dec) added since)
+# MWC interface, level 11 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; levels 2 (MWC 0.03), 3 (0.04), 4 (0.05), 5 (0.06), 6 (0.08) and 7 (0.09, 2 Dec) added since)
 
 The contract between MWC and its clients (UnixLib first). Level 1 was
 implemented by MWC 0.02 (worker build 7). Level 2 adds `MWC_ReadStats` and
@@ -368,6 +368,10 @@ The screen's address and format are read at `on`, so do `on` again after a mode 
 No interface change.
 - **`*MWCProbe [on | off | auto]`** (off by default; `auto`: on while V3DRender 0.59 or later is loaded. 0.31 made auto the default, but with V3DRender 0.59 it broke test16's unsignalled waits, so 0.32 is off by default again). When on, at each 2 cs tick a worker's forwarded V3DRender WAIT_BO or SYNCOBJ_WAIT is called once with timeout 0, whatever task is paged in, if all the memory it touches is at or above &20000000 (never the application slot). If the wait is done, the thread is answered at once; otherwise it waits for its task's turn as before. Needs V3DRender 0.59 if the program imports memory from its application slot.
 - **Freed tables:** when a task ends, idle workers still using its private page table are moved back to the OS's table before the table is freed.
+
+## Level 11: up to 255 live threads; idle workers sleep (MWC 0.33)
+- **`MWC_Info` r6** = the most live threads there can be, across all tasks: 255 from 0.33. Before level 11 r6 was 0 and the limit was 63. `MWC_ThreadCreate` fails with "MWC: too many threads" beyond it.
+- **No interface change otherwise.** Idle worker cores no longer wake every 1.2 ms on the timer's event stream unless a futex deadline is pending or the watchdog is on. They sleep until there's work (a SEV). Futex deadlines are kept as before (test19: 100 ms waits end after 100-101 ms).
 
 ## Thread states and fault kinds
 States:

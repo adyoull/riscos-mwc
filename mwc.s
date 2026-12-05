@@ -8,11 +8,11 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      30                @ test build number (worker image)
-        .equ VERSION,    32               @ 0.32
+        .equ BUILD,      32                @ test build number (worker image)
+        .equ VERSION,    33               @ 0.33
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
-        .equ MAXLIVE,    63
+        .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
 
 @ ---- SWI numbers used (X forms)
         .equ XOS_WriteC,        0x20000
@@ -233,11 +233,11 @@
         .equ SC_TIMEOUTS,116
         .equ SC_C0WADDR, 120              @ the word core 0 waits on (MWC_Core0Wait), or 0
         .equ SC_C0WOKE,  124              @ set by a worker's FutexWake on that word
-        .equ SC_Q,       128              @ 64 slots
-        .equ SC_FLOGN,   384              @ thread faults logged (0.10), kept after the task ends
-        .equ SC_FLOGI,   388              @ the entry to write next (0-2)
-        .equ SC_FLOG,    392              @ 3 x 40: TCB, Wimp task, kind, FSR, FAR, pc, lr, sp, counter lo, hi
-        .equ SC_SIZE,    512
+        .equ SC_Q,       128              @ 256 slots (0.33; 64 before): MAXLIVE + 1
+        .equ SC_FLOGN,   1152             @ thread faults logged (0.10), kept after the task ends
+        .equ SC_FLOGI,   1156             @ the entry to write next (0-2)
+        .equ SC_FLOG,    1280             @ 3 x 40: TCB, Wimp task, kind, FSR, FAR, pc, lr, sp, counter lo, hi
+        .equ SC_SIZE,    1536
 
 @ ---- Per-core data (D2); TPIDRPRW points at it on each worker
         .equ D2_READY,   0
@@ -433,7 +433,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.32 (05 Dec 2026)"
+        .asciz  "MWC\t\t0.33 (05 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -905,6 +905,8 @@ upgrade:
 8:      ldr     r0, [r10, #SC_HOLD]
         sub     r0, r0, #1
         str     r0, [r10, #SC_HOLD]
+        dsb                               @ (0.33)
+        sev
         adrl    r0, e_old
 9:      SETV
         pop     {r4-r10, pc}
@@ -960,7 +962,7 @@ build_block:
         blo     2b
         add     r9, r4, r2                @ SC
         str     r9, [r10, #WH_SC]
-        mov     r0, #63
+        mov     r0, #255                  @ (0.33) the run queue's mask: 256 slots
         str     r0, [r9, #SC_MASK]
         str     r10, [r11, #MW_WB]
         str     r9, [r11, #MW_SC]
@@ -3437,10 +3439,10 @@ swi_info:
         ldr     r3, [r11, #MW_ALO]
         ldr     r4, [r11, #MW_AHI]
         ldr     r5, [r11, #MW_ACS]
-        mov     r6, #0
+        mov     r6, #MAXLIVE              @ (level 11) the most live threads, all tasks
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #10                   @ interface level
+        mov     r8, #11                   @ interface level
         add     r9, r11, #MW_SERVING      @ (level 10) the "serving" word: the
         CLRV                              @ handle of the aux thread whose SWI
         bx      lr                        @ core 0 is running now, else 0
@@ -4214,7 +4216,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.32: "
+        PS      "MWC 0.33: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -5314,6 +5316,18 @@ sched_idle:
         dsb
         str     r1, [r12, #D2_TTBDROP]
 4:      bl      wd_check                  @ (0.25)
+        ldr     r1, [r10, #SC_NDLLO]      @ (0.33) the timer's event stream
+        ldr     r2, [r10, #SC_NDLHI]      @ (a wake about every 1.2 ms) only
+        orr     r1, r1, r2                @ while a futex deadline is pending
+        ldr     r2, [r12, #D2_WDMW]       @ or the watchdog is on: otherwise
+        orr     r1, r1, r2                @ sleep until a SEV (new work, a
+        mrc     p15, 0, r2, c14, c1, 0    @ deadline, a hold released, a move)
+        cmp     r1, #0
+        biceq   r3, r2, #4                @ CNTKCTL.EVNTEN
+        orrne   r3, r2, #4
+        cmp     r3, r2
+        mcrne   p15, 0, r3, c14, c1, 0
+        isb
         ldr     r1, [r12, #D2_WFES]
         add     r1, r1, #1
         str     r1, [r12, #D2_WFES]
@@ -5555,6 +5569,8 @@ sc_push:
         ldr     r2, [r10, #SC_PUSHES]
         add     r2, r2, #1
         str     r2, [r10, #SC_PUSHES]
+        dsb                               @ (0.33) idle workers may be asleep
+        sev                               @ without the timer's events
         bx      lr
 @ Wake up to r1 threads sleeping on address r0 (lock held) -> r0 woken.
 @ Corrupts r1-r6.
@@ -5723,6 +5739,8 @@ sc_expire:
         b       1b
 8:      str     r8, [r10, #SC_NDLLO]
         str     r9, [r10, #SC_NDLHI]
+        dsb                               @ (0.33)
+        sev
 9:      pop     {r4-r9, pc}
 
 @ A thread that returns ends here.
@@ -6070,6 +6088,8 @@ fw_ld:  ldrt    r0, [r2]                  @ as the thread (an abort comes back a
         bhs     5f
 4:      str     r0, [r10, #SC_NDLLO]
         str     r1, [r10, #SC_NDLHI]
+        dsb                               @ (0.33) idle workers asleep without
+        sev                               @ the timer's events: look again
 5:      str     r2, [r3, #T_WADDR]
         mov     r0, #2
         str     r0, [r3, #T_STATE]

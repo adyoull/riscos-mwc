@@ -12,7 +12,7 @@
 12 REM names level 3; MWC 0.03 shows the workers only.
 13 REM Multicore project, 2026-12-01.
 14 ON ERROR PROCerror : END
-15 MAXT%=64 : HN%=60 : W%=1200 : RH%=34
+15 MAXT%=256 : HN%=60 : W%=1200 : RH%=34
 16 DIM b% 1024, gw% 64, st% 2048, ttl% 64, mb% 64, rt% 256
 17 DIM th%(MAXT%), tid%(MAXT%), twi%(MAXT%), tst%(MAXT%), tco%(MAXT%), tpar%(MAXT%), ttag%(MAXT%), tmv%(MAXT%), tborn%(MAXT%)
 18 DIM tt(MAXT%), tct(MAXT%,4), tcpu(MAXT%), tn$(MAXT%), tdone%(MAXT%)
