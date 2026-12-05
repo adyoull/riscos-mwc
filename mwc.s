@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      30                @ test build number (worker image)
-        .equ VERSION,    31               @ 0.31
+        .equ VERSION,    32               @ 0.32
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -433,7 +433,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.31 (05 Dec 2026)"
+        .asciz  "MWC\t\t0.32 (05 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -491,7 +491,7 @@ mod_cmds:
         .word   help_prb - mod_base
         .word   0
 help_prb:
-        .asciz  "*MWCProbe on lets MWC try a worker thread's V3DRender GPU wait (WAIT_BO, SYNCOBJ_WAIT) with timeout 0 at each 2 cs tick, whatever task is paged in, when all its memory is outside the application slot. A wait that is done is answered at once instead of at its task's next turn on core 0. Auto by default: on while V3DRender 0.59 or later is loaded (older ones aren't safe for programs that import memory from their application slot). With no argument, shows the counts.\r"
+        .asciz  "*MWCProbe on lets MWC try a worker thread's V3DRender GPU wait (WAIT_BO, SYNCOBJ_WAIT) with timeout 0 at each 2 cs tick, whatever task is paged in, when all its memory is outside the application slot. A wait that is done is answered at once instead of at its task's next turn on core 0. Off by default. Auto: on while V3DRender 0.59 or later is loaded (older ones aren't safe for programs that import memory from their application slot). With no argument, shows the counts.\r"
 syn_prb:
         .asciz  "Syntax: *MWCProbe [on | off | auto]"
         .balign 4
@@ -749,8 +749,8 @@ mod_init:
         movvc   r0, #1
         movvs   r0, #0
         str     r0, [r11, #MW_UPCV]
-        mov     r0, #2                    @ (0.31) *MWCProbe auto: on while
-        str     r0, [r11, #MW_ANYPRB]     @ V3DRender 0.59+ is loaded
+        mov     r0, #0                    @ (0.32) *MWCProbe off by default again:
+        str     r0, [r11, #MW_ANYPRB]     @ auto broke test16's unsignalled waits
         CLRV
         ldr     r12, [sp, #20]
         str     r11, [r12]
@@ -4214,7 +4214,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.31: "
+        PS      "MWC 0.32: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "

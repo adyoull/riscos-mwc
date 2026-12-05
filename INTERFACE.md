@@ -366,7 +366,7 @@ The screen's address and format are read at `on`, so do `on` again after a mode 
 
 ## Other tasks' GPU waits, and freed tables (MWC 0.28)
 No interface change.
-- **`*MWCProbe [on | off | auto]`** (0.28 off by default; from 0.31 auto by default: on while V3DRender 0.59 or later is loaded). When on, at each 2 cs tick a worker's forwarded V3DRender WAIT_BO or SYNCOBJ_WAIT is called once with timeout 0, whatever task is paged in, if all the memory it touches is at or above &20000000 (never the application slot). If the wait is done, the thread is answered at once; otherwise it waits for its task's turn as before. Needs V3DRender 0.59 if the program imports memory from its application slot.
+- **`*MWCProbe [on | off | auto]`** (off by default; `auto`: on while V3DRender 0.59 or later is loaded. 0.31 made auto the default, but with V3DRender 0.59 it broke test16's unsignalled waits, so 0.32 is off by default again). When on, at each 2 cs tick a worker's forwarded V3DRender WAIT_BO or SYNCOBJ_WAIT is called once with timeout 0, whatever task is paged in, if all the memory it touches is at or above &20000000 (never the application slot). If the wait is done, the thread is answered at once; otherwise it waits for its task's turn as before. Needs V3DRender 0.59 if the program imports memory from its application slot.
 - **Freed tables:** when a task ends, idle workers still using its private page table are moved back to the OS's table before the table is freed.
 
 ## Thread states and fault kinds
