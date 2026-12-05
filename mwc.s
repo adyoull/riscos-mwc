@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      33                @ test build number (worker image)
-        .equ VERSION,    35               @ 0.35
+        .equ VERSION,    36               @ 0.36
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
@@ -438,7 +438,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.35 (05 Dec 2026)"
+        .asciz  "MWC\t\t0.36 (05 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -1829,7 +1829,15 @@ kill_some:
 free_task:
         push    {r4-r6, lr}
         mov     r4, r0
-        mov     r1, #0
+        ldr     r0, [r11, #MW_SERVING]    @ (0.36) ended while one of its SWIs
+        cmp     r0, #0                    @ was being served (it never came
+        beq     1f                        @ back): that serve is over
+        ldr     r0, [r0, #T_TASK]
+        cmp     r0, r4
+        moveq   r0, #0
+        streq   r0, [r11, #MW_SERVING]
+        streq   r0, [r11, #MW_INSRV]
+1:      mov     r1, #0
         bl      kill_some
         mov     r0, r4
         bl      wait_idle
@@ -2817,13 +2825,15 @@ hub_cb: push    {r0-r12, lr}
 @ callback while a served SWI drops to user mode, say): note it and ask
 @ again when the outer one ends.
 serve:  push    {r0, lr}
-        ldr     r0, [r11, #MW_INSRV]
-        cmp     r0, #0
-        movne   r0, #1
-        strne   r0, [r11, #MW_CBAGAIN]
-        bne     9f
+        ldr     r0, [r11, #MW_INSRV]      @ (0.36) the outer serve's sp: nested
+        cmp     r0, #0                    @ only if we're deeper on the same
+        beq     1f                        @ stack. A served SWI that never came
+        cmp     sp, r0                    @ back (the task ended inside it)
+        bhs     1f                        @ leaves a stale mark: ignore it
         mov     r0, #1
-        str     r0, [r11, #MW_INSRV]
+        str     r0, [r11, #MW_CBAGAIN]
+        b       9f
+1:      str     sp, [r11, #MW_INSRV]
         bl      serve_body
         mov     r0, #0
         str     r0, [r11, #MW_INSRV]
@@ -4276,7 +4286,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.35: "
+        PS      "MWC 0.36: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
