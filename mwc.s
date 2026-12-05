@@ -9,7 +9,7 @@
         .arm
 
         .equ BUILD,      30                @ test build number (worker image)
-        .equ VERSION,    30               @ 0.30
+        .equ VERSION,    31               @ 0.31
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    63
@@ -177,7 +177,9 @@
         .equ MW_TTBDROP, 2352             @ (0.28) idle workers sent back to the OS's table
         .equ MW_GICD,    2368             @ (0.30) the GIC distributor, mapped (0: not)
         .equ MW_WDDRAWS, 2372             @ ... records drawn since on
-        .equ MW_SIZE,    2384
+        .equ MW_V3DOK,   2384             @ (0.31) V3DRender 0.59+ is loaded
+        .equ MW_V3DCHK,  2388             @ ... MW_SMPTK when last looked (+1)
+        .equ MW_SIZE,    2400
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -431,7 +433,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.30 (04 Dec 2026)"
+        .asciz  "MWC\t\t0.31 (05 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -489,9 +491,9 @@ mod_cmds:
         .word   help_prb - mod_base
         .word   0
 help_prb:
-        .asciz  "*MWCProbe on lets MWC try a worker thread's V3DRender GPU wait (WAIT_BO, SYNCOBJ_WAIT) with timeout 0 at each 2 cs tick, whatever task is paged in, when all its memory is outside the application slot. A wait that is done is answered at once instead of at its task's next turn on core 0. Off by default: needs V3DRender 0.59 or later if the program imports memory from its application slot. With no argument, shows the counts.\r"
+        .asciz  "*MWCProbe on lets MWC try a worker thread's V3DRender GPU wait (WAIT_BO, SYNCOBJ_WAIT) with timeout 0 at each 2 cs tick, whatever task is paged in, when all its memory is outside the application slot. A wait that is done is answered at once instead of at its task's next turn on core 0. Auto by default: on while V3DRender 0.59 or later is loaded (older ones aren't safe for programs that import memory from their application slot). With no argument, shows the counts.\r"
 syn_prb:
-        .asciz  "Syntax: *MWCProbe [on | off]"
+        .asciz  "Syntax: *MWCProbe [on | off | auto]"
         .balign 4
 help_wdog:
         .asciz  "*MWCWatchdog on has a worker core watch core 0. If core 0's ticker stops for the given time (default 2 s: interrupts dead, as in a hard lock), the worker writes a record straight onto the screen: where core 0 was at its last ticks, the SWI MWC was serving, the last served inside GPU waits. Photograph it before restarting. *MWCWatchdog test draws the record now. Off by default.\r"
@@ -747,6 +749,8 @@ mod_init:
         movvc   r0, #1
         movvs   r0, #0
         str     r0, [r11, #MW_UPCV]
+        mov     r0, #2                    @ (0.31) *MWCProbe auto: on while
+        str     r0, [r11, #MW_ANYPRB]     @ V3DRender 0.59+ is loaded
         CLRV
         ldr     r12, [sp, #20]
         str     r11, [r12]
@@ -2534,6 +2538,73 @@ isblk:  push    {r0-r3, lr}
 8:      movs    r0, #1                    @ Z clear
         pop     {r0-r3, pc}
 
+@ (0.31) With *MWCProbe auto, see about once a second whether V3DRender
+@ 0.59 or later is loaded (its help string's version), into MW_V3DOK.
+v3d_check:
+        push    {r0-r6, lr}
+        ldr     r0, [r11, #MW_ANYPRB]
+        cmp     r0, #2
+        bne     9f
+        ldr     r0, [r11, #MW_SMPTK]
+        ldr     r1, [r11, #MW_V3DCHK]
+        sub     r1, r0, r1
+        cmp     r1, #50
+        blo     9f
+        str     r0, [r11, #MW_V3DCHK]
+        mov     r6, #0                    @ not 0.59+
+        mov     r0, #18
+        adr     r1, v3d_name
+        swi     XOS_Module                @ r3 = its base
+        bvs     8f
+        ldr     r1, [r3, #0x14]           @ the help string
+        cmp     r1, #0
+        beq     8f
+        add     r1, r3, r1
+        mov     r2, #64
+0:      ldrb    r0, [r1], #1              @ past the name (its first tab)
+        cmp     r0, #0
+        beq     8f
+        subs    r2, r2, #1
+        beq     8f
+        cmp     r0, #9
+        bne     0b
+1:      ldrb    r0, [r1], #1              @ to the version's first digit
+        cmp     r0, #0
+        beq     8f
+        subs    r2, r2, #1
+        beq     8f
+        cmp     r0, #'0'
+        blo     1b
+        cmp     r0, #'9'
+        bhi     1b
+        sub     r4, r0, #'0'              @ major
+2:      ldrb    r0, [r1], #1
+        cmp     r0, #'.'
+        beq     3f
+        sub     r0, r0, #'0'
+        cmp     r0, #9
+        bhi     8f
+        add     r4, r4, r4, lsl #2
+        add     r4, r0, r4, lsl #1
+        b       2b
+3:      mov     r5, #0                    @ minor
+4:      ldrb    r0, [r1], #1
+        sub     r0, r0, #'0'
+        cmp     r0, #9
+        bhi     5f
+        add     r5, r5, r5, lsl #2
+        add     r5, r0, r5, lsl #1
+        b       4b
+5:      cmp     r4, #0
+        movne   r6, #1
+        cmp     r5, #59
+        movhs   r6, #1
+8:      str     r6, [r11, #MW_V3DOK]
+        CLRV
+9:      pop     {r0-r6, pc}
+v3d_name: .asciz "V3DRender"
+        .balign 4
+
 @ (0.28) Z set if thread r4's forwarded SWI is a V3DRender WAIT_BO or
 @ SYNCOBJ_WAIT whose structure (and handle array) lie wholly at or above
 @ &20000000 (never the application slot: dynamic areas, PMPs, RMA) and can
@@ -2708,6 +2779,7 @@ hub_cb: push    {r0-r12, lr}
 
 @ Run the SWIs of every thread of the task paged in now, one at a time.
 serve:  push    {r4-r10, lr}
+        bl      v3d_check                 @ (0.31)
         ldr     r5, [r11, #MW_SRVGEN]     @ (0.21)
         add     r5, r5, #1
         str     r5, [r11, #MW_SRVGEN]
@@ -2744,6 +2816,10 @@ serve:  push    {r4-r10, lr}
         ldr     r0, [r11, #MW_ANYPRB]     @ (0.28) another task's thread: a GPU
         cmp     r0, #0                    @ wait whose memory is all outside
         beq     34f                       @ the application slot can be tried
+        cmp     r0, #2                    @ (0.31) auto: only with V3DRender 0.59+
+        ldreq   r0, [r11, #MW_V3DOK]
+        cmpeq   r0, #0
+        beq     34f
         bl      isany                     @ with timeout 0 now, once a tick
         bne     34f
         ldr     r0, [r4, #T_ANYG]
@@ -4138,7 +4214,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.30: "
+        PS      "MWC 0.31: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -4978,19 +5054,40 @@ cmd_prb:
         beq     cmd_err
         cmp     r1, #0
         beq     5f
+        ldrb    r2, [r0]
+        orr     r2, r2, #0x20
         ldrb    r1, [r0, #1]
         orr     r1, r1, #0x20
         cmp     r1, #'n'
         moveq   r1, #1
         movne   r1, #0
+        cmp     r2, #'a'                  @ (0.31) auto
+        moveq   r1, #2
         str     r1, [r11, #MW_ANYPRB]
-5:      PS      "MWC probe of other tasks' GPU waits: "
+        ldr     r1, [r11, #MW_SMPTK]      @ (look again now)
+        sub     r1, r1, #50
+        str     r1, [r11, #MW_V3DCHK]
+5:      ldr     r1, [r11, #MW_SMPTK]
+        sub     r1, r1, #50
+        str     r1, [r11, #MW_V3DCHK]
+        PS      "MWC probe of other tasks' GPU waits: "
         ldr     r0, [r11, #MW_ANYPRB]
         cmp     r0, #0
         bne     1f
         PS      "off"
         b       2f
-1:      PS      "on"
+1:      cmp     r0, #2
+        beq     3f
+        PS      "on"
+        b       2f
+3:      bl      v3d_check
+        PS      "auto: "
+        ldr     r0, [r11, #MW_V3DOK]
+        cmp     r0, #0
+        bne     4f
+        PS      "off (V3DRender 0.59 or later isn't loaded)"
+        b       2f
+4:      PS      "on (V3DRender 0.59 or later is loaded)"
 2:      PS      "; answered at once "
         ldr     r0, [r11, #MW_ANYOK]
         bl      pdec
