@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      32                @ test build number (worker image)
-        .equ VERSION,    34               @ 0.34
+        .equ BUILD,      33                @ test build number (worker image)
+        .equ VERSION,    35               @ 0.35
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
@@ -179,7 +179,12 @@
         .equ MW_WDDRAWS, 2372             @ ... records drawn since on
         .equ MW_V3DOK,   2384             @ (0.31) V3DRender 0.59+ is loaded
         .equ MW_V3DCHK,  2388             @ ... MW_SMPTK when last looked (+1)
-        .equ MW_SIZE,    2400
+        .equ MW_INSRV,   2400             @ (0.35) serve is running (no nesting)
+        .equ MW_CBAGAIN, 2404             @ ... a callback came while it was: again after
+        .equ MW_CBSTALL, 2408             @ ... ticks with a callback pending but none run
+        .equ MW_CBLAST,  2412             @ ... MW_CBRUNS when last looked
+        .equ MW_CBHEAL,  2416             @ ... times a stuck pending callback was cleared
+        .equ MW_SIZE,    2432
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -433,7 +438,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.34 (05 Dec 2026)"
+        .asciz  "MWC\t\t0.35 (05 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -1508,18 +1513,19 @@ mod_final:
 52:     adrl    r0, smp_tick              @ (0.13) the pc sampler
         mov     r1, r11
         swi     XOS_RemoveTickerEvent
-        ldr     r0, [r11, #MW_DEFER]
-        cmp     r0, #0
-        beq     51f
-        adrl    r0, hub_after
-        mov     r1, r11
+        mov     r2, #8                    @ (0.35) every one there is, whatever
+53:     adrl    r0, hub_after             @ DEFER and CBPEND say (two can be
+        mov     r1, r11                   @ queued)
         swi     XOS_RemoveTickerEvent
-51:     ldr     r0, [r11, #MW_CBPEND]
-        cmp     r0, #0
-        beq     6f
-        adrl    r0, hub_cb
+        subs    r2, r2, #1
+        bne     53b
+        mov     r2, #8
+51:     adrl    r0, hub_cb
         mov     r1, r11
         swi     XOS_RemoveCallBack
+        bvs     6f
+        subs    r2, r2, #1
+        bne     51b
 6:      ldr     r0, [r11, #MW_CLAIMED]
         cmp     r0, #0
         beq     7f
@@ -1708,12 +1714,20 @@ app_limit:
 @ Wait until no worker core runs a thread of task r0 (0: any thread).
 @ r0 = 0 when they're off, 1 after about 125 ms. Keeps r9-r11.
 wait_idle:
-        push    {r4-r8, r10, lr}
+        push    {r4-r8, r10, r12, lr}
         mov     r4, r0
         mrrc    p15, 1, r5, r6, c14       @ CNTVCT
         ldr     r7, [r11, #MW_FREQ]
         lsr     r7, r7, #3
         ldr     r10, [r11, #MW_SC]
+        ldr     r12, [r11, #MW_IMG]       @ (0.35) take and drop the scheduler
+        cmp     r12, #0                   @ lock: a worker that read the hold as
+        beq     1f                        @ clear under it has now published
+        mrs     r8, cpsr                  @ SC_CUR (review: hold/park race).
+        cpsid   i                         @ (No image yet while moving cores
+        WCALL   IMG_LOCK                  @ from an older MWC at load.)
+        WCALL   IMG_UNLOCK
+        msr     cpsr_c, r8
 1:      dmb
         mov     r1, #1
 2:      ldr     r2, [r11, #MW_NW]
@@ -1735,9 +1749,9 @@ wait_idle:
         cmp     r0, r7
         blo     1b
         mov     r0, #1
-        pop     {r4-r8, r10, pc}
+        pop     {r4-r8, r10, r12, pc}
 8:      mov     r0, #0
-        pop     {r4-r8, r10, pc}
+        pop     {r4-r8, r10, r12, pc}
 
 @ Lock held, r10 = SC: stop TCB r0 (it's reaped here unless a core runs it,
 @ which reaps it at its next tick or SWI). Keeps r4-r11.
@@ -1975,13 +1989,27 @@ exit_h: ldr     r4, [r12, #TK_OLDEXIT]
 
 @ SC_REL++: a hold was released (idle cores look at the queue again). Corrupts r0, r1.
 bump_rel:
-        ldr     r0, [r11, #MW_SC]
-        ldr     r1, [r0, #SC_REL]
+        push    {r2, r3, r8, r10, r12, lr}
+        ldr     r10, [r11, #MW_SC]
+        dmb                               @ (0.35) the hold's clearing first,
+        mrs     r8, cpsr                  @ and the count under the lock: pop
+        cpsid   i                         @ bumps it too (review)
+        ldr     r12, [r11, #MW_IMG]
+        cmp     r12, #0
+        beq     1f
+        WCALL   IMG_LOCK
+        ldr     r1, [r10, #SC_REL]
         add     r1, r1, #1
-        str     r1, [r0, #SC_REL]
+        str     r1, [r10, #SC_REL]
+        WCALL   IMG_UNLOCK
+        b       2f
+1:      ldr     r1, [r10, #SC_REL]
+        add     r1, r1, #1
+        str     r1, [r10, #SC_REL]
+2:      msr     cpsr_c, r8
         dsb
         sev
-        bx      lr
+        pop     {r2, r3, r8, r10, r12, pc}
 
 @ SC_GEN++ and invalidate every core's TLB (private tables changed).
 bump_gen:
@@ -2130,7 +2158,9 @@ refresh:
         streq   r8, [r1, #T_TTB]
         ldr     r1, [r1, #T_LINK]
         b       1b
-2:      ldr     r2, [r9, #TK_BLOCK]
+2:      ldr     r0, [r9, #TK_TTB]         @ (0.35) idle workers off the old
+        bl      ttb_drop                  @ table before it's freed (review)
+        ldr     r2, [r9, #TK_BLOCK]
         str     r5, [r9, #TK_BLOCK]
         str     r6, [r9, #TK_L1]
         str     r7, [r9, #TK_NMB]
@@ -2429,12 +2459,16 @@ addcb:  push    {r0-r3, lr}
         adrl    r0, hub_cb
         mov     r1, r11
         swi     XOS_AddCallBack
+        movvs   r0, #0                    @ (0.35) refused: not pending after all
+        strvs   r0, [r11, #MW_CBPEND]     @ (else no callback is ever asked again)
         pop     {lr}
         msr     cpsr_c, r3
         b       9f
 1:      adrl    r0, hub_cb
         mov     r1, r11
         swi     XOS_AddCallBack
+        movvs   r0, #0                    @ (0.35)
+        strvs   r0, [r11, #MW_CBPEND]
 9:      pop     {r0-r3, pc}
 
 @ The callback (SVC mode, r12 = MW).
@@ -2779,8 +2813,30 @@ hub_cb: push    {r0-r12, lr}
         bl      serve
         pop     {r0-r12, pc}
 
+@ (0.35) serve's state is in MW, so it must not run inside itself (a
+@ callback while a served SWI drops to user mode, say): note it and ask
+@ again when the outer one ends.
+serve:  push    {r0, lr}
+        ldr     r0, [r11, #MW_INSRV]
+        cmp     r0, #0
+        movne   r0, #1
+        strne   r0, [r11, #MW_CBAGAIN]
+        bne     9f
+        mov     r0, #1
+        str     r0, [r11, #MW_INSRV]
+        bl      serve_body
+        mov     r0, #0
+        str     r0, [r11, #MW_INSRV]
+        ldr     r0, [r11, #MW_CBAGAIN]
+        cmp     r0, #0
+        movne   r0, #0
+        strne   r0, [r11, #MW_CBAGAIN]
+        blne    addcb
+9:      pop     {r0, pc}
+
 @ Run the SWIs of every thread of the task paged in now, one at a time.
-serve:  push    {r4-r10, lr}
+serve_body:
+        push    {r4-r10, lr}
         bl      v3d_check                 @ (0.31)
         ldr     r5, [r11, #MW_SRVGEN]     @ (0.21)
         add     r5, r5, #1
@@ -3043,7 +3099,9 @@ serve:  push    {r4-r10, lr}
         beq     6f
         mov     r0, r4
         mov     r1, #4
-        WCALL   IMG_REAP
+        push    {r5}                      @ (0.35) sc_reap/sc_wake corrupt r4-r6:
+        WCALL   IMG_REAP                  @ keep "served something"
+        pop     {r5}
         b       7f
 6:      mov     r0, #0
         str     r0, [r4, #T_STATE]
@@ -4218,7 +4276,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.34: "
+        PS      "MWC 0.35: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -4842,7 +4900,34 @@ smp_tick:
         mov     r11, r12
         bl      addcb
         pop     {r11}
-27:
+27:     ldr     r0, [r12, #MW_CBPEND]     @ (0.35) a callback asked for but
+        cmp     r0, #0                    @ none run for 1 s: assume it was lost,
+        moveq   r1, #0                    @ ask again (a stuck CBPEND stops
+        streq   r1, [r12, #MW_CBSTALL]    @ every later one being asked)
+        beq     26f
+        ldr     r0, [r12, #MW_CBRUNS]
+        ldr     r1, [r12, #MW_CBLAST]
+        cmp     r0, r1
+        strne   r0, [r12, #MW_CBLAST]
+        movne   r1, #0
+        strne   r1, [r12, #MW_CBSTALL]
+        bne     26f
+        ldr     r1, [r12, #MW_CBSTALL]
+        add     r1, r1, #1
+        str     r1, [r12, #MW_CBSTALL]
+        cmp     r1, #50
+        blo     26f
+        mov     r1, #0
+        str     r1, [r12, #MW_CBSTALL]
+        str     r1, [r12, #MW_CBPEND]
+        ldr     r1, [r12, #MW_CBHEAL]
+        add     r1, r1, #1
+        str     r1, [r12, #MW_CBHEAL]
+        push    {r11}
+        mov     r11, r12
+        bl      addcb
+        pop     {r11}
+26:
         ldr     r4, [r12, #MW_IRQTOP]     @ (0.16b) a forwarded SWI waiting
         cmp     r4, #0                    @ over 1 ms: where is core 0?
         beq     19f
@@ -5101,6 +5186,15 @@ cmd_prb:
         PS      "; idle workers moved off a freed table "
         ldr     r0, [r11, #MW_TTBDROP]
         bl      pdec
+        PS      "; callbacks run "         @ (0.35)
+        ldr     r0, [r11, #MW_CBRUNS]
+        bl      pdec
+        PS      ", pending now "
+        ldr     r0, [r11, #MW_CBPEND]
+        bl      pdec
+        PS      ", lost and asked again "
+        ldr     r0, [r11, #MW_CBHEAL]
+        bl      pdec
         bl      pnl
         CLRV
         pop     {r7-r11, pc}
@@ -5138,11 +5232,19 @@ wd_on:  push    {r0-r6, lr}
 wd_vars: .word  148, 6, 9, 11, 12, -1     @ ScreenStart, LineLength, Log2BPP, XWindLimit, YWindLimit
 
 @ (0.25) Watchdog off (also at finalisation).
-wd_off: push    {r0, lr}
+wd_off: push    {r0-r2, lr}
         mov     r0, #0
         str     r0, [r11, #MW_WDON]
         bl      wd_tell
-        pop     {r0, pc}
+        swi     XOS_ReadMonotonicTime     @ (0.35) a worker may be drawing (up
+        add     r2, r0, #200              @ to about 0.5 s) into MW: wait for it,
+1:      ldr     r1, [r11, #MW_WDFIRED]    @ as finalisation frees MW next
+        cmp     r1, #1
+        bne     2f
+        swi     XOS_ReadMonotonicTime
+        cmp     r0, r2
+        blo     1b
+2:      pop     {r0-r2, pc}
 
 @ r0 -> each worker's D2_WDMW, then wake them.
 wd_tell:
@@ -5477,7 +5579,15 @@ pop:    push    {r4-r9, lr}
         add     r9, r10, r9, lsl #2
         ldr     r9, [r9, #SC_BUSY]
         cmp     r9, #0
-        movne   r1, r7
+        bne     52f
+        ldr     r9, [r8, #T_LAST]         @ (0.35) its own core stopped with a
+        sub     r9, r9, #1                @ fault: then any core may take it
+        add     r9, r10, r9, lsl #8       @ (D2 = SC + SC_SIZE + (core-1) * 256)
+        add     r9, r9, #SC_SIZE
+        ldr     r9, [r9, #D2_FAULT]
+        cmp     r9, #0
+        beq     5f
+52:     mov     r1, r7
         b       5f
 51:     mov     r0, r7                    @ prefer this: warm caches
         b       4f
