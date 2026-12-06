@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      33                @ test build number (worker image)
-        .equ VERSION,    36               @ 0.36
+        .equ BUILD,      34                @ test build number (worker image)
+        .equ VERSION,    37               @ 0.37
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
@@ -242,6 +242,9 @@
         .equ SC_FLOGN,   1152             @ thread faults logged (0.10), kept after the task ends
         .equ SC_FLOGI,   1156             @ the entry to write next (0-2)
         .equ SC_FLOG,    1280             @ 3 x 40: TCB, Wimp task, kind, FSR, FAR, pc, lr, sp, counter lo, hi
+        .equ SC_FWNE,    1400             @ (0.37) futex waits not slept: the word had changed
+        .equ SC_FWPAST,  1404             @ ... the deadline had passed
+        .equ SC_FWBAD,   1408             @ ... the word couldn't be read
         .equ SC_SIZE,    1536
 
 @ ---- Per-core data (D2); TPIDRPRW points at it on each worker
@@ -438,7 +441,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.36 (05 Dec 2026)"
+        .asciz  "MWC\t\t0.37 (06 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -4286,7 +4289,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.36: "
+        PS      "MWC 0.37: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -4385,6 +4388,15 @@ cmd_info:
         bl      pdec
         PS      ", timeouts "
         ldr     r0, [r10, #SC_TIMEOUTS]
+        bl      pdec
+        PS      "; waits not slept: word changed "  @ (0.37)
+        ldr     r0, [r10, #SC_FWNE]
+        bl      pdec
+        PS      ", deadline passed "
+        ldr     r0, [r10, #SC_FWPAST]
+        bl      pdec
+        PS      ", word unreadable "
+        ldr     r0, [r10, #SC_FWBAD]
         bl      pdec
         PS      "; SWIs for core 0 "
         ldr     r0, [r10, #SC_FWDS]
@@ -6227,15 +6239,24 @@ fw_ld:  ldrt    r0, [r2]                  @ as the thread (an abort comes back a
         bl      savectx
         ldr     r10, [r12, #D2_SCHED]
         b       rel_idle
-8:      bl      sc_unlock
+8:      ldr     r0, [r10, #SC_FWNE]       @ (0.37) counted, for *MWCInfo
+        add     r0, r0, #1
+        str     r0, [r10, #SC_FWNE]
+        bl      sc_unlock
         mov     r0, #1
         str     r0, [sp, #0]
         ldmfd   sp!, {r0-r12, pc}^
-fw_bad: bl      sc_unlock
+fw_bad: ldr     r0, [r10, #SC_FWBAD]      @ (0.37)
+        add     r0, r0, #1
+        str     r0, [r10, #SC_FWBAD]
+        bl      sc_unlock
         mov     r0, #3
         str     r0, [sp, #0]
         ldmfd   sp!, {r0-r12, pc}^
-7:      bl      sc_unlock                 @ the deadline has passed
+7:      ldr     r0, [r10, #SC_FWPAST]     @ (0.37)
+        add     r0, r0, #1
+        str     r0, [r10, #SC_FWPAST]
+        bl      sc_unlock                 @ the deadline has passed
         mov     r0, #4
         str     r0, [sp, #0]
         ldmfd   sp!, {r0-r12, pc}^
