@@ -398,6 +398,8 @@ Fault kinds:
 - **SWIs:** any SWI other than offsets 2–5 runs on core 0, in the task's turn, while the thread waits off its core.
   - A SWI called through `OS_CallASWIR12` (number in r12) or `OS_CallASWI` (number in r10) is treated as that SWI, so MWC's offsets 2–5 called that way also run on the worker. 0.01 forwarded `OS_CallASWIR12` itself, which made core 0 call itself for ever: fixed in 0.02.
   - Use X SWIs: a non-X error comes back with V set and isn't raised.
+  - **(0.38)** MWC's own SWIs answered on the worker (2–5, 20, 21, 25) return with V clear unless they give an error, whatever V was when they were called. That includes a FutexWait that slept and was woken.
+  - **(0.38)** `OS_SynchroniseCodeAreas` (&6E) from an aux thread is done on the worker, not core 0, with registers kept and V clear. With r0 bit 0 set, r1–r2 (inclusive) are cleaned by address to the point of coherency (broadcast to every core), falling back to the whole-cache form if the range can't be done. With bit 0 clear, the calling core's L1 data cache is cleaned by set/way. Either way every core's instruction caches and branch predictors are then invalidated (ICIALLUIS, BPIALLIS), with DSB and ISB. Before 0.38 it was forwarded to core 0, which cost a core-0 turn and, for the whole-cache form, cleaned core 0's data cache rather than the worker's.
   - SWIs that need the caller's mode, a callback, or user-mode code of the task (Wimp_Poll, OS_Exit, OS_CallBack handlers) mustn't be called from aux threads.
 - **Thumb:** SVC from Thumb code faults the thread (kind 6). Call SWIs from ARM code.
 - **Thread pointer:** in the register `MWC_Info` r6 names, set from `MWC_ThreadCreate` r4 before the thread's first instruction.

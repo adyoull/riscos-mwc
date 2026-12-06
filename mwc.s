@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      34                @ test build number (worker image)
-        .equ VERSION,    37               @ 0.37
+        .equ BUILD,      35                @ test build number (worker image)
+        .equ VERSION,    38               @ 0.38
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
@@ -441,7 +441,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.37 (06 Dec 2026)"
+        .asciz  "MWC\t\t0.38 (06 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -4289,7 +4289,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.37: "
+        PS      "MWC 0.38: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -5994,10 +5994,15 @@ v_svc:  push    {r0-r12, lr}
         ldreq   r11, [sp, #40]
 1:      bic     r11, r11, #0xff000000
         bic     r11, r11, #0x20000
+        cmp     r11, #0x6E                @ (0.38) OS_SynchroniseCodeAreas: done
+        beq     f_sync                    @ here, for this core's caches
         ldr     r9, [r12, #D2_SWIBASE]
         sub     r9, r11, r9
         cmp     r9, #64
         bhs     fwd
+        mrs     r8, spsr                  @ (0.38) MWC's own SWIs done here
+        bic     r8, r8, #0x10000000       @ return V clear unless an error
+        msr     spsr_cxsf, r8             @ (a woken FutexWait included)
         cmp     r9, #2
         beq     t_exit
         cmp     r9, #3
@@ -6013,6 +6018,49 @@ v_svc:  push    {r0-r12, lr}
         cmp     r9, #25
         beq     f_curcore
         b       fwd
+
+@ (0.38) OS_SynchroniseCodeAreas from a worker thread (a JIT), done on this
+@ core instead of core 0, whose caches aren't the ones that hold the new
+@ code. r0 bit 0 set: r1-r2 (inclusive) cleaned by address (broadcast;
+@ pages checked; a range it can't do falls back to the next); clear: this core's L1 data cache
+@ cleaned by set/way. Then every core's instruction caches and branch
+@ predictors are invalidated (ICIALLUIS, BPIALLIS). V clear, registers kept.
+f_sync: ldmia   sp, {r0-r2}
+        tst     r0, #1
+        beq     2f
+        add     r2, r2, #1                @ (cacheop's end is exclusive)
+        mov     r0, #1                    @ clean
+        mov     r3, #0                    @ don't stop for interrupts
+        bl      cacheop
+        cmp     r0, #0
+        beq     3f
+2:      mov     r0, #0                    @ L1 data, by set/way
+        mcr     p15, 2, r0, c0, c0, 0     @ CSSELR
+        isb
+        mrc     p15, 1, r0, c0, c0, 0     @ CCSIDR
+        and     r1, r0, #7
+        add     r1, r1, #4                @ log2 line bytes
+        ubfx    r2, r0, #3, #10           @ ways - 1
+        ubfx    r3, r0, #13, #15          @ sets - 1
+        clz     r4, r2                    @ way shift
+5:      mov     r5, r3                    @ set
+6:      lsl     r6, r2, r4
+        orr     r6, r6, r5, lsl r1
+        mcr     p15, 0, r6, c7, c10, 2    @ DCCSW
+        subs    r5, r5, #1
+        bpl     6b
+        subs    r2, r2, #1
+        bpl     5b
+3:      dsb
+        mov     r0, #0
+        mcr     p15, 0, r0, c7, c1, 0     @ ICIALLUIS
+        mcr     p15, 0, r0, c7, c1, 6     @ BPIALLIS
+        dsb
+        isb
+        mrs     r9, spsr
+        bic     r9, r9, #0x10000000
+        msr     spsr_cxsf, r9
+        ldmfd   sp!, {r0-r12, pc}^
 
 @ MWC_CurrentCore on a worker (level 9): r0 this core (1-3), r1 the thread.
 f_curcore:
