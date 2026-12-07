@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      35                @ test build number (worker image)
-        .equ VERSION,    38               @ 0.38
+        .equ BUILD,      36                @ test build number (worker image)
+        .equ VERSION,    39               @ 0.39
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
@@ -245,6 +245,9 @@
         .equ SC_FWNE,    1400             @ (0.37) futex waits not slept: the word had changed
         .equ SC_FWPAST,  1404             @ ... the deadline had passed
         .equ SC_FWBAD,   1408             @ ... the word couldn't be read
+        .equ SC_SYNCR,   1412             @ (0.39) OS_SynchroniseCodeAreas on workers: by address
+        .equ SC_SYNCW,   1416             @ ... whole form asked for
+        .equ SC_SYNCX,   1420             @ ... a range done with the whole I-cache (too big, or unreadable)
         .equ SC_SIZE,    1536
 
 @ ---- Per-core data (D2); TPIDRPRW points at it on each worker
@@ -441,7 +444,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.38 (06 Dec 2026)"
+        .asciz  "MWC\t\t0.39 (07 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -4289,7 +4292,7 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.38: "
+        PS      "MWC 0.39: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -4398,7 +4401,18 @@ cmd_info:
         PS      ", word unreadable "
         ldr     r0, [r10, #SC_FWBAD]
         bl      pdec
-        PS      "; SWIs for core 0 "
+        bl      pnl                       @ (0.39)
+        PS      "  code syncs on workers (OS_SynchroniseCodeAreas): by address "
+        ldr     r0, [r10, #SC_SYNCR]
+        bl      pdec
+        PS      ", whole asked for "
+        ldr     r0, [r10, #SC_SYNCW]
+        bl      pdec
+        PS      ", range done whole "
+        ldr     r0, [r10, #SC_SYNCX]
+        bl      pdec
+        bl      pnl
+        PS      "  SWIs for core 0 "
         ldr     r0, [r10, #SC_FWDS]
         bl      pdec
         PS      ", served "
@@ -6021,20 +6035,53 @@ v_svc:  push    {r0-r12, lr}
 
 @ (0.38) OS_SynchroniseCodeAreas from a worker thread (a JIT), done on this
 @ core instead of core 0, whose caches aren't the ones that hold the new
-@ code. r0 bit 0 set: r1-r2 (inclusive) cleaned by address (broadcast;
-@ pages checked; a range it can't do falls back to the next); clear: this core's L1 data cache
-@ cleaned by set/way. Then every core's instruction caches and branch
-@ predictors are invalidated (ICIALLUIS, BPIALLIS). V clear, registers kept.
+@ code. V clear, registers kept.
+@ (0.39) r0 bit 0 set, r1-r2 (inclusive), up to 1 MB: by address only
+@ (DCCMVAU, ICIMVAU, BPIMVA, broadcast), so no core loses the rest of its
+@ instruction cache or predictor. A bigger range, or one with a page USR
+@ can't read: cleaned by address as far as it can be, then the whole
+@ form's ICIALLUIS. r0 bit 0 clear: this core's L1 data cache cleaned by
+@ set/way, then ICIALLUIS and BPIALLIS (every core). Counted for *MWCInfo.
 f_sync: ldmia   sp, {r0-r2}
         tst     r0, #1
-        beq     2f
+        beq     1f
         add     r2, r2, #1                @ (cacheop's end is exclusive)
-        mov     r0, #1                    @ clean
+        sub     r3, r2, r1
+        cmp     r3, #0x100000
+        bhi     7f
+        mov     r0, #3                    @ code sync by address
         mov     r3, #0                    @ don't stop for interrupts
         bl      cacheop
         cmp     r0, #0
-        beq     3f
-2:      mov     r0, #0                    @ L1 data, by set/way
+        bne     8f
+        ldr     r0, [r10, #SC_SYNCR]
+        add     r0, r0, #1
+        str     r0, [r10, #SC_SYNCR]
+        dsb     ish
+        isb
+        b       9f
+7:      mov     r0, #1                    @ too big: clean by address (PoC)
+        mov     r3, #0
+        bl      cacheop
+        cmp     r0, #0
+        beq     81f
+8:      ldmia   sp, {r0-r2}               @ (couldn't: the whole form)
+        b       2f
+81:     ldr     r0, [r10, #SC_SYNCX]
+        add     r0, r0, #1
+        str     r0, [r10, #SC_SYNCX]
+        b       3f
+1:      ldr     r0, [r10, #SC_SYNCW]
+        add     r0, r0, #1
+        str     r0, [r10, #SC_SYNCW]
+        b       21f
+82:     ldr     r0, [r10, #SC_SYNCX]
+        add     r0, r0, #1
+        str     r0, [r10, #SC_SYNCX]
+        b       21f
+2:      tst     r0, #1                    @ a range that fell back: counted
+        bne     82b
+21:     mov     r0, #0                    @ L1 data, by set/way
         mcr     p15, 2, r0, c0, c0, 0     @ CSSELR
         isb
         mrc     p15, 1, r0, c0, c0, 0     @ CCSIDR
@@ -6057,7 +6104,7 @@ f_sync: ldmia   sp, {r0-r2}
         mcr     p15, 0, r0, c7, c1, 6     @ BPIALLIS
         dsb
         isb
-        mrs     r9, spsr
+9:      mrs     r9, spsr
         bic     r9, r9, #0x10000000
         msr     spsr_cxsf, r9
         ldmfd   sp!, {r0-r12, pc}^
@@ -6129,7 +6176,7 @@ f_cache:
 cacheop:
         push    {r4-r11, lr}
         mov     r8, r3
-        cmp     r0, #2
+        cmp     r0, #3
         bhi     8f
         cmp     r2, r1
         bls     7f
@@ -6140,7 +6187,15 @@ cacheop:
         ubfx    r3, r3, #16, #4
         mov     r6, #4
         lsl     r6, r6, r3                @ r6 = bytes a line
-        sub     r5, r6, #1
+        cmp     r0, #3                    @ (0.39) sync: the smaller of the
+        bne     10f                       @ data and instruction lines
+        mrc     p15, 0, r3, c0, c0, 1
+        and     r3, r3, #15
+        mov     r5, #4
+        lsl     r5, r5, r3
+        cmp     r5, r6
+        movlo   r6, r5
+10:     sub     r5, r6, #1
         mov     r4, r1
         mov     r9, #0                    @ (no page done yet)
         mrs     r7, cpsr
@@ -6169,6 +6224,8 @@ cacheop:
         cmp     r3, r2
         movhi   r3, r2                    @ or of the range
         bic     r10, r4, r5               @ r10 = the first line
+        cmp     r0, #3
+        beq     22f
         cmp     r0, #1
         bhi     3f
         beq     21f
@@ -6181,6 +6238,18 @@ cacheop:
         add     r10, r10, r6
         cmp     r10, r3
         blo     21b
+        b       4f
+22:     mov     r11, r10                  @ (0.39) code: clean to the point
+23:     mcr     p15, 0, r10, c7, c11, 1   @ of unification (DCCMVAU), then
+        add     r10, r10, r6              @ invalidate the instruction cache
+        cmp     r10, r3                   @ and branch predictor by address
+        blo     23b                       @ (ICIMVAU, BPIMVA): all broadcast
+        dsb     ish                       @ to every core, and nothing else
+24:     mcr     p15, 0, r11, c7, c5, 1    @ in their caches is thrown away
+        mcr     p15, 0, r11, c7, c5, 7
+        add     r11, r11, r6
+        cmp     r11, r3
+        blo     24b
         b       4f
 3:      tst     r4, r5                    @ invalidate: a partial first line
         mcrne   p15, 0, r10, c7, c14, 1   @ is cleaned and invalidated
@@ -7340,6 +7409,9 @@ s1_start:
         mov     r0, #0
         mov     r1, #0
         mcrr    p15, 4, r0, r1, c14       @ CNTVOFF = 0
+        mrc     p15, 0, r0, c9, c12, 0    @ (0.39) HDCR: no PMU traps, every
+        ubfx    r0, r0, #11, #5           @ counter (PMCR.N) to PL1 and PL0
+        mcr     p15, 4, r0, c1, c1, 1
         isb
         movw    r0, #0x1d3                @ SVC, A I F masked
         msr     spsr_cxsf, r0
@@ -7350,6 +7422,13 @@ s1_start:
 2:      adr     r12, s1data
         mov     r0, #2
         str     r0, [r12, #D1_PROG]
+        mrc     p15, 0, r0, c9, c12, 0    @ (0.39) PMU: the cycle counter
+        orr     r0, r0, #1                @ running (PMCR.E), and user mode
+        mcr     p15, 0, r0, c9, c12, 0    @ may read it (PMUSERENR.EN), so a
+        mov     r0, #0x80000000           @ thread can time itself in cycles
+        mcr     p15, 0, r0, c9, c12, 1    @ (PMCNTENSET.C)
+        mov     r0, #1
+        mcr     p15, 0, r0, c9, c14, 0
         mov     r0, #0
         mcr     p15, 0, r0, c8, c7, 0
         mcr     p15, 0, r0, c7, c5, 0
