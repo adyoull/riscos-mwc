@@ -1,0 +1,16 @@
+MWC 0.40 on the Pi 4, 7 Dec 2026 ~13:23 local (TestAgent, user multicore; loaded over 0.39)
+
+test20: pass (1,024,028 syncs a second; no wrong code, V clear, registers kept)
+test16: pass: GPU waits probed inside V3DRender's marked UpCall 6
+test14: pass: forwarded SWIs served inside V3DRender's marked UpCall 6
+test19: pass: futex deadline with idle workers asleep; 100 live threads
+
+New *MWCInfo table after test16 (all 4,844 forwarded SWIs accounted for, including the 3,203 served inside GPU waits):
+  SWIs sent to core 0, most costly first (since load or *MWCInfo reset):
+    &00000042 OS_ReadMonotonicTime: 2422 calls, waited 39263 us, core 0 ran them 10 us
+    &0005AFC3 V3DRender_Ioctl: 2422 calls, waited 30518 us, core 0 ran them 2511 us
+*MWCInfo reset -> "MWC: forwarded SWI table cleared"; the table was empty after it, then refilled by test19:
+    &00000042 OS_ReadMonotonicTime: 1263 calls, waited 1579 us, core 0 ran them 0 us
+
+Installed: $.Utilities.!Cores.MWC = 0.40 (md5 fa10e50ae21e5ea80fcf4c96943be596, 33,792 bytes);
+PreDesk.MWC: RMEnsure MWC 0.40 RMLoad SDFS::ePic.$.Utilities.!Cores.MWC

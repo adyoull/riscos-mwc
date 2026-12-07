@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      36                @ test build number (worker image)
-        .equ VERSION,    39               @ 0.39
+        .equ BUILD,      37                @ test build number (worker image)
+        .equ VERSION,    40               @ 0.40
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
@@ -17,6 +17,7 @@
 @ ---- SWI numbers used (X forms)
         .equ XOS_WriteC,        0x20000
         .equ XOS_Write0,        0x20002
+        .equ XOS_SWINumberToString, 0x20038
         .equ XOS_NewLine,       0x20003
         .equ XOS_GetEnv,        0x20010
         .equ XOS_Module,        0x2001E
@@ -184,7 +185,10 @@
         .equ MW_CBSTALL, 2408             @ ... ticks with a callback pending but none run
         .equ MW_CBLAST,  2412             @ ... MW_CBRUNS when last looked
         .equ MW_CBHEAL,  2416             @ ... times a stuck pending callback was cleared
-        .equ MW_SIZE,    2432
+        .equ MW_STABO,   2432             @ (0.40) forwarded SWIs not in the table: 16 bytes
+        .equ MW_LASTW,   2448             @ ... the last forwarded SWI's wait (µs)
+        .equ MW_STAB,    2464             @ ... 32 x {SWI, count, wait µs, core-0 µs}
+        .equ MW_SIZE,    2976
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -444,7 +448,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.39 (07 Dec 2026)"
+        .asciz  "MWC\t\t0.40 (07 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -479,7 +483,7 @@ mod_cmds:
         .asciz  "MWCInfo"
         .balign 4
         .word   cmd_info - mod_base
-        .word   0x00000000
+        .word   0x00010000
         .word   syn_info - mod_base
         .word   help_info - mod_base
         .asciz  "MWCKill"
@@ -512,9 +516,9 @@ syn_wdog:
         .asciz  "Syntax: *MWCWatchdog [on [<seconds>] | off | test]"
         .balign 4
 help_info:
-        .asciz  "*MWCInfo shows MWC's worker cores, tasks and threads.\r"
+        .asciz  "*MWCInfo shows MWC's worker cores, tasks and threads, and which SWIs worker threads sent to core 0 most (by total wait plus core-0 time). *MWCInfo reset clears that SWI table.\r"
 syn_info:
-        .asciz  "Syntax: *MWCInfo"
+        .asciz  "Syntax: *MWCInfo [reset]"
 help_kill:
         .asciz  "*MWCKill stops an MWC thread (by its handle, in hex) or all of them.\r"
 syn_kill:
@@ -3067,6 +3071,7 @@ serve_body:
         strhi   r0, [r11, #MW_SRVMAX]
         ldrhi   r1, [r4, #T_SWI]
         strhi   r1, [r11, #MW_SRVMAXN]
+        bl      swirec                    @ (0.40) r0 = core-0 µs
         ldr     r0, [r4, #T_SWI]          @ (0.15) a SWI that can change the slot?
         bic     r0, r0, #0x20000          @ Then refresh the task's table now,
         movw    r1, #0x00EC               @ before the thread runs again (it
@@ -3175,8 +3180,116 @@ ticks_us:
         pop     {r1, r2}
         bx      lr
 
+@ (0.40) Add a served SWI to the table: r0 its core-0 µs, MW_LASTW its
+@ wait, r4 the thread. 32 entries, found by SWI number (X bit ignored); a
+@ full table adds to MW_STABO. Keeps all.
+swirec: push    {r0-r6, lr}
+        mov     r5, r0
+        ldr     r6, [r11, #MW_LASTW]
+        ldr     r0, [r4, #T_SWI]
+        bic     r0, r0, #0x20000
+        add     r1, r11, #MW_STAB
+        mov     r2, #32
+1:      ldr     r3, [r1, #4]
+        cmp     r3, #0
+        beq     3f
+        ldr     r3, [r1]
+        cmp     r3, r0
+        beq     4f
+        add     r1, r1, #16
+        subs    r2, r2, #1
+        bne     1b
+        add     r1, r11, #MW_STABO
+        b       4f
+3:      str     r0, [r1]
+4:      ldr     r3, [r1, #4]
+        add     r3, r3, #1
+        str     r3, [r1, #4]
+        ldr     r3, [r1, #8]
+        add     r3, r3, r6
+        str     r3, [r1, #8]
+        ldr     r3, [r1, #12]
+        add     r3, r3, r5
+        str     r3, [r1, #12]
+        pop     {r0-r6, pc}
+
+@ (0.40) *MWCInfo: the SWI table, largest wait + core-0 time first (12 at
+@ most), with names. Keeps r4-r12.
+info_swis:
+        push    {r4-r9, lr}
+        PS      "  SWIs sent to core 0, most costly first (since load or *MWCInfo reset):"
+        bl      pnl
+        mov     r9, #0                    @ entries printed (bit mask)
+        mov     r8, #12
+1:      add     r4, r11, #MW_STAB
+        mov     r5, #0                    @ index
+        mov     r6, #0                    @ best total
+        mvn     r7, #0                    @ best index
+2:      ldr     r0, [r4, #4]
+        cmp     r0, #0
+        beq     3f
+        mov     r1, #1
+        tst     r9, r1, lsl r5
+        bne     3f
+        ldr     r0, [r4, #8]
+        ldr     r1, [r4, #12]
+        add     r0, r0, r1
+        cmp     r0, r6
+        movhs   r6, r0
+        movhs   r7, r5
+3:      add     r4, r4, #16
+        add     r5, r5, #1
+        cmp     r5, #32
+        blo     2b
+        cmn     r7, #1
+        beq     8f
+        mov     r1, #1
+        orr     r9, r9, r1, lsl r7
+        add     r4, r11, #MW_STAB
+        add     r4, r4, r7, lsl #4
+        PS      "    &"
+        ldr     r0, [r4]
+        bl      phex
+        PS      " "
+        ldr     r0, [r4]
+        add     r1, r11, #MW_BUF
+        mov     r2, #64
+        swi     XOS_SWINumberToString
+        addvc   r0, r11, #MW_BUF
+        swivc   XOS_Write0
+        CLRV
+        PS      ": "
+        ldr     r0, [r4, #4]
+        bl      pdec
+        PS      " calls, waited "
+        ldr     r0, [r4, #8]
+        bl      pdec
+        PS      " us, core 0 ran them "
+        ldr     r0, [r4, #12]
+        bl      pdec
+        PS      " us"
+        bl      pnl
+        subs    r8, r8, #1
+        bne     1b
+8:      add     r4, r11, #MW_STABO
+        ldr     r0, [r4, #4]
+        cmp     r0, #0
+        beq     9f
+        PS      "    (table full) others: "
+        bl      pdec
+        PS      " calls, waited "
+        ldr     r0, [r4, #8]
+        bl      pdec
+        PS      " us, core 0 ran them "
+        ldr     r0, [r4, #12]
+        bl      pdec
+        PS      " us"
+        bl      pnl
+9:      pop     {r4-r9, pc}
+
 @ (0.16) Record a forwarded SWI's wait: r0 µs, r4 the thread. Keeps all.
 latrec: push    {r0, r1, lr}
+        str     r0, [r11, #MW_LASTW]      @ (0.40) for swirec
         ldr     r1, [r11, #MW_LATN]
         add     r1, r1, #1
         str     r1, [r11, #MW_LATN]
@@ -4292,7 +4405,23 @@ cmd_info:
         adrleq  r0, e_noinit
         beq     cmd_err
         ldr     r10, [r11, #MW_SC]
-        PS      "MWC 0.39: "
+        cmp     r1, #0                    @ (0.40) *MWCInfo reset
+        beq     1f
+        ldrb    r1, [r0]
+        orr     r1, r1, #0x20
+        cmp     r1, #'r'
+        bne     1f
+        add     r1, r11, #MW_STABO
+        add     r2, r11, #MW_SIZE
+        mov     r0, #0
+2:      str     r0, [r1], #4
+        cmp     r1, r2
+        blo     2b
+        PS      "MWC: forwarded SWI table cleared"
+        bl      pnl
+        CLRV
+        pop     {r7-r11, pc}
+1:      PS      "MWC 0.40: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -4536,6 +4665,7 @@ cmd_info:
         ldr     r0, [r11, #MW_DBOTH]
         bl      pdec
         bl      pnl
+        bl      info_swis                 @ (0.40)
         ldr     r0, [r11, #MW_WSN]        @ (0.16b)
         cmp     r0, #0
         beq     39f
