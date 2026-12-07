@@ -1,0 +1,22 @@
+MWC 0.39 on the Pi 4, 7 Dec 2026 ~11:40 UTC (TestAgent, user multicore; loaded over 0.38, cores moved from it)
+
+test20:
+MWC version 39, interface level 11
+syncs in 3 s: 3089961 (1029987 a second)
+wrong code run: 0
+V set after OS_SynchroniseCodeAreas: 0
+registers not kept: 0
+V set after XMWC_Yield: 0
+pass: code synchronised on the worker
+*MWCInfo after it: code syncs on workers (OS_SynchroniseCodeAreas): by address 1544981, whole asked for 1544980, range done whole 0
+
+test16: pass: GPU waits probed inside V3DRender's marked UpCall 6
+test14: pass: forwarded SWIs served inside V3DRender's marked UpCall 6
+test19: pass: futex deadline with idle workers asleep; 100 live threads
+
+Installed: $.Utilities.!Cores.MWC = 0.39 (md5 5ca1a11fabf0d71c2a0e5eff82648e49);
+PreDesk.MWC: RMEnsure MWC 0.39 RMLoad SDFS::ePic.$.Utilities.!Cores.MWC
+The user-mode cycle counter needs a reboot (stage 1 runs at core start); not rebooted.
+
+Seen before loading 0.39 (0.38, since this morning's boot, after Strada's runs):
+futex sleeps 117990, wakes 117845, timeouts 135; waits not slept: word changed 40570, deadline passed 0, word unreadable 0
