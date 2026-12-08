@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      37                @ test build number (worker image)
-        .equ VERSION,    40               @ 0.40
+        .equ BUILD,      38                @ test build number (worker image)
+        .equ VERSION,    41               @ 0.41
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
@@ -188,7 +188,8 @@
         .equ MW_STABO,   2432             @ (0.40) forwarded SWIs not in the table: 16 bytes
         .equ MW_LASTW,   2448             @ ... the last forwarded SWI's wait (µs)
         .equ MW_STAB,    2464             @ ... 32 x {SWI, count, wait µs, core-0 µs}
-        .equ MW_SIZE,    2976
+        .equ MW_KCTL0,   2976             @ (0.41) core 0's CNTKCTL before we set it
+        .equ MW_SIZE,    2992
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -448,7 +449,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.40 (07 Dec 2026)"
+        .asciz  "MWC\t\t0.41 (08 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -725,6 +726,14 @@ mod_init:
         mov     r9, #1                    @ HAL_IRQEnable
         swi     XOS_Hardware
         bl      filter_on
+        @ (0.41, level 12) user mode on core 0 may read the counters too
+        @ (CNTKCTL.PL0VCTEN/PL0PCTEN), as on the workers, so a library can
+        @ time itself without a SWI. Put back at finalisation.
+        mrc     p15, 0, r0, c14, c1, 0
+        str     r0, [r11, #MW_KCTL0]
+        orr     r0, r0, #3
+        mcr     p15, 0, r0, c14, c1, 0
+        isb
         @ the clock anchor
         mrrc    p15, 1, r0, r1, c14       @ CNTVCT
         str     r0, [r11, #MW_ALO]
@@ -1495,7 +1504,10 @@ mod_final:
         beq     1f                        @ r12 point into this module and its
         adrl    r0, e_inuse               @ record, so it would crash at its exit
         b       8f
-1:      bl      wd_off                    @ (0.25) before the workers' blocks go
+1:      ldr     r0, [r11, #MW_KCTL0]      @ (0.41) core 0's counter access back
+        mcr     p15, 0, r0, c14, c1, 0    @ as it was
+        isb
+        bl      wd_off                    @ (0.25) before the workers' blocks go
         ldr     r10, [r11, #MW_SC]
         cmp     r10, #0
         beq     5f
@@ -3631,7 +3643,8 @@ swi_info:
                                           @ level 11 itself now means 255 live threads)
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #11                   @ interface level
+        mov     r8, #12                   @ interface level (12: user mode on
+                                          @ core 0 may read CNTVCT, 0.41)
         add     r9, r11, #MW_SERVING      @ (level 10) the "serving" word: the
         CLRV                              @ handle of the aux thread whose SWI
         bx      lr                        @ core 0 is running now, else 0
@@ -4412,7 +4425,7 @@ cmd_info:
         cmp     r1, #'r'
         bne     1f
         add     r1, r11, #MW_STABO
-        add     r2, r11, #MW_SIZE
+        add     r2, r11, #MW_KCTL0        @ (the table only)
         mov     r0, #0
 2:      str     r0, [r1], #4
         cmp     r1, r2
@@ -4421,7 +4434,7 @@ cmd_info:
         bl      pnl
         CLRV
         pop     {r7-r11, pc}
-1:      PS      "MWC 0.40: "
+1:      PS      "MWC 0.41: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
