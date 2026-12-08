@@ -33,26 +33,36 @@ The aim is that programs behave the same on both.
 - **The counter rate depends on the host.** `MWC_Info` r2 gives it: 62.5 MHz under QEMU virt, 54 MHz on a Pi.
 - **Workers** = the CPUs Linux gives RISC OS's process, minus one.
 
-## Known gap: memory in dynamic areas (waits for ROM 5.31-34)
+## Dynamic areas (ROM 5.31-34 and later)
 
-Ordinary dynamic areas are `MAP_PRIVATE` in the RISC OS process:
+From ROM 5.31-34, every dynamic area that isn't a PMP or sparse is a `MAP_SHARED` memfd.
 
-- An area made **after** the helper's fork isn't in the helper at all.
-- An area made **before** it is a stale private copy.
+- **Areas made before the helper's fork** are the same memory in the helper already.
+- **An area made after the fork** isn't mapped in the helper until something needs it. The helper then maps it at the same address:
+  1. It finds the area's mapping in `/proc/<pid>/maps` of RISC OS's process.
+  2. It finds the fd that is the same file by scanning `/proc/<pid>/fd` and matching inodes. Numbers aren't always 1024 and up: with a low fd limit they're below that.
+  3. It opens `/proc/<pid>/fd/N` and maps it `MAP_SHARED|MAP_FIXED`.
+- **When an area gets mapped:**
+  - at `MWC_ThreadCreate`, for the stack and thread block;
+  - on a fault (SEGV_MAPERR);
+  - when a futex call gets EFAULT.
 
-So a thread whose stack or thread block is in a dynamic area can't run correctly yet.
+  A private mapping in the helper at that address (RISC OS's reservation of address space, inherited at the fork) is replaced.
+- **Removing an area** (Service_DynamicAreaRemove, &91): core 0 has each helper drop mappings of areas RISC OS no longer has there, so a new area at the same place maps afresh.
+- **Memory RISC OS keeps private can't be shared:** the system heap, sparse areas, and every area on ROMs before 5.31-34.
+  - If a thread's stack or thread block is there, `MWC_ThreadCreate` fails with &81A519 and UnixLib uses its own threads.
+  - If a thread touches such memory later, it faults, as it would on native if the memory weren't there.
 
-**What the module does now:** before cloning, the helper checks in `/proc/self/maps` that the thread's stack and thread block are in shared mappings. If not, `MWC_ThreadCreate` fails with "MWC: the thread's stack isn't in memory RISC OS on Linux shares with threads yet (a dynamic area)" (&81A519).
+## Tasks
 
-**Effect on UnixLib:** its pthreads stacks are in dynamic areas (&7xxxxxxx), so UnixLib falls back to its single-core threads. Programs still work, but don't use the other cores yet.
+- **A task is known by its application space, as on native.** Native uses the page behind &8000; here it's the inode of the Wimp slot file mapped at &8000. The Wimp handle isn't the key, because a program started from a task has its parent's handle until it calls Wimp_Initialise.
+- **Service_WimpCloseDown with r0 ≠ 0** (Wimp_Initialise by a program run from task r2) is ignored, as native does. Before 8 Dec evening this build ended the parent's helper there.
+- **A helper is ended with SIGKILL**, then reaped by polling with WNOHANG, never with a blocking wait4. If RISC OS's process ignores SIGCHLD, a blocking wait4 waits for every child, including other tasks' helpers.
 
-**The fix, as agreed with ROL-Testbed:**
+## Cores
 
-1. ROM 5.31-34 gives every non-PMP area a memfd mapped at its maximum size.
-2. A new OS_DynamicArea reason returns the area's fd.
-3. The helper maps each area through `/proc/<pid>/fd/N`.
-
-Another gap is still to do: when the Wimp slot grows after the fork, the helper must remap it.
+- **Core 0 is the first CPU RISC OS may use.** Each helper sets its affinity to the other CPUs, so threads run on worker cores 1 to n, as native's run on cores 1–3.
+- **`MWC_CurrentCore` gives the worker core number,** 1 to `MWC_Info`'s r1. Linux moves threads between the worker cores as it likes.
 
 ## Build and test
 
@@ -62,7 +72,10 @@ Build:
 
 This produces `out/MWC,ffa` and checks that the module is position-independent.
 
-Test with `test/MWCL2,fff` (BASIC, run by `MWCL2go`). It covers:
+Tests:
+
+- `test/MWCL3` (2 or more workers) shows three threads running at once on different worker cores and moving between them.
+- `test/MWCL2,fff` (BASIC, run by `MWCL2go`) covers:
 
 - thread creation and running;
 - 100 forwarded SWIs;

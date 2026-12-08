@@ -21,6 +21,8 @@
 #define NR_read		3
 #define NR_open		5
 #define NR_close	6
+#define NR_stat64	195
+#define NR_getdents64	217
 #define NR_fork		2
 #define NR_getpid	20
 #define NR_kill		37
@@ -35,6 +37,7 @@
 #define NR_gettid	224
 #define NR_futex	240
 #define NR_sched_getaffinity 242
+#define NR_sched_setaffinity 241
 #define NR_tgkill	268
 #define NR_sched_yield	158
 #define NR_cacheflush	0xf0002
@@ -77,7 +80,8 @@ struct mthread {
   volatile uint32_t state;	/* futex word; MWC_ThreadInfo r8 points here */
   uint32_t result;
   uint32_t inuse;
-  uint32_t task;		/* Wimp task handle when made */
+  uint32_t task;		/* its task: the inode of its Wimp slot's file */
+  uint32_t wimp;		/* Wimp task handle when made (for reports) */
   uint32_t helper;		/* index */
   volatile int32_t tid;
   uint32_t entry, arg, sp, tp;
@@ -93,14 +97,17 @@ struct mthread {
   uint32_t made_lo, made_hi;
   uint32_t slices;
   char name[16];
-  uint32_t pad[1];
   uint32_t ctx[20];		/* r0-r15, CPSR, FPSCR (words 0-17) */
   uint64_t d[32];		/* D0-D31: ctx + 80 */
 };
 
 struct mhelper {
   uint32_t inuse;
-  uint32_t task;
+  uint32_t task;		/* the inode of the task's Wimp slot file: like native's
+				   task id (its application space), not the Wimp
+				   handle, which a child program has the parent's of
+				   until it calls Wimp_Initialise */
+  uint32_t wimp;		/* the latest Wimp task handle seen (for reports) */
   int32_t pid;
   volatile uint32_t cmd;	/* futex word: bumped for each command */
   uint32_t cmd_type;
@@ -111,9 +118,11 @@ struct mhelper {
   uint32_t fwdword;		/* in the RMA: set on core 0 */
   uint32_t nthreads;
   volatile uint32_t ready;	/* the helper has started (futex word) */
+  uint32_t maps;		/* dynamic areas it has mapped from RISC OS */
 };
 
 #define CMD_CREATE	1
+#define CMD_REVALIDATE	2	/* a dynamic area went: drop mappings RISC OS no longer has */
 
 struct mshared {
   int32_t ros_pid;
@@ -125,7 +134,9 @@ struct mshared {
   uint32_t futex_sleeps, futex_wakes, futex_timeouts;
   uint32_t fwd_sent, fwd_served;
   uint32_t trace;
-  uint32_t pad[7];
+  uint32_t da_maps, da_refused, da_dropped;
+  uint32_t wmask[4];		/* the worker CPUs: all RISC OS may use but the first */
+
   struct mhelper helpers[MAXHELPERS];
   struct mthread threads[MAXTHREADS];
 };
@@ -174,6 +185,10 @@ uint32_t cs_now (void);
 void trace (const char *s, uint32_t a, uint32_t b);
 
 /* helper.c */
+struct mline { uint32_t lo, hi, off; uint32_t ino; char shared; char memfd;
+	       char slot; char mwc; };
+/* each line of /proc/<pid>/maps (pid 0: self) until fn returns nonzero */
+int maps_scan (int pid, int (*fn) (struct mline *, void *), void *ctx);
 void helper_main (void *h) __attribute__ ((noreturn));
 
 

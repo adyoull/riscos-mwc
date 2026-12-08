@@ -11,7 +11,7 @@ ERROR_BLOCK (e_toomany, 0x81A50A, "MWC: too many threads");
 ERROR_BLOCK (e_auxonly, 0x81A50B, "MWC: aux threads only");
 ERROR_BLOCK (e_unknown, 0x81A50F, "MWC: unknown SWI");
 ERROR_BLOCK (e_helper, 0x81A510, "MWC: couldn't start a helper process");
-ERROR_BLOCK (e_notshared, 0x81A519, "MWC: the thread's stack isn't in memory RISC OS on Linux shares with threads yet (a dynamic area)");
+ERROR_BLOCK (e_notshared, 0x81A519, "MWC: the thread's stack is in memory RISC OS on Linux can't share with threads");
 ERROR_BLOCK (e_inuse, 0x81A512, "MWC: in use");
 ERROR_BLOCK (e_mem, 0x81A513, "MWC: no memory for the shared block");
 ERROR_BLOCK (e_badop, 0x81A514, "MWC: bad cache operation");
@@ -81,12 +81,35 @@ trace (const char *s, uint32_t a, uint32_t b)
 /* --- small things ---------------------------------------------------------- */
 
 static uint32_t
-cur_task (void)
+cur_wimp (void)
 {
   regs r = {{ 5 }};
   if (swix_regs (0x400F2 /* Wimp_ReadSysInfo */, &r))
     return 0;
   return r.r[0];
+}
+
+/* The task paged in, as native MWC knows it: by its application space.
+   Here that's the Wimp slot file mapped at &8000 in RISC OS's process; its
+   inode is the task's id. 0 if none can be found (then the Wimp handle,
+   with the top bit set, stands in). */
+static int
+slot_fn (struct mline *m, void *c)
+{
+  if (m->lo <= 0x8000 && m->hi > 0x8000)
+    {
+      *(uint32_t *) c = m->memfd ? m->ino : 0;
+      return 1;
+    }
+  return m->lo > 0x8000;
+}
+
+static uint32_t
+cur_task (void)
+{
+  uint32_t ino = 0;
+  maps_scan (0, slot_fn, &ino);
+  return ino ? ino : (cur_wimp () | 0x80000000u);
 }
 
 static struct mthread *
@@ -117,6 +140,30 @@ helper_of_task (uint32_t task)
 
 static void *helper_stack;
 
+/* Kill a helper and reap it, without ever blocking for long: if RISC OS's
+   process ignores SIGCHLD, a blocking wait4 for one child waits for all of
+   them (another task's helper too), so poll with WNOHANG and stop when it's
+   reaped or gone. */
+static void
+kill_reap (int pid)
+{
+  if (pid <= 0)
+    return;
+  lsys (NR_kill, (unsigned) pid, SIGKILL, 0, 0);
+  uint32_t ts[2] = { 0, 1000000 };	/* 1 ms */
+  uint32_t dummy = 0;
+  for (int i = 0; i < 1000; i++)
+    {
+      int r = lsys (NR_wait4, (unsigned) pid, 0, 1 /* WNOHANG */, 0);
+      if (r == pid || r == -10 /* ECHILD */)
+	return;
+      if (lsys (NR_kill, (unsigned) pid, 0, 0, 0) == -ESRCH)
+	return;				/* gone (reaped by the kernel) */
+      futex_wait (&dummy, 0, ts);	/* a 1 ms sleep */
+    }
+  trace ("helper not reaped pid", (uint32_t) pid, 0);
+}
+
 static struct mhelper *
 start_helper (uint32_t task)
 {
@@ -132,6 +179,7 @@ start_helper (uint32_t task)
   memset (h, 0, sizeof *h);
   h->inuse = 1;
   h->task = task;
+  h->wimp = cur_wimp ();
   /* the helper's own thread runs on this (private, copied by fork) stack */
   int pid = mwcl_fork (helper_main, (char *) helper_stack + 65536, h);
   if (pid <= 0)
@@ -148,8 +196,7 @@ start_helper (uint32_t task)
   trace ("helper ready", h->ready, 0);
   if (!h->ready)
     {
-      lsys (NR_kill, (unsigned) pid, SIGKILL, 0, 0);
-      lsys (NR_wait4, (unsigned) pid, 0, 0, 0);
+      kill_reap (pid);
       h->inuse = 0;
       return 0;
     }
@@ -172,7 +219,8 @@ helper_cmd (struct mhelper *h, uint32_t type, uint32_t arg)
       if (read_cntvct () >= end)
 	{
 	  /* has the helper gone? (wait4 WNOHANG) */
-	  if (lsys (NR_wait4, (unsigned) h->pid, 0, 1, 0) == h->pid)
+	  if (lsys (NR_wait4, (unsigned) h->pid, 0, 1, 0) == h->pid
+	      || lsys (NR_kill, (unsigned) h->pid, 0, 0, 0) == -ESRCH)
 	    {
 	      trace ("helper died pid", (uint32_t) h->pid, 0);
 	      h->pid = 0;
@@ -191,11 +239,8 @@ end_task (uint32_t task)
   struct mhelper *h = helper_of_task (task);
   if (!h)
     return;
-  if (h->pid > 0)
-    {
-      lsys (NR_kill, (unsigned) h->pid, SIGKILL, 0, 0);
-      lsys (NR_wait4, (unsigned) h->pid, 0, 0, 0);
-    }
+  kill_reap (h->pid);
+  h->pid = 0;
   for (unsigned i = 0; i < MAXTHREADS; i++)
     {
       struct mthread *t = &sh->threads[i];
@@ -330,6 +375,17 @@ mod_init (const char *tail, int instance, void *pwp)
     for (uint32_t m = mask[i]; m; m &= m - 1)
       cpus++;
   sh->workers = cpus > 1 ? cpus - 1 : 1;
+  /* as native: core 0 (the first CPU) is RISC OS's, and the threads run on
+     the others (each helper sets its affinity to these) */
+  for (int i = 0; i < 4; i++)
+    sh->wmask[i] = mask[i];
+  if (cpus > 1)
+    for (int i = 0; i < 4; i++)
+      if (sh->wmask[i])
+	{
+	  sh->wmask[i] &= sh->wmask[i] - 1;	/* drop the lowest */
+	  break;
+	}
 
   /* SIGUSR2 from a helper = IRQ device 524 */
   r = (regs) {{ 0, 0, 0, 0, 0, 0, 0, 0, 1, 3 }};	/* OS_Hardware 1: HAL_IRQClear */
@@ -384,8 +440,28 @@ mod_final (int fatal)
 void
 mod_service (regs *r)
 {
-  if (r->r[1] == 0x53)			/* Service_WimpCloseDown: r2 task */
-    end_task (r->r[2]);
+  if (r->r[1] == 0x53 && r->r[0] == 0)	/* Service_WimpCloseDown: r2 task */
+    {
+      /* r0 <> 0 is Wimp_Initialise by a program run from task r2: that task
+	 isn't ending (native MWC ignores it too). The task ending is the
+	 one paged in; the Wimp handle only if its slot can't be found. */
+      uint32_t task = cur_task ();
+      if (helper_of_task (task))
+	end_task (task);
+      else
+	for (unsigned i = 0; i < MAXHELPERS; i++)
+	  if (sh->helpers[i].inuse && sh->helpers[i].wimp == r->r[2]
+	      && (sh->helpers[i].task & 0x80000000u))
+	    end_task (sh->helpers[i].task);
+    }
+  else if (r->r[1] == 0x91)		/* Service_DynamicAreaRemove */
+    {
+      /* each helper drops its mapping of the area before anything can
+	 make a new one at the same place */
+      for (unsigned i = 0; i < MAXHELPERS; i++)
+	if (sh->helpers[i].inuse && sh->helpers[i].pid > 0)
+	  helper_cmd (&sh->helpers[i], CMD_REVALIDATE, 0);
+    }
 }
 
 static void
@@ -439,6 +515,8 @@ mod_swi (unsigned n, regs *r)
 	memset (t, 0, sizeof *t);
 	t->inuse = 1;
 	t->task = task;
+	t->wimp = cur_wimp ();
+	h->wimp = t->wimp;
 	t->helper = (uint32_t) (h - sh->helpers);
 	t->entry = r->r[0];
 	t->arg = r->r[1];
@@ -610,7 +688,7 @@ mod_swi (unsigned n, regs *r)
 	t = &sh->threads[i];
 	r->r[0] = (uint32_t) t;
 	r->r[1] = t->helper + 1;
-	r->r[2] = t->task;
+	r->r[2] = t->wimp;
 	r->r[3] = t->state;
 	r->r[4] = (uint32_t) -1;
 	r->r[5] = r->r[6] = 0;
@@ -637,7 +715,7 @@ mod_swi (unsigned n, regs *r)
 	  {
 	    uint32_t *b = (uint32_t *) r->r[1];
 	    memset (b, 0, need);
-	    b[0] = (uint32_t) t; b[1] = t->helper + 1; b[2] = t->task;
+	    b[0] = (uint32_t) t; b[1] = t->helper + 1; b[2] = t->wimp;
 	    b[3] = t->state; b[4] = (uint32_t) -1; b[5] = t->parent;
 	    b[6] = t->ptag; b[7] = t->tp; b[10] = t->made_lo; b[11] = t->made_hi;
 	    b[13] = t->slices; b[14] = t->result; b[15] = t->fault_kind;
@@ -773,6 +851,13 @@ mod_command (int index, const char *tail, int argc)
   write0 (", served ");
   write_dec (sh->fwd_served);
   newline ();
+  write0 ("  dynamic areas mapped into helpers ");
+  write_dec (sh->da_maps);
+  write0 (", dropped ");
+  write_dec (sh->da_dropped);
+  write0 ("; private memory refused ");
+  write_dec (sh->da_refused);
+  newline ();
   for (unsigned i = 0; i < MAXHELPERS; i++)
     if (sh->helpers[i].inuse)
       {
@@ -780,11 +865,13 @@ mod_command (int index, const char *tail, int argc)
 	write0 ("  helper ");
 	write_dec (i + 1);
 	write0 (": task &");
-	write_hex8 (h->task);
+	write_hex8 (h->wimp);
 	write0 (", Linux pid ");
 	write_dec ((unsigned) h->pid);
 	write0 (", threads made ");
 	write_dec (h->nthreads);
+	write0 (", areas mapped ");
+	write_dec (h->maps);
 	newline ();
       }
   for (unsigned i = 0; i < MAXTHREADS; i++)

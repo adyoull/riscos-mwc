@@ -16,7 +16,6 @@ ERROR_BLOCK (e_thumb, 0x81A50F, "MWC: unknown SWI");
 #define X_BIT 0x20000u
 #define V_BIT 0x10000000u
 
-static struct mhelper *me;
 
 /* --- small things --------------------------------------------------------- */
 
@@ -45,11 +44,29 @@ ended (struct mthread *t, uint32_t state)
   futex_wake (&t->state, 0x7FFFFFFF);
 }
 
-/* Is [lo, hi) inside one MAP_SHARED mapping of this process? A thread's
-   stack and thread block must be: memory RISC OS has mapped privately (its
-   ordinary dynamic areas, until the ROM gives them memfds) is a stale
-   copy here, or isn't here at all if it came after the fork. Read from
-   /proc/self/maps: "lo-hi perms offset dev inode path". */
+/* --- RISC OS's memory in the helper ------------------------------------------
+   The helper has the task's Wimp slot (inherited at the fork) and every
+   dynamic area that existed then (ROM 5.31-34 and later make them MAP_SHARED
+   memfds, so the fork's copies are the same memory). An area made later
+   isn't here: the first touch faults (or a futex call gets EFAULT), and we
+   map it from RISC OS's file, found through /proc/<pid>/maps and
+   /proc/<pid>/fd, at the same address, for its whole maximum size. Memory
+   RISC OS has privately (the system heap, sparse areas, older ROMs' areas)
+   can't be shared: a thread touching it faults, as it would on native if
+   the memory weren't there. */
+
+/* this process's helper record (its pid is set by core 0 after the fork) */
+static struct mhelper *
+my_helper (void)
+{
+  int pid = lsys (NR_getpid, 0, 0, 0, 0);
+  for (unsigned i = 0; i < MAXHELPERS; i++)
+    if (sh->helpers[i].inuse && sh->helpers[i].pid == pid)
+      return &sh->helpers[i];
+  return 0;
+}
+
+
 static unsigned
 hexval (const char **p)
 {
@@ -64,46 +81,273 @@ hexval (const char **p)
     }
 }
 
-static char mapsbuf[8192];
-
 static int
-shared_range (uint32_t lo, uint32_t hi)
+starts (const char *s, const char *with)
 {
-  int fd = lsys (NR_open, (unsigned) "/proc/self/maps", 0, 0, 0);
+  while (*with)
+    if (*s++ != *with++)
+      return 0;
+  return 1;
+}
+
+/* "lo-hi perms offset dev inode   path" */
+static void
+parse_line (const char *q, struct mline *m)
+{
+  m->lo = hexval (&q); q++;
+  m->hi = hexval (&q); q++;
+  m->shared = q[3] == 's';
+  q += 5;
+  m->off = hexval (&q); q++;
+  while (*q && *q != ' ') q++;		/* dev */
+  while (*q == ' ') q++;
+  uint32_t ino = 0;
+  while (*q >= '0' && *q <= '9')
+    ino = ino * 10 + (uint32_t) (*q++ - '0');
+  m->ino = ino;
+  while (*q == ' ') q++;
+  m->memfd = starts (q, "/memfd:");
+  m->slot = starts (q, "/memfd:Wimp Slot");
+  m->mwc = starts (q, "/memfd:MWC shared");
+}
+
+/* Call fn for each line of /proc/<pid>/maps (pid 0: self) until it returns
+   nonzero; returns that, or 0, or -1 if the file can't be read. */
+static void
+procpath (char *b, int pid, const char *tail)
+{
+  const char *p = "/proc/";
+  while (*p) *b++ = *p++;
+  if (pid <= 0)
+    { p = "self"; while (*p) *b++ = *p++; }
+  else
+    {
+      char d[12]; int n = 0;
+      for (unsigned v = (unsigned) pid; v; v /= 10) d[n++] = (char) ('0' + v % 10);
+      while (n) *b++ = d[--n];
+    }
+  while (*tail) *b++ = *tail++;
+  *b = 0;
+}
+
+int
+maps_scan (int pid, int (*fn) (struct mline *, void *), void *ctx)
+{
+  char path[40], buf[2048];
+  procpath (path, pid, "/maps");
+  int fd = lsys (NR_open, (unsigned) path, 0x80000 /* O_CLOEXEC */, 0, 0);
   if (fd < 0)
-    return -1;				/* can't tell: let it go */
-  int found = 0, carry = 0;
+    return -1;
+  int res = 0, carry = 0;
   for (;;)
     {
-      int n = lsys (NR_read, (unsigned) fd, (unsigned) (mapsbuf + carry),
-		    sizeof mapsbuf - 1 - (unsigned) carry, 0);
+      int n = lsys (NR_read, (unsigned) fd, (unsigned) (buf + carry),
+		    sizeof buf - 1 - (unsigned) carry, 0);
       if (n <= 0)
 	break;
       n += carry;
-      mapsbuf[n] = 0;
-      const char *line = mapsbuf, *end;
-      while ((end = line), 1)
+      buf[n] = 0;
+      char *line = buf, *end;
+      for (;;)
 	{
+	  end = line;
 	  while (*end && *end != '\n')
 	    end++;
 	  if (!*end)
 	    break;			/* partial line: keep it */
-	  const char *q = line;
-	  unsigned a = hexval (&q);
-	  q++;
-	  unsigned b = hexval (&q);
-	  q++;
-	  if (lo >= a && hi <= b && hi > lo)
-	    found = q[3] == 's' ? 1 : 2;
+	  *end = 0;
+	  struct mline m;
+	  parse_line (line, &m);
+	  if ((res = fn (&m, ctx)) != 0)
+	    goto out;
 	  line = end + 1;
 	}
-      carry = (int) (mapsbuf + n - line);
-      memmove (mapsbuf, line, (unsigned) carry);
-      if (found)
+      carry = (int) (buf + n - line);
+      if (carry >= (int) sizeof buf - 1)
+	carry = 0;			/* a silly line: drop it */
+      memmove (buf, line, (unsigned) carry);
+    }
+ out:
+  lsys (NR_close, (unsigned) fd, 0, 0, 0);
+  return res;
+}
+
+struct find { uint32_t lo, hi; struct mline m; };
+
+static int
+find_fn (struct mline *m, void *c)
+{
+  struct find *f = c;
+  if (f->lo >= m->lo && f->hi <= m->hi && f->hi > f->lo)
+    {
+      f->m = *m;
+      return 1;
+    }
+  return 0;
+}
+
+/* the fd number in RISC OS's process of the file with this inode (areas'
+   are 1024 and up), or -1 */
+static int
+ros_fd_of (uint32_t ino)
+{
+  char path[48], buf[1024];
+  procpath (path, sh->ros_pid, "/fd");
+  int dfd = lsys (NR_open, (unsigned) path, 0x4000 /* O_DIRECTORY */ | 0x80000, 0, 0);
+  if (dfd < 0)
+    {
+      trace ("can't open ros fd dir, err", (uint32_t) dfd, 0);
+      return -1;
+    }
+  int found = -1, seen = 0, last = 0;
+  uint32_t lastino = 0;
+  for (;;)
+    {
+      int n = lsys (NR_getdents64, (unsigned) dfd, (unsigned) buf, sizeof buf, 0);
+      if (n <= 0)
+	break;
+      for (int o = 0; o < n && found < 0;)
+	{
+	  /* linux_dirent64: u64 ino, s64 off, u16 reclen, u8 type, name */
+	  unsigned reclen = (unsigned char) buf[o + 16] | ((unsigned char) buf[o + 17] << 8);
+	  const char *name = buf + o + 19;
+	  int num = 0, ok = *name != 0;
+	  for (const char *q = name; *q; q++)
+	    if (*q >= '0' && *q <= '9') num = num * 10 + (*q - '0');
+	    else ok = 0;
+	  if (ok)
+	    seen++;
+	  if (ok)	/* areas are 1024 and up, unless the fd limit is lower */
+	    {
+	      char fp[64];
+	      procpath (fp, sh->ros_pid, "/fd/");
+	      char *e = fp;
+	      while (*e) e++;
+	      for (const char *q = name; *q;) *e++ = *q++;
+	      *e = 0;
+	      uint32_t st[26];		/* struct stat64 (104 bytes) */
+	      last = lsys (NR_stat64, (unsigned) fp, (unsigned) st, 0, 0);
+	      lastino = st[24];
+	      if (last == 0 && st[24] == ino && st[25] == 0)	/* st_ino at 96 (EABI stat64) */
+		found = num;
+	    }
+	  o += (int) reclen;
+	}
+      if (found >= 0)
 	break;
     }
+  lsys (NR_close, (unsigned) dfd, 0, 0, 0);
+  if (found < 0)
+    {
+      trace ("fds seen / last stat", (uint32_t) seen, (uint32_t) last);
+      trace ("last ino / wanted", lastino, ino);
+    }
+  return found;
+}
+
+/* Make [lo, hi) usable here. 1 = it already is, or now is (shared with
+   RISC OS); 0 = it isn't RISC OS's shareable memory. */
+static int
+need (uint32_t lo, uint32_t hi)
+{
+  struct find f = { lo, hi, { 0 } };
+  if (maps_scan (0, find_fn, &f) < 0)
+    return 2;				/* can't tell: let it go */
+  if (f.m.hi && f.m.shared)
+    return 1;				/* here already, shared */
+  /* not here, or here privately: a stale copy, or (often) RISC OS's
+     reservation of address space for areas, inherited at the fork, which
+     an area made since may now use. RISC OS's own map says which. */
+  f.m.hi = 0;
+  if (maps_scan (sh->ros_pid, find_fn, &f) <= 0)
+    {
+      trace ("not in RISC OS lo/hi", lo, hi);
+      return 0;				/* nothing there in RISC OS either */
+    }
+  if (!f.m.shared || !f.m.memfd || f.m.slot || f.m.mwc)
+    {
+      sh->da_refused++;			/* RISC OS's, but private */
+      trace ("private memory at lo/addr", f.m.lo, lo);
+      return 0;
+    }
+  int n = ros_fd_of (f.m.ino);
+  if (n < 0)
+    {
+      trace ("no fd for area at/ino", f.m.lo, f.m.ino);
+      sh->da_refused++;
+      return 0;
+    }
+  char fp[64], *e;
+  procpath (fp, sh->ros_pid, "/fd/");
+  e = fp;
+  while (*e) e++;
+  char d[12]; int k = 0;
+  for (unsigned v = (unsigned) n; v; v /= 10) d[k++] = (char) ('0' + v % 10);
+  while (k) *e++ = d[--k];
+  *e = 0;
+  int fd = lsys (NR_open, (unsigned) fp, 2 /* O_RDWR */ | 0x80000, 0, 0);
+  if (fd < 0)
+    {
+      trace ("can't open area fd/err", (uint32_t) n, (uint32_t) fd);
+      sh->da_refused++;
+      return 0;
+    }
+  int a = lsys6 (f.m.lo, f.m.hi - f.m.lo, 7 /* RWX */, 0x11 /* SHARED|FIXED */,
+		 (unsigned) fd, f.m.off >> 12, NR_mmap2);
   lsys (NR_close, (unsigned) fd, 0, 0, 0);
-  return found == 1;
+  if ((uint32_t) a != f.m.lo)
+    {
+      trace ("map area failed at/err", f.m.lo, (uint32_t) a);
+      sh->da_refused++;
+      return 0;
+    }
+  sh->da_maps++;
+  struct mhelper *h = my_helper ();
+  if (h)
+    h->maps++;
+  trace ("mapped area lo/hi", f.m.lo, f.m.hi);
+  return 1;
+}
+
+/* A dynamic area went (Service_DynamicAreaRemove): drop each area mapping
+   here that RISC OS no longer has at the same place, so a new area there
+   maps afresh. */
+struct reval { struct mline own; int same; };
+
+static int
+reval_ros (struct mline *m, void *c)
+{
+  struct reval *r = c;
+  if (m->ino == r->own.ino && r->own.lo >= m->lo && r->own.lo < m->hi)
+    {
+      r->same = 1;
+      return 1;
+    }
+  return m->lo > r->own.lo;		/* the lines are sorted */
+}
+
+static int
+reval_own (struct mline *m, void *c)
+{
+  (void) c;
+  if (!m->shared || !m->memfd || m->slot || m->mwc)
+    return 0;
+  struct reval r = { *m, 0 };
+  if (maps_scan (sh->ros_pid, reval_ros, &r) < 0)
+    return 1;
+  if (!r.same)
+    {
+      lsys (NR_munmap, m->lo, m->hi - m->lo, 0, 0);
+      sh->da_dropped++;
+      trace ("dropped area lo/hi", m->lo, m->hi);
+    }
+  return 0;
+}
+
+static void
+revalidate (void)
+{
+  maps_scan (0, reval_own, 0);
 }
 
 /* --- thread start and end -------------------------------------------------- */
@@ -194,6 +438,8 @@ futex_wait_swi (struct mthread *t, uint32_t *r)
     t->state = TS_FUTEX;
   sh->futex_sleeps++;
   int e = futex_wait (w, r[1], tsp);
+  if (e == -EFAULT && need ((uint32_t) w, (uint32_t) w + 4) == 1)
+    e = futex_wait (w, r[1], tsp);
   if (t && t->state == TS_FUTEX)
     t->state = TS_RUNNING;
   if (e == 0 || e == -EINTR)
@@ -265,6 +511,8 @@ helper_swi (uint32_t *r)
 	case 4:				/* FutexWake */
 	  {
 	    int n = futex_wake ((volatile uint32_t *) r[0], (int) r[1]);
+	    if (n == -EFAULT && need (r[0], r[0] + 4) == 1)
+	      n = futex_wake ((volatile uint32_t *) r[0], (int) r[1]);
 	    sh->futex_wakes++;
 	    r[0] = n < 0 ? 0 : (uint32_t) n;
 	    return;
@@ -305,9 +553,13 @@ helper_swi (uint32_t *r)
 	  return;
 	case 25:			/* CurrentCore */
 	  {
-	    unsigned cpu = 0;
+	    unsigned cpu = 0, core = 1;
 	    lsys (345, (unsigned) &cpu, 0, 0, 0);	/* getcpu */
-	    r[0] = cpu + 1;
+	    /* worker core n = the nth worker CPU, so 1 to MWC_Info's r1 */
+	    for (unsigned c = 0; c < cpu && c < 128; c++)
+	      if (sh->wmask[c / 32] & (1u << (c % 32)))
+		core++;
+	    r[0] = core;
 	    r[1] = (uint32_t) t;
 	    return;
 	  }
@@ -347,6 +599,9 @@ void
 helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
 {
   uint32_t *r = (uint32_t *) (uc + 32);	/* r0-r15, CPSR */
+  if (sig == SIGSEGV && info->code == 1 /* SEGV_MAPERR */
+      && need (info->addr, info->addr + 1) == 1)
+    return;				/* a dynamic area made after the fork: mapped now */
   struct mthread *t = self ();
   if (!t)
     {
@@ -388,8 +643,8 @@ helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
       t->fpc = r[15];
       t->fsr = (uint32_t) info->code;
       sh->faulted++;
-      if (me && me->faultword)
-	*(volatile uint32_t *) me->faultword = (uint32_t) t;
+      if (sh->helpers[t->helper].faultword)
+	*(volatile uint32_t *) sh->helpers[t->helper].faultword = (uint32_t) t;
       ended (t, TS_FAULTED);
       thread_exit_now ();
     }
@@ -414,7 +669,7 @@ handle (int sig, unsigned flags)
 void
 helper_main (void *arg)
 {
-  me = (struct mhelper *) arg;
+  struct mhelper *me = (struct mhelper *) arg;	/* (not a static: the RMA is shared) */
 
   /* SWIs from this process's threads come to us, not to RISC OS's handler
      (fork kept RISC OS's registration); FPA instructions stay undefined */
@@ -426,6 +681,9 @@ helper_main (void *arg)
 			      (uint32_t) hsig_restorer, { 0, 0 } };
       lsys (NR_rt_sigaction, SIGSYS, (unsigned) &a, 0, 8);
     }
+  /* run on the worker CPUs only, as native's threads run on cores 1-3 */
+  if (sh->workers > 1 || sh->wmask[0] | sh->wmask[1] | sh->wmask[2] | sh->wmask[3])
+    lsys (NR_sched_setaffinity, 0, sizeof sh->wmask, (unsigned) sh->wmask, 0);
   handle (SIGSEGV, SA_NODEFER);
   handle (SIGBUS, SA_NODEFER);
   handle (SIGILL, SA_NODEFER);
@@ -453,8 +711,7 @@ helper_main (void *arg)
       if (me->cmd_type == CMD_CREATE)
 	{
 	  struct mthread *t = (struct mthread *) me->cmd_arg;
-	  if (shared_range (t->sp - 64, t->sp) == 0
-	      || (t->tp && shared_range (t->tp, t->tp + 4) == 0))
+	  if (!need (t->sp - 64, t->sp) || (t->tp && !need (t->tp, t->tp + 4)))
 	    {
 	      trace ("not shared sp/tp", t->sp, t->tp);
 	      res = -EFAULT;
@@ -475,6 +732,8 @@ helper_main (void *arg)
 	    while (mwcl_new_thread)
 	      futex_wait ((volatile uint32_t *) &mwcl_new_thread, (uint32_t) t, 0);
 	}
+      else if (me->cmd_type == CMD_REVALIDATE)
+	revalidate ();
     done:
       me->cmd_result = res;
       dmb_ish ();

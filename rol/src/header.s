@@ -53,11 +53,13 @@ syn_info:
 	.align	2
 flags:	.word	1				@ 32-bit compatible
 
-@ Service calls: Service_WimpCloseDown (&53): a task's threads end with it
+@ Service calls: Service_WimpCloseDown (&53): a task's threads end with it;
+@ Service_DynamicAreaRemove (&91): helpers drop their mappings of it
 	.word	service_table - module_start
 service:
 	mov	r0, r0
 	teq	r1, #0x53
+	teqne	r1, #0x91
 	movne	pc, lr
 service_handler:
 	b	cm_service
@@ -65,6 +67,7 @@ service_table:
 	.word	0
 	.word	service_handler - module_start
 	.word	0x53
+	.word	0x91
 	.word	0
 
 	.include "cmodule.inc"

@@ -1,0 +1,91 @@
+REM MWCL3: MWC on RISC OS on Linux with 2 or more workers: do threads run
+REM at once on different cores, and move between them? 3 threads spin and
+REM ask MWC_CurrentCore; each counts the cores it saw and its moves.
+ON ERROR PROCerr : END
+o$="IXFS:$.riscos.HardDisc4.MWCL3out"
+fh%=OPENOUT(o$) : ok%=TRUE
+SYS "MWC_Info" TO ver%,nw%
+PROCp("MWC "+STR$ver%+", "+STR$nw%+" worker(s)")
+DIM code% 512, blk% 256, st% 3*16384
+FOR i%=0 TO 252 STEP 4 : blk%!i%=0 : NEXT
+PROCasm
+FOR i%=0 TO 2
+  SYS "MWC_ThreadCreate",t%,blk%+64*i%,(st%+16384*(i%+1)) AND NOT 7,0,0 TO h%(i%)
+NEXT
+t0%=TIME : REPEAT : UNTIL TIME-t0%>400
+blk%!240=1
+FOR i%=0 TO 2
+  t0%=TIME : REPEAT : SYS "MWC_ThreadInfo",h%(i%) TO s% : UNTIL s%>=3 OR TIME-t0%>300
+NEXT
+seen%=0 : mv%=0 : both%=0
+FOR i%=0 TO 2
+  b%=blk%+64*i%
+  l$="thread "+STR$(i%+1)+": "+STR$b%!0+" rounds; on core"
+  FOR c%=1 TO 8 : IF b%!(4*c%) THEN l$+=" "+STR$c%+" x"+STR$b%!(4*c%) : seen%=seen% OR (1<<c%)
+  NEXT
+  l$+="; moves "+STR$b%!44
+  mv%+=b%!44
+  PROCp(l$)
+  SYS "MWC_ThreadFree",h%(i%)
+NEXT
+n%=0 : FOR c%=1 TO 8 : IF seen% AND (1<<c%) THEN n%+=1
+NEXT
+PROCp("cores used: "+STR$n%+", moves in all: "+STR$mv%)
+IF n%<2 THEN ok%=FALSE : PROCp("FAIL: one core only")
+IF mv%=0 THEN PROCp("(no moves: Linux kept each thread on its core)")
+SYS "MWC_TaskExit"
+IF ok% THEN PROCp("pass") ELSE PROCp("FAIL")
+CLOSE#fh%
+END
+DEF PROCasm
+DIM h%(2)
+FOR pass%=0 TO 2 STEP 2
+P%=code%
+[ OPT pass%
+.t
+MOV R4,R0
+.l1
+MOV R5,#&4000
+.l2
+SUBS R5,R5,#1
+BNE l2
+SWI "XMWC_CurrentCore"
+CMP R0,#8
+MOVHI R0,#8
+LDR R1,[R4,R0,LSL #2]
+ADD R1,R1,#1
+STR R1,[R4,R0,LSL #2]
+LDR R1,[R4,#48]
+CMP R1,#0
+BEQ l3
+CMP R1,R0
+LDRNE R2,[R4,#44]
+ADDNE R2,R2,#1
+STRNE R2,[R4,#44]
+.l3
+STR R0,[R4,#48]
+LDR R1,[R4]
+ADD R1,R1,#1
+STR R1,[R4]
+ADD R1,R4,#240
+SUB R1,R1,R4
+LDR R2,stopa
+LDR R2,[R2]
+CMP R2,#0
+BEQ l1
+MOV R0,#0
+MOV PC,R14
+.stopa EQUD blk%+240
+]
+NEXT
+t%=t
+ENDPROC
+DEF PROCp(r$)
+PRINT r$
+IF fh% THEN BPUT#fh%,r$
+ENDPROC
+DEF PROCerr
+PROCp("FAIL: error "+REPORT$+" at line "+STR$ERL)
+SYS "XMWC_TaskExit"
+IF fh% THEN CLOSE#fh%
+ENDPROC
