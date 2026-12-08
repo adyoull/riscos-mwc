@@ -130,6 +130,8 @@ struct mshared {
   uint32_t anchor_lo, anchor_hi, anchor_cs;
   uint32_t workers;
   volatile uint32_t serving;	/* handle of the thread core 0 serves now */
+  volatile uint32_t pending;	/* a forwarded SWI waits (here, not in the module's
+				   statics: the helpers may not share the RMA) */
   uint32_t created, finished, killed, faulted;
   uint32_t futex_sleeps, futex_wakes, futex_timeouts;
   uint32_t fwd_sent, fwd_served;
@@ -143,7 +145,7 @@ struct mshared {
 
 extern struct mshared *sh;		/* the shared block */
 extern struct mthread *volatile mwcl_new_thread;
-extern volatile uint32_t mwcl_pending;	/* a forwarded SWI waits */
+#define mwcl_pending (sh->pending)
 
 /* header.s */
 int lsys6 (unsigned a, unsigned b, unsigned c, unsigned d, unsigned e, unsigned f, int nr);

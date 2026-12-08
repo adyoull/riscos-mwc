@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <sched.h>
 #include <kernel.h>
 #include <swis.h>
 
@@ -15,6 +16,37 @@ thr (void *a)
   printf ("thread: running, _exit now\n");
   fflush (stdout);
   _exit (0);
+  return a;
+}
+
+/* q: big blocks (UnixLib maps 64K and over in PMP areas). The worker
+   allocates and checks its own; and checks blocks core 0 allocates (and
+   frees, so their addresses are used again) and hands over. */
+static volatile unsigned char *volatile handed;
+static volatile int handed_n, handed_done, bad;
+
+static void *
+thrq (void *a)
+{
+  for (int i = 1; handed_n >= 0; i++)
+    {
+      if (i > 150)
+	i = 150;
+      unsigned char *p = malloc (300 * 1024 + i * 4096);
+      if (!p) { bad++; break; }
+      for (int k = 0; k < 300 * 1024; k += 512) p[k] = (unsigned char) (i + k / 512);
+      for (int k = 0; k < 300 * 1024; k += 512)
+	if (p[k] != (unsigned char) (i + k / 512)) { bad++; break; }
+      free (p);
+      while (handed)
+	{
+	  int n = handed_n;
+	  for (int k = 0; k < 200 * 1024; k += 512)
+	    if (handed[k] != (unsigned char) (n * 3 + k / 512)) { bad += 1000; break; }
+	  handed = 0;
+	  handed_done = n;
+	}
+    }
   return a;
 }
 
@@ -37,6 +69,28 @@ main (int argc, char **argv)
       printf ("task &%x\n", task);
     }
   pthread_t t;
+  if (m == 'q')
+    {
+      int e = pthread_create (&t, NULL, thrq, NULL);
+      printf ("pthread_create %d\n", e);
+      fflush (stdout);
+      for (int n = 1; n <= 60; n++)
+	{
+	  unsigned char *p = malloc (200 * 1024 + (n % 7) * 8192);
+	  for (int k = 0; k < 200 * 1024; k += 512) p[k] = (unsigned char) (n * 3 + k / 512);
+	  handed_n = n;
+	  handed = p;
+	  while (handed_done != n && handed)
+	    sched_yield ();
+	  int spins = 0;
+	  while (handed && spins++ < 2000000) ;
+	  free (p);
+	}
+      handed_n = -1;
+      pthread_join (t, NULL);
+      printf ("q: handed checked to %d, bad %d -> %s\n", handed_done, bad, bad ? "FAIL" : "pass");
+      return 0;
+    }
   int e = pthread_create (&t, NULL, (m == 'm' || m == 's' || m == 'p') ? thr2 : thr, NULL);
   printf ("pthread_create %d\n", e);
   fflush (stdout);

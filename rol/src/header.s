@@ -233,16 +233,14 @@ callback:
 @ The centisecond ticker (OS_CallEvery): a callback if anything is waiting
 @ (for a task that isn't paged in when its SIGUSR2 came).
 	.global	ticker
-	.extern	mwcl_pending
+	.extern	mwcl_pending_now
 ticker:
 	stmfd	sp!, {r0-r3, r12, lr}
-	ldr	r0, 2f
-1:	add	r0, r0, pc
-	ldr	r0, [r0]
+	bl	mwcl_pending_now
 	cmp	r0, #0
+	ldrne	r12, [sp, #16]
 	blne	add_callback
 	ldmfd	sp!, {r0-r3, r12, pc}
-2:	.word	mwcl_pending - (1b + 8)
 
 mwcl_halclear:	.word	0
 mwcl_halclear_sb: .word	0

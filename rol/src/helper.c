@@ -245,37 +245,15 @@ ros_fd_of (uint32_t ino)
   return found;
 }
 
-/* Make [lo, hi) usable here. 1 = it already is, or now is (shared with
-   RISC OS); 0 = it isn't RISC OS's shareable memory. */
+/* Open RISC OS's file with this inode here; -1 if it can't be found. */
 static int
-need (uint32_t lo, uint32_t hi)
+open_ros_file (uint32_t ino)
 {
-  struct find f = { lo, hi, { 0 } };
-  if (maps_scan (0, find_fn, &f) < 0)
-    return 2;				/* can't tell: let it go */
-  if (f.m.hi && f.m.shared)
-    return 1;				/* here already, shared */
-  /* not here, or here privately: a stale copy, or (often) RISC OS's
-     reservation of address space for areas, inherited at the fork, which
-     an area made since may now use. RISC OS's own map says which. */
-  f.m.hi = 0;
-  if (maps_scan (sh->ros_pid, find_fn, &f) <= 0)
-    {
-      trace ("not in RISC OS lo/hi", lo, hi);
-      return 0;				/* nothing there in RISC OS either */
-    }
-  if (!f.m.shared || !f.m.memfd || f.m.slot || f.m.mwc)
-    {
-      sh->da_refused++;			/* RISC OS's, but private */
-      trace ("private memory at lo/addr", f.m.lo, lo);
-      return 0;
-    }
-  int n = ros_fd_of (f.m.ino);
+  int n = ros_fd_of (ino);
   if (n < 0)
     {
-      trace ("no fd for area at/ino", f.m.lo, f.m.ino);
-      sh->da_refused++;
-      return 0;
+      trace ("no fd for ino", ino, 0);
+      return -1;
     }
   char fp[64], *e;
   procpath (fp, sh->ros_pid, "/fd/");
@@ -283,21 +261,31 @@ need (uint32_t lo, uint32_t hi)
   while (*e) e++;
   char d[12]; int k = 0;
   for (unsigned v = (unsigned) n; v; v /= 10) d[k++] = (char) ('0' + v % 10);
+  if (!k) d[k++] = '0';
   while (k) *e++ = d[--k];
   *e = 0;
   int fd = lsys (NR_open, (unsigned) fp, 2 /* O_RDWR */ | 0x80000, 0, 0);
   if (fd < 0)
+    trace ("can't open fd/err", (uint32_t) n, (uint32_t) fd);
+  return fd < 0 ? -1 : fd;
+}
+
+/* Map RISC OS's maps line m here, at the same place, from the same file. */
+static int
+map_line (struct mline *m)
+{
+  int fd = open_ros_file (m->ino);
+  if (fd < 0)
     {
-      trace ("can't open area fd/err", (uint32_t) n, (uint32_t) fd);
       sh->da_refused++;
       return 0;
     }
-  int a = lsys6 (f.m.lo, f.m.hi - f.m.lo, 7 /* RWX */, 0x11 /* SHARED|FIXED */,
-		 (unsigned) fd, f.m.off >> 12, NR_mmap2);
+  int a = lsys6 (m->lo, m->hi - m->lo, 7 /* RWX */, 0x11 /* SHARED|FIXED */,
+		 (unsigned) fd, m->off >> 12, NR_mmap2);
   lsys (NR_close, (unsigned) fd, 0, 0, 0);
-  if ((uint32_t) a != f.m.lo)
+  if ((uint32_t) a != m->lo)
     {
-      trace ("map area failed at/err", f.m.lo, (uint32_t) a);
+      trace ("map failed at/err", m->lo, (uint32_t) a);
       sh->da_refused++;
       return 0;
     }
@@ -305,49 +293,135 @@ need (uint32_t lo, uint32_t hi)
   struct mhelper *h = my_helper ();
   if (h)
     h->maps++;
-  trace ("mapped area lo/hi", f.m.lo, f.m.hi);
+  trace ("mapped lo/hi", m->lo, m->hi);
   return 1;
 }
 
-/* A dynamic area went (Service_DynamicAreaRemove): drop each area mapping
-   here that RISC OS no longer has at the same place, so a new area there
-   maps afresh. */
-struct reval { struct mline own; int same; };
-
 static int
-reval_ros (struct mline *m, void *c)
+ros_memory (struct mline *m)
 {
-  struct reval *r = c;
-  if (m->ino == r->own.ino && r->own.lo >= m->lo && r->own.lo < m->hi)
-    {
-      r->same = 1;
-      return 1;
-    }
-  return m->lo > r->own.lo;		/* the lines are sorted */
+  return m->shared && m->memfd && !m->slot && !m->mwc;
 }
 
+/* Make the memory at [lo, hi) here what it is in RISC OS. RISC OS on Linux
+   (ROM 5.31-34 on) has its dynamic areas, PMP areas' pages and the RMA in
+   memory files; areas made, or PMP pages mapped (OS_DynamicArea 22), since
+   the helper's fork aren't here, or are something else here (RISC OS's
+   inherited reservation, or a page since moved).
+   3 = it's the same here already; 1 = it is now (mapped); 0 = it isn't
+   RISC OS's shareable memory (a real fault); 2 = can't tell. */
 static int
-reval_own (struct mline *m, void *c)
+need (uint32_t lo, uint32_t hi)
 {
-  (void) c;
-  if (!m->shared || !m->memfd || m->slot || m->mwc)
-    return 0;
-  struct reval r = { *m, 0 };
-  if (maps_scan (sh->ros_pid, reval_ros, &r) < 0)
-    return 1;
-  if (!r.same)
+  struct find own = { lo, hi, { 0 } }, ros = { lo, lo + 1, { 0 } };
+  if (maps_scan (0, find_fn, &own) < 0)
+    return 2;
+  if (own.m.hi && own.m.shared && (own.m.slot || own.m.mwc))
+    return 3;				/* the task's own slot, or ours */
+  if (maps_scan (sh->ros_pid, find_fn, &ros) < 0)
+    return 2;
+  if (!ros.m.hi)
+    return 0;				/* nothing there in RISC OS */
+  if (!ros_memory (&ros.m))
     {
-      lsys (NR_munmap, m->lo, m->hi - m->lo, 0, 0);
-      sh->da_dropped++;
-      trace ("dropped area lo/hi", m->lo, m->hi);
+      if (own.m.hi && own.m.shared && own.m.memfd)
+	return 0;			/* (stale: dropped at the next sync) */
+      if (ros.m.shared || ros.m.memfd)
+	{
+	  sh->da_refused++;
+	  trace ("private memory at lo/addr", ros.m.lo, lo);
+	}
+      return 0;
     }
+  if (own.m.hi && own.m.shared && own.m.ino == ros.m.ino
+      && own.m.off + (lo - own.m.lo) == ros.m.off + (lo - ros.m.lo))
+    return 3;
+  return map_line (&ros.m);
+}
+
+/* Make every RISC OS memory-file mapping here the same as RISC OS's, or
+   gone (so a touch maps it again): after a dynamic area goes, and after a
+   forwarded OS_DynamicArea or OS_ChangeDynamicArea from one of this
+   helper's threads (PMP pages moved by OS_DynamicArea 22, say). */
+struct rl { uint32_t lo, hi, off, ino; };
+struct syncst { struct rl *r; uint32_t n, cap; uint32_t *cut; uint32_t ncut, capcut; };
+
+static int
+sync_ros (struct mline *m, void *c)
+{
+  struct syncst *s = c;
+  if (!ros_memory (m) || s->n >= s->cap)
+    return 0;
+  s->r[s->n].lo = m->lo;
+  s->r[s->n].hi = m->hi;
+  s->r[s->n].off = m->off;
+  s->r[s->n].ino = m->ino;
+  s->n++;
   return 0;
 }
 
 static void
-revalidate (void)
+cut (struct syncst *s, uint32_t a, uint32_t b)
 {
-  maps_scan (0, reval_own, 0);
+  if (a >= b)
+    return;
+  if (s->ncut && s->cut[2 * s->ncut - 1] == a)
+    s->cut[2 * s->ncut - 1] = b;
+  else if (s->ncut < s->capcut)
+    {
+      s->cut[2 * s->ncut] = a;
+      s->cut[2 * s->ncut + 1] = b;
+      s->ncut++;
+    }
+}
+
+static int
+sync_own (struct mline *m, void *c)
+{
+  struct syncst *s = c;
+  if (!m->shared || !m->memfd || m->slot || m->mwc)
+    return 0;
+  /* the first RISC OS line ending above m->lo (lines are sorted) */
+  uint32_t lo = 0, hi = s->n;
+  while (lo < hi)
+    {
+      uint32_t mid = (lo + hi) / 2;
+      if (s->r[mid].hi <= m->lo) lo = mid + 1; else hi = mid;
+    }
+  uint32_t at = m->lo;
+  for (uint32_t i = lo; i < s->n && s->r[i].lo < m->hi; i++)
+    {
+      struct rl *r = &s->r[i];
+      uint32_t x = r->lo > at ? r->lo : at, y = r->hi < m->hi ? r->hi : m->hi;
+      cut (s, at, x);			/* a gap: not RISC OS's file here */
+      if (r->ino != m->ino || r->off + (x - r->lo) != m->off + (x - m->lo))
+	cut (s, x, y);			/* another file, or another page of it */
+      at = y;
+    }
+  cut (s, at, m->hi);
+  return 0;
+}
+
+static void
+sync_all (void)
+{
+  const uint32_t cap = 16384, capcut = 4096;
+  uint32_t bytes = cap * sizeof (struct rl) + capcut * 8;
+  uint8_t *mem = (uint8_t *) lsys6 (0, bytes, 3, 0x22 /* PRIVATE|ANON */,
+				    (unsigned) -1, 0, NR_mmap2);
+  if ((uint32_t) mem >= 0xFFFFF000u)
+    return;
+  struct syncst s = { (struct rl *) mem, 0, cap,
+		      (uint32_t *) (mem + cap * sizeof (struct rl)), 0, capcut };
+  if (maps_scan (sh->ros_pid, sync_ros, &s) >= 0
+      && maps_scan (0, sync_own, &s) >= 0)
+    for (uint32_t i = 0; i < s.ncut; i++)
+      {
+	lsys (NR_munmap, s.cut[2 * i], s.cut[2 * i + 1] - s.cut[2 * i], 0, 0);
+	sh->da_dropped++;
+	trace ("dropped lo/hi", s.cut[2 * i], s.cut[2 * i + 1]);
+      }
+  lsys (NR_munmap, (unsigned) mem, bytes, 0, 0);
 }
 
 /* --- thread start and end -------------------------------------------------- */
@@ -415,6 +489,9 @@ forward (struct mthread *t, uint32_t swi, uint32_t *r)
   t->fwd = 0;
   if (t->state == TS_FWDWAIT || t->state == TS_FWDSERVE)
     t->state = TS_RUNNING;
+  uint32_t base = swi & ~(X_BIT | 0xFF000000u);
+  if (base == 0x66 || base == 0x2A)	/* OS_DynamicArea, OS_ChangeDynamicArea */
+    sync_all ();
 }
 
 static void
@@ -599,9 +676,9 @@ void
 helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
 {
   uint32_t *r = (uint32_t *) (uc + 32);	/* r0-r15, CPSR */
-  if (sig == SIGSEGV && info->code == 1 /* SEGV_MAPERR */
-      && need (info->addr, info->addr + 1) == 1)
-    return;				/* a dynamic area made after the fork: mapped now */
+  if (sig == SIGSEGV && (info->code == 1 || info->code == 2) /* MAPERR, ACCERR */
+      && need (info->addr & ~0xFFFu, (info->addr & ~0xFFFu) + 4096) == 1)
+    return;				/* RISC OS's memory, mapped here now: again */
   struct mthread *t = self ();
   if (!t)
     {
@@ -711,7 +788,7 @@ helper_main (void *arg)
       if (me->cmd_type == CMD_CREATE)
 	{
 	  struct mthread *t = (struct mthread *) me->cmd_arg;
-	  if (!need (t->sp - 64, t->sp) || (t->tp && !need (t->tp, t->tp + 4)))
+	  if (!need (t->sp - 64, t->sp) || (t->tp && !need (t->tp, t->tp + 4)))	/* 0: not shareable */
 	    {
 	      trace ("not shared sp/tp", t->sp, t->tp);
 	      res = -EFAULT;
@@ -733,7 +810,7 @@ helper_main (void *arg)
 	      futex_wait ((volatile uint32_t *) &mwcl_new_thread, (uint32_t) t, 0);
 	}
       else if (me->cmd_type == CMD_REVALIDATE)
-	revalidate ();
+	sync_all ();
     done:
       me->cmd_result = res;
       dmb_ish ();

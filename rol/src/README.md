@@ -48,10 +48,17 @@ From ROM 5.31-34, every dynamic area that isn't a PMP or sparse is a `MAP_SHARED
   - when a futex call gets EFAULT.
 
   A private mapping in the helper at that address (RISC OS's reservation of address space, inherited at the fork) is replaced.
-- **Removing an area** (Service_DynamicAreaRemove, &91): core 0 has each helper drop mappings of areas RISC OS no longer has there, so a new area at the same place maps afresh.
+- **PMP areas** (OS_DynamicArea 21–25; UnixLib's blocks of 64 KB and over): each page is mapped from the area's memory file. A fault on a page (SEGV_MAPERR, or SEGV_ACCERR on an inherited PROT_NONE reservation) maps RISC OS's line there, with its file offset.
+- **Keeping mappings the same as RISC OS's:** after a helper thread's forwarded OS_DynamicArea or OS_ChangeDynamicArea, and on Service_DynamicAreaRemove (&91), the helper compares all its memory-file mappings with RISC OS's. It unmaps any that differ (another file, or another page of it), and the next touch maps them again.
+- **Gap:** a PMP page that core 0 moves (OS_DynamicArea 22 called on core 0) to an address a helper already has mapped isn't seen by the helper until the next of those points. On native the workers share the page tables. ROL-Testbed has been asked for a way to know.
 - **Memory RISC OS keeps private can't be shared:** the system heap, sparse areas, and every area on ROMs before 5.31-34.
   - If a thread's stack or thread block is there, `MWC_ThreadCreate` fails with &81A519 and UnixLib uses its own threads.
   - If a thread touches such memory later, it faults, as it would on native if the memory weren't there.
+
+## Forwarded SWIs
+
+- **Served at the start of every core-0 MWC SWI** while any are waiting, as well as by the callback (SIGUSR2, which arrives as IRQ 524, and a centisecond ticker). A program waiting on core 0 in a loop of MWC calls, like UnixLib's big-lock wait, still lets its threads' SWIs through.
+- **The pending flag is in the shared block,** not the module's statics.
 
 ## Tasks
 

@@ -20,7 +20,6 @@ ERROR_BLOCK (e_self, 0x81A518, "MWC: a thread can't suspend itself");
 
 struct mshared *sh;
 struct mthread *volatile mwcl_new_thread;
-volatile uint32_t mwcl_pending;
 static void *pw;
 static int ticker_on, irq_on;
 
@@ -287,6 +286,10 @@ kill_thread (struct mthread *t)
 void
 serve_callback (void)
 {
+  static int busy;			/* (core 0 only) */
+  if (busy)
+    return;
+  busy = 1;
   uint32_t task = cur_task ();
   int left = 0;
   mwcl_pending = 0;
@@ -324,6 +327,14 @@ serve_callback (void)
     }
   if (left)
     mwcl_pending = 1;
+  busy = 0;
+}
+
+/* for the ticker (header.s) */
+int
+mwcl_pending_now (void)
+{
+  return sh && sh->pending;
 }
 
 /* --- the module ------------------------------------------------------------- */
@@ -479,6 +490,13 @@ mod_swi (unsigned n, regs *r)
 {
   struct mthread *t;
   trace ("core-0 SWI/r0", n, r->r[0]);
+  /* Serve forwarded SWIs here too: a program waiting on core 0 in a loop of
+     MWC calls (UnixLib's big-lock wait calls MWC_ThreadInfo) may not return
+     to user mode in a way that runs our callback on RISC OS on Linux, and
+     the thread it waits for may be waiting on core 0. Native MWC serves
+     them in such waits too. */
+  if (mwcl_pending)
+    serve_callback ();
   switch (n)
     {
     case 0:				/* Info */
