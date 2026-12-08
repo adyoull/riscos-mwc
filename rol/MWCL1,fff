@@ -1,0 +1,165 @@
+REM MWCL1: MWC for RISC OS on Linux, step 1 prototype.
+REM A helper process forked from this task (Linux fork through the HAL's
+REM Linux system call gateway) runs code in our application space on
+REM another core. Application space is a shared memfd ("Wimp Slot"), so
+REM what it writes is ours, even while other tasks are paged in.
+ON ERROR PROCerr : END
+o$="IXFS:$.riscos.HardDisc4.MWCL1out"
+fh%=OPENOUT(o$) : pid%=0
+gw%=&20800038
+PROCp("gateway words &"+STR$~(!gw%)+" &"+STR$~(gw%!4)+" (want &EF000000 &E12FFF1E)")
+IF !gw%<>&EF000000 THEN PROCp("FAIL: no gateway") : PROCend
+DIM code% 1024
+PROCasm
+A%=20 : B%=0 : C%=0 : D%=0
+PROCp("Linux getpid via the gateway: "+STR$USR(sys%))
+!cnt%=0 : mode%!0=0 : req%!0=0 : done%!0=0
+pid%=USR(fork%)
+PROCp("fork: helper pid "+STR$pid%)
+IF pid%<=0 THEN PROCp("FAIL: fork") : PROCend
+REM phase 1: single-tasking, helper counts on another core
+t%=TIME : REPEAT : UNTIL TIME-t%>=50
+c0%=!cnt% : t%=TIME : REPEAT : UNTIL TIME-t%>=200 : c1%=!cnt%
+PROCp("phase 1: helper counted "+STR$(c1%-c0%)+" in 2 s while BASIC spun on core 0")
+IF c1%-c0%<1000 THEN PROCp("FAIL: helper not running")
+REM phase 2: a Wimp task; other tasks are paged in during our polls
+SYS "Wimp_Initialise",310,&4B534154,"MWCL1" TO ,task%
+DIM blk% 256
+c0%=!cnt% : t%=TIME : n%=0 : mx%=0
+REPEAT
+ a%=!cnt%
+ SYS "Wimp_Poll",0,blk%
+ b%=!cnt% : n%+=1
+UNTIL TIME-t%>=300
+c1%=!cnt%
+PROCp("phase 2: "+STR$n%+" polls in 3 s; helper counted "+STR$(c1%-c0%))
+REM phase 3: forwarded-call round trips: helper asks (req=1, futex wait),
+REM core 0 answers (req=0, futex wake)
+mode%!0=1
+N%=2000
+t0%=FNcs : A%=N% : r%=USR(serve%) : t1%=FNcs
+PROCp("phase 3: "+STR$r%+" round trips answered in "+STR$(t1%-t0%)+" cs ("+STR$((t1%-t0%)*10000/N%)+" us each), helper done "+STR$(!done%))
+mode%!0=0
+SYS "Wimp_CloseDown",task%
+PROCkill
+PROCp("pass")
+PROCend
+END
+
+DEF FNcs : SYS "OS_ReadMonotonicTime" TO t% : =t%
+
+DEF PROCkill
+IF pid%>0 THEN A%=37 : B%=pid% : C%=9 : D%=0 : dummy%=USR(sys%) : A%=114 : B%=pid% : C%=0 : D%=0 : dummy%=USR(sys%) : PROCp("helper killed and reaped") : pid%=0
+ENDPROC
+
+DEF PROCasm
+LOCAL pass%
+FOR pass%=0 TO 2 STEP 2
+P%=code%
+[ OPT pass%
+.gwad EQUD &20800038
+.cnt EQUD 0
+.mode EQUD 0
+.req EQUD 0
+.done EQUD 0
+\ sys - r0 = syscall number, r1-r3 = args -> Linux result
+.sys
+STMFD R13!,{R4-R7,R14}
+MOV R7,R0
+MOV R0,R1
+MOV R1,R2
+MOV R2,R3
+MOV R3,#0
+LDR R12,gwad
+MOV R14,PC
+MOV PC,R12
+LDMFD R13!,{R4-R7,PC}
+\ fork - parent gets the pid; the child never returns
+.fork
+STMFD R13!,{R4-R7,R14}
+MOV R7,#2
+LDR R12,gwad
+MOV R14,PC
+MOV PC,R12
+CMP R0,#0
+LDMNEFD R13!,{R4-R7,PC}
+.child
+LDR R1,cnt
+ADD R1,R1,#1
+STR R1,cnt
+LDR R2,mode
+CMP R2,#1
+BNE child
+\ round trip - ask, then wait until answered
+MOV R1,#1
+STR R1,req
+.cwait
+LDR R2,req
+CMP R2,#0
+BEQ canswered
+ADR R0,req
+MOV R1,#0
+MOV R2,#1
+MOV R3,#0
+MOV R7,#240
+LDR R12,gwad
+MOV R14,PC
+MOV PC,R12
+B cwait
+.canswered
+LDR R1,done
+ADD R1,R1,#1
+STR R1,done
+B child
+\ serve - r0 = how many; answer each request, wake the helper
+.serve
+STMFD R13!,{R4-R8,R14}
+MOV R4,R0
+MOV R5,#0
+.sloop
+MOV R6,#&1000000
+.sspin
+LDR R1,req
+CMP R1,#1
+BEQ sgot
+SUBS R6,R6,#1
+BNE sspin
+B sdone
+.sgot
+MOV R1,#0
+STR R1,req
+ADR R0,req
+MOV R1,#1
+MOV R2,#1
+MOV R3,#0
+MOV R7,#240
+LDR R12,gwad
+MOV R14,PC
+MOV PC,R12
+ADD R5,R5,#1
+CMP R5,R4
+BLO sloop
+.sdone
+MOV R0,R5
+LDMFD R13!,{R4-R8,PC}
+]
+NEXT
+cnt%=cnt : mode%=mode : req%=req : done%=done : sys%=sys : fork%=fork : serve%=serve
+SYS "OS_SynchroniseCodeAreas",1,code%,code%+1023
+ENDPROC
+
+DEF PROCp(r$)
+PRINT r$
+IF fh% THEN BPUT#fh%,r$
+ENDPROC
+
+DEF PROCend
+PROCkill
+IF fh% THEN CLOSE#fh% : fh%=0
+END
+ENDPROC
+
+DEF PROCerr
+PROCp("FAIL: error "+REPORT$+" at line "+STR$ERL)
+PROCend
+ENDPROC

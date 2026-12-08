@@ -1,0 +1,8 @@
+gateway words &EF000000 &E12FFF1E (want &EF000000 &E12FFF1E)
+Linux getpid via the gateway: 105
+fork: helper pid 107
+phase 1: helper counted 4106744 in 2 s while BASIC spun on core 0
+phase 2: 3554 polls in 3 s; helper counted 4912073
+phase 3: 2000 round trips answered in 15 cs (75 us each), helper done 2000
+helper killed and reaped
+pass
