@@ -1,4 +1,4 @@
-# MWC for RISC OS on Linux: prototypes
+# MWC for RISC OS on Linux: prototypes and the module
 
 A separate MWC module for RISC OS on Linux, with the same name, SWIs and **version numbers** as native MWC (owner, 8 Dec 2026: "keep versions numbers aligned"). The design is in `../handoffs/2026-12-07-multicore-rol-testbed-mwc-for-riscos-on-linux-design.md`.
 
@@ -23,3 +23,16 @@ A separate MWC module for RISC OS on Linux, with the same name, SWIs and **versi
 - **Dynamic areas:** they're private anonymous memory in RISC OS on Linux, so a helper can't share them yet.
 - **SWIs from helper threads** (SIGSYS in the helper).
 - **Waking RISC OS** from the helper without polling.
+
+## Step 2: the module, MWC 0.44 (8 Dec 2026). Passes MWCL2 in QEMU
+- `src/` is the source and `MWC,ffa` is the build; `src/README.md` says how it works and how it differs from native.
+- `test/MWCL2,fff` (run by `MWCL2go`) passes. It covers:
+  - threads in the helper, 100 forwarded OS_Byte calls, ReadMonotonicTime (same as core 0's);
+  - FutexWait/Wake, result 42;
+  - suspend (context pc right, counter held) and resume;
+  - kill (state 4) and a fault (kind 4, address &FFFFFFF0).
+- **sysbench (UnixLib rc46, `UnixLib$MWC 1`) runs, but on one core for now.**
+  - UnixLib's thread stacks are in dynamic areas (for example &78C08000), which RISC OS on Linux doesn't share with the helper yet.
+  - The module checks for this and refuses `MWC_ThreadCreate` with error &81A519, so UnixLib falls back to its own threads and the results are correct.
+  - An earlier build ran sysbench by falling back after a 2 s timeout for each thread. It never really ran on two cores.
+- **Next:** ROM 5.31-34 gives every dynamic area a memfd, and the helper then maps them. After that, remap the Wimp slot when it grows, and test with a busy second task.

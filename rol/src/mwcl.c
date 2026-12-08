@@ -1,0 +1,811 @@
+/* mwcl.c: MWC for RISC OS on Linux, the module (core 0) side.
+   Same SWIs, same numbers and the same version as native MWC; aux threads
+   are Linux threads in a helper process per task (helper.c).
+   Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
+#include "mwcl.h"
+
+ERROR_BLOCK (e_notrol, 0x81A500, "MWC: this build is for RISC OS on Linux");
+ERROR_BLOCK (e_nothread, 0x81A508, "MWC: no such thread");
+ERROR_BLOCK (e_notfinished, 0x81A509, "MWC: thread hasn't finished");
+ERROR_BLOCK (e_toomany, 0x81A50A, "MWC: too many threads");
+ERROR_BLOCK (e_auxonly, 0x81A50B, "MWC: aux threads only");
+ERROR_BLOCK (e_unknown, 0x81A50F, "MWC: unknown SWI");
+ERROR_BLOCK (e_helper, 0x81A510, "MWC: couldn't start a helper process");
+ERROR_BLOCK (e_notshared, 0x81A519, "MWC: the thread's stack isn't in memory RISC OS on Linux shares with threads yet (a dynamic area)");
+ERROR_BLOCK (e_inuse, 0x81A512, "MWC: in use");
+ERROR_BLOCK (e_mem, 0x81A513, "MWC: no memory for the shared block");
+ERROR_BLOCK (e_badop, 0x81A514, "MWC: bad cache operation");
+ERROR_BLOCK (e_ended, 0x81A517, "MWC: thread has ended");
+ERROR_BLOCK (e_self, 0x81A518, "MWC: a thread can't suspend itself");
+
+struct mshared *sh;
+struct mthread *volatile mwcl_new_thread;
+volatile uint32_t mwcl_pending;
+static void *pw;
+static int ticker_on, irq_on;
+
+extern uint32_t mwcl_halclear, mwcl_halclear_sb;
+extern char irq524_handler[], ticker[];
+
+#define X_BIT 0x20000u
+
+/* --- time --------------------------------------------------------------- */
+
+void
+ticks_to_ts (uint64_t ticks, uint32_t *ts)
+{
+  uint64_t f = sh->freq ? sh->freq : 54000000;
+  ts[0] = (uint32_t) (ticks / f);
+  ts[1] = (uint32_t) ((ticks % f) * 1000000000ull / f);
+}
+
+uint32_t
+cs_now (void)
+{
+  uint64_t a = ((uint64_t) sh->anchor_hi << 32) | sh->anchor_lo;
+  uint64_t f = sh->freq ? sh->freq : 54000000;
+  return sh->anchor_cs + (uint32_t) ((read_cntvct () - a) * 100 / f);
+}
+
+/* --- tracing (MWC$Trace set at load: lines on Linux's stderr) ---------------- */
+
+static void
+hex8 (char *p, uint32_t v)
+{
+  for (int i = 7; i >= 0; i--, v >>= 4)
+    p[i] = "0123456789ABCDEF"[v & 15];
+}
+
+void
+trace (const char *s, uint32_t a, uint32_t b)
+{
+  if (!sh || !sh->trace)
+    return;
+  char buf[96];
+  int n = 0;
+  const char *pfx = "MWC: ";
+  while (*pfx)
+    buf[n++] = *pfx++;
+  while (*s && n < 60)
+    buf[n++] = *s++;
+  buf[n++] = ' ';
+  hex8 (buf + n, a);
+  n += 8;
+  buf[n++] = ' ';
+  hex8 (buf + n, b);
+  n += 8;
+  buf[n++] = 10;
+  lsys (4 /* write */, 2, (unsigned) buf, (unsigned) n, 0);
+}
+
+/* --- small things ---------------------------------------------------------- */
+
+static uint32_t
+cur_task (void)
+{
+  regs r = {{ 5 }};
+  if (swix_regs (0x400F2 /* Wimp_ReadSysInfo */, &r))
+    return 0;
+  return r.r[0];
+}
+
+static struct mthread *
+thread_of (uint32_t h)
+{
+  struct mthread *t = (struct mthread *) h;
+  if (t < &sh->threads[0] || t >= &sh->threads[MAXTHREADS]
+      || ((uint32_t) t - (uint32_t) &sh->threads[0]) % sizeof (struct mthread)
+      || !t->inuse)
+    return 0;
+  return t;
+}
+
+static int
+live (struct mthread *t)
+{
+  return t->inuse && !(t->state >= TS_FINISHED && t->state <= TS_FAULTED);
+}
+
+static struct mhelper *
+helper_of_task (uint32_t task)
+{
+  for (unsigned i = 0; i < MAXHELPERS; i++)
+    if (sh->helpers[i].inuse && sh->helpers[i].task == task)
+      return &sh->helpers[i];
+  return 0;
+}
+
+static void *helper_stack;
+
+static struct mhelper *
+start_helper (uint32_t task)
+{
+  struct mhelper *h = 0;
+  for (unsigned i = 0; i < MAXHELPERS; i++)
+    if (!sh->helpers[i].inuse)
+      {
+	h = &sh->helpers[i];
+	break;
+      }
+  if (!h)
+    return 0;
+  memset (h, 0, sizeof *h);
+  h->inuse = 1;
+  h->task = task;
+  /* the helper's own thread runs on this (private, copied by fork) stack */
+  int pid = mwcl_fork (helper_main, (char *) helper_stack + 65536, h);
+  if (pid <= 0)
+    {
+      h->inuse = 0;
+      return 0;
+    }
+  h->pid = pid;
+  trace ("helper forked pid", (uint32_t) pid, 0);
+  uint64_t end = read_cntvct () + (uint64_t) sh->freq * 2;
+  uint32_t ts[2] = { 0, 20000000 };
+  while (!h->ready && read_cntvct () < end)
+    futex_wait (&h->ready, 0, ts);
+  trace ("helper ready", h->ready, 0);
+  if (!h->ready)
+    {
+      lsys (NR_kill, (unsigned) pid, SIGKILL, 0, 0);
+      lsys (NR_wait4, (unsigned) pid, 0, 0, 0);
+      h->inuse = 0;
+      return 0;
+    }
+  return h;
+}
+
+static int
+helper_cmd (struct mhelper *h, uint32_t type, uint32_t arg)
+{
+  h->cmd_type = type;
+  h->cmd_arg = arg;
+  dmb_ish ();
+  uint32_t n = h->cmd + 1;
+  h->cmd = n;
+  futex_wake (&h->cmd, 1);
+  uint64_t end = read_cntvct () + (uint64_t) sh->freq * 2;
+  uint32_t ts[2] = { 0, 20000000 };
+  while (h->cmd_done != n)
+    {
+      if (read_cntvct () >= end)
+	{
+	  /* has the helper gone? (wait4 WNOHANG) */
+	  if (lsys (NR_wait4, (unsigned) h->pid, 0, 1, 0) == h->pid)
+	    {
+	      trace ("helper died pid", (uint32_t) h->pid, 0);
+	      h->pid = 0;
+	      return -ESRCH;
+	    }
+	  return -ETIMEDOUT;
+	}
+      futex_wait (&h->cmd_done, h->cmd_done, ts);
+    }
+  return h->cmd_result;
+}
+
+static void
+end_task (uint32_t task)
+{
+  struct mhelper *h = helper_of_task (task);
+  if (!h)
+    return;
+  if (h->pid > 0)
+    {
+      lsys (NR_kill, (unsigned) h->pid, SIGKILL, 0, 0);
+      lsys (NR_wait4, (unsigned) h->pid, 0, 0, 0);
+    }
+  for (unsigned i = 0; i < MAXTHREADS; i++)
+    {
+      struct mthread *t = &sh->threads[i];
+      if (t->inuse && t->helper == (uint32_t) (h - sh->helpers))
+	{
+	  if (live (t))
+	    {
+	      t->state = TS_KILLED;
+	      sh->killed++;
+	    }
+	  t->inuse = 0;
+	}
+    }
+  h->inuse = 0;
+}
+
+/* wait until every thread matching stops (state 3-5), up to 2 s */
+static void
+wait_ended (struct mthread *t)
+{
+  uint32_t ts[2] = { 0, 10000000 };
+  for (int i = 0; i < 200 && live (t); i++)
+    futex_wait (&t->state, t->state, ts);
+}
+
+static void
+kill_thread (struct mthread *t)
+{
+  if (!live (t))
+    return;
+  struct mhelper *h = &sh->helpers[t->helper];
+  if (t->tid > 0)
+    lsys (NR_tgkill, (unsigned) h->pid, (unsigned) t->tid, SIGUSR1, 0);
+  wait_ended (t);
+  if (live (t))
+    {					/* never started, or stuck: mark it */
+      t->state = TS_KILLED;
+      sh->killed++;
+    }
+}
+
+/* --- serving forwarded SWIs (the callback) -------------------------------- */
+
+void
+serve_callback (void)
+{
+  uint32_t task = cur_task ();
+  int left = 0;
+  mwcl_pending = 0;
+  dmb_ish ();
+  for (unsigned i = 0; i < MAXTHREADS; i++)
+    {
+      struct mthread *t = &sh->threads[i];
+      if (!t->inuse || t->fwd != 1)
+	continue;
+      if (t->task != task)
+	{
+	  struct mhelper *h = &sh->helpers[t->helper];
+	  if (h->fwdword)
+	    *(volatile uint32_t *) h->fwdword = 1;
+	  left = 1;
+	  continue;
+	}
+      regs r;
+      for (int k = 0; k < 10; k++)
+	r.r[k] = t->fwd_r[k];
+      trace ("serve swi/r0", t->fwd_swi, r.r[0]);
+      t->state = TS_FWDSERVE;
+      sh->serving = (uint32_t) t;
+      oserror *e = swix_regs (t->fwd_swi & ~X_BIT, &r);
+      sh->serving = 0;
+      if (e)
+	r.r[0] = (uint32_t) e;
+      for (int k = 0; k < 10; k++)
+	t->fwd_r[k] = r.r[k];
+      t->fwd_v = e ? 1 : 0;
+      sh->fwd_served++;
+      dmb_ish ();
+      t->fwd = 2;
+      futex_wake (&t->fwd, 1);
+    }
+  if (left)
+    mwcl_pending = 1;
+}
+
+/* --- the module ------------------------------------------------------------- */
+
+oserror *
+mod_init (const char *tail, int instance, void *pwp)
+{
+  (void) tail;
+  (void) instance;
+  pw = pwp;
+  if (*(volatile uint32_t *) 0x20800038 != 0xEF000000u
+      || *(volatile uint32_t *) 0x2080003C != 0xE12FFF1Eu)
+    return ERR (e_notrol);
+
+  int fd = lsys (NR_memfd_create, (unsigned) "MWC shared", 1 /* CLOEXEC */, 0, 0);
+  if (fd < 0)
+    return ERR (e_mem);
+  unsigned size = (sizeof (struct mshared) + 4095) & ~4095u;
+  lsys (NR_ftruncate, (unsigned) fd, size, 0, 0);
+  int a = lsys6 (0, size, 3 /* RW */, 1 /* MAP_SHARED */, (unsigned) fd, 0, NR_mmap2);
+  lsys (6 /* close */, (unsigned) fd, 0, 0, 0);
+  if (a < 0 && a > -4096)
+    return ERR (e_mem);
+  sh = (struct mshared *) a;
+  memset (sh, 0, sizeof *sh);
+  /* the helpers' own stacks (fork copies it: one is enough) */
+  int st = lsys6 (0, 65536, 3, 0x22 /* MAP_PRIVATE|ANON */, (unsigned) -1, 0, NR_mmap2);
+  if (st < 0 && st > -4096)
+    return ERR (e_mem);
+  helper_stack = (void *) st;
+
+  sh->ros_pid = lsys (NR_getpid, 0, 0, 0, 0);
+  {
+    regs v = {{ (unsigned) "MWC$Trace", 0, (unsigned) -1, 0, 0 }};
+    swix_regs (0x23 /* OS_ReadVarVal: exists? */, &v);
+    sh->trace = v.r[2] != 0;
+  }
+  sh->freq = read_cntfrq ();
+  uint64_t c = read_cntvct ();
+  regs r = {{ 0 }};
+  swix_regs (0x42 /* OS_ReadMonotonicTime */, &r);
+  sh->anchor_lo = (uint32_t) c;
+  sh->anchor_hi = (uint32_t) (c >> 32);
+  sh->anchor_cs = r.r[0];
+  uint32_t mask[4] = { 0, 0, 0, 0 };
+  int n = lsys (NR_sched_getaffinity, 0, sizeof mask, (unsigned) mask, 0);
+  unsigned cpus = 0;
+  for (int i = 0; i < (n > 0 ? n / 4 : 0); i++)
+    for (uint32_t m = mask[i]; m; m &= m - 1)
+      cpus++;
+  sh->workers = cpus > 1 ? cpus - 1 : 1;
+
+  /* SIGUSR2 from a helper = IRQ device 524 */
+  r = (regs) {{ 0, 0, 0, 0, 0, 0, 0, 0, 1, 3 }};	/* OS_Hardware 1: HAL_IRQClear */
+  if (!swix_regs (OS_Hardware, &r))
+    {
+      mwcl_halclear = r.r[0];
+      mwcl_halclear_sb = r.r[1];
+    }
+  r = (regs) {{ 524, (unsigned) irq524_handler, (unsigned) pw }};
+  if (!swix_regs (0x4B /* OS_ClaimDeviceVector */, &r))
+    {
+      r = (regs) {{ 524, 0, 0, 0, 0, 0, 0, 0, 0, 1 }};	/* HAL_IRQEnable */
+      swix_regs (OS_Hardware, &r);
+      irq_on = 1;
+    }
+  r = (regs) {{ 0, (unsigned) ticker, (unsigned) pw }};	/* every cs */
+  if (!swix_regs (0x3C /* OS_CallEvery */, &r))
+    ticker_on = 1;
+  return 0;
+}
+
+oserror *
+mod_final (int fatal)
+{
+  (void) fatal;
+  for (unsigned i = 0; i < MAXHELPERS; i++)
+    if (sh && sh->helpers[i].inuse)
+      {
+	if (!fatal)
+	  return ERR (e_inuse);
+      }
+  if (sh)
+    for (unsigned i = 0; i < MAXHELPERS; i++)
+      if (sh->helpers[i].inuse)
+	end_task (sh->helpers[i].task);
+  regs r;
+  if (ticker_on)
+    {
+      r = (regs) {{ (unsigned) ticker, (unsigned) pw }};
+      swix_regs (0x3D /* OS_RemoveTickerEvent */, &r);
+    }
+  if (irq_on)
+    {
+      r = (regs) {{ 524, 0, 0, 0, 0, 0, 0, 0, 0, 2 }};	/* HAL_IRQDisable */
+      swix_regs (OS_Hardware, &r);
+      r = (regs) {{ 524, (unsigned) irq524_handler, (unsigned) pw }};
+      swix_regs (0x4C /* OS_ReleaseDeviceVector */, &r);
+    }
+  return 0;
+}
+
+void
+mod_service (regs *r)
+{
+  if (r->r[1] == 0x53)			/* Service_WimpCloseDown: r2 task */
+    end_task (r->r[2]);
+}
+
+static void
+copy_name (char *d, const char *s)
+{
+  int i = 0;
+  if (s)
+    for (; i < 15 && (unsigned char) s[i] >= 32; i++)
+      d[i] = s[i];
+  d[i] = 0;
+}
+
+oserror *
+mod_swi (unsigned n, regs *r)
+{
+  struct mthread *t;
+  trace ("core-0 SWI/r0", n, r->r[0]);
+  switch (n)
+    {
+    case 0:				/* Info */
+      r->r[0] = MWC_VERSION;
+      r->r[1] = sh->workers;
+      r->r[2] = sh->freq;
+      r->r[3] = sh->anchor_lo;
+      r->r[4] = sh->anchor_hi;
+      r->r[5] = sh->anchor_cs;
+      r->r[6] = 1;			/* the thread pointer: TPIDRURW (TPIDRURO is
+					   the HAL's vcpu on RISC OS on Linux) */
+      r->r[7] = MWC_CHUNK;
+      r->r[8] = MWC_LEVEL;
+      r->r[9] = (uint32_t) &sh->serving;
+      return 0;
+
+    case 1:				/* ThreadCreate */
+      {
+	uint32_t task = cur_task ();
+	struct mhelper *h = helper_of_task (task);
+	if (!h)
+	  h = start_helper (task);
+	if (!h)
+	  return ERR (e_helper);
+	t = 0;
+	for (unsigned i = 0; i < MAXTHREADS; i++)
+	  if (!sh->threads[i].inuse)
+	    {
+	      t = &sh->threads[i];
+	      break;
+	    }
+	if (!t)
+	  return ERR (e_toomany);
+	memset (t, 0, sizeof *t);
+	t->inuse = 1;
+	t->task = task;
+	t->helper = (uint32_t) (h - sh->helpers);
+	t->entry = r->r[0];
+	t->arg = r->r[1];
+	t->sp = r->r[2];
+	t->tp = r->r[4];
+	t->parent = sh->serving;
+	if (r->r[3] & 1)
+	  t->ptag = r->r[5];
+	if (r->r[3] & 2)
+	  copy_name (t->name, (const char *) r->r[6]);
+	uint64_t c = read_cntvct ();
+	t->made_lo = (uint32_t) c;
+	t->made_hi = (uint32_t) (c >> 32);
+	t->state = TS_QUEUED;
+	h->nthreads++;
+	sh->created++;
+	int cr = helper_cmd (h, CMD_CREATE, (uint32_t) t);
+	if (cr < 0)
+	  {
+	    t->inuse = 0;
+	    h->nthreads--;
+	    sh->created--;
+	    trace ("create failed sp/err", t->sp, (uint32_t) cr);
+	    if (cr == -ESRCH)
+	      end_task (task);
+	    return cr == -EFAULT ? ERR (e_notshared) : ERR (e_helper);
+	  }
+	r->r[0] = (uint32_t) t;
+	trace ("create entry/sp", t->entry, t->sp);
+	return 0;
+      }
+
+    case 2:				/* ThreadExit: aux only */
+      return ERR (e_auxonly);
+
+    case 3:				/* FutexWait on core 0 */
+      r->r[0] = 2;
+      return 0;
+
+    case 4:				/* FutexWake */
+      {
+	int k = futex_wake ((volatile uint32_t *) r->r[0], (int) r->r[1]);
+	sh->futex_wakes++;
+	r->r[0] = k < 0 ? 0 : (uint32_t) k;
+	return 0;
+      }
+
+    case 5:				/* Yield: nothing on core 0 */
+      return 0;
+
+    case 6:				/* ThreadInfo */
+      if (!(t = thread_of (r->r[0])))
+	return ERR (e_nothread);
+      r->r[0] = t->state;
+      r->r[1] = t->result;
+      r->r[2] = t->fault_kind;
+      r->r[3] = t->fsr;
+      r->r[4] = t->far;
+      r->r[5] = t->fpc;
+      r->r[6] = t->slices;
+      r->r[7] = 0;
+      r->r[8] = (uint32_t) &t->state;
+      return 0;
+
+    case 7:				/* ThreadFree */
+      if (!(t = thread_of (r->r[0])))
+	return ERR (e_nothread);
+      if (live (t))
+	return ERR (e_notfinished);
+      t->inuse = 0;
+      return 0;
+
+    case 8:				/* Kill: handle, 0 this task's, -1 all */
+      {
+	uint32_t k = 0, task = cur_task ();
+	for (unsigned i = 0; i < MAXTHREADS; i++)
+	  {
+	    t = &sh->threads[i];
+	    if (!live (t))
+	      continue;
+	    if (r->r[0] == 0xFFFFFFFFu || (r->r[0] == 0 && t->task == task)
+		|| r->r[0] == (uint32_t) t)
+	      {
+		kill_thread (t);
+		k++;
+	      }
+	  }
+	r->r[0] = k;
+	return 0;
+      }
+
+    case 9:				/* Park */
+    case 10:				/* Resume */
+      {
+	struct mhelper *h = helper_of_task (cur_task ());
+	if (h && h->pid > 0)
+	  lsys (NR_kill, (unsigned) h->pid, n == 9 ? SIGSTOP : SIGCONT, 0, 0);
+	if (n == 9)
+	  r->r[0] = 0;
+	return 0;
+      }
+
+    case 11:				/* TaskExit */
+      end_task (cur_task ());
+      return 0;
+
+    case 12:				/* Refresh: nothing (the slot is shared) */
+      return 0;
+
+    case 13:				/* SetFaultWord */
+      {
+	uint32_t task = cur_task ();
+	struct mhelper *h = helper_of_task (task);
+	if (!h)
+	  h = start_helper (task);
+	if (h)
+	  h->faultword = r->r[0];
+	return 0;
+      }
+
+    case 14:				/* ReadCounter */
+      {
+	uint64_t c = read_cntvct ();
+	r->r[0] = (uint32_t) c;
+	r->r[1] = (uint32_t) (c >> 32);
+	return 0;
+      }
+
+    case 15:				/* ReadStats */
+      {
+	uint32_t need = 80 + 32 * sh->workers;
+	if (r->r[1] >= need)
+	  {
+	    uint32_t *b = (uint32_t *) r->r[0];
+	    memset (b, 0, need);
+	    uint64_t c = read_cntvct ();
+	    uint32_t lv = 0, tasks = 0;
+	    for (unsigned i = 0; i < MAXTHREADS; i++)
+	      lv += live (&sh->threads[i]);
+	    for (unsigned i = 0; i < MAXHELPERS; i++)
+	      tasks += sh->helpers[i].inuse;
+	    b[0] = MWC_LEVEL; b[1] = sh->workers; b[2] = sh->freq;
+	    b[3] = (uint32_t) c; b[4] = (uint32_t) (c >> 32);
+	    b[5] = lv; b[6] = sh->created; b[7] = sh->finished;
+	    b[8] = sh->killed; b[9] = sh->faulted;
+	    b[10] = sh->futex_sleeps; b[11] = sh->futex_wakes; b[12] = sh->futex_timeouts;
+	    b[13] = sh->fwd_sent; b[14] = sh->fwd_served; b[15] = tasks;
+	  }
+	r->r[0] = need;
+	return 0;
+      }
+
+    case 16:				/* EnumThreads */
+      {
+	unsigned i = 0;
+	if (r->r[0])
+	  {
+	    if (!(t = thread_of (r->r[0])))
+	      return ERR (e_nothread);
+	    i = (unsigned) (t - sh->threads) + 1;
+	  }
+	for (; i < MAXTHREADS && !sh->threads[i].inuse; i++)
+	  ;
+	if (i >= MAXTHREADS)
+	  {
+	    r->r[0] = 0;
+	    return 0;
+	  }
+	t = &sh->threads[i];
+	r->r[0] = (uint32_t) t;
+	r->r[1] = t->helper + 1;
+	r->r[2] = t->task;
+	r->r[3] = t->state;
+	r->r[4] = (uint32_t) -1;
+	r->r[5] = r->r[6] = 0;
+	r->r[7] = 0;
+	r->r[8] = t->slices;
+	return 0;
+      }
+
+    case 17:				/* SetThreadName */
+      {
+	uint32_t h = r->r[0] ? r->r[0] : sh->serving;
+	if (!(t = thread_of (h)))
+	  return ERR (e_nothread);
+	copy_name (t->name, (const char *) r->r[1]);
+	return 0;
+      }
+
+    case 18:				/* ReadThread */
+      {
+	uint32_t need = 80 + 8 * sh->workers;
+	if (!(t = thread_of (r->r[0])))
+	  return ERR (e_nothread);
+	if (r->r[2] >= need)
+	  {
+	    uint32_t *b = (uint32_t *) r->r[1];
+	    memset (b, 0, need);
+	    b[0] = (uint32_t) t; b[1] = t->helper + 1; b[2] = t->task;
+	    b[3] = t->state; b[4] = (uint32_t) -1; b[5] = t->parent;
+	    b[6] = t->ptag; b[7] = t->tp; b[10] = t->made_lo; b[11] = t->made_hi;
+	    b[13] = t->slices; b[14] = t->result; b[15] = t->fault_kind;
+	    memcpy (&b[16], t->name, 16);
+	  }
+	r->r[0] = need;
+	return 0;
+      }
+
+    case 19:				/* ReadCore0: not measured here */
+      if (r->r[1] >= 32)
+	memset ((void *) r->r[0], 0, 32);
+      r->r[0] = 32;
+      return 0;
+
+    case 20:				/* CacheOp: coherent; check the op */
+      if (r->r[0] > 2)
+	return ERR (e_badop);
+      return 0;
+
+    case 21:				/* Core0Wait */
+      {
+	volatile uint32_t *w = (volatile uint32_t *) r->r[0];
+	uint64_t dl = ((uint64_t) r->r[3] << 32) | r->r[2];
+	uint32_t ts[2] = { 0, 10000000 };	/* at most 10 ms, then "look again" */
+	int timed = 0;
+	if (dl)
+	  {
+	    uint64_t now = read_cntvct ();
+	    if (now >= dl)
+	      {
+		r->r[0] = 4;
+		return 0;
+	      }
+	    uint32_t t2[2];
+	    ticks_to_ts (dl - now, t2);
+	    if (t2[0] == 0 && t2[1] < ts[1])
+	      {
+		ts[1] = t2[1];
+		timed = 1;
+	      }
+	  }
+	if (mwcl_pending)
+	  {
+	    r->r[0] = 3;
+	    return 0;
+	  }
+	int e = futex_wait (w, r->r[1], ts);
+	r->r[0] = e == 0 ? 0 : e == -EAGAIN ? 1 : (e == -ETIMEDOUT && timed) ? 4 : 3;
+	return 0;
+      }
+
+    case 22:				/* ThreadSuspend: r1 bit 0 = look again */
+      {
+	if (!(t = thread_of (r->r[0])))
+	  return ERR (e_nothread);
+	if (!live (t))
+	  return ERR (e_ended);
+	if (sh->serving == (uint32_t) t && !(r->r[1] & 1) && 0)
+	  return ERR (e_self);
+	if (!(r->r[1] & 1))
+	  {
+	    if (t->susp_count++ == 0 && t->tid > 0)
+	      {
+		t->susp_state = 1;
+		lsys (NR_tgkill, (unsigned) sh->helpers[t->helper].pid,
+		      (unsigned) t->tid, SIGUSR2, 0);
+	      }
+	  }
+	if (t->susp_state != 2)
+	  {
+	    uint32_t ts[2] = { 0, 2000000 };	/* up to 2 ms now */
+	    futex_wait (&t->susp_state, t->susp_state, ts);
+	  }
+	r->r[0] = t->susp_state == 2 ? (uint32_t) t->ctx : 0;
+	return 0;
+      }
+
+    case 23:				/* ThreadResume */
+      if (!(t = thread_of (r->r[0])))
+	return ERR (e_nothread);
+      if (t->susp_count && --t->susp_count == 0)
+	futex_wake (&t->susp_count, 0x7FFFFFFF);
+      return 0;
+
+    case 24:				/* SetForwardWord */
+      {
+	uint32_t task = cur_task ();
+	struct mhelper *h = helper_of_task (task);
+	if (!h)
+	  h = start_helper (task);
+	if (h)
+	  h->fwdword = r->r[0];
+	return 0;
+      }
+
+    case 25:				/* CurrentCore: core 0 */
+      r->r[0] = 0;
+      r->r[1] = 0;
+      return 0;
+    }
+  return ERR (e_unknown);
+}
+
+oserror *
+mod_command (int index, const char *tail, int argc)
+{
+  (void) index;
+  (void) tail;
+  (void) argc;
+  write0 ("MWC 0.44 (RISC OS on Linux): ");
+  write_dec (sh->workers);
+  write0 (" worker cores (Linux threads in a helper process per task), counter ");
+  write_dec (sh->freq);
+  write0 (" Hz");
+  newline ();
+  write0 ("  threads made ");
+  write_dec (sh->created);
+  write0 (", finished ");
+  write_dec (sh->finished);
+  write0 (", killed ");
+  write_dec (sh->killed);
+  write0 (", faulted ");
+  write_dec (sh->faulted);
+  write0 ("; futex sleeps ");
+  write_dec (sh->futex_sleeps);
+  write0 (", wakes ");
+  write_dec (sh->futex_wakes);
+  write0 (", timeouts ");
+  write_dec (sh->futex_timeouts);
+  write0 ("; SWIs sent to core 0 ");
+  write_dec (sh->fwd_sent);
+  write0 (", served ");
+  write_dec (sh->fwd_served);
+  newline ();
+  for (unsigned i = 0; i < MAXHELPERS; i++)
+    if (sh->helpers[i].inuse)
+      {
+	struct mhelper *h = &sh->helpers[i];
+	write0 ("  helper ");
+	write_dec (i + 1);
+	write0 (": task &");
+	write_hex8 (h->task);
+	write0 (", Linux pid ");
+	write_dec ((unsigned) h->pid);
+	write0 (", threads made ");
+	write_dec (h->nthreads);
+	newline ();
+      }
+  for (unsigned i = 0; i < MAXTHREADS; i++)
+    if (sh->threads[i].inuse)
+      {
+	struct mthread *t = &sh->threads[i];
+	write0 ("    thread &");
+	write_hex8 ((uint32_t) t);
+	write0 (" helper ");
+	write_dec (t->helper + 1);
+	write0 (" tid ");
+	write_dec ((unsigned) t->tid);
+	write0 (" state ");
+	write_dec (t->state);
+	if (t->name[0])
+	  {
+	    write0 (" \"");
+	    write0 (t->name);
+	    write0 ("\"");
+	  }
+	newline ();
+      }
+  return 0;
+}

@@ -1,0 +1,2 @@
+RMLoad IXFS:$.riscos.HardDisc4.test2.MWC
+BASIC -quit IXFS:$.riscos.HardDisc4.test2.MWCL2

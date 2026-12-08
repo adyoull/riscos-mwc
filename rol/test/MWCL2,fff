@@ -1,0 +1,125 @@
+REM MWCL2: MWC 0.44 for RISC OS on Linux, first test of the module.
+REM Threads run in a helper process; forwarded SWIs; futex; kill;
+REM suspend; a fault; TaskExit.
+ON ERROR PROCerr : END
+o$="IXFS:$.riscos.HardDisc4.MWCL2out"
+fh%=OPENOUT(o$) : ok%=TRUE
+SYS "MWC_Info" TO ver%,nw%,hz%,,,,,ch%,lvl%
+PROCp("MWC "+STR$ver%+", level "+STR$lvl%+", "+STR$nw%+" worker(s), counter "+STR$hz%+" Hz, chunk &"+STR$~ch%)
+SYS "MWC_ReadCounter" TO a%,b% : SYS "MWC_ReadCounter" TO c%,d%
+PROCp("counter read twice: &"+STR$~a%+" then &"+STR$~c%)
+IF a%=c% THEN ok%=FALSE : PROCp("FAIL: the counter doesn't move")
+DIM code% 1024, blk% 64, blk2% 64, st1% 16384, st2% 16384, st3% 16384
+FOR i%=0 TO 60 STEP 4 : blk%!i%=0 : blk2%!i%=0 : NEXT
+PROCasm
+REM 1: a thread that counts, makes 100 forwarded SWIs, reads the time, waits on a futex
+SYS "MWC_ThreadCreate",t1%,blk%,(st1%+16384) AND NOT 7,0,0 TO h1%
+PROCp("thread 1 &"+STR$~h1%)
+t%=TIME : REPEAT : UNTIL (blk%!4>=100 AND blk%!20<>0) OR TIME-t%>1000
+PROCp("thread 1: counted "+STR$blk%!0+", forwarded OS_Byte 129 x "+STR$blk%!4+" (r1 = "+STR$blk%!16+"), its ReadMonotonicTime "+STR$blk%!20+" (core 0 "+STR$FNcs+")")
+IF blk%!4<100 THEN ok%=FALSE : PROCp("FAIL: forwarded SWIs")
+t%=TIME : REPEAT : SYS "MWC_ThreadInfo",h1% TO st% : UNTIL st%=2 OR TIME-t%>200
+PROCp("thread 1 state "+STR$st%+" (2 = futex wait)")
+blk%!8=1 : SYS "MWC_FutexWake",blk%+8,1 TO n%
+PROCp("FutexWake woke "+STR$n%)
+t%=TIME : REPEAT : SYS "MWC_ThreadInfo",h1% TO st%,res% : UNTIL st%=3 OR TIME-t%>300
+PROCp("thread 1 ended: state "+STR$st%+", result "+STR$res%+", its FutexWait returned "+STR$blk%!24)
+IF st%<>3 OR res%<>42 THEN ok%=FALSE : PROCp("FAIL: thread 1")
+SYS "MWC_ThreadFree",h1%
+REM 2: a spinning thread: suspend, look, resume, kill
+SYS "MWC_ThreadCreate",t2%,blk2%,(st2%+16384) AND NOT 7,0,0 TO h2%
+t%=TIME : REPEAT : UNTIL blk2%!0>1000 OR TIME-t%>300
+SYS "MWC_ThreadSuspend",h2%,0 TO ctx%
+t%=TIME : WHILE ctx%=0 AND TIME-t%<200 : SYS "MWC_ThreadSuspend",h2%,1 TO ctx% : ENDWHILE
+IF ctx% THEN c1%=blk2%!0 : t%=TIME : REPEAT : UNTIL TIME-t%>20 : c2%=blk2%!0 : PROCp("suspended: context pc &"+STR$~(ctx%!60)+" (thread code &"+STR$~t2%+"), counter held "+STR$c1%+" -> "+STR$c2%) ELSE PROCp("FAIL: no context") : ok%=FALSE
+IF ctx% AND c1%<>c2% THEN ok%=FALSE : PROCp("FAIL: still running")
+SYS "MWC_ThreadResume",h2%
+c1%=blk2%!0 : t%=TIME : REPEAT : UNTIL TIME-t%>20 : c2%=blk2%!0
+PROCp("resumed: counter "+STR$c1%+" -> "+STR$c2%)
+IF c2%=c1% THEN ok%=FALSE : PROCp("FAIL: not resumed")
+SYS "MWC_Kill",h2% TO k%
+SYS "MWC_ThreadInfo",h2% TO st%
+PROCp("killed "+STR$k%+": state "+STR$st%+" (4 = killed)")
+IF st%<>4 THEN ok%=FALSE
+SYS "MWC_ThreadFree",h2%
+REM 3: a fault
+SYS "MWC_ThreadCreate",t3%,0,(st3%+16384) AND NOT 7,0,0 TO h3%
+t%=TIME : REPEAT : SYS "MWC_ThreadInfo",h3% TO st%,,kind%,,far%,fpc% : UNTIL st%>=3 OR TIME-t%>300
+PROCp("fault thread: state "+STR$st%+" (5), kind "+STR$kind%+", address &"+STR$~far%+", pc &"+STR$~fpc%)
+IF st%<>5 THEN ok%=FALSE
+SYS "MWC_ThreadFree",h3%
+OSCLI "MWCInfo { > IXFS:$.riscos.HardDisc4.MWCL2info }"
+SYS "MWC_TaskExit"
+IF ok% THEN PROCp("pass") ELSE PROCp("FAIL")
+CLOSE#fh%
+END
+
+DEF FNcs : LOCAL t% : SYS "OS_ReadMonotonicTime" TO t% : =t%
+
+DEF PROCasm
+LOCAL pass%
+FOR pass%=0 TO 2 STEP 2
+P%=code%
+[ OPT pass%
+.t1
+MOV R4,R0
+MOV R5,#&100000
+.l1
+LDR R1,[R4]
+ADD R1,R1,#1
+STR R1,[R4]
+SUBS R5,R5,#1
+BNE l1
+MOV R5,#100
+.l2
+MOV R0,#129
+MOV R1,#0
+MOV R2,#255
+SWI "XOS_Byte"
+STR R1,[R4,#16]
+LDR R1,[R4,#4]
+ADD R1,R1,#1
+STR R1,[R4,#4]
+SUBS R5,R5,#1
+BNE l2
+SWI "XOS_ReadMonotonicTime"
+STR R0,[R4,#20]
+.l3
+LDR R1,[R4,#8]
+CMP R1,#0
+BNE l4
+ADD R0,R4,#8
+MOV R1,#0
+MOV R2,#0
+MOV R3,#0
+SWI "XMWC_FutexWait"
+STR R0,[R4,#24]
+B l3
+.l4
+MOV R0,#42
+MOV PC,R14
+.t2
+LDR R1,[R0]
+ADD R1,R1,#1
+STR R1,[R0]
+B t2
+.t3
+MVN R0,#15
+LDR R1,[R0]
+B t3
+]
+NEXT
+SYS "OS_SynchroniseCodeAreas",1,code%,code%+1023
+t1%=t1 : t2%=t2 : t3%=t3
+ENDPROC
+
+DEF PROCp(r$)
+PRINT r$
+IF fh% THEN BPUT#fh%,r$
+ENDPROC
+
+DEF PROCerr
+PROCp("FAIL: error "+REPORT$+" at line "+STR$ERL)
+SYS "XMWC_TaskExit"
+IF fh% THEN CLOSE#fh%
+ENDPROC

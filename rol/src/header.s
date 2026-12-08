@@ -1,0 +1,277 @@
+@ MWC for RISC OS on Linux (MWCL): the module header and the code that has
+@ to be assembler. The native MWC (Multicore/mwc) is the source of truth for
+@ the interface; this build gives the same SWIs, with the same version
+@ numbers, on RISC OS on Linux, where aux threads are Linux threads in a
+@ helper process forked from RISC OS for each task (see mwcl.c, helper.c).
+@
+@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+
+	.syntax	unified
+	.arm
+	.fpu	vfpv3
+	.section .text.header, "ax"
+	.global	module_start
+module_start:
+	.word	0				@ start
+	.word	cm_init - module_start
+	.word	cm_final - module_start
+	.word	service - module_start
+	.word	title - module_start
+	.word	help - module_start
+	.word	commands - module_start
+	.word	0x5E700				@ SWI chunk (native MWC's placeholder)
+	.word	cm_swi - module_start
+	.word	swi_names - module_start
+	.word	0
+	.word	0				@ messages file
+	.word	flags - module_start
+
+title:	.asciz	"MWC"
+help:	.asciz	"MWC\t\t0.44 (08 Dec 2026) RISC OS on Linux"
+	.align	2
+swi_names:
+	.ascii	"MWC\0"
+	.ascii	"Info\0ThreadCreate\0ThreadExit\0FutexWait\0FutexWake\0Yield\0"
+	.ascii	"ThreadInfo\0ThreadFree\0Kill\0Park\0Resume\0TaskExit\0Refresh\0"
+	.ascii	"SetFaultWord\0ReadCounter\0ReadStats\0EnumThreads\0SetThreadName\0"
+	.ascii	"ReadThread\0ReadCore0\0CacheOp\0Core0Wait\0ThreadSuspend\0"
+	.ascii	"ThreadResume\0SetForwardWord\0CurrentCore\0"
+	.byte	0
+	.align	2
+commands:
+	.asciz	"MWCInfo"
+	.align	2
+	.word	cm_command_0 - module_start
+	.word	0x00010000			@ 0-1 parameters
+	.word	syn_info - module_start
+	.word	help_info - module_start
+	.word	0
+help_info:
+	.asciz	"*MWCInfo shows MWC's helper processes and threads (RISC OS on Linux build).\r"
+syn_info:
+	.asciz	"Syntax: *MWCInfo"
+	.align	2
+flags:	.word	1				@ 32-bit compatible
+
+@ Service calls: Service_WimpCloseDown (&53): a task's threads end with it
+	.word	service_table - module_start
+service:
+	mov	r0, r0
+	teq	r1, #0x53
+	movne	pc, lr
+service_handler:
+	b	cm_service
+service_table:
+	.word	0
+	.word	service_handler - module_start
+	.word	0x53
+	.word	0
+
+	.include "cmodule.inc"
+	CM_COMMAND 0
+
+@ =========================================================================
+@ Linux system calls, through the HAL's gateway (&20800038: SVC 0; BX lr),
+@ the one SVC the seccomp filter (and the fast SWI entry) passes to Linux.
+@ Works in the RISC OS process and in a helper alike.
+@ int lsys(int nr, a, b, c, d, e, f)  (a-d in r1-r4... see below)
+@ C prototype: int lsys6(unsigned a, unsigned b, unsigned c, unsigned d,
+@                        unsigned e, unsigned f, int nr)
+	.global	lsys6
+lsys6:
+	stmfd	sp!, {r4-r7, lr}
+	ldr	r4, [sp, #20]			@ e
+	ldr	r5, [sp, #24]			@ f
+	ldr	r7, [sp, #28]			@ nr
+	ldr	ip, =0x20800038
+	blx	ip
+	ldmfd	sp!, {r4-r7, pc}
+
+@ int mwcl_fork(void (*child)(void *), void *stack_top, void *arg):
+@ fork; the parent gets the pid (or -errno); the child switches to its own
+@ stack and calls child(arg), which never returns.
+	.global	mwcl_fork
+mwcl_fork:
+	stmfd	sp!, {r4-r7, lr}
+	mov	r4, r0
+	mov	r5, r1
+	mov	r6, r2
+	mov	r7, #2				@ fork
+	ldr	ip, =0x20800038
+	blx	ip
+	cmp	r0, #0
+	ldmnefd	sp!, {r4-r7, pc}
+	mov	sp, r5
+	mov	r0, r6
+	blx	r4
+1:	b	1b
+
+@ int mwcl_clone(unsigned flags, void *sp, void *tls): a new thread in this
+@ (helper) process, on the given stack, starting at thread_start; its record
+@ is in mwcl_new_thread (the creator waits until the thread has taken it).
+@ The creator gets the tid (or -errno).
+	.global	mwcl_clone
+	.extern	thread_begin
+mwcl_clone:
+	stmfd	sp!, {r4-r7, lr}
+	mov	r3, r2				@ tls
+	mov	r2, #0				@ parent tid pointer
+	mov	r4, #0				@ child tid pointer
+	mov	r7, #120			@ clone
+	ldr	ip, =0x20800038
+	blx	ip
+	cmp	r0, #0
+	ldmnefd	sp!, {r4-r7, pc}
+	b	thread_start			@ (the child, on its own stack)
+	.ltorg
+
+@ The new thread takes its record from mwcl_new_thread.
+	.global	mwcl_new_thread
+thread_start:
+	mov	r0, #0
+	vmsr	fpscr, r0			@ FPSCR 0, as native MWC's threads
+	ldr	r0, 2f
+1:	add	r0, r0, pc
+	ldr	r0, [r0]			@ the record
+	bl	thread_begin			@ -> entry, arg, lr (never returns)
+3:	b	3b
+2:	.word	mwcl_new_thread - (1b + 8)
+
+@ Called by thread_begin: r0 entry, r1 arg; the thread returns into
+@ thread_ret with its result in r0.
+	.global	mwcl_enter
+mwcl_enter:
+	mov	ip, r0
+	mov	r0, r1
+	adr	lr, thread_ret
+	bx	ip
+thread_ret:
+	bl	thread_return			@ (C: never returns)
+4:	b	4b
+
+@ =========================================================================
+@ The helper's SWI entry: the fast SWI entry (prctl PR_RISCOS_SWI) or a
+@ SIGSYS from seccomp. r1 = siginfo, r2 = a ucontext with r0-r15 and the
+@ CPSR from +32, on the thread's stack below the registers it saved.
+@ helper_swi (C) answers it in the frame; then we go back into the thread.
+	.global	hswi_entry
+	.extern	helper_swi
+hswi_entry:
+	add	r4, r2, #32			@ r0-r15, CPSR
+	mov	r5, sp
+	bic	sp, sp, #7
+	mov	r0, r4
+	bl	helper_swi
+	mov	sp, r5
+	ldr	r1, [r4, #64]			@ the caller's flags (C may change V)
+	msr	APSR_nzcvq, r1
+	ldmia	r4, {r0-r15}			@ back to the caller (sp, pc too)
+
+@ The helper's fault and signal handlers (SA_SIGINFO): r0 signo, r1
+@ siginfo, r2 ucontext. They call helper_signal (C); if it returns, the
+@ thread goes on through rt_sigreturn (the HAL's signal_exit, &20800034,
+@ is "MOV r7, #rt_sigreturn" then the gateway's SVC).
+	.global	hsig_entry, hsig_restorer
+	.extern	helper_signal
+hsig_entry:
+	stmfd	sp!, {r4, lr}
+	bl	helper_signal
+	ldmfd	sp!, {r4, pc}
+hsig_restorer:
+	mov	r7, #173			@ rt_sigreturn
+	ldr	ip, =0x20800038
+	bx	ip
+	.ltorg
+
+@ =========================================================================
+@ Core 0: SIGUSR2 from a helper is the HAL's IRQ device 524. The device
+@ vector handler clears it (HAL_IRQClear through the address OS_Hardware 1
+@ gave) and adds a callback; the callback serves forwarded SWIs.
+@ r12 = the module's private word
+	.global	irq524_handler, mwcl_halclear, mwcl_halclear_sb
+	.extern	serve_callback
+irq524_handler:
+	stmfd	sp!, {r0-r3, r9, r12, lr}
+	ldr	r9, mwcl_halclear_sb
+	ldr	ip, mwcl_halclear
+	mov	r0, #524
+	cmp	ip, #0
+	blxne	ip
+	ldr	r12, [sp, #20]
+	bl	add_callback
+	ldmfd	sp!, {r0-r3, r9, r12, pc}
+
+@ add_callback: r12 = private word; once until it runs
+	.global	add_callback, mwcl_cb_pending
+add_callback:
+	stmfd	sp!, {r0-r1, lr}
+	ldr	r0, mwcl_cb_pending
+	cmp	r0, #0
+	bne	1f
+	mov	r0, #1
+	str	r0, mwcl_cb_pending
+	adr	r0, callback
+	mov	r1, r12
+	swi	0x20054				@ XOS_AddCallBack
+	movvs	r0, #0
+	strvs	r0, mwcl_cb_pending
+1:	ldmfd	sp!, {r0-r1, pc}
+
+callback:
+	stmfd	sp!, {r0-r12, lr}
+	mov	r0, #0
+	str	r0, mwcl_cb_pending
+	mov	r4, sp
+	bic	sp, sp, #7
+	bl	serve_callback
+	mov	sp, r4
+	ldmfd	sp!, {r0-r12, pc}
+
+@ The centisecond ticker (OS_CallEvery): a callback if anything is waiting
+@ (for a task that isn't paged in when its SIGUSR2 came).
+	.global	ticker
+	.extern	mwcl_pending
+ticker:
+	stmfd	sp!, {r0-r3, r12, lr}
+	ldr	r0, 2f
+1:	add	r0, r0, pc
+	ldr	r0, [r0]
+	cmp	r0, #0
+	blne	add_callback
+	ldmfd	sp!, {r0-r3, r12, pc}
+2:	.word	mwcl_pending - (1b + 8)
+
+mwcl_halclear:	.word	0
+mwcl_halclear_sb: .word	0
+mwcl_cb_pending: .word	0
+
+@ CNTVCT (user mode may read it on RISC OS on Linux's kernels)
+	.global	read_cntvct, read_cntfrq
+read_cntvct:
+	isb
+	mrrc	p15, 1, r0, r1, c14
+	bx	lr
+read_cntfrq:
+	mrc	p15, 0, r0, c14, c0, 0
+	bx	lr
+
+@ Save the VFP registers (D0-D31) and FPSCR: r0 = 256-byte area, r1 = word
+	.global	save_vfp
+save_vfp:
+	vstmia	r0!, {d0-d15}
+	vstmia	r0, {d16-d31}
+	vmrs	r2, fpscr
+	str	r2, [r1]
+	bx	lr
+
+@ The thread pointer: TPIDRURW on RISC OS on Linux (MWC_Info r6 = 1), as the
+@ native interface reserves for it; TPIDRURO there is the HAL's vcpu.
+	.global	set_tpidrurw
+set_tpidrurw:
+	mcr	p15, 0, r0, c13, c0, 2
+	bx	lr
+
+	.global	dmb_ish
+dmb_ish:
+	dmb	ish
+	bx	lr
