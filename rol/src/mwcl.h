@@ -152,7 +152,8 @@ struct mshared {
   uint32_t fwd_timed, syncs, cb_runs;
   uint32_t any_turn;
   uint32_t range_syncs;
-  uint32_t ticks, cb_busy;		/* resyncs of one range (ROM 5.31-36's ring) */		/* forwards served in another task's turn (level 13) */
+  uint32_t ticks, cb_busy;
+  uint32_t wait_swi[16], wait_why[16], wait_n[16];	/* forwards that had to wait for their task: SWI, why (register, or 99 not on the list), count */		/* resyncs of one range (ROM 5.31-36's ring) */		/* forwards served in another task's turn (level 13) */
   uint16_t tidx[32768];		/* tid -> thread index + 1 (helper's self()) */
   uint32_t lsys_local, lsys_fwd;
   uint32_t lsys_odd, lsys_odd_r7, lsys_odd_swi;	/* r7 out of range: count, last r7, its SWI */	/* IXSupport_LinuxSyscall: made in the helper, sent to core 0 */

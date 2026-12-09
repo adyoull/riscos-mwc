@@ -323,8 +323,32 @@ kill_thread (struct mthread *t)
    registers it takes inside application space (&8000 to 512 MB), so it can't reach the
    task's memory through them. A value that only looks like an address
    makes it wait for its task's turn, as before. */
+static void
+note_wait (uint32_t swi, uint32_t why)
+{
+  for (int i = 0; i < 16; i++)
+    if (sh->wait_n[i] == 0 || (sh->wait_swi[i] == swi && sh->wait_why[i] == why))
+      {
+	sh->wait_swi[i] = swi;
+	sh->wait_why[i] = why;
+	sh->wait_n[i]++;
+	return;
+      }
+}
+
+static int needs_no_task_ (struct mthread *t, uint32_t *why);
 static int
 needs_no_task (struct mthread *t)
+{
+  uint32_t why = 99;
+  int ok = needs_no_task_ (t, &why);
+  if (!ok)
+    note_wait (t->fwd_swi & ~(X_BIT | 0xFF000000u), why);
+  return ok;
+}
+
+static int
+needs_no_task_ (struct mthread *t, uint32_t *why)
 {
   uint32_t swi = t->fwd_swi & ~(X_BIT | 0xFF000000u), r0 = t->fwd_r[0];
   int n;				/* the registers it takes */
@@ -358,7 +382,10 @@ needs_no_task (struct mthread *t)
     }
   for (int i = 0; i < n; i++)
     if (t->fwd_r[i] >= 0x8000 && t->fwd_r[i] < 0x20000000u)
-      return 0;
+      {
+	*why = (uint32_t) i;
+	return 0;
+      }
   return 1;
 }
 
@@ -1040,6 +1067,24 @@ mod_command (int index, const char *tail, int argc)
       write0 ("; ");
       write_dec ((uint32_t) (sh->sync_ticks / (sh->syncs + sh->range_syncs) / f));
       write0 (" us each on average");
+      newline ();
+    }
+  if (sh->wait_n[0])
+    {
+      write0 ("  found waiting for their task's turn (SWI, why, times):");
+      for (int i = 0; i < 16 && sh->wait_n[i]; i++)
+	{
+	  write0 (" &");
+	  write_hex8 (sh->wait_swi[i]);
+	  write0 (sh->wait_why[i] == 99 ? " not on the list x" : " r");
+	  if (sh->wait_why[i] != 99)
+	    {
+	      write_dec (sh->wait_why[i]);
+	      write0 (" in app space x");
+	    }
+	  write_dec (sh->wait_n[i]);
+	  write0 (";");
+	}
       newline ();
     }
   write0 ("  core 0: a call waits ");
