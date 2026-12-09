@@ -50,7 +50,11 @@ From ROM 5.31-34, every dynamic area that isn't a PMP or sparse is a `MAP_SHARED
   A private mapping in the helper at that address (RISC OS's reservation of address space, inherited at the fork) is replaced.
 - **PMP areas** (OS_DynamicArea 21–25; UnixLib's blocks of 64 KB and over): each page is mapped from the area's memory file. A fault on a page (SEGV_MAPERR, or SEGV_ACCERR on an inherited PROT_NONE reservation) maps RISC OS's line there, with its file offset.
 - **Keeping mappings the same as RISC OS's:** after a helper thread's forwarded OS_DynamicArea or OS_ChangeDynamicArea, and on Service_DynamicAreaRemove (&91), the helper compares all its memory-file mappings with RISC OS's. It unmaps any that differ (another file, or another page of it), and the next touch maps them again.
-- **Gap:** a PMP page that core 0 moves (OS_DynamicArea 22 called on core 0) to an address a helper already has mapped isn't seen by the helper until the next of those points. On native the workers share the page tables. ROL-Testbed has been asked for a way to know.
+- **RISC OS's map generation word (ROM 5.31-35 on):** word 0 of the memfd "ROL map generation". RISC OS bumps it, with a shared FUTEX_WAKE, at every PMP PhysOp or LogOp, every PMP removal and every AlterFile.
+  - Each helper has a watcher thread that FUTEX_WAITs on it and resyncs at once. So a PMP page that core 0 maps, moves or unmaps reaches the workers straight away, as with native's shared page tables.
+  - Until RISC OS makes the file, at its first PMP change, the watcher looks for it every 50 ms.
+  - On 5.31-34 there's no word, so a page moved on core 0 is seen only at the next sync point.
+- **Protection follows RISC OS's:** PMP pages marked unavailable (PROT_NONE) are PROT_NONE in the helper too.
 - **Memory RISC OS keeps private can't be shared:** the system heap, sparse areas, and every area on ROMs before 5.31-34.
   - If a thread's stack or thread block is there, `MWC_ThreadCreate` fails with &81A519 and UnixLib uses its own threads.
   - If a thread touches such memory later, it faults, as it would on native if the memory weren't there.

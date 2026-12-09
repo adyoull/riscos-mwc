@@ -137,6 +137,7 @@ struct mshared {
   uint32_t fwd_sent, fwd_served;
   uint32_t trace;
   uint32_t da_maps, da_refused, da_dropped;
+  uint32_t gen_syncs;		/* resyncs on RISC OS's map generation word */
   uint32_t wmask[4];		/* the worker CPUs: all RISC OS may use but the first */
 
   struct mhelper helpers[MAXHELPERS];
@@ -151,6 +152,7 @@ extern struct mthread *volatile mwcl_new_thread;
 int lsys6 (unsigned a, unsigned b, unsigned c, unsigned d, unsigned e, unsigned f, int nr);
 int mwcl_fork (void (*child) (void *), void *stack_top, void *arg);
 int mwcl_clone (unsigned flags, void *sp, void *tls);
+int mwcl_clone_fn (unsigned flags, void *sp, void (*fn) (void));
 void mwcl_enter (uint32_t entry, uint32_t arg) __attribute__ ((noreturn));
 uint64_t read_cntvct (void);
 uint32_t read_cntfrq (void);
@@ -188,7 +190,7 @@ void trace (const char *s, uint32_t a, uint32_t b);
 
 /* helper.c */
 struct mline { uint32_t lo, hi, off; uint32_t ino; char shared; char memfd;
-	       char slot; char mwc; };
+	       char slot; char mwc; char gen; char prot; };
 /* each line of /proc/<pid>/maps (pid 0: self) until fn returns nonzero */
 int maps_scan (int pid, int (*fn) (struct mline *, void *), void *ctx);
 void helper_main (void *h) __attribute__ ((noreturn));

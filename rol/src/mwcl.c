@@ -875,6 +875,8 @@ mod_command (int index, const char *tail, int argc)
   write_dec (sh->da_dropped);
   write0 ("; private memory refused ");
   write_dec (sh->da_refused);
+  write0 ("; resyncs on map generation ");
+  write_dec (sh->gen_syncs);
   newline ();
   for (unsigned i = 0; i < MAXHELPERS; i++)
     if (sh->helpers[i].inuse)

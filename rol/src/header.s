@@ -128,6 +128,24 @@ mwcl_clone:
 	b	thread_start			@ (the child, on its own stack)
 	.ltorg
 
+@ int mwcl_clone_fn(unsigned flags, void *sp, void (*fn)(void)): a helper's
+@ own thread (no record, no SWIs): it runs fn on the given stack.
+	.global	mwcl_clone_fn
+mwcl_clone_fn:
+	stmfd	sp!, {r4-r7, lr}
+	mov	r5, r2				@ fn (kept in the child)
+	mov	r2, #0
+	mov	r3, #0
+	mov	r4, #0
+	mov	r7, #120			@ clone
+	ldr	ip, =0x20800038
+	blx	ip
+	cmp	r0, #0
+	ldmnefd	sp!, {r4-r7, pc}
+	blx	r5				@ (the child: never returns)
+5:	b	5b
+	.ltorg
+
 @ The new thread takes its record from mwcl_new_thread.
 	.global	mwcl_new_thread
 thread_start:

@@ -96,6 +96,7 @@ parse_line (const char *q, struct mline *m)
 {
   m->lo = hexval (&q); q++;
   m->hi = hexval (&q); q++;
+  m->prot = (char) ((q[0] == 'r' ? 1 : 0) | (q[1] == 'w' ? 2 : 0) | (q[2] == 'x' ? 4 : 0));
   m->shared = q[3] == 's';
   q += 5;
   m->off = hexval (&q); q++;
@@ -109,6 +110,7 @@ parse_line (const char *q, struct mline *m)
   m->memfd = starts (q, "/memfd:");
   m->slot = starts (q, "/memfd:Wimp Slot");
   m->mwc = starts (q, "/memfd:MWC shared");
+  m->gen = starts (q, "/memfd:ROL map generation");
 }
 
 /* Call fn for each line of /proc/<pid>/maps (pid 0: self) until it returns
@@ -280,7 +282,8 @@ map_line (struct mline *m)
       sh->da_refused++;
       return 0;
     }
-  int a = lsys6 (m->lo, m->hi - m->lo, 7 /* RWX */, 0x11 /* SHARED|FIXED */,
+  /* RISC OS's protection: PMP pages marked unavailable are PROT_NONE */
+  int a = lsys6 (m->lo, m->hi - m->lo, (unsigned) m->prot, 0x11 /* SHARED|FIXED */,
 		 (unsigned) fd, m->off >> 12, NR_mmap2);
   lsys (NR_close, (unsigned) fd, 0, 0, 0);
   if ((uint32_t) a != m->lo)
@@ -300,7 +303,7 @@ map_line (struct mline *m)
 static int
 ros_memory (struct mline *m)
 {
-  return m->shared && m->memfd && !m->slot && !m->mwc;
+  return m->shared && m->memfd && !m->slot && !m->mwc && !m->gen;
 }
 
 /* Make the memory at [lo, hi) here what it is in RISC OS. RISC OS on Linux
@@ -333,7 +336,7 @@ need (uint32_t lo, uint32_t hi)
 	}
       return 0;
     }
-  if (own.m.hi && own.m.shared && own.m.ino == ros.m.ino
+  if (own.m.hi && own.m.shared && own.m.ino == ros.m.ino && own.m.prot == ros.m.prot
       && own.m.off + (lo - own.m.lo) == ros.m.off + (lo - ros.m.lo))
     return 3;
   return map_line (&ros.m);
@@ -343,7 +346,7 @@ need (uint32_t lo, uint32_t hi)
    gone (so a touch maps it again): after a dynamic area goes, and after a
    forwarded OS_DynamicArea or OS_ChangeDynamicArea from one of this
    helper's threads (PMP pages moved by OS_DynamicArea 22, say). */
-struct rl { uint32_t lo, hi, off, ino; };
+struct rl { uint32_t lo, hi, off, ino, prot; };
 struct syncst { struct rl *r; uint32_t n, cap; uint32_t *cut; uint32_t ncut, capcut; };
 
 static int
@@ -356,6 +359,7 @@ sync_ros (struct mline *m, void *c)
   s->r[s->n].hi = m->hi;
   s->r[s->n].off = m->off;
   s->r[s->n].ino = m->ino;
+  s->r[s->n].prot = (uint32_t) m->prot;
   s->n++;
   return 0;
 }
@@ -379,7 +383,7 @@ static int
 sync_own (struct mline *m, void *c)
 {
   struct syncst *s = c;
-  if (!m->shared || !m->memfd || m->slot || m->mwc)
+  if (!m->shared || !m->memfd || m->slot || m->mwc || m->gen)
     return 0;
   /* the first RISC OS line ending above m->lo (lines are sorted) */
   uint32_t lo = 0, hi = s->n;
@@ -394,7 +398,8 @@ sync_own (struct mline *m, void *c)
       struct rl *r = &s->r[i];
       uint32_t x = r->lo > at ? r->lo : at, y = r->hi < m->hi ? r->hi : m->hi;
       cut (s, at, x);			/* a gap: not RISC OS's file here */
-      if (r->ino != m->ino || r->off + (x - r->lo) != m->off + (x - m->lo))
+      if (r->ino != m->ino || r->off + (x - r->lo) != m->off + (x - m->lo)
+	  || r->prot != (uint32_t) m->prot)
 	cut (s, x, y);			/* another file, or another page of it */
       at = y;
     }
@@ -422,6 +427,81 @@ sync_all (void)
 	trace ("dropped lo/hi", s.cut[2 * i], s.cut[2 * i + 1]);
       }
   lsys (NR_munmap, (unsigned) mem, bytes, 0, 0);
+}
+
+/* RISC OS's map generation word (ROM 5.31-35 on): word 0 of a memfd named
+   "ROL map generation", which RISC OS bumps, with a shared FUTEX_WAKE, at
+   every change to its mappings that a helper can't see for itself (PMP
+   pages claimed, mapped, moved or unmapped; a PMP removed; an area's file
+   changed). A watcher thread in each helper waits on it and brings this
+   process's mappings into line at once, as native's workers share core 0's
+   page tables. The file is made at RISC OS's first such change, so until
+   then the watcher looks for it every 50 ms. */
+static int
+gen_fn (struct mline *m, void *c)
+{
+  if (m->gen && m->shared)
+    {
+      *(struct mline *) c = *m;
+      return 1;
+    }
+  return 0;
+}
+
+static void
+watcher (void)
+{
+  volatile uint32_t *gen = 0;
+  uint32_t seen = 0;
+  const uint32_t ts50[2] = { 0, 50000000 };
+  for (;;)
+    {
+      if (!gen)
+	{
+	  struct mline m = { 0 };
+	  if (maps_scan (sh->ros_pid, gen_fn, &m) == 1)
+	    {
+	      int fd = open_ros_file (m.ino);
+	      if (fd >= 0)
+		{
+		  int a = lsys6 (0, 4096, 1 /* READ */, 0x01 /* SHARED */,
+				 (unsigned) fd, m.off >> 12, NR_mmap2);
+		  lsys (NR_close, (unsigned) fd, 0, 0, 0);
+		  if ((uint32_t) a < 0xFFFFF000u)
+		    {
+		      gen = (volatile uint32_t *) a;
+		      trace ("map generation word at/value", (uint32_t) a, *gen);
+		      seen = *gen;
+		      sync_all ();	/* changes before we had it */
+		      continue;
+		    }
+		}
+	    }
+	  uint32_t dummy = 0;
+	  futex_wait (&dummy, 0, ts50);
+	  continue;
+	}
+      futex_wait (gen, seen, 0);
+      uint32_t now = *gen;
+      if (now != seen)
+	{
+	  seen = now;
+	  sh->gen_syncs++;
+	  sync_all ();
+	}
+    }
+}
+
+static void
+start_watcher (void)
+{
+  uint8_t *stk = (uint8_t *) lsys6 (0, 32768, 3, 0x22, (unsigned) -1, 0, NR_mmap2);
+  if ((uint32_t) stk >= 0xFFFFF000u)
+    return;
+  int tid = mwcl_clone_fn (0x00000100 | 0x00000200 | 0x00000400 | 0x00000800
+			   | 0x00010000 | 0x00040000,
+			   stk + 32768, watcher);
+  trace ("watcher tid", (uint32_t) tid, 0);
 }
 
 /* --- thread start and end -------------------------------------------------- */
@@ -774,6 +854,7 @@ helper_main (void *arg)
       block[(s - 1) / 32] |= 1u << ((s - 1) % 32);
   lsys (NR_rt_sigprocmask, 0 /* SIG_BLOCK */, (unsigned) block, 0, 8);
 
+  start_watcher ();
   me->ready = 1;
   futex_wake (&me->ready, 1);
 
