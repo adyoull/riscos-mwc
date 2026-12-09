@@ -1,0 +1,43 @@
+REM MWCL5: IXSupport_LinuxSyscall clock_gettime (263) from an aux thread:
+REM made in the helper, not sent to core 0; the time matches core 0's.
+ON ERROR PROCerr : END
+o$="IXFS:$.riscos.HardDisc4.MWCL5out"
+fh%=OPENOUT(o$) : ok%=TRUE
+DIM code% 256, blk% 64, st% 8192
+FOR i%=0 TO 60 STEP 4 : blk%!i%=0 : NEXT
+P%=code%
+[ OPT 2
+.t
+MOV R4,R0
+MOV R0,#1
+ADD R1,R4,#16
+MOV R7,#256
+ADD R7,R7,#7
+SWI &79EC0
+STR R0,[R4,#4]
+STR R7,[R4,#8]
+MOV R0,#1
+STR R0,[R4]
+MOV R0,#0
+MOV PC,R14
+]
+SYS "MWC_ThreadCreate",t,blk%,(st%+8192) AND NOT 7,0,0 TO h%
+t0%=TIME : REPEAT : UNTIL blk%!0<>0 OR TIME-t0%>500
+SYS &59EC0,1,blk%+32,,,,,,263 TO r0%
+PROCp("thread: result "+STR$blk%!4+", r7 after "+STR$blk%!8+", time "+STR$blk%!16+" s "+STR$blk%!20+" ns")
+PROCp("core 0: result "+STR$r0%+", time "+STR$blk%!32+" s "+STR$blk%!36+" ns")
+IF blk%!0=0 OR blk%!4<>0 THEN ok%=FALSE
+IF ABS(blk%!32-blk%!16)>2 THEN ok%=FALSE
+SYS "MWC_TaskExit"
+IF ok% THEN PROCp("pass") ELSE PROCp("FAIL")
+CLOSE#fh%
+END
+DEF PROCp(r$)
+PRINT r$
+IF fh% THEN BPUT#fh%,r$
+ENDPROC
+DEF PROCerr
+PROCp("FAIL: error "+REPORT$+" at line "+STR$ERL)
+SYS "XMWC_TaskExit"
+IF fh% THEN CLOSE#fh%
+ENDPROC

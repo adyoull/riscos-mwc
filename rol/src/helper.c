@@ -774,6 +774,12 @@ helper_swi (uint32_t *r)
 	  sh->lsys_fwd++;
 	  if (r[7] < 512)
 	    sh->lsys_fwd_nr[r[7]]++;
+	  else
+	    {
+	      sh->lsys_odd++;		/* not a Linux call number: what is it? */
+	      sh->lsys_odd_r7 = r[7];
+	      sh->lsys_odd_swi = swi;
+	    }
 	  trace ("forward linux call nr/r0", r[7], r[0]);
 	  break;
 	}

@@ -69,6 +69,20 @@ main (int argc, char **argv)
       printf ("task &%x\n", task);
     }
   pthread_t t;
+  if (m == 'e')
+    {				/* a thread that ends; big blocks; then _exit on core 0 */
+      int e = pthread_create (&t, NULL, thr2, NULL);
+      pthread_join (t, NULL);
+      void *keep[12];
+      for (int i = 0; i < 12; i++)
+	{
+	  keep[i] = malloc (256 * 1024);
+	  if (keep[i]) ((char *) keep[i])[100] = 1;
+	}
+      printf ("e: thread %d ended, blocks made; _exit on core 0\n", e);
+      fflush (stdout);
+      _exit (0);
+    }
   if (m == 'q')
     {
       int e = pthread_create (&t, NULL, thrq, NULL);

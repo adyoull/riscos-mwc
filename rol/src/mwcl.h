@@ -139,7 +139,8 @@ struct mshared {
   uint32_t trace;
   uint32_t da_maps, da_refused, da_dropped;
   uint32_t gen_syncs;
-  uint32_t lsys_local, lsys_fwd;	/* IXSupport_LinuxSyscall: made in the helper, sent to core 0 */
+  uint32_t lsys_local, lsys_fwd;
+  uint32_t lsys_odd, lsys_odd_r7, lsys_odd_swi;	/* r7 out of range: count, last r7, its SWI */	/* IXSupport_LinuxSyscall: made in the helper, sent to core 0 */
   uint32_t lsys_fwd_nr[512];	/* sent to core 0, by Linux call number */		/* resyncs on RISC OS's map generation word */
   uint32_t wmask[4];		/* the worker CPUs: all RISC OS may use but the first */
 

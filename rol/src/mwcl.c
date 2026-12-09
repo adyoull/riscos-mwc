@@ -907,6 +907,17 @@ mod_command (int index, const char *tail, int argc)
 	  }
       write0 (")");
     }
+  if (sh->lsys_odd)
+    {
+      newline ();
+      write0 ("  ... of which ");
+      write_dec (sh->lsys_odd);
+      write0 (" had r7 out of range (last r7 &");
+      write_hex8 (sh->lsys_odd_r7);
+      write0 (", SWI &");
+      write_hex8 (sh->lsys_odd_swi);
+      write0 (")");
+    }
   newline ();
   for (unsigned i = 0; i < MAXHELPERS; i++)
     if (sh->helpers[i].inuse)
