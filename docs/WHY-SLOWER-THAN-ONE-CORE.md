@@ -91,3 +91,37 @@
    - install 0.43 for the hold counters;
    - then 0.44;
    - then a PMU restart to compare cycles, TLB and I-cache refills in a slow window against a fast one.
+
+## Done in MWC 0.44 (9 Dec 2026, repo 4da64d5): native and ROL, interface level 13
+
+**Native (`mwc.s`, `dist/MWC44,ffa`, md5 bb0758cd…).** Built, not tested: the Pi isn't booting.
+- **Serve in any task's turn.** `isfree`, called from `serve_body`, serves another task's thread at once when two things hold:
+  - its SWI needs no Wimp context: one of RISC OS's own SWIs that doesn't depend on the task;
+  - none of the registers that SWI takes is inside application space.
+
+  The list is in INTERFACE.md, level 13. `*MWCInfo` counts these.
+- **`pages_safe` fast path.** When every moved page is outside application space and outside MWC's own private-table blocks, no private entry can hold them, so MWC skips:
+  - the per-entry scan;
+  - `bump_gen`, the workers' TLBIALL+ICIALLU+BPIALL reload.
+
+  Instead core 0 issues TLBIALLIS + ICIALLUIS + BPIALLIS. `*MWCInfo` counts these moves.
+- **Not done yet:**
+  - **skipping the hold** for pages no thread can see. A DA page may be written by a worker, so it still needs the hold; an unmapped page can be in a parked slot, so it needs the scan before the hold can be skipped;
+  - **an SGI to stop workers at once.** MWC has no worker IPI yet;
+  - **budget exemption** for calls served in any turn.
+
+  All three are worth doing once the counters are read on the Pi.
+
+**ROL (`rol/MWC,ffa`, md5 013bb191…).** Tested under QEMU `-smp 3`.
+- **The same rule** in `needs_no_task`.
+- **Finding the paged-in task** by Wimp handle: 220 → 11 µs.
+- **`Core0Wait` uses `futex_waitv`.**
+- **A forwarded DA call waits for the watcher's sync** rather than syncing itself.
+- **Sync costs:** `sync_all` keeps its scratch memory and runs one at a time, at about 1.3 ms (was 2.5–4.3 ms). RISC OS fds are cached by inode, and `self()` uses a tid index.
+
+**ROL results:**
+- **Round trip to core 0:** 658 → 190 µs.
+- **Regression tests:** MWCL2/3/4/5 and `exitt q` pass.
+- **`exitt b` (a polling Wimp task):** its worker made 6,523 rounds of map + unmap + a forwarded call in 10 s; 74 calls were served in another task's turn.
+
+**UnixLib's part (the big lock) is theirs:** see the handoff `2026-12-09-multicore-unixlib-why-slower-than-one-core-lock-and-forwards.md`.
