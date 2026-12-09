@@ -545,9 +545,29 @@ set_error (uint32_t *r, const void *err)
 }
 
 /* forward to core 0 and wait for the answer */
+/* As native: when an aux thread forwards a SWI or faults, the task's
+   forward word (MWC_SetForwardWord, Wimp_Poll's poll word) is set before
+   core 0 is told. It's in the RMA, which this process shares with RISC OS
+   on ROM 5.31-34 on; otherwise core 0 sets it as it serves. */
+static void
+set_forward_word (struct mhelper *h)
+{
+  uint32_t w = h->fwdword;
+  if (!w)
+    return;
+  if (h->fwd_ok == 0)
+    h->fwd_ok = need (w, w + 4) == 3 || need (w, w + 4) == 1 ? 1 : 2;
+  if (h->fwd_ok == 1)
+    {
+      *(volatile uint32_t *) w = 1;
+      dmb_ish ();
+    }
+}
+
 static void
 forward (struct mthread *t, uint32_t swi, uint32_t *r)
 {
+  set_forward_word (&sh->helpers[t->helper]);
   for (int i = 0; i < 10; i++)
     t->fwd_r[i] = r[i];
   t->fwd_swi = swi;
@@ -732,11 +752,31 @@ helper_swi (uint32_t *r)
 	lsys (NR_cacheflush, 0x8000, 0x20000000, 0, 0);
       return;
     }
-  else if (base == 0x42)		/* OS_ReadMonotonicTime */
+  else if (base == 0x59EC0)		/* IXSupport_LinuxSyscall: r7 number */
     {
-      r[0] = cs_now ();
-      trace ("monotonic cs/anchor", r[0], sh->anchor_cs);
-      return;
+      /* Calls that don't depend on which process makes them (no fds, no
+	 mappings, no pids, no signals), with their memory in RISC OS's
+	 shared memory, give the same answer here as in RISC OS's process:
+	 make them here, not on core 0. The rest go to core 0. */
+      switch (r[7])
+	{
+	case 78:			/* gettimeofday */
+	case 158:			/* sched_yield */
+	case 162:			/* nanosleep */
+	case 263: case 403:		/* clock_gettime(64) */
+	case 264: case 406:		/* clock_getres(64) */
+	case 265: case 407:		/* clock_nanosleep(64) */
+	case 384:			/* getrandom */
+	  r[0] = (uint32_t) lsys6 (r[0], r[1], r[2], r[3], r[4], r[5], (int) r[7]);
+	  sh->lsys_local++;
+	  return;
+	default:
+	  sh->lsys_fwd++;
+	  if (r[7] < 512)
+	    sh->lsys_fwd_nr[r[7]]++;
+	  trace ("forward linux call nr/r0", r[7], r[0]);
+	  break;
+	}
     }
 
   if (!t)
@@ -802,6 +842,7 @@ helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
       sh->faulted++;
       if (sh->helpers[t->helper].faultword)
 	*(volatile uint32_t *) sh->helpers[t->helper].faultword = (uint32_t) t;
+      set_forward_word (&sh->helpers[t->helper]);
       ended (t, TS_FAULTED);
       thread_exit_now ();
     }

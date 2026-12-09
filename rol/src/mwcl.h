@@ -115,7 +115,8 @@ struct mhelper {
   volatile uint32_t cmd_done;	/* futex word: = cmd when done */
   volatile int32_t cmd_result;
   uint32_t faultword;		/* in the task's memory (shared slot) */
-  uint32_t fwdword;		/* in the RMA: set on core 0 */
+  uint32_t fwdword;		/* in the RMA: set by the helper (if it shares the RMA) and on core 0 */
+  uint32_t fwd_ok;		/* the helper can write fwdword: 0 not known, 1 yes, 2 no */
   uint32_t nthreads;
   volatile uint32_t ready;	/* the helper has started (futex word) */
   uint32_t maps;		/* dynamic areas it has mapped from RISC OS */
@@ -137,7 +138,9 @@ struct mshared {
   uint32_t fwd_sent, fwd_served;
   uint32_t trace;
   uint32_t da_maps, da_refused, da_dropped;
-  uint32_t gen_syncs;		/* resyncs on RISC OS's map generation word */
+  uint32_t gen_syncs;
+  uint32_t lsys_local, lsys_fwd;	/* IXSupport_LinuxSyscall: made in the helper, sent to core 0 */
+  uint32_t lsys_fwd_nr[512];	/* sent to core 0, by Linux call number */		/* resyncs on RISC OS's map generation word */
   uint32_t wmask[4];		/* the worker CPUs: all RISC OS may use but the first */
 
   struct mhelper helpers[MAXHELPERS];

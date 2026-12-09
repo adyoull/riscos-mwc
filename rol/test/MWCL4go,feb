@@ -1,0 +1,2 @@
+WimpSlot -min 1024K -max 1024K
+BASIC -quit IXFS:$.riscos.HardDisc4.test2.MWCL4

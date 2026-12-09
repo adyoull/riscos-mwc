@@ -1,0 +1,62 @@
+REM MWCL4: the forward word (MWC_SetForwardWord), as native: set when an
+REM aux thread forwards a SWI (here OS_ReadMonotonicTime, which UnixLib
+REM uses to wake core 0 for an aux thread's exit) and when it faults.
+ON ERROR PROCerr : END
+o$="IXFS:$.riscos.HardDisc4.MWCL4out"
+fh%=OPENOUT(o$) : ok%=TRUE
+SYS "OS_Module",6,,,16 TO ,,w%
+!w%=0
+SYS "MWC_SetForwardWord",w%
+DIM code% 256, blk% 64, st% 8192
+blk%!0=0 : blk%!4=0 : blk%!8=0
+P%=code%
+[ OPT 2
+.t
+MOV R4,R0
+.w1
+LDR R1,[R4,#8]
+CMP R1,#0
+BEQ w1
+SWI "XOS_ReadMonotonicTime"
+STR R0,[R4,#4]
+MOV R0,#1
+STR R0,[R4]
+.w2
+LDR R1,[R4,#8]
+CMP R1,#2
+BNE w2
+MVN R0,#15
+LDR R0,[R0]
+MOV PC,R14
+]
+SYS "MWC_ThreadCreate",t,blk%,(st%+8192) AND NOT 7,0,0 TO h%
+t0%=TIME : REPEAT : UNTIL TIME-t0%>20
+PROCp("before: word "+STR$!w%)
+IF !w%<>0 THEN ok%=FALSE : PROCp("FAIL: set too soon")
+blk%!8=1
+t0%=TIME : REPEAT : UNTIL blk%!0<>0 OR TIME-t0%>500
+PROCp("thread's ReadMonotonicTime "+STR$blk%!4+", word "+STR$!w%)
+IF blk%!0=0 THEN ok%=FALSE : PROCp("FAIL: no answer")
+IF !w%<>1 THEN ok%=FALSE : PROCp("FAIL: word not set by the forward")
+!w%=0
+blk%!8=2
+t0%=TIME : REPEAT : SYS "MWC_ThreadInfo",h% TO s% : UNTIL s%>=3 OR TIME-t0%>300
+PROCp("after the fault: state "+STR$s%+", word "+STR$!w%)
+IF s%<>5 THEN ok%=FALSE : PROCp("FAIL: no fault")
+IF !w%<>1 THEN ok%=FALSE : PROCp("FAIL: word not set by the fault")
+SYS "MWC_SetForwardWord",0
+SYS "MWC_TaskExit"
+SYS "OS_Module",7,,w%
+IF ok% THEN PROCp("pass") ELSE PROCp("FAIL")
+CLOSE#fh%
+END
+DEF PROCp(r$)
+PRINT r$
+IF fh% THEN BPUT#fh%,r$
+ENDPROC
+DEF PROCerr
+PROCp("FAIL: error "+REPORT$+" at line "+STR$ERL)
+SYS "XMWC_SetForwardWord",0
+SYS "XMWC_TaskExit"
+IF fh% THEN CLOSE#fh%
+ENDPROC

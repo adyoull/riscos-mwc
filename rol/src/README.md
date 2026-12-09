@@ -61,6 +61,13 @@ From ROM 5.31-34, every dynamic area that isn't a PMP or sparse is a `MAP_SHARED
 
 ## Forwarded SWIs
 
+- **Which SWIs are answered in the helper, as native answers them on the worker:**
+  - MWC's own (as INTERFACE.md's table);
+  - OS_SynchroniseCodeAreas.
+- **Every other SWI goes to core 0, as on native.** That includes OS_ReadMonotonicTime: UnixLib uses a forwarded one to wake core 0 for an aux thread's exit or signal. Until 9 Dec this build answered it in the helper, so the forward word was never set and Strada's tasks didn't end.
+- **The one ROL-only exception:** IXSupport_LinuxSyscall for calls that don't depend on the process (gettimeofday, sched_yield, nanosleep, clock_gettime/getres/nanosleep and their 64-bit forms, getrandom) is made in the helper. Native has no IXSupport. `*MWCInfo` counts these, and lists the others sent to core 0 by number.
+- **The forward word** (MWC_SetForwardWord) is set by the helper when a thread forwards a SWI or faults, as native's worker does. It's in the RMA, which the helper shares from ROM 5.31-34; otherwise core 0 sets it as it serves.
+
 - **Served at the start of every core-0 MWC SWI** while any are waiting, as well as by the callback (SIGUSR2, which arrives as IRQ 524, and a centisecond ticker). A program waiting on core 0 in a loop of MWC calls, like UnixLib's big-lock wait, still lets its threads' SWIs through.
 - **The pending flag is in the shared block,** not the module's statics.
 

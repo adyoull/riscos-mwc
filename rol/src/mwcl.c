@@ -307,6 +307,15 @@ serve_callback (void)
 	  left = 1;
 	  continue;
 	}
+      /* as native: every forwarded SWI sets the task's forward word (a
+	 Wimp_Poll poll word), whether or not it's served at once; UnixLib
+	 uses a forwarded OS_ReadMonotonicTime to wake core 0 for an aux
+	 thread's exit or signal */
+      {
+	struct mhelper *h = &sh->helpers[t->helper];
+	if (h->fwdword)
+	  *(volatile uint32_t *) h->fwdword = 1;
+      }
       regs r;
       for (int k = 0; k < 10; k++)
 	r.r[k] = t->fwd_r[k];
@@ -826,7 +835,10 @@ mod_swi (unsigned n, regs *r)
 	if (!h)
 	  h = start_helper (task);
 	if (h)
-	  h->fwdword = r->r[0];
+	  {
+	    h->fwdword = r->r[0];
+	    h->fwd_ok = 0;
+	  }
 	return 0;
       }
 
@@ -877,6 +889,24 @@ mod_command (int index, const char *tail, int argc)
   write_dec (sh->da_refused);
   write0 ("; resyncs on map generation ");
   write_dec (sh->gen_syncs);
+  newline ();
+  write0 ("  Linux calls (IXSupport_LinuxSyscall) made in helpers ");
+  write_dec (sh->lsys_local);
+  write0 (", sent to core 0 ");
+  write_dec (sh->lsys_fwd);
+  if (sh->lsys_fwd)
+    {
+      write0 (" (by number:");
+      for (unsigned i = 0; i < 512; i++)
+	if (sh->lsys_fwd_nr[i])
+	  {
+	    write0 (" ");
+	    write_dec (i);
+	    write0 (" x");
+	    write_dec (sh->lsys_fwd_nr[i]);
+	  }
+      write0 (")");
+    }
   newline ();
   for (unsigned i = 0; i < MAXHELPERS; i++)
     if (sh->helpers[i].inuse)
