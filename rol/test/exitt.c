@@ -70,6 +70,23 @@ thrb (void *a)
   return a;
 }
 
+/* f: like Strada's pump: the task waits in Wimp_Poll with null events
+   masked, on MWC's forward word as its poll word; its worker makes SWIs
+   that need the task's turn (OS_Byte) for ~10 s */
+static volatile int f_done, f_iters;
+static void *
+thrf (void *a)
+{
+  time_t t0 = time (NULL);
+  while (time (NULL) - t0 < 10)
+    {
+      _swix (OS_Byte, _INR (0, 1), 0, 1);
+      f_iters++;
+    }
+  f_done = 1;
+  return a;
+}
+
 static void *
 thr2 (void *a)
 {
@@ -89,6 +106,33 @@ main (int argc, char **argv)
       printf ("task &%x\n", task);
     }
   pthread_t t;
+  if (m == 'f')
+    {
+      volatile unsigned *word = 0;
+      _swix (OS_Module, _IN (0) | _IN (3) | _OUT (2), 6, 16, &word);
+      *word = 0;
+      int fe = _swix (0x5E718 /* MWC_SetForwardWord */, _IN (0), word) != NULL;
+      int e = pthread_create (&t, NULL, thrf, NULL);
+      int blk[64], polls = 0, wakes = 0;
+      while (!f_done)
+	{
+	  int code = 0;
+	  _swix (Wimp_Poll, _INR (0, 1) | _IN (3) | _OUT (0),
+		 1 | (1 << 22), blk, word, &code);
+	  polls++;
+	  if (code == 13)
+	    {
+	      wakes++;
+	      *word = 0;
+	    }
+	}
+      pthread_join (t, NULL);
+      _swix (0x5E718, _IN (0), 0);
+      printf ("f: thread %d (forward word %s), %d SWIs in 10 s, %d polls, %d poll-word wakes\n",
+	      e, fe ? "refused" : "set", f_iters, polls, wakes);
+      fflush (stdout);
+      return 0;
+    }
   if (m == 'b')
     {
       int e = pthread_create (&t, NULL, thrb, NULL);

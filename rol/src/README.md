@@ -81,6 +81,19 @@ From ROM 5.31-34, every dynamic area that isn't a PMP or sparse is a `MAP_SHARED
 - **Served at the start of every core-0 MWC SWI** while any are waiting, as well as by the callback (SIGUSR2, which arrives as IRQ 524, and a centisecond ticker). A program waiting on core 0 in a loop of MWC calls, like UnixLib's big-lock wait, still lets its threads' SWIs through.
 - **The pending flag is in the shared block,** not the module's statics.
 
+## Map changes by range (ROM 5.31-36)
+
+ROM 5.31-36's generation page holds a ring of the last 64 changes, each {g, start, end, kind}. For each new generation the watcher re-maps only [start, end) (`sync_by_ring`, `sync_range`):
+- it reads RISC OS's maps only as far as `end`;
+- it maps each memory-file piece from its file;
+- it unmaps what RISC OS doesn't have there.
+
+It falls back to the full `sync_all` if an entry has been overwritten, or if more than 64 changes have gone by. On 5.31-35, whose ring size word is 0, it always does the full resync.
+
+## The ticker (9 Dec fix)
+
+`OS_CallEvery` with r0 = 0 never called the ticker on ROL. So a forward that arrived while another task was paged in was never served once its own task slept in Wimp_Poll (Strada's rc47 hang). Now r0 = 1, every 2 cs. `*MWCInfo` shows "ticker on, ticks N" and whether IRQ 524 is claimed.
+
 ## The helper's fds
 
 Right after the fork, the helper closes every fd but 0–2 (`close_range`, or a /proc scan on old kernels). The fork copies all of RISC OS's fds: every task's sockets and open files. A copy held open would keep a socket's other end from seeing EOF, and Strada's WebKit tasks never ended (9 Dec). The helper's mappings keep their own files alive.

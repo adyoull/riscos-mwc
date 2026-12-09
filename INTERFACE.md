@@ -424,7 +424,7 @@ Fault kinds:
 ## Level 13: SWIs that need no Wimp context are served in any task's turn (MWC 0.44)
 - **What changes:** a forwarded SWI no longer always waits for its own task to be paged in on core 0.
 - **It is served in whichever task's turn core 0 is in when both of these hold:**
-  - it is one of RISC OS's own SWIs that doesn't depend on which task is paged in: OS_ReadMonotonicTime, OS_File, OS_Args, OS_BGet, OS_BPut, OS_GBPB, OS_Find, OS_ReadVarVal, OS_SetVarVal, OS_ReadMemMapInfo, OS_ReadSysInfo, OS_DynamicArea, OS_ChangeDynamicArea (not of application space, area -1), OS_FSControl 37 and Territory_*;
+  - it is one of RISC OS's own SWIs that doesn't depend on which task is paged in: OS_ReadMonotonicTime, OS_File, OS_Args, OS_BGet, OS_BPut, OS_GBPB, OS_Find, OS_ReadVarVal, OS_SetVarVal, OS_ReadMemMapInfo, OS_ReadSysInfo, OS_Word 14 (read the clock), OS_DynamicArea, OS_ChangeDynamicArea (not of application space, area -1), OS_FSControl 37 and Territory_*;
   - no register r0–r9 lies inside application space (&8000 up to 512 MB).
 - **Otherwise it waits for its task's turn,** as before. A value that only looks like an address makes it wait; it never gives a wrong answer.
 - **For programs:** pass buffers to SWIs from aux threads in memory outside application space (the RMA or a dynamic area) where that's easy, and those calls don't wait for the Wimp. UnixLib's heap, mmap blocks and thread stacks are already there.

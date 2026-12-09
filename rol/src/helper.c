@@ -558,6 +558,105 @@ gen_fn (struct mline *m, void *c)
   return 0;
 }
 
+/* Make [lo, hi) here what RISC OS has there now (ROM 5.31-36's map change
+   ring says which range changed): read RISC OS's maps only up to hi, map
+   each memory-file piece from its file, and unmap what RISC OS doesn't have
+   there. No read of the helper's own maps. 0 if it couldn't (then
+   resync in full). */
+struct rangest { uint32_t lo, hi, n; struct mline m[32]; int over; };
+
+static int
+range_fn (struct mline *m, void *c)
+{
+  struct rangest *r = c;
+  if (m->lo >= r->hi)
+    return 1;				/* past it (lines are sorted) */
+  if (m->hi <= r->lo)
+    return 0;
+  if (r->n >= 32)
+    {
+      r->over = 1;
+      return 1;
+    }
+  r->m[r->n++] = *m;
+  return 0;
+}
+
+static int
+sync_range (uint32_t lo, uint32_t hi)
+{
+  lo &= ~0xFFFu;
+  hi = (hi + 0xFFFu) & ~0xFFFu;
+  if (hi <= lo)
+    return 1;
+  struct rangest r;
+  r.lo = lo; r.hi = hi; r.n = 0; r.over = 0;
+  if (maps_scan (sh->ros_pid, range_fn, &r) < 0 || r.over)
+    return 0;
+  uint32_t at = lo;
+  for (uint32_t i = 0; i < r.n; i++)
+    {
+      struct mline *m = &r.m[i];
+      uint32_t x = m->lo > at ? m->lo : at, y = m->hi < hi ? m->hi : hi;
+      if (x > at)
+	lsys (NR_munmap, at, x - at, 0, 0);	/* nothing there in RISC OS */
+      if (ros_memory (m))
+	{
+	  struct mline piece = *m;
+	  piece.off = m->off + (x - m->lo);
+	  piece.lo = x;
+	  piece.hi = y;
+	  if (!map_line (&piece))
+	    return 0;
+	}
+      else if (!m->slot && !m->mwc && !m->gen)
+	lsys (NR_munmap, x, y - x, 0, 0);	/* private or reserved there */
+      at = y;
+    }
+  if (at < hi)
+    lsys (NR_munmap, at, hi - at, 0, 0);
+  return 1;
+}
+
+/* Bring this helper up to generation G using the ring (ROM 5.31-36): 1 if
+   done by ranges, 0 if a full resync is needed. */
+static int
+sync_by_ring (volatile uint32_t *page, uint32_t from, uint32_t to)
+{
+  uint32_t n = page[1], size = page[2], off0 = page[3];
+  if (n == 0 || (n & (n - 1)) || size < 16 || to - from > n)
+    {
+      trace ("ring: n/size", n, size);
+      return 0;
+    }				/* (n a power of two: no division) */
+  for (uint32_t g = from + 1; g != to + 1; g++)
+    {
+      volatile uint32_t *e = (volatile uint32_t *) ((uint8_t *) page + off0 + (g & (n - 1)) * size);
+      uint32_t g1 = e[0];
+      dmb_ish ();
+      uint32_t lo = e[1], hi = e[2];
+      dmb_ish ();
+      if (g1 != g || e[0] != g)
+	{
+	  trace ("ring: entry g/want", g1, g);
+	  return 0;			/* overwritten: in full */
+	}
+      if (hi > lo)
+	{
+	  uint64_t a = read_cntvct ();
+	  int ok = sync_range (lo, hi);
+	  sh->sync_ticks += read_cntvct () - a;
+	  sh->range_syncs++;
+	  if (!ok)
+	    {
+	      trace ("ring: range failed lo/hi", lo, hi);
+	      return 0;
+	    }
+	}
+    }
+  return 1;
+}
+
 static void
 watcher (void)
 {
@@ -600,9 +699,11 @@ watcher (void)
       uint32_t now = *gen;
       if (now != seen)
 	{
+	  uint32_t from = seen;
 	  seen = now;
 	  sh->gen_syncs++;
-	  sync_all ();
+	  if (!sync_by_ring (gen, from, now))
+	    sync_all ();
 	  struct mhelper *mh = my_helper ();
 	  if (mh)
 	    {

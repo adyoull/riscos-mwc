@@ -332,6 +332,11 @@ needs_no_task (struct mthread *t)
     {
     case 0x42: case 0x51: n = 0; break;	/* ReadMonotonicTime, ReadMemMapInfo */
     case 0x0B: n = 2; break;		/* BPut */
+    case 0x07:				/* OS_Word 14 (read the clock) */
+      if (r0 != 14)
+	return 0;
+      n = 2;
+      break;
     case 0x2A:				/* ChangeDynamicArea, not of app space */
       if (r0 == 0xFFFFFFFFu)
 	return 0;
@@ -362,7 +367,10 @@ serve_callback (void)
 {
   static int busy;			/* (core 0 only) */
   if (busy)
-    return;
+    {
+      sh->cb_busy++;
+      return;
+    }
   busy = 1;
   uint64_t cb0 = read_cntvct ();
   sh->cb_runs++;
@@ -432,7 +440,10 @@ serve_callback (void)
 int
 mwcl_pending_now (void)
 {
-  return sh && sh->pending;
+  if (!sh)
+    return 0;
+  sh->ticks++;
+  return sh->pending;
 }
 
 /* --- the module ------------------------------------------------------------- */
@@ -510,9 +521,11 @@ mod_init (const char *tail, int instance, void *pwp)
       swix_regs (OS_Hardware, &r);
       irq_on = 1;
     }
-  r = (regs) {{ 0, (unsigned) ticker, (unsigned) pw }};	/* every cs */
+  r = (regs) {{ 1, (unsigned) ticker, (unsigned) pw }};	/* every 2 cs */
   if (!swix_regs (0x3C /* OS_CallEvery */, &r))
     ticker_on = 1;
+  else
+    trace ("OS_CallEvery refused", r.r[0], 0);
   return 0;
 }
 
@@ -1016,17 +1029,29 @@ mod_command (int index, const char *tail, int argc)
       write_dec (sh->any_turn);
       newline ();
     }
-  if (sh->syncs)
+  if (sh->syncs || sh->range_syncs)
     {
       uint32_t f = sh->freq / 1000000;
       if (!f) f = 1;
-      write0 ("  mapping syncs ");
+      write0 ("  mapping syncs: full ");
       write_dec (sh->syncs);
-      write0 (", ");
-      write_dec ((uint32_t) (sh->sync_ticks / sh->syncs / f));
-      write0 (" us each");
+      write0 (", by range ");
+      write_dec (sh->range_syncs);
+      write0 ("; ");
+      write_dec ((uint32_t) (sh->sync_ticks / (sh->syncs + sh->range_syncs) / f));
+      write0 (" us each on average");
       newline ();
     }
+  write0 ("  core 0: a call waits ");
+  write_dec (sh->pending);
+  write0 (", callback queued ");
+  write_dec (mwcl_cb_pending);
+  write0 (ticker_on ? ", ticker on, ticks " : ", ticker OFF, ticks ");
+  write_dec (sh->ticks);
+  write0 (irq_on ? ", IRQ 524 claimed" : ", IRQ 524 NOT claimed");
+  write0 (", callbacks while busy ");
+  write_dec (sh->cb_busy);
+  newline ();
   write0 ("  dynamic areas mapped into helpers ");
   write_dec (sh->da_maps);
   write0 (", dropped ");
@@ -1079,6 +1104,13 @@ mod_command (int index, const char *tail, int argc)
 	write_dec (h->nthreads);
 	write0 (", areas mapped ");
 	write_dec (h->maps);
+	if (h->fwdword)
+	  {
+	    write0 (", forward word &");
+	    write_hex8 (h->fwdword);
+	    write0 (" = ");
+	    write_dec (*(volatile uint32_t *) h->fwdword);
+	  }
 	newline ();
       }
   for (unsigned i = 0; i < MAXTHREADS; i++)

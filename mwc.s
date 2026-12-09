@@ -2753,6 +2753,12 @@ isfree: push    {r0-r3, lr}
         mov     r2, #2
         cmp     r0, #0x0B                 @ OS_BPut r0-r1
         beq     5f
+        cmp     r0, #0x07                 @ OS_Word 14 (read the clock) r0-r1
+        bne     0f
+        cmp     r1, #14
+        beq     5f
+        b       8f
+0:
         cmp     r0, #0x2A                 @ OS_ChangeDynamicArea r0-r1, not
         bne     1f                        @ of application space (area -1)
         cmn     r1, #1

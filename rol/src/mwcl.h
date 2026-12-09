@@ -150,7 +150,9 @@ struct mshared {
   uint32_t gen_syncs;
   uint64_t fwd_wait, fwd_total, fwd_maxwait, cb_ticks, sync_ticks;	/* forward timing (counter ticks) */
   uint32_t fwd_timed, syncs, cb_runs;
-  uint32_t any_turn;		/* forwards served in another task's turn (level 13) */
+  uint32_t any_turn;
+  uint32_t range_syncs;
+  uint32_t ticks, cb_busy;		/* resyncs of one range (ROM 5.31-36's ring) */		/* forwards served in another task's turn (level 13) */
   uint16_t tidx[32768];		/* tid -> thread index + 1 (helper's self()) */
   uint32_t lsys_local, lsys_fwd;
   uint32_t lsys_odd, lsys_odd_r7, lsys_odd_swi;	/* r7 out of range: count, last r7, its SWI */	/* IXSupport_LinuxSyscall: made in the helper, sent to core 0 */
@@ -177,6 +179,7 @@ void save_vfp (void *d, uint32_t *fpscr);
 void dmb_ish (void);
 void set_tpidrurw (uint32_t v);
 extern char hswi_entry[], hsig_entry[], hsig_restorer[];
+extern volatile uint32_t mwcl_cb_pending;	/* header.s: a callback is queued */
 
 static inline int
 lsys (int nr, unsigned a, unsigned b, unsigned c, unsigned d)
