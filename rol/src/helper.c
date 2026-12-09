@@ -429,6 +429,40 @@ sync_all (void)
   lsys (NR_munmap, (unsigned) mem, bytes, 0, 0);
 }
 
+/* close_range's fallback (kernels before 5.9): close each fd listed in
+   /proc/self/fd from LOW up */
+static void
+close_all_from (int low)
+{
+  char buf[1024];
+  for (int pass = 0; pass < 64; pass++)
+    {
+      int dfd = lsys (NR_open, (unsigned) "/proc/self/fd", 0x4000 | 0x80000, 0, 0);
+      if (dfd < 0)
+	return;
+      int closed = 0;
+      int n = lsys (NR_getdents64, (unsigned) dfd, (unsigned) buf, sizeof buf, 0);
+      for (int o = 0; o < n;)
+	{
+	  unsigned reclen = (unsigned char) buf[o + 16] | ((unsigned char) buf[o + 17] << 8);
+	  const char *name = buf + o + 19;
+	  int num = 0, ok = *name != 0;
+	  for (const char *q = name; *q; q++)
+	    if (*q >= '0' && *q <= '9') num = num * 10 + (*q - '0');
+	    else ok = 0;
+	  if (ok && num >= low && num != dfd)
+	    {
+	      lsys (NR_close, (unsigned) num, 0, 0, 0);
+	      closed++;
+	    }
+	  o += (int) reclen;
+	}
+      lsys (NR_close, (unsigned) dfd, 0, 0, 0);
+      if (!closed)
+	return;
+    }
+}
+
 /* RISC OS's map generation word (ROM 5.31-35 on): word 0 of a memfd named
    "ROL map generation", which RISC OS bumps, with a shared FUTEX_WAKE, at
    every change to its mappings that a helper can't see for itself (PMP
@@ -767,6 +801,10 @@ helper_swi (uint32_t *r)
 	case 264: case 406:		/* clock_getres(64) */
 	case 265: case 407:		/* clock_nanosleep(64) */
 	case 384:			/* getrandom */
+	case 0xF0002:			/* ARM cacheflush (start, end): by address,
+					   and the helper maps the same memory at
+					   the same addresses (Strada's JIT on ROL
+					   uses it for OS_SynchroniseCodeAreas) */
 	  r[0] = (uint32_t) lsys6 (r[0], r[1], r[2], r[3], r[4], r[5], (int) r[7]);
 	  sh->lsys_local++;
 	  return;
@@ -802,6 +840,7 @@ void
 helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
 {
   uint32_t *r = (uint32_t *) (uc + 32);	/* r0-r15, CPSR */
+  trace ("signal sig/addr", (uint32_t) sig, info->addr);
   if (sig == SIGSEGV && (info->code == 1 || info->code == 2) /* MAPERR, ACCERR */
       && need (info->addr & ~0xFFFu, (info->addr & ~0xFFFu) + 4096) == 1)
     return;				/* RISC OS's memory, mapped here now: again */
@@ -875,6 +914,29 @@ helper_main (void *arg)
 {
   struct mhelper *me = (struct mhelper *) arg;	/* (not a static: the RMA is shared) */
 
+  /* The fork gave this process a copy of every fd RISC OS's process has:
+     every task's sockets (the Internet module's) and open files are among
+     them. Holding them would keep a socket's other end from ever seeing
+     EOF, so a task waiting for its peer to close never ends (Strada's
+     WebKit processes, 9 Dec). The helper needs none of them: its mappings
+     (the shared block, the slot, the areas) keep their files alive, and it
+     opens what it needs through /proc. Keep 0-2 (the console, for trace). */
+  int cr = lsys (NR_close_range, 3, 0xFFFFFFFFu, 0, 0);
+  if (cr != 0)
+    close_all_from (3);
+  if (sh->trace)
+    {					/* how many are left (0-2, and /proc's own) */
+      char buf[512];
+      int n = 0, dfd = lsys (NR_open, (unsigned) "/proc/self/fd", 0x4000 | 0x80000, 0, 0);
+      int got = dfd >= 0 ? lsys (NR_getdents64, (unsigned) dfd, (unsigned) buf, sizeof buf, 0) : 0;
+      for (int o = 0; o < got; o += (unsigned char) buf[o + 16] | ((unsigned char) buf[o + 17] << 8))
+	if (buf[o + 19] != '.')
+	  n++;
+      if (dfd >= 0)
+	lsys (NR_close, (unsigned) dfd, 0, 0, 0);
+      trace ("fds closed: close_range/fds left", (uint32_t) cr, (uint32_t) n);
+    }
+
   /* SWIs from this process's threads come to us, not to RISC OS's handler
      (fork kept RISC OS's registration); FPA instructions stay undefined */
   lsys (NR_prctl, PR_RISCOS_UND, 0, 0, 0);
@@ -902,10 +964,13 @@ helper_main (void *arg)
   lsys (NR_rt_sigprocmask, 0 /* SIG_BLOCK */, (unsigned) block, 0, 8);
 
   start_watcher ();
+  /* (read the command count before saying ready: core 0 may send the
+     first command the moment it sees ready, and it mustn't be taken as
+     already seen; that lost a first MWC_ThreadCreate now and then) */
+  uint32_t seen = me->cmd;
+  dmb_ish ();
   me->ready = 1;
   futex_wake (&me->ready, 1);
-
-  uint32_t seen = me->cmd;
   for (;;)
     {
       while (me->cmd == seen)
@@ -928,6 +993,7 @@ helper_main (void *arg)
 	  int tid = mwcl_clone (0x00000100 | 0x00000200 | 0x00000400 | 0x00000800
 				| 0x00010000 | 0x00040000,
 				(void *) t->sp, (void *) t->tp);
+	  trace ("clone tid", (uint32_t) tid, 0);
 	  if (tid < 0)
 	    {
 	      mwcl_new_thread = 0;

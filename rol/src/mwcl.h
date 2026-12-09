@@ -42,6 +42,7 @@
 #define NR_sched_yield	158
 #define NR_cacheflush	0xf0002
 #define NR_memfd_create	385
+#define NR_close_range	436
 
 #define SIGILL	4
 #define SIGBUS	7
