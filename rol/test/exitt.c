@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <sched.h>
+#include <time.h>
 #include <kernel.h>
 #include <swis.h>
 
@@ -50,6 +51,25 @@ thrq (void *a)
   return a;
 }
 
+/* b: a worker that maps and unmaps big blocks and reads the time for
+   ~10 s while its task polls the Wimp (so other tasks get turns) */
+static volatile int b_done, b_iters;
+static void *
+thrb (void *a)
+{
+  time_t t0 = time (NULL);
+  while (time (NULL) - t0 < 10)
+    {
+      char *p = malloc (256 * 1024);
+      if (p) { p[0] = 1; p[200000] = 2; }
+      free (p);
+      _swix (OS_ReadMonotonicTime, 0);
+      b_iters++;
+    }
+  b_done = 1;
+  return a;
+}
+
 static void *
 thr2 (void *a)
 {
@@ -69,6 +89,21 @@ main (int argc, char **argv)
       printf ("task &%x\n", task);
     }
   pthread_t t;
+  if (m == 'b')
+    {
+      int e = pthread_create (&t, NULL, thrb, NULL);
+      int blk[64], polls = 0;
+      while (!b_done)
+	{
+	  int code = 0;
+	  _swix (Wimp_Poll, _INR (0, 1) | _OUT (0), 0, blk, &code);
+	  polls++;
+	}
+      pthread_join (t, NULL);
+      printf ("b: thread %d, %d rounds in 10 s, %d polls\n", e, b_iters, polls);
+      fflush (stdout);
+      return 0;
+    }
   if (m == 'e')
     {				/* a thread that ends; big blocks; then _exit on core 0 */
       int e = pthread_create (&t, NULL, thr2, NULL);

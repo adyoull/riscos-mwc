@@ -398,12 +398,6 @@ Fault kinds:
 - **SWIs:** any SWI other than offsets 2–5 runs on core 0, in the task's turn, while the thread waits off its core.
   - A SWI called through `OS_CallASWIR12` (number in r12) or `OS_CallASWI` (number in r10) is treated as that SWI, so MWC's offsets 2–5 called that way also run on the worker. 0.01 forwarded `OS_CallASWIR12` itself, which made core 0 call itself for ever: fixed in 0.02.
   - Use X SWIs: a non-X error comes back with V set and isn't raised.
-  - **(0.38)** MWC's own SWIs answered on the worker (2–5, 20, 21, 25) return with V clear unless they give an error, whatever V was when they were called. That includes a FutexWait that slept and was woken.
-  - **(0.38)** `OS_SynchroniseCodeAreas` (&6E) from an aux thread is done on the worker, not core 0, with registers kept and V clear. With r0 bit 0 set, r1–r2 (inclusive) are cleaned by address to the point of coherency (broadcast to every core), falling back to the whole-cache form if the range can't be done. With bit 0 clear, the calling core's L1 data cache is cleaned by set/way. Either way every core's instruction caches and branch predictors are then invalidated (ICIALLUIS, BPIALLIS), with DSB and ISB. Before 0.38 it was forwarded to core 0, which cost a core-0 turn and, for the whole-cache form, cleaned core 0's data cache rather than the worker's.
-  - **(0.39)** The range form (up to 1 MB) is done by address only: DCCMVAU, then ICIMVAU and BPIMVA for each line, broadcast, so no core loses the rest of its instruction cache or branch predictor (0.38 ended every sync with ICIALLUIS + BPIALLIS). A bigger range, or one with a page user mode can't read, falls back to the whole-cache invalidate. `*MWCInfo` counts syncs by address, whole asked for, and range done whole.
-  - **(0.39)** From the boot after it's installed, user mode on the workers may read the PMU cycle counter (PMCCNTR, `mrc p15,0,rX,c9,c13,0`). It counts per core; core 0 is unchanged.
-- **(0.41, level 12) Core 0's counter:** user mode on core 0 may read CNTVCT/CNTPCT too (MWC sets CNTKCTL bits 0-1 on core 0 at load; 0.41 restored them at finalisation, 0.42 leaves them on so a program never traps after MWC goes). Same count as the workers. Check `MWC_Info` r8 >= 12 first: on older MWC a user-mode read on core 0 is an undefined instruction.
-- **(0.40) Forwarded SWIs table:** `*MWCInfo` lists the SWIs aux threads sent to core 0, most costly first (count, total wait, total core-0 time, by SWI number with the X bit ignored, 32 distinct numbers kept). `*MWCInfo reset` clears it. No SWI interface change.
   - SWIs that need the caller's mode, a callback, or user-mode code of the task (Wimp_Poll, OS_Exit, OS_CallBack handlers) mustn't be called from aux threads.
 - **Thumb:** SVC from Thumb code faults the thread (kind 6). Call SWIs from ARM code.
 - **Thread pointer:** in the register `MWC_Info` r6 names, set from `MWC_ThreadCreate` r4 before the thread's first instruction.
@@ -426,6 +420,17 @@ Fault kinds:
 - **Putting the handler back:** `MWC_TaskExit` puts back the handler MWC chained onto *only if MWC's handler is still the current one*. Otherwise the current handler is left alone. Call `MWC_TaskExit` before switching handlers back for exit or `exec`.
 - **Other ways a task ends:** Service_WimpCloseDown and Service_NewApplication end the task's threads too, unless the task is parked (`MWC_Park`). A parked task's threads are its own to manage.
 - **Unloading MWC:** RMKill MWC, or an RMLoad over it, is refused ("MWC is in use") while any task that has used MWC is still running, since its exit handler is in MWC's code (0.11; 0.10 and before allowed it, with a crash at that task's exit). Quit such tasks first.
+
+## Level 13: SWIs that need no Wimp context are served in any task's turn (MWC 0.44)
+- **What changes:** a forwarded SWI no longer always waits for its own task to be paged in on core 0.
+- **It is served in whichever task's turn core 0 is in when both of these hold:**
+  - it is one of RISC OS's own SWIs that doesn't depend on which task is paged in: OS_ReadMonotonicTime, OS_File, OS_Args, OS_BGet, OS_BPut, OS_GBPB, OS_Find, OS_ReadVarVal, OS_SetVarVal, OS_ReadMemMapInfo, OS_ReadSysInfo, OS_DynamicArea, OS_ChangeDynamicArea (not of application space, area -1), OS_FSControl 37 and Territory_*;
+  - no register r0–r9 lies inside application space (&8000 up to 512 MB).
+- **Otherwise it waits for its task's turn,** as before. A value that only looks like an address makes it wait; it never gives a wrong answer.
+- **For programs:** pass buffers to SWIs from aux threads in memory outside application space (the RMA or a dynamic area) where that's easy, and those calls don't wait for the Wimp. UnixLib's heap, mmap blocks and thread stacks are already there.
+- **Also in 0.44 (no interface change):** a page move whose pages are all outside application space, and none in MWC's own private tables, no longer scans every private table entry or makes the workers reload their tables. Instead core 0 drops those translations, instruction cache and branch predictors on every core with the broadcast operations. Workers are still held while the page is copied.
+- **`*MWCInfo`** counts both: "page moves with no private table to patch", and "SWIs served in another task's turn".
+- **RISC OS on Linux's MWC 0.44** does the same (level 13).
 
 ## Errors
 The error block is a placeholder (&81A500 +):

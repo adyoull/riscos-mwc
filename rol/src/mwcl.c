@@ -317,6 +317,46 @@ kill_thread (struct mthread *t)
 
 /* --- serving forwarded SWIs (the callback) -------------------------------- */
 
+/* (level 13, as native 0.44) Can thread t's forwarded SWI be served in
+   another task's turn? Only when it needs no Wimp context: one of RISC OS's
+   own SWIs that doesn't depend on which task is paged in, with none of the
+   registers it takes inside application space (&8000 to 512 MB), so it can't reach the
+   task's memory through them. A value that only looks like an address
+   makes it wait for its task's turn, as before. */
+static int
+needs_no_task (struct mthread *t)
+{
+  uint32_t swi = t->fwd_swi & ~(X_BIT | 0xFF000000u), r0 = t->fwd_r[0];
+  int n;				/* the registers it takes */
+  switch (swi)
+    {
+    case 0x42: case 0x51: n = 0; break;	/* ReadMonotonicTime, ReadMemMapInfo */
+    case 0x0B: n = 2; break;		/* BPut */
+    case 0x2A:				/* ChangeDynamicArea, not of app space */
+      if (r0 == 0xFFFFFFFFu)
+	return 0;
+      n = 2;
+      break;
+    case 0x09: case 0x0A: case 0x0D: case 0x58: n = 3; break;
+    case 0x23: case 0x24: n = 5; break;	/* Read/SetVarVal */
+    case 0x08: case 0x0C: n = 7; break;	/* File, GBPB */
+    case 0x66: n = (r0 == 21 || r0 == 22) ? 4 : 9; break;	/* DynamicArea */
+    case 0x29:				/* FSControl 37 */
+      if (r0 != 37)
+	return 0;
+      n = 6;
+      break;
+    default:
+      if (swi - 0x43040u >= 0x40u)	/* Territory_ */
+	return 0;
+      n = 5;
+    }
+  for (int i = 0; i < n; i++)
+    if (t->fwd_r[i] >= 0x8000 && t->fwd_r[i] < 0x20000000u)
+      return 0;
+  return 1;
+}
+
 void
 serve_callback (void)
 {
@@ -328,6 +368,8 @@ serve_callback (void)
   sh->cb_runs++;
   uint32_t task = cur_task ();
   sh->cb_ticks += read_cntvct () - cb0;
+  if (sh->cb_runs < 50)
+    trace ("callback: task/wimp", task, cur_wimp ());
   int left = 0;
   mwcl_pending = 0;
   dmb_ish ();
@@ -336,8 +378,10 @@ serve_callback (void)
       struct mthread *t = &sh->threads[i];
       if (!t->inuse || t->fwd != 1)
 	continue;
-      if (t->task != task)
+      if (t->task != task && !needs_no_task (t))
 	{
+	  if (sh->cb_runs < 50)
+	    trace ("waits for its task", t->task, t->fwd_swi);
 	  struct mhelper *h = &sh->helpers[t->helper];
 	  if (h->fwdword)
 	    *(volatile uint32_t *) h->fwdword = 1;
@@ -359,6 +403,8 @@ serve_callback (void)
 	if (w > sh->fwd_maxwait)
 	  sh->fwd_maxwait = w;
       }
+      if (t->task != task)
+	sh->any_turn++;
       regs r;
       for (int k = 0; k < 10; k++)
 	r.r[k] = t->fwd_r[k];
@@ -966,7 +1012,8 @@ mod_command (int index, const char *tail, int argc)
       write_dec (sh->cb_runs);
       write0 (", finding the task ");
       write_dec ((uint32_t) (sh->cb_ticks / (sh->cb_runs ? sh->cb_runs : 1) / f));
-      write0 (" us each");
+      write0 (" us each; served in another task's turn (no Wimp context needed) ");
+      write_dec (sh->any_turn);
       newline ();
     }
   if (sh->syncs)

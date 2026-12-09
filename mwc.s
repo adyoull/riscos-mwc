@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      39                @ test build number (worker image)
-        .equ VERSION,    42               @ 0.42
+        .equ BUILD,      41                @ test build number (worker image)
+        .equ VERSION,    44               @ 0.44
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
@@ -189,7 +189,16 @@
         .equ MW_LASTW,   2448             @ ... the last forwarded SWI's wait (µs)
         .equ MW_STAB,    2464             @ ... 32 x {SWI, count, wait µs, core-0 µs}
         .equ MW_KCTL0,   2976             @ (0.41) core 0's CNTKCTL before we set it
-        .equ MW_SIZE,    2992
+        .equ MW_HOLDN,   2980             @ (0.43) workers held for page moves: times
+        .equ MW_HOLDT,   2984             @ ... total counter ticks held
+        .equ MW_HOLDMAX, 2988             @ ... longest, ticks
+        .equ MW_HOLDT0,  2992             @ ... CNTVCT (low) when this hold began
+        .equ MW_HPAGES,  2996             @ ... pages in the Unsafe blocks
+        .equ MW_HLOW,    3000             @ ... of which mapped below 512 MB
+        .equ MW_HNONE,   3004             @ ... of which not mapped (logical -1)
+        .equ MW_PFAST,   3008             @ (0.44) page moves needing no private-table patch
+        .equ MW_ANYT,    3012             @ (0.44) forwarded SWIs served in another task's turn
+        .equ MW_SIZE,    3072             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -449,7 +458,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.42 (08 Dec 2026)"
+        .asciz  "MWC\t\t0.44 (09 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -2306,6 +2315,50 @@ pages_safe:
         ldr     r0, [r11, #MW_TASKS]      @ no task has a private table: nothing
         cmp     r0, #0                    @ to patch (0.07: the HEVC block's frame
         beq     99f                       @ claims move pages one at a time)
+        @ (0.44) Only pages outside application space, none of them in a
+        @ private table's own block: no private entry can hold them (a page
+        @ is mapped in one place; private tables copy the slots only), and no
+        @ table moved. Skip the scan of every table entry (256 per MB of each
+        @ threaded task's slot, per move) and the workers' table reload; the
+        @ moved pages' old translations are dropped on every core.
+        mov     r0, #0
+70:     cmp     r0, r8
+        bhs     75f
+        add     r1, r0, r0, lsl #1
+        add     r1, r3, r1, lsl #2
+        ldr     r1, [r1, #4]              @ logical address
+        cmn     r1, #1
+        beq     79f                       @ not mapped: maybe in a parked slot
+        cmp     r1, #0x20000000
+        blo     79f                       @ application space
+        ldr     r2, [r11, #MW_TASKS]
+71:     cmp     r2, #0
+        beq     74f
+        ldr     r5, [r2, #TK_BLOCK]       @ the private table's RMA block
+        cmp     r5, #0
+        beq     73f
+        cmp     r1, r5
+        blo     73f
+        ldr     r6, [r5, #-4]             @ (its heap size word)
+        add     r6, r5, r6
+        cmp     r1, r6
+        blo     79f
+73:     ldr     r2, [r2, #TK_NEXT]
+        b       71b
+74:     add     r0, r0, #1
+        b       70b
+75:     ldr     r0, [r11, #MW_PFAST]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_PFAST]
+        mov     r0, #0
+        dsb
+        mcr     p15, 0, r0, c8, c3, 0     @ TLBIALLIS
+        mcr     p15, 0, r0, c7, c1, 0     @ ICIALLUIS
+        mcr     p15, 0, r0, c7, c1, 6     @ BPIALLIS
+        dsb
+        isb
+        pop     {r4-r10, pc}
+79:
         add     r0, r11, #MW_PSRAW        @ keep the first entries as given
         ldm     r3, {r5-r7}
         stm     r0!, {r5-r7}
@@ -2676,6 +2729,84 @@ v3d_name: .asciz "V3DRender"
 @ be read and written now. Such a wait can be tried with timeout 0 whatever
 @ task is paged in (V3DRender, 4 Dec: neither request looks at the task).
 @ Keeps r0-r12.
+@ (0.44, level 13) Can thread r4's forwarded SWI be served in another
+@ task's turn? Only when it needs no Wimp context: a SWI that doesn't
+@ depend on which task is paged in (a short list of RISC OS's own), and none
+@ of the registers it takes inside application space (&8000 to 512 MB), so it can't
+@ read or write the task's memory through them. A value that only looks
+@ like an address makes it wait for its task's turn, as before. Z set: yes.
+isfree: push    {r0-r3, lr}
+        ldr     r0, [r4, #T_FLAGS]
+        tst     r0, #1
+        bne     8f
+        ldr     r0, [r4, #T_SWI]
+        cmn     r0, #1                    @ a translation fault: no
+        beq     8f
+        bic     r0, r0, #0x20000          @ (X)
+        bic     r0, r0, #0xFF000000
+        ldr     r1, [r4, #T_CTX]          @ r0 of the call
+        mov     r2, #0                    @ r2 = how many registers it takes
+        cmp     r0, #0x42                 @ OS_ReadMonotonicTime: none
+        beq     5f
+        cmp     r0, #0x51                 @ OS_ReadMemMapInfo: none
+        beq     5f
+        mov     r2, #2
+        cmp     r0, #0x0B                 @ OS_BPut r0-r1
+        beq     5f
+        cmp     r0, #0x2A                 @ OS_ChangeDynamicArea r0-r1, not
+        bne     1f                        @ of application space (area -1)
+        cmn     r1, #1
+        beq     8f
+        b       5f
+1:      mov     r2, #3
+        cmp     r0, #0x09                 @ OS_Args r0-r2
+        cmpne   r0, #0x0A                 @ OS_BGet r1 (and r0-r2 to be safe)
+        cmpne   r0, #0x0D                 @ OS_Find r0-r2
+        cmpne   r0, #0x58                 @ OS_ReadSysInfo r0-r2
+        beq     5f
+        mov     r2, #5
+        cmp     r0, #0x23                 @ OS_ReadVarVal r0-r4
+        cmpne   r0, #0x24                 @ OS_SetVarVal r0-r4
+        beq     5f
+        mov     r2, #7
+        cmp     r0, #0x08                 @ OS_File r0-r6
+        cmpne   r0, #0x0C                 @ OS_GBPB r0-r6
+        beq     5f
+        cmp     r0, #0x66                 @ OS_DynamicArea: 21/22 r0-r3,
+        bne     2f                        @ others r0-r8
+        mov     r2, #9
+        cmp     r1, #21
+        cmpne   r1, #22
+        moveq   r2, #4
+        b       5f
+2:      mov     r2, #6
+        cmp     r0, #0x29                 @ OS_FSControl 37 r0-r5
+        bne     3f
+        cmp     r1, #37
+        beq     5f
+        b       8f
+3:      movw    r3, #0x3040               @ Territory_ (&43040-&4307F) r0-r4
+        movt    r3, #0x0004
+        sub     r3, r0, r3
+        cmp     r3, #0x40
+        bhs     8f
+        mov     r2, #5
+5:      sub     r2, r2, #1                @ none of its registers in
+6:      cmp     r2, #0                    @ application space
+        blt     7f
+        add     r3, r4, #T_CTX
+        ldr     r3, [r3, r2, lsl #2]
+        sub     r2, r2, #1
+        cmp     r3, #0x8000
+        blo     6b
+        cmp     r3, #0x20000000
+        blo     8f
+        b       6b
+7:      movs    r0, #0                    @ Z set
+        pop     {r0-r3, pc}
+8:      movs    r0, #1
+        pop     {r0-r3, pc}
+
 isany:  push    {r0-r5, lr}
         ldr     r0, [r4, #T_FLAGS]
         tst     r0, #1
@@ -2902,7 +3033,13 @@ serve_body:
         ldr     r0, [r0, #TK_ID]
         cmp     r0, r7
         beq     3f
-        ldr     r0, [r11, #MW_ANYPRB]     @ (0.28) another task's thread: a GPU
+        bl      isfree                    @ (0.44) another task's thread whose
+        bne     36f                       @ SWI needs no Wimp context: now
+        ldr     r0, [r11, #MW_ANYT]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_ANYT]
+        b       31f
+36:     ldr     r0, [r11, #MW_ANYPRB]     @ (0.28) another task's thread: a GPU
         cmp     r0, #0                    @ wait whose memory is all outside
         beq     34f                       @ the application slot can be tried
         cmp     r0, #2                    @ (0.31) auto: only with V3DRender 0.59+
@@ -3642,7 +3779,9 @@ swi_info:
                                           @ level 11 itself now means 255 live threads)
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #12                   @ interface level (12: user mode on
+        mov     r8, #13                   @ interface level (13: SWIs that need no
+                                          @ Wimp context served in any task's turn;
+                                          @ 12: user mode on
                                           @ core 0 may read CNTVCT, 0.41)
         add     r9, r11, #MW_SERVING      @ (level 10) the "serving" word: the
         CLRV                              @ handle of the aux thread whose SWI
@@ -4389,7 +4528,35 @@ s_unsafe:
         ldr     r0, [r11, #MW_UNSAFE]
         add     r0, r0, #1
         str     r0, [r11, #MW_UNSAFE]
-        ldr     r0, [r10, #SC_HOLD]
+        ldr     r0, [r11, #MW_HPAGES]     @ (0.43) what is being moved:
+        add     r0, r0, r3                @ r2 = block (page, logical,
+        str     r0, [r11, #MW_HPAGES]     @ physical), r3 = entries
+        mov     r4, #0
+1:      cmp     r4, r3
+        bhs     3f
+        add     r5, r4, r4, lsl #1
+        add     r5, r2, r5, lsl #2
+        ldr     r5, [r5, #4]              @ logical address
+        cmn     r5, #1
+        ldreq   r6, [r11, #MW_HNONE]
+        addeq   r6, r6, #1
+        streq   r6, [r11, #MW_HNONE]
+        beq     2f
+        cmp     r5, #0x20000000
+        ldrlo   r6, [r11, #MW_HLOW]
+        addlo   r6, r6, #1
+        strlo   r6, [r11, #MW_HLOW]
+2:      add     r4, r4, #1
+        b       1b
+3:      ldr     r0, [r10, #SC_HOLD]
+        cmp     r0, #0
+        bne     4f
+        mrrc    p15, 1, r1, r2, c14       @ the hold starts (not nested)
+        str     r1, [r11, #MW_HOLDT0]
+        ldr     r1, [r11, #MW_HOLDN]
+        add     r1, r1, #1
+        str     r1, [r11, #MW_HOLDN]
+4:      ldr     r0, [r10, #SC_HOLD]
         add     r0, r0, #1
         str     r0, [r10, #SC_HOLD]
         dsb
@@ -4405,7 +4572,23 @@ s_safe: ldr     r2, [sp, #8]
         subs    r0, r0, #1
         movmi   r0, #0
         str     r0, [r10, #SC_HOLD]
-        bl      bump_rel
+        bne     5f                        @ (0.43) the hold ends: time it
+        mrrc    p15, 1, r1, r2, c14
+        ldr     r2, [r11, #MW_HOLDT0]
+        sub     r1, r1, r2                @ ticks
+        ldr     r2, [r11, #MW_FREQ]
+        movw    r3, #(1000000 & 0xFFFF)
+        movt    r3, #(1000000 >> 16)
+        udiv    r2, r2, r3                @ ticks a microsecond
+        cmp     r2, #0
+        udivne  r1, r1, r2                @ -> microseconds
+        ldr     r2, [r11, #MW_HOLDT]
+        add     r2, r2, r1
+        str     r2, [r11, #MW_HOLDT]
+        ldr     r2, [r11, #MW_HOLDMAX]
+        cmp     r1, r2
+        strhi   r1, [r11, #MW_HOLDMAX]
+5:      bl      bump_rel
         b       9b
 
 @ =========================================================================
@@ -4429,11 +4612,17 @@ cmd_info:
 2:      str     r0, [r1], #4
         cmp     r1, r2
         blo     2b
-        PS      "MWC: forwarded SWI table cleared"
+        add     r1, r11, #MW_KCTL0        @ (0.43) and the page-move holds
+        add     r1, r1, #MW_HOLDN-MW_KCTL0
+        add     r2, r11, #MW_SIZE
+3:      str     r0, [r1], #4
+        cmp     r1, r2
+        blo     3b
+        PS      "MWC: forwarded SWI table and page-move holds cleared"
         bl      pnl
         CLRV
         pop     {r7-r11, pc}
-1:      PS      "MWC 0.42: "
+1:      PS      "MWC 0.44: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
@@ -4713,6 +4902,33 @@ cmd_info:
         subs    r6, r6, #1
         bne     31b
 39:
+        PS      "  workers held for page moves (Service_PagesUnsafe to Safe): "
+        ldr     r0, [r11, #MW_HOLDN]      @ (0.43)
+        bl      pdec
+        PS      " times, "
+        ldr     r0, [r11, #MW_HOLDT]
+        bl      pdec
+        PS      " us in all, longest "
+        ldr     r0, [r11, #MW_HOLDMAX]
+        bl      pdec
+        PS      " us; pages "
+        ldr     r0, [r11, #MW_HPAGES]
+        bl      pdec
+        PS      " (mapped below 512 MB "
+        ldr     r0, [r11, #MW_HLOW]
+        bl      pdec
+        PS      ", not mapped "
+        ldr     r0, [r11, #MW_HNONE]
+        bl      pdec
+        PS      ")"
+        bl      pnl
+        PS      "  page moves with no private table to patch "
+        ldr     r0, [r11, #MW_PFAST]      @ (0.44)
+        bl      pdec
+        PS      "; SWIs served in another task's turn (no Wimp context needed) "
+        ldr     r0, [r11, #MW_ANYT]
+        bl      pdec
+        bl      pnl
         PS      "  pages moved: unsafe "
         ldr     r0, [r11, #MW_UNSAFE]
         bl      pdec

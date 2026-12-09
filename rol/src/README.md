@@ -1,4 +1,4 @@
-# MWC 0.44 for RISC OS on Linux (module source)
+# MWC 0.44 for RISC OS on Linux (module source), interface level 13
 
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
@@ -60,6 +60,16 @@ From ROM 5.31-34, every dynamic area that isn't a PMP or sparse is a `MAP_SHARED
   - If a thread touches such memory later, it faults, as it would on native if the memory weren't there.
 
 ## Forwarded SWIs
+
+- **Level 13, as native 0.44:** a forwarded SWI that needs no Wimp context is served in any task's turn. That means one of RISC OS's own SWIs that doesn't depend on the task (OS_ReadMonotonicTime, OS_File, OS_Args, OS_BGet/BPut, OS_GBPB, OS_Find, OS_Read/SetVarVal, OS_ReadMemMapInfo, OS_ReadSysInfo, OS_DynamicArea, OS_ChangeDynamicArea not of area -1, OS_FSControl 37, Territory_*), with none of the registers it takes inside application space. `needs_no_task` in mwcl.c; native's `isfree` matches it.
+- **Finding the paged-in task:** by Wimp handle when exactly one helper has it. Otherwise `/proc/self/maps` is read: 220 → 11 µs.
+- **`MWC_Core0Wait`** waits with `futex_waitv` on the caller's word and on the "a call waits" word, which the helper wakes.
+- **After a forwarded OS_DynamicArea call,** the thread waits for its helper's watcher to have synced to RISC OS's generation, rather than syncing again itself.
+- **`sync_all`:**
+  - keeps its scratch memory, so there are no mmap/munmap TLB shootdowns;
+  - runs one at a time per helper;
+  - takes about 1.3 ms under QEMU (was 2.5–4.3 ms).
+- **Smaller speed-ups:** RISC OS fds are cached by inode (one stat to check), and `self()` uses a tid index.
 
 - **Which SWIs are answered in the helper, as native answers them on the worker:**
   - MWC's own (as INTERFACE.md's table);

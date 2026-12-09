@@ -23,6 +23,12 @@ static struct mthread *
 self (void)
 {
   int tid = lsys (NR_gettid, 0, 0, 0, 0);
+  if (tid > 0 && tid < 32768)
+    {
+      unsigned i = sh->tidx[tid];
+      if (i && sh->threads[i - 1].inuse && sh->threads[i - 1].tid == tid)
+	return &sh->threads[i - 1];
+    }
   for (unsigned i = 0; i < MAXTHREADS; i++)
     if (sh->threads[i].inuse && sh->threads[i].tid == tid)
       return &sh->threads[i];
@@ -135,7 +141,7 @@ procpath (char *b, int pid, const char *tail)
 int
 maps_scan (int pid, int (*fn) (struct mline *, void *), void *ctx)
 {
-  char path[40], buf[2048];
+  char path[40], buf[4096];
   procpath (path, pid, "/maps");
   int fd = lsys (NR_open, (unsigned) path, 0x80000 /* O_CLOEXEC */, 0, 0);
   if (fd < 0)
@@ -249,9 +255,49 @@ ros_fd_of (uint32_t ino)
 
 /* Open RISC OS's file with this inode here; -1 if it can't be found. */
 static int
+stat_ino_is (int n, uint32_t ino)
+{
+  char fp[64], *e;
+  procpath (fp, sh->ros_pid, "/fd/");
+  e = fp;
+  while (*e) e++;
+  char d[12]; int k = 0;
+  for (unsigned v = (unsigned) n; v; v /= 10) d[k++] = (char) ('0' + v % 10);
+  if (!k) d[k++] = '0';
+  while (k) *e++ = d[--k];
+  *e = 0;
+  uint32_t st[26];
+  return lsys (NR_stat64, (unsigned) fp, (unsigned) st, 0, 0) == 0
+	 && st[24] == ino && st[25] == 0;
+}
+
+/* RISC OS's fd for a memory file, through a small per-helper cache (an
+   fd scan stats every fd RISC OS's process has: every task's files and
+   sockets) checked with one stat */
+static int
+ros_fd_cached (uint32_t ino)
+{
+  struct mhelper *h = my_helper ();
+  if (h)
+    for (int i = 0; i < 16; i++)
+      if (h->fdc_ino[i] == ino && stat_ino_is ((int) h->fdc_fd[i], ino))
+	return (int) h->fdc_fd[i];
+  int n = ros_fd_of (ino);
+  if (n >= 0 && h)
+    {
+      static const int dummy = 0;
+      (void) dummy;
+      int slot = (int) (ino % 16);
+      h->fdc_ino[slot] = ino;
+      h->fdc_fd[slot] = (uint32_t) n;
+    }
+  return n;
+}
+
+static int
 open_ros_file (uint32_t ino)
 {
-  int n = ros_fd_of (ino);
+  int n = ros_fd_cached (ino);
   if (n < 0)
     {
       trace ("no fd for ino", ino, 0);
@@ -411,8 +457,18 @@ static void sync_all_ (void);
 static void
 sync_all (void)
 {
+  struct mhelper *h = my_helper ();
+  /* one at a time in this helper (its watcher, a forward, a command) */
+  if (h)
+    while (__atomic_exchange_n (&h->sync_lock, 1, __ATOMIC_ACQUIRE))
+      futex_wait (&h->sync_lock, 1, 0);
   uint64_t a = read_cntvct ();
   sync_all_ ();
+  if (h)
+    {
+      __atomic_store_n (&h->sync_lock, 0, __ATOMIC_RELEASE);
+      futex_wake (&h->sync_lock, 1);
+    }
   sh->sync_ticks += read_cntvct () - a;
   sh->syncs++;
 }
@@ -422,10 +478,19 @@ sync_all_ (void)
 {
   const uint32_t cap = 16384, capcut = 4096;
   uint32_t bytes = cap * sizeof (struct rl) + capcut * 8;
-  uint8_t *mem = (uint8_t *) lsys6 (0, bytes, 3, 0x22 /* PRIVATE|ANON */,
-				    (unsigned) -1, 0, NR_mmap2);
-  if ((uint32_t) mem >= 0xFFFFF000u)
-    return;
+  /* the scratch memory is kept (mapping and unmapping it each time
+     meant TLB shootdowns across every core) */
+  struct mhelper *hh = my_helper ();
+  uint8_t *mem = hh ? (uint8_t *) hh->sync_buf : 0;
+  if (!mem)
+    {
+      mem = (uint8_t *) lsys6 (0, bytes, 3, 0x22 /* PRIVATE|ANON */,
+			       (unsigned) -1, 0, NR_mmap2);
+      if ((uint32_t) mem >= 0xFFFFF000u)
+	return;
+      if (hh)
+	hh->sync_buf = (uint32_t) mem;
+    }
   struct syncst s = { (struct rl *) mem, 0, cap,
 		      (uint32_t *) (mem + cap * sizeof (struct rl)), 0, capcut };
   if (maps_scan (sh->ros_pid, sync_ros, &s) >= 0
@@ -436,7 +501,8 @@ sync_all_ (void)
 	sh->da_dropped++;
 	trace ("dropped lo/hi", s.cut[2 * i], s.cut[2 * i + 1]);
       }
-  lsys (NR_munmap, (unsigned) mem, bytes, 0, 0);
+  if (!hh)
+    lsys (NR_munmap, (unsigned) mem, bytes, 0, 0);
 }
 
 /* close_range's fallback (kernels before 5.9): close each fd listed in
@@ -517,6 +583,11 @@ watcher (void)
 		      trace ("map generation word at/value", (uint32_t) a, *gen);
 		      seen = *gen;
 		      sync_all ();	/* changes before we had it */
+		      if (my_helper ())
+			{
+			  my_helper ()->gen_done = seen;
+			  my_helper ()->gen_ptr = (uint32_t) a;
+			}
 		      continue;
 		    }
 		}
@@ -532,6 +603,12 @@ watcher (void)
 	  seen = now;
 	  sh->gen_syncs++;
 	  sync_all ();
+	  struct mhelper *mh = my_helper ();
+	  if (mh)
+	    {
+	      mh->gen_done = seen;
+	      futex_wake (&mh->gen_done, 0x7FFFFFFF);
+	    }
 	}
     }
 }
@@ -557,6 +634,8 @@ void
 thread_begin (struct mthread *t)
 {
   t->tid = lsys (NR_gettid, 0, 0, 0, 0);
+  if (t->tid > 0 && t->tid < 32768)
+    sh->tidx[t->tid] = (uint16_t) (t - sh->threads + 1);
   set_tpidrurw (t->tp);
   t->state = TS_RUNNING;
   dmb_ish ();
@@ -641,7 +720,22 @@ forward (struct mthread *t, uint32_t swi, uint32_t *r)
     t->state = TS_RUNNING;
   uint32_t base = swi & ~(X_BIT | 0xFF000000u);
   if (base == 0x66 || base == 0x2A)	/* OS_DynamicArea, OS_ChangeDynamicArea */
-    sync_all ();
+    {
+      /* RISC OS has bumped its map generation word for any change this
+	 call made: wait for this helper's watcher to have synced to it
+	 (one sync, not a second one here); without the word, sync here */
+      struct mhelper *h = &sh->helpers[t->helper];
+      volatile uint32_t *gen = (volatile uint32_t *) h->gen_ptr;
+      if (gen)
+	{
+	  uint32_t want = *gen;
+	  const uint32_t ts[2] = { 0, 20000000 };
+	  for (int i = 0; i < 100 && (int32_t) (h->gen_done - want) < 0; i++)
+	    futex_wait (&h->gen_done, h->gen_done, ts);
+	}
+      else
+	sync_all ();
+    }
 }
 
 static void

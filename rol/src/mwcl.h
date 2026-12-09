@@ -10,7 +10,7 @@
 #include "cmodule.h"
 
 #define MWC_VERSION	44		/* aligned with native MWC (0.44) */
-#define MWC_LEVEL	12
+#define MWC_LEVEL	13
 #define MWC_CHUNK	0x5E700u
 
 #define MAXTHREADS	255
@@ -123,6 +123,12 @@ struct mhelper {
   uint32_t nthreads;
   volatile uint32_t ready;	/* the helper has started (futex word) */
   uint32_t maps;		/* dynamic areas it has mapped from RISC OS */
+  /* (helper-local addresses, valid only in that helper process) */
+  uint32_t gen_ptr;		/* its mapping of RISC OS's map generation word */
+  volatile uint32_t gen_done;	/* the generation its watcher has synced to */
+  uint32_t sync_buf;		/* sync_all's scratch memory */
+  volatile uint32_t sync_lock;	/* futex lock: one sync_all at a time */
+  uint32_t fdc_ino[16], fdc_fd[16];	/* RISC OS fd of a memory file, by inode */
 };
 
 #define CMD_CREATE	1
@@ -144,6 +150,8 @@ struct mshared {
   uint32_t gen_syncs;
   uint64_t fwd_wait, fwd_total, fwd_maxwait, cb_ticks, sync_ticks;	/* forward timing (counter ticks) */
   uint32_t fwd_timed, syncs, cb_runs;
+  uint32_t any_turn;		/* forwards served in another task's turn (level 13) */
+  uint16_t tidx[32768];		/* tid -> thread index + 1 (helper's self()) */
   uint32_t lsys_local, lsys_fwd;
   uint32_t lsys_odd, lsys_odd_r7, lsys_odd_swi;	/* r7 out of range: count, last r7, its SWI */	/* IXSupport_LinuxSyscall: made in the helper, sent to core 0 */
   uint32_t lsys_fwd_nr[512];	/* sent to core 0, by Linux call number */		/* resyncs on RISC OS's map generation word */
