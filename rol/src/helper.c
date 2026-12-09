@@ -1045,6 +1045,39 @@ helper_swi (uint32_t *r)
 
 /* --- signals: faults, kill, suspend ---------------------------------------- */
 
+/* The fault status as native MWC gives it (MWC_ThreadInfo r3): a
+   short-descriptor FSR, as RISC OS's own MMU reports it.  The kernel puts
+   its record of the fault in the sigcontext's error_code: an FSR from a
+   32-bit kernel, an ESR from a 64-bit one (EC 0x20/0x24: instruction or
+   data abort from a lower level), which is turned into the FSR the same
+   fault gives on native.  */
+static uint32_t
+fault_fsr (uint32_t ec, int sig, int code)
+{
+  uint32_t cls = ec >> 26;
+  if (sig != SIGSEGV && sig != SIGBUS)
+    return 0;
+  if ((ec & ~(1u << 11)) == 0)
+    /* Only the write bit (RISC OS on Linux, 9 Dec: &0 for a read, &800
+       for a write): the kind of fault from the signal's code instead,
+       as a page fault (SEGV_MAPERR 1: translation, SEGV_ACCERR 2:
+       permission; SIGBUS: alignment).  */
+    return ec | (sig == SIGBUS ? 0x1 : code == 2 ? 0xF : 0x7);
+  if (cls != 0x20 && cls != 0x24)
+    return ec;					/* an FSR already */
+  uint32_t dfsc = ec & 0x3F, lvl = dfsc & 3, fsr;
+  switch (dfsc >> 2)
+    {
+    case 1: fsr = lvl <= 1 ? 0x5 : 0x7; break;		/* translation */
+    case 2: fsr = lvl <= 1 ? 0x3 : 0x6; break;		/* access flag */
+    case 3: fsr = lvl <= 1 ? 0xD : 0xF; break;		/* permission */
+    default: fsr = dfsc == 0x21 ? 0x1 : 0x8; break;	/* alignment; other */
+    }
+  if (cls == 0x24 && (ec & (1u << 6)))
+    fsr |= 1u << 11;					/* WnR: a write */
+  return fsr;
+}
+
 struct siginfo_arm { int signo, errno_, code; uint32_t addr; };
 
 void
@@ -1094,7 +1127,7 @@ helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
       t->fault_kind = sig == SIGILL ? 1 : (info->addr == r[15] ? 3 : 4);
       t->far = info->addr;
       t->fpc = r[15];
-      t->fsr = (uint32_t) info->code;
+      t->fsr = fault_fsr (*(uint32_t *) (uc + 24), sig, info->code);	/* error_code */
       sh->faulted++;
       if (sh->helpers[t->helper].faultword)
 	*(volatile uint32_t *) sh->helpers[t->helper].faultword = (uint32_t) t;
