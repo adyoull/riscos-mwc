@@ -407,8 +407,18 @@ sync_own (struct mline *m, void *c)
   return 0;
 }
 
+static void sync_all_ (void);
 static void
 sync_all (void)
+{
+  uint64_t a = read_cntvct ();
+  sync_all_ ();
+  sh->sync_ticks += read_cntvct () - a;
+  sh->syncs++;
+}
+
+static void
+sync_all_ (void)
 {
   const uint32_t cap = 16384, capcut = 4096;
   uint32_t bytes = cap * sizeof (struct rl) + capcut * 8;
@@ -607,15 +617,21 @@ forward (struct mthread *t, uint32_t swi, uint32_t *r)
   t->fwd_swi = swi;
   t->fwd_v = 0;
   t->state = TS_FWDWAIT;
+  uint64_t t0 = read_cntvct ();
+  t->fwd_t0_lo = (uint32_t) t0;
+  t->fwd_t0_hi = (uint32_t) (t0 >> 32);
   dmb_ish ();
   t->fwd = 1;
   mwcl_pending = 1;
   sh->fwd_sent++;
   dmb_ish ();
+  futex_wake (&mwcl_pending, 1);		/* core 0 in MWC_Core0Wait */
   lsys (NR_kill, (unsigned) sh->ros_pid, SIGUSR2, 0, 0);
   while (t->fwd == 1)
     futex_wait (&t->fwd, 1, 0);
   dmb_ish ();
+  sh->fwd_total += read_cntvct () - t0;
+  sh->fwd_timed++;
   for (int i = 0; i < 10; i++)
     r[i] = t->fwd_r[i];
   if (t->fwd_v)

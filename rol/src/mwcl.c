@@ -10,6 +10,7 @@ ERROR_BLOCK (e_notfinished, 0x81A509, "MWC: thread hasn't finished");
 ERROR_BLOCK (e_toomany, 0x81A50A, "MWC: too many threads");
 ERROR_BLOCK (e_auxonly, 0x81A50B, "MWC: aux threads only");
 ERROR_BLOCK (e_unknown, 0x81A50F, "MWC: unknown SWI");
+static int no_waitv;
 ERROR_BLOCK (e_helper, 0x81A510, "MWC: couldn't start a helper process");
 ERROR_BLOCK (e_notshared, 0x81A519, "MWC: the thread's stack is in memory RISC OS on Linux can't share with threads");
 ERROR_BLOCK (e_inuse, 0x81A512, "MWC: in use");
@@ -104,11 +105,43 @@ slot_fn (struct mline *m, void *c)
 }
 
 static uint32_t
-cur_task (void)
+cur_task_slow (void)
 {
   uint32_t ino = 0;
   maps_scan (0, slot_fn, &ino);
   return ino ? ino : (cur_wimp () | 0x80000000u);
+}
+
+/* cur_task, quickly: reading /proc/self/maps costs about 200 us (QEMU),
+   and serve_callback needs it for every forwarded SWI. A Wimp handle that
+   exactly one helper has (from a /proc reading) names that helper's task;
+   otherwise (a program started from a task has its parent's handle until
+   Wimp_Initialise; a task with no helper) read /proc and note the handle. */
+static uint32_t
+cur_task (void)
+{
+  uint32_t wimp = cur_wimp ();
+  struct mhelper *only = 0;
+  int n = 0;
+  if (wimp)
+    for (unsigned i = 0; i < MAXHELPERS; i++)
+      if (sh->helpers[i].inuse && sh->helpers[i].wimp == wimp)
+	{
+	  only = &sh->helpers[i];
+	  n++;
+	}
+  if (n == 1 && only->wimp_sure)
+    return only->task;
+  uint32_t task = cur_task_slow ();
+  for (unsigned i = 0; i < MAXHELPERS; i++)
+    if (sh->helpers[i].inuse && sh->helpers[i].task == task)
+      {
+	sh->helpers[i].wimp = wimp;
+	sh->helpers[i].wimp_sure = 1;
+      }
+    else if (sh->helpers[i].inuse && sh->helpers[i].wimp == wimp)
+      sh->helpers[i].wimp_sure = 0;	/* that handle is another's now */
+  return task;
 }
 
 static struct mthread *
@@ -179,6 +212,7 @@ start_helper (uint32_t task)
   h->inuse = 1;
   h->task = task;
   h->wimp = cur_wimp ();
+  h->wimp_sure = 0;
   /* the helper's own thread runs on this (private, copied by fork) stack */
   int pid = mwcl_fork (helper_main, (char *) helper_stack + 65536, h);
   if (pid <= 0)
@@ -290,7 +324,10 @@ serve_callback (void)
   if (busy)
     return;
   busy = 1;
+  uint64_t cb0 = read_cntvct ();
+  sh->cb_runs++;
   uint32_t task = cur_task ();
+  sh->cb_ticks += read_cntvct () - cb0;
   int left = 0;
   mwcl_pending = 0;
   dmb_ish ();
@@ -315,6 +352,12 @@ serve_callback (void)
 	struct mhelper *h = &sh->helpers[t->helper];
 	if (h->fwdword)
 	  *(volatile uint32_t *) h->fwdword = 1;
+      }
+      {
+	uint64_t w = read_cntvct () - (((uint64_t) t->fwd_t0_hi << 32) | t->fwd_t0_lo);
+	sh->fwd_wait += w;
+	if (w > sh->fwd_maxwait)
+	  sh->fwd_maxwait = w;
       }
       regs r;
       for (int k = 0; k < 10; k++)
@@ -790,6 +833,34 @@ mod_swi (unsigned n, regs *r)
 	    r->r[0] = 3;
 	    return 0;
 	  }
+	/* wait on the caller's word and on MWC's "a forward waits" word
+	   together (futex_waitv), so a forward wakes core 0 at once rather
+	   than through SIGUSR2, the HAL's interrupt and a callback */
+	if (!no_waitv)
+	  {
+	    struct { uint64_t val, uaddr; uint32_t flags, res; } wv[2] = {
+	      { r->r[1], (uint32_t) w, 2 /* FUTEX_32 */, 0 },
+	      { 0, (uint32_t) &sh->pending, 2, 0 } };
+	    uint32_t now64[4], abs64[4];
+	    lsys (403 /* clock_gettime64 */, 1, (unsigned) now64, 0, 0);
+	    uint64_t ns = (uint64_t) now64[2] + ts[1];
+	    uint64_t sec = (((uint64_t) now64[1] << 32) | now64[0]) + ts[0] + ns / 1000000000u;
+	    ns %= 1000000000u;
+	    abs64[0] = (uint32_t) sec; abs64[1] = (uint32_t) (sec >> 32);
+	    abs64[2] = (uint32_t) ns; abs64[3] = 0;
+	    int e = lsys6 ((unsigned) wv, 2, 0, (unsigned) abs64, 1 /* MONOTONIC */, 0, 449);
+	    if (e != -38 /* ENOSYS */)
+	      {
+		if (e == 1 || mwcl_pending)
+		  r->r[0] = 3;		/* a forward: serve it (next MWC call) */
+		else
+		  r->r[0] = e == 0 ? 0 : e == -EAGAIN ? 1 : (e == -ETIMEDOUT && timed) ? 4 : 3;
+		if (mwcl_pending)
+		  serve_callback ();
+		return 0;
+	      }
+	    no_waitv = 1;
+	  }
 	int e = futex_wait (w, r->r[1], ts);
 	r->r[0] = e == 0 ? 0 : e == -EAGAIN ? 1 : (e == -ETIMEDOUT && timed) ? 4 : 3;
 	return 0;
@@ -881,6 +952,34 @@ mod_command (int index, const char *tail, int argc)
   write0 (", served ");
   write_dec (sh->fwd_served);
   newline ();
+  if (sh->fwd_timed)
+    {
+      uint32_t f = sh->freq / 1000000;	/* ticks per us */
+      if (!f) f = 1;
+      write0 ("  forward round trip ");
+      write_dec ((uint32_t) (sh->fwd_total / sh->fwd_timed / f));
+      write0 (" us average (to served: ");
+      write_dec ((uint32_t) (sh->fwd_wait / sh->fwd_timed / f));
+      write0 (" us, longest ");
+      write_dec ((uint32_t) (sh->fwd_maxwait / f));
+      write0 (" us); callbacks ");
+      write_dec (sh->cb_runs);
+      write0 (", finding the task ");
+      write_dec ((uint32_t) (sh->cb_ticks / (sh->cb_runs ? sh->cb_runs : 1) / f));
+      write0 (" us each");
+      newline ();
+    }
+  if (sh->syncs)
+    {
+      uint32_t f = sh->freq / 1000000;
+      if (!f) f = 1;
+      write0 ("  mapping syncs ");
+      write_dec (sh->syncs);
+      write0 (", ");
+      write_dec ((uint32_t) (sh->sync_ticks / sh->syncs / f));
+      write0 (" us each");
+      newline ();
+    }
   write0 ("  dynamic areas mapped into helpers ");
   write_dec (sh->da_maps);
   write0 (", dropped ");

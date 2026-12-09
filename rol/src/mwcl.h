@@ -92,6 +92,7 @@ struct mthread {
   uint32_t fwd_swi;
   uint32_t fwd_r[10];
   uint32_t fwd_v;		/* V on return */
+  uint32_t fwd_t0_lo, fwd_t0_hi;	/* counter when forwarded */
   volatile uint32_t susp_count;
   volatile uint32_t susp_state;	/* 0 running, 1 asked, 2 stopped (futex word) */
   volatile uint32_t resume;	/* futex word the suspended thread waits on */
@@ -109,6 +110,7 @@ struct mhelper {
 				   handle, which a child program has the parent's of
 				   until it calls Wimp_Initialise */
   uint32_t wimp;		/* the latest Wimp task handle seen (for reports) */
+  uint32_t wimp_sure;		/* wimp was read with this task paged in */
   int32_t pid;
   volatile uint32_t cmd;	/* futex word: bumped for each command */
   uint32_t cmd_type;
@@ -140,6 +142,8 @@ struct mshared {
   uint32_t trace;
   uint32_t da_maps, da_refused, da_dropped;
   uint32_t gen_syncs;
+  uint64_t fwd_wait, fwd_total, fwd_maxwait, cb_ticks, sync_ticks;	/* forward timing (counter ticks) */
+  uint32_t fwd_timed, syncs, cb_runs;
   uint32_t lsys_local, lsys_fwd;
   uint32_t lsys_odd, lsys_odd_r7, lsys_odd_swi;	/* r7 out of range: count, last r7, its SWI */	/* IXSupport_LinuxSyscall: made in the helper, sent to core 0 */
   uint32_t lsys_fwd_nr[512];	/* sent to core 0, by Linux call number */		/* resyncs on RISC OS's map generation word */

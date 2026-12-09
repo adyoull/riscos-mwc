@@ -1,0 +1,93 @@
+# Why programs can run slower with MWC than on one core, and the design changes (9 Dec 2026)
+
+**Status: a code review.** The Pi isn't booting, so nothing here was measured on native; the ROL figures were measured under QEMU. Three separate reviews fed into it (native mwc.s, ROL MWC, UnixLib rc46's MWC runtime), plus ROL timings from a new benchmark, `mwcb` (`Multicore/mwc/rol/test/mwcb.c`).
+
+**The principle (owner, 9 Dec): a worker should wait for core 0 only when it needs something that needs the task's Wimp context.** Today it waits in four other places as well. Native is the source of truth, so each change is designed for native first, and ROL then follows.
+
+## What the evidence says
+- **Pure computation runs at full speed on a worker:** NavierStokes, and mwcb's compute loop (0.83–1.16× under TCG noise). So the loss comes from *events*: calls to core 0, page moves, locks and mapping changes.
+- **Strada stage 2 on ROL:** 137–167 against 378–447 without MWC. About 5,000 calls to core 0 per Octane run before ecb46e9.
+- **Native Strada:** Crypto runs 2–4× slower in stretches, with the same compiled code. There are about 35 page moves a second, and each one holds every worker.
+- **mwcb on ROL** (QEMU `-smp 3`, ns per operation, main thread against worker):
+
+| | Main thread (MWC loaded) | Worker | Without MWC |
+|---|---|---|---|
+| A SWI sent to core 0 (OS_ReadMonotonicTime) | 2,000 | **673,000** → 202,000 after the two ROL fixes below | 2,400 |
+| pthread_mutex lock + unlock | 88–126 | **324–460** | 95 |
+| malloc + free 256 KB (PMP) | 53,000–122,000 | 31,000–58,000 | 54,000 |
+| Touch a fresh 256 KB block | 30,000–99,000 | 38,000–63,000 | 33,000 |
+| OS_SynchroniseCodeAreas, 4 KB | 440,000 (NativeSupport) | **6,000** (in the helper) | 417,000 |
+
+- **ROL's `*MWCInfo` breakdown:**
+  - Before the fixes: a round trip to core 0 took **658 µs**. 439 µs of that was to being served; finding the paged-in task took 220 µs per callback (a read of `/proc/self/maps`). A mapping resync took **4.3 ms**.
+  - After the fixes: **190 µs** (102 µs to being served), and 11 µs to find the task.
+
+## Where workers wait on core 0 when they needn't
+
+### 1. Page moves hold every worker (native)
+- **Where:** `s_unsafe` → `SC_HOLD` + `wait_idle` (mwc.s about lines 4395–4432). `wait_idle` doesn't interrupt the workers, so a running worker sees the hold only at its next 1 ms tick, while core 0 spins.
+- **`pages_safe` (2305) then scans every L2 entry of every threaded task for each move:**
+  - 256 entries per MB of slot, times the pages moved;
+  - plus an `OS_Module` claim and free;
+  - then `bump_gen`, which makes every core do TLBIALL + ICIALLU + BPIALL (`setttb`) even when nothing was patched.
+- **Cost:** for a 200–400 MB task, roughly 0.3–1 ms of hold per move. Moves come in bursts, and the 1 ms tick paces the cycle, which fits Strada's exactly repeating slow timings.
+- **Change (native 0.44):**
+  - **Hold only when a moved page is visible to threads:** a logical address in a threaded task's slot, or in an area those tasks use. A page with logical address −1 (`MW_HNONE`) needs no hold at all.
+  - **Patch by logical address:** the L2 index is the address >> 12, given in Service_PagesUnsafe's block. The cost then grows with the pages moved, not the table size.
+  - **Bump the generation only when an entry was patched;** drop ICIALLU/BPIALL from `setttb` (the A72's I-cache is physically tagged).
+  - **When a hold is really needed,** send an SGI to the workers so they stop in µs, not at the next tick.
+- **ROL follows:** the equivalent is the map generation word + `sync_all` (2.5–4.3 ms each, a full read of both `/proc` maps).
+  - Ask ROL-Testbed to record the changed range(s) in the generation page, and resync only those.
+  - After a forwarded OS_DynamicArea 22, map exactly its pages.
+
+### 2. Calls to core 0 wait for the task's Wimp turn even when they don't need it (native and ROL)
+- **Where:** `serve_body` (about 2876) serves only threads of the task paged in now (`cur_id`). On top of that comes a serving budget (40% of each 10 ms; `defer` waits for the next centisecond).
+- **Why it's too strict:** every SWI must run on core 0 (RISC OS isn't multicore-safe), but only some need the task's turn:
+  - those whose registers point into application space (&8000 up to the top of the slot);
+  - those that depend on the current task: Wimp_*, Toolbox_*, OS_GetEnv, OS_ChangeEnvironment, OS_Exit, OS_ReadDefaultHandler, and handler- and callback-setting SWIs whose addresses are in application space.
+- **What workers actually call:** UnixLib keeps its heap, mmap blocks and thread stacks in dynamic areas, so most calls point outside application space. That covers OS_DynamicArea 21/22 (the commonest by far), OS_File/OS_GBPB/OS_Args with heap buffers, and OS_ReadVarVal.
+- **Change (native 0.44, interface level 13):**
+  - Serve a forwarded SWI in **any** task's turn when no register r0–r9 lies inside the calling task's application space and the SWI isn't on a short "needs the task" list. Otherwise wait for the task's turn, as now.
+  - A number that merely looks like an address only means a wait, never a wrong answer.
+  - These calls skip the budget. Record "served at once" against "waited for the turn" in the SWI table.
+- **ROL follows** with the same rule in `serve_callback`.
+
+### 3. UnixLib holds its global lock across calls to core 0 (native and ROL)
+- **Where:** once MWC is on, every pthread mutex, condvar and rwlock operation, and every malloc miss, goes through one program-wide lock (`bkl`). That is the 56 → 213 ns on native, and 88 → 460 ns on ROL.
+- **Some callers hold that lock while a SWI is sent to core 0:**
+  - mmap, munmap and mprotect (`pmp_list` → OS_DynamicArea 21/22);
+  - `write`, `read` and stdio;
+  - heap growth;
+  - `tzset`.
+
+  Every other thread then waits a whole round trip.
+- **Change (UnixLib):**
+  - give pthread mutexes a futex fast path (0/1/2), with the bkl only for bookkeeping;
+  - drop the bkl around SWIs (reserve under the lock, call, then publish);
+  - skip zeroing for malloc's own big blocks, and zero outside the lock;
+  - `realloc`/`calloc`/aligned allocation through the per-thread cache;
+  - bookkeeping-only `PROT_NONE` (no OS_DynamicArea 22) for JSC's commit/decommit;
+  - cache `tzset`.
+- **Measure first:** `UnixLib$LockStats` and `__pmp_stats`.
+
+### 4. Smaller items
+- **Native tick:** the 1 ms tick saves all 32 D registers every time, and requeues even when nothing else is waiting.
+- **ROL:**
+  - `need()` scans RISC OS's whole fd directory with a stat per fd: cache inode → fd.
+  - `self()` scans 255 threads per helper SWI: index it.
+  - The scratch buffer in `sync_all` is mmap'd/munmap'd every time, causing TLB shootdowns under QEMU.
+
+## Done on ROL already (build after ecb46e9)
+- **`cur_task` uses the Wimp handle when exactly one helper has it,** and reads /proc only otherwise: 220 → 11 µs.
+- **`MWC_Core0Wait` waits on the caller's word and MWC's "a call waits" word together** (`futex_waitv`), and the helper wakes that word. Core 0 sleeping in UnixLib's waits is woken at once, not through SIGUSR2 → IRQ → callback.
+  - **Native equivalent:** already there, because WFI wakes on the doorbell interrupt.
+- **Result:** a worker's call to core 0 went from 658 to 190 µs.
+
+## Order of work
+1. **Native 0.44:** narrower holds (item 1) and serving SWIs in any turn when no Wimp context is needed (item 2).
+2. **UnixLib:** the mutex fast path and no bkl across SWIs (item 3).
+3. **ROL:** follow items 1–2, plus ranged resyncs from ROL-Testbed.
+4. **When the Pi is back:**
+   - install 0.43 for the hold counters;
+   - then 0.44;
+   - then a PMU restart to compare cycles, TLB and I-cache refills in a slow window against a fast one.
