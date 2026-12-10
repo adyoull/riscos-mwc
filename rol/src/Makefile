@@ -2,7 +2,7 @@
 # framework (common/, from riscos-linux modules/common). Needs the
 # riscos-crossdev toolchain: RISCOS_TOOLCHAIN=.../riscos-crossdev-toolchain-...
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
-RISCOS_TOOLCHAIN ?= /opt/rcd/riscos-crossdev-toolchain-1.15-mwc3-x86_64-linux
+RISCOS_TOOLCHAIN ?= /opt/rcd/riscos-crossdev-toolchain-1.15-mwc4-x86_64-linux
 T := $(RISCOS_TOOLCHAIN)/bin/arm-riscos-gnueabihf-
 CC := $(T)gcc
 AS := $(T)as
