@@ -4659,7 +4659,7 @@ cmd_info:
         bl      pnl
         CLRV
         pop     {r7-r11, pc}
-1:      PS      "MWC 0.44: "
+1:      PS      "MWC 0.45: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
