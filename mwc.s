@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      42                @ test build number (worker image)
+        .equ BUILD,      45                @ test build number (worker image)
         .equ VERSION,    45               @ 0.45
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -568,7 +568,6 @@ syn_kill:
         ERR e_inuse, 18, "MWC is in use: a task that has used it is still running (quit it first)"
         ERR e_ended, 23, "MWC: that thread has ended"
         ERR e_self, 24, "MWC: a thread can't suspend itself"
-        ERR e_rctx, 26, "MWC: bad context block for ResumeContext"
         ERR e_fwdw, 25, "MWC: the forward word must be in the RMA (a word the OS can write in any task)"
 
 str_smp:     .asciz "SMP"
@@ -1773,6 +1772,16 @@ wait_idle:
         ldr     r3, [r3, #SC_CUR]
         cmp     r3, #0
         beq     3f
+        ldr     r3, [r11, #MW_WB]         @ (0.45) a core that stopped (an
+        cmp     r3, #0                    @ exception in MWC) never goes idle:
+        addne   r3, r3, #WH_D2            @ don't wait for it
+        ldrne   r3, [r3, r1, lsl #2]
+        cmpne   r3, #0
+        ldrne   r3, [r3, #D2_FAULT]
+        cmpne   r3, #0
+        bne     3f
+        add     r3, r10, r1, lsl #2
+        ldr     r3, [r3, #SC_CUR]
         cmp     r4, #0
         beq     5f
         ldr     r3, [r3, #T_TASK]
@@ -1873,10 +1882,18 @@ free_task:
         moveq   r0, #0
         streq   r0, [r11, #MW_SERVING]
         streq   r0, [r11, #MW_INSRV]
-1:      mov     r1, #0
-        bl      kill_some
+1:      mov     r1, #0                    @ (0.45) its faults end its threads
+        str     r1, [r4, #TK_FENTRY]      @ from now on: none handed over
+        dmb                               @ while it goes
+        mov     r0, r4                    @ (0.45) this task's threads only (r0
+        bl      kill_some                 @ was 0 here, or another task: every
+                                          @ thread of every task was killed)
         mov     r0, r4
         bl      wait_idle
+        cmp     r0, #0                    @ (0.45) a core still runs one of its
+        bne     8f                        @ threads after 125 ms: keep its TCBs
+                                          @ and table (a leak, not a core running
+                                          @ freed memory)
         ldr     r0, [r11, #MW_SERVING]
         cmp     r0, #0
         beq     1f
@@ -2756,40 +2773,36 @@ isfree: push    {r0-r3, lr}
         beq     5f
         cmp     r0, #0x51                 @ OS_ReadMemMapInfo: none
         beq     5f
-        mov     r2, #2
-        cmp     r0, #0x0B                 @ OS_BPut r0-r1
-        beq     5f
+        mov     r2, #2                    @ (0.45: no file SWIs: on a pipe, a
+                                          @ device or a network filing system
+                                          @ they can wait, or UpCall 6, in the
+                                          @ wrong task's turn)
         cmp     r0, #0x07                 @ OS_Word 14 (read the clock) r0-r1
         bne     0f
         cmp     r1, #14
         beq     5f
         b       8f
 0:
-        cmp     r0, #0x2A                 @ OS_ChangeDynamicArea r0-r1, not
-        bne     1f                        @ of application space (area -1)
-        cmn     r1, #1
-        beq     8f
+        cmp     r0, #0x2A                 @ OS_ChangeDynamicArea r0-r1, only
+        bne     1f                        @ of a program's own areas (0.45:
+        cmp     r1, #256                  @ not application space, the free
+        blo     8f                        @ pool or the OS's: they change the
+        cmp     r1, #0                    @ paged-in task's memory)
+        blt     8f
         b       5f
 1:      mov     r2, #3
-        cmp     r0, #0x09                 @ OS_Args r0-r2
-        cmpne   r0, #0x0A                 @ OS_BGet r1 (and r0-r2 to be safe)
-        cmpne   r0, #0x0D                 @ OS_Find r0-r2
-        cmpne   r0, #0x58                 @ OS_ReadSysInfo r0-r2
+        cmp     r0, #0x58                 @ OS_ReadSysInfo r0-r2
         beq     5f
         mov     r2, #5
         cmp     r0, #0x23                 @ OS_ReadVarVal r0-r4
         cmpne   r0, #0x24                 @ OS_SetVarVal r0-r4
         beq     5f
-        mov     r2, #7
-        cmp     r0, #0x08                 @ OS_File r0-r6
-        cmpne   r0, #0x0C                 @ OS_GBPB r0-r6
-        beq     5f
-        cmp     r0, #0x66                 @ OS_DynamicArea: 21/22 r0-r3,
-        bne     2f                        @ others r0-r8
-        mov     r2, #9
+        cmp     r0, #0x66                 @ OS_DynamicArea: 21/22 r0-r3
+        bne     2f                        @ (0.45: only those)
         cmp     r1, #21
         cmpne   r1, #22
-        moveq   r2, #4
+        bne     8f
+        mov     r2, #4
         b       5f
 2:      mov     r2, #6
         cmp     r0, #0x29                 @ OS_FSControl 37 r0-r5
@@ -3239,7 +3252,20 @@ serve_body:
         cmp     r0, r1                    @ callback, by when the thread
         cmpne   r0, #0x40                 @ could have used the new memory)
         cmpne   r0, #0x2A
-        bne     21f
+        beq     22f
+        cmp     r0, #0x66                 @ (0.45) OS_DynamicArea (PMP pages
+        bne     21f                       @ mapped or unmapped): no worker may
+        dsb     ish                       @ keep a stale translation (the OS's
+        mov     r0, #0                    @ own maintenance may be core 0's only)
+        mcr     p15, 0, r0, c8, c3, 0     @ TLBIALLIS
+        dsb     ish
+        isb
+        b       21f
+22:     dsb     ish                       @ (0.45, as for 0x66)
+        mov     r0, #0
+        mcr     p15, 0, r0, c8, c3, 0     @ TLBIALLIS
+        dsb     ish
+        isb
         ldr     r6, [r11, #MW_CAPTURES]
         bl      refresh_if_changed
         ldr     r0, [r11, #MW_CAPTURES]
@@ -3544,6 +3570,7 @@ mod_swi:
         cmpne   r10, #6
         cmpne   r10, #14
         cmpne   r10, #16
+        cmpne   r10, #25                  @ (0.45) CurrentCore: r1 too
         beq     3f
         msr     cpsr_f, r12
         pop     {r1-r3, r11, pc}
@@ -6084,15 +6111,30 @@ pop:    push    {r4-r9, lr}
 
 @ ---- Shared scheduler routines (r10 = SC; core 0 calls them too)
 sc_lock:
-        ldrex   r2, [r10]
+        push    {r4, r5}                  @ (0.45) the word says who holds it:
+        mrc     p15, 0, r4, c0, c0, 5     @ core + 1 (MPIDR), so a stuck lock
+        and     r4, r4, #3                @ names its holder (watchdog record)
+        add     r4, r4, #1
+        mov     r5, #0x10000
+1:      ldrex   r2, [r10]
         cmp     r2, #0
-        bne     sc_lock
-        mov     r2, #1
-        strex   r3, r2, [r10]
+        bne     3f
+        strex   r3, r4, [r10]
         cmp     r3, #0
-        bne     sc_lock
+        bne     1b
         dmb
+        pop     {r4, r5}
         bx      lr
+3:      subs    r5, r5, #1                @ (0.45) a worker spinning here a
+        bne     1b                        @ long time looks at the watchdog,
+        mov     r5, #0x10000              @ so a lock held for ever (a core
+        cmp     r4, #1                    @ stopped holding it) still draws
+        beq     1b                        @ the record (not from core 0)
+        push    {r12, lr}
+        mrc     p15, 0, r12, c13, c0, 4
+        bl      wd_check
+        pop     {r12, lr}
+        b       1b
 sc_unlock:
         dmb
         mov     r2, #0
@@ -6391,7 +6433,8 @@ wk_vtab:
 
 @ SVC from a thread. MWC's ThreadExit, FutexWait, FutexWake and Yield are
 @ done here; any other SWI goes to core 0 (the thread waits off the core).
-v_svc:  push    {r0-r12, lr}
+v_svc:  cpsid   a                         @ (0.45) no SError in MWC's code
+        push    {r0-r12, lr}
         mrc     p15, 0, r12, c13, c0, 4
         ldr     r10, [r12, #D2_SCHED]
         mrs     r9, spsr
@@ -6687,6 +6730,13 @@ e_c0only:
         .word   ERRBASE + 22
         .asciz  "MWC: this SWI is only for core 0"
         .balign 4
+wd_zero:                                  @ (0.45) stands in for the IRQ stack
+        .space  96                        @ when there's no MW_IRQTOP
+wd_zero_top:
+e_rctx:                                   @ (0.45: in the worker image, which
+        .word   ERRBASE + 26              @ is copied: not by the header's)
+        .asciz  "MWC: bad context block for ResumeContext"
+        .balign 4
 
 svc_thumb:
         mov     r0, #6
@@ -6831,7 +6881,18 @@ fr_ld:  ldrt    r5, [r6], #4
         movt    r1, #0xFE0F
         and     r0, r0, r1
         orr     r0, r0, #0x10
+        tst     r0, #0x20                 @ ARM: no IT bits, pc word-aligned
+        biceq   r0, r0, #0x06000000
+        biceq   r0, r0, #0xFC00
+        ldreq   r1, [sp, #76]
+        biceq   r1, r1, #3
+        streq   r1, [sp, #76]
         str     r0, [sp, #80]
+        ldr     r0, [sp, #84]             @ FPSCR: no Len/Stride, no traps
+        movw    r1, #0x009F
+        movt    r1, #0xFFC0
+        and     r0, r0, r1
+        str     r0, [sp, #84]
         mov     r0, #0
         mcr     p15, 0, r0, c14, c2, 1    @ timer off
         bl      acct
@@ -6853,6 +6914,7 @@ fr_ld:  ldrt    r5, [r6], #4
         subs    r7, r7, #1
         bne     3b
         add     sp, sp, #(FB_SIZE + 56)   @ the copy and the SWI's frame
+        clrex
         ldr     r10, [r12, #D2_SCHED]
         b       requeue
 fr_bad: add     sp, sp, #FB_SIZE
@@ -6998,6 +7060,9 @@ tfault: mrc     p15, 0, r12, c13, c0, 4
         ldr     r0, [r3, #T_FKIND]
         cmp     r0, #6                    @ (not a SWI from Thumb)
         beq     fd_bad
+        ldr     r0, [r3, #T_FLAGS]        @ (nor a thread being killed)
+        tst     r0, #1
+        bne     fd_bad
         ldr     r4, [r3, #T_CTX+52]       @ the thread's sp
         sub     r4, r4, #FB_SIZE
         bic     r4, r4, #7
@@ -7023,12 +7088,14 @@ tfault: mrc     p15, 0, r12, c13, c0, 4
         bicne   r8, r8, #1
         str     r8, [r1, #60]
         str     r0, [r1, #64]
-        mov     r0, #0
-        str     r0, [r3, #T_RTRY]
+        ldr     r0, [r3, #T_FAR]          @ (0.45) known real now: a fault at
+        str     r0, [r3, #T_RTRY]         @ it again goes straight to the
+        mov     r0, #0                    @ thread (no refresh round trip)
         mcr     p15, 0, r0, c14, c2, 1    @ timer off
         ldr     r0, [r12, #D2_FDELIV]
         add     r0, r0, #1
         str     r0, [r12, #D2_FDELIV]
+        clrex
         ldr     r10, [r12, #D2_SCHED]
         b       requeue
 
@@ -7094,7 +7161,8 @@ ff_done:
         bl      sc_reap
         b       rel_idle
 
-v_und:  push    {r0-r3}
+v_und:  cpsid   a                         @ (0.45, as v_svc)
+        push    {r0-r3}
         mrs     r0, spsr
         and     r1, r0, #0x1f
         cmp     r1, #0x10
@@ -7237,8 +7305,12 @@ fault:  mrc     p15, 0, r12, c13, c0, 4
         mrc     p15, 0, r1, c6, c0, 2
         str     r1, [r12, #D2_IFAR]
         dsb
-        str     r0, [r12, #D2_FAULT]
-        dsb
+        str     r0, [r12, #D2_FAULT]      @ (0.45: the scheduler lock is kept
+        dsb                               @ if held: its lists may be half
+                                          @ changed. The lock word names this
+                                          @ core, and the other workers draw
+                                          @ the watchdog record while they
+                                          @ wait for it)
         sev
 2:      wfe
         b       2b
@@ -7511,6 +7583,8 @@ wd_draw1:
         adrl    r0, wds_irqf
         bl      wd_put
         ldr     r4, [r11, #MW_IRQTOP]
+        cmp     r4, #0                    @ (0.45) none (OS_CallEvery failed)
+        adrleq  r4, wd_zero_top
         ldr     r0, [r4, #-4]
         bl      wd_hex
         mov     r0, #'/'
@@ -7570,6 +7644,8 @@ wd_draw1:
         @ the top: lr and spsr of the interrupted code, and what IRQ handlers
         @ have pushed
         ldr     r4, [r11, #MW_IRQTOP]
+        cmp     r4, #0                    @ (0.45) none: zeros
+        adrleq  r4, wd_zero_top
         mov     r6, #2
 88:     mov     r9, r8
         adrl    r0, wds_irqs
