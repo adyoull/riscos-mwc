@@ -338,6 +338,66 @@ note_wait (uint32_t swi, uint32_t why)
 }
 
 static int needs_no_task_ (struct mthread *t, uint32_t *why);
+
+/* (0.46) A file handle on a local disc filing system: a read or write on
+   it can't wait for another task, a pipe's other end or the network, so it
+   may be served in any task's turn. Core 0 asks FileSwitch each time
+   (OS_Args 254: the handle's filing system, so a handle closed and reused
+   for a pipe is seen), and keeps which filing systems are local discs by
+   number (their names, from OS_FSControl 33, don't change). */
+static uint8_t fs_local[256];		/* 0 not asked, 1 local disc, 2 not */
+static uint32_t lh_last[5];		/* last check: handle, error?, status, info, answer */
+
+static int
+local_disc_handle (uint32_t handle)
+{
+  /* one string, not an array of pointers: the module's data isn't
+     relocated, only its GOT */
+  static const char names[] =
+    "SDFS\0ADFS\0SCSI\0SCSIFS\0RAM\0RAMFS\0IXFS\0HostFS\0"
+    "FAT32\0Fat32FS\0FAT32FS\0DOSFS\0";
+  lh_last[0] = handle;
+  lh_last[4] = 0;
+  if (handle == 0 || handle > 255)
+    return 0;
+  regs r;
+  r.r[0] = 254;
+  r.r[1] = handle;
+  oserror *e = swix_regs (0x09 /* OS_Args */, &r);
+  lh_last[1] = e ? e->errnum : 0;
+  lh_last[2] = r.r[0];
+  lh_last[3] = r.r[2];
+  if (e)
+    return 0;				/* not open */
+  if (r.r[0] & (1u << 11))		/* stream unallocated */
+    return 0;
+  unsigned fs = r.r[2] & 0xFF;
+  if (fs == 0)
+    return 0;
+  if (fs_local[fs] == 0)
+    {
+      char name[32];
+      regs q;
+      q.r[0] = 33;
+      q.r[1] = fs;
+      q.r[2] = (uint32_t) name;
+      q.r[3] = sizeof name;
+      name[0] = 0;
+      fs_local[fs] = 2;
+      if (!swix_regs (0x29 /* OS_FSControl */, &q))
+	for (const char *n = names; *n; n += strlen (n) + 1)
+	  {
+	    const char *a = name, *b = n;
+	    while (*a && *a == *b)
+	      a++, b++;
+	    if (*a == 0 && *b == 0)
+	      fs_local[fs] = 1;
+	  }
+      trace ("filing system local?", fs, fs_local[fs]);
+    }
+  lh_last[4] = fs_local[fs];
+  return fs_local[fs] == 1;
+}
 static int
 needs_no_task (struct mthread *t)
 {
@@ -356,21 +416,53 @@ needs_no_task_ (struct mthread *t, uint32_t *why)
   switch (swi)
     {
     case 0x42: case 0x51: n = 0; break;	/* ReadMonotonicTime, ReadMemMapInfo */
-    case 0x0B: n = 2; break;		/* BPut */
+    case 0x6D:				/* (0.46) OS_PlatformFeatures 0 */
+      if (r0 != 0)
+	return 0;
+      n = 1;
+      break;
+    case 0x0A: case 0x0B:		/* (0.46) BGet, BPut: on a local disc */
+      if (!local_disc_handle (t->fwd_r[1]))
+	{
+	  *why = 98;
+	  return 0;
+	}
+      n = 2;
+      break;
     case 0x07:				/* OS_Word 14 (read the clock) */
       if (r0 != 14)
 	return 0;
       n = 2;
       break;
-    case 0x2A:				/* ChangeDynamicArea, not of app space */
-      if (r0 == 0xFFFFFFFFu)
+    case 0x2A:				/* ChangeDynamicArea: (0.46, as native
+					   0.44a) only a program's own areas */
+      if (r0 < 256 || r0 >= 0x80000000u)
 	return 0;
       n = 2;
       break;
-    case 0x09: case 0x0A: case 0x0D: case 0x58: n = 3; break;
+    case 0x09:				/* (0.46) OS_Args 0-3, 5, 6 on a local disc */
+      if (r0 > 6 || r0 == 4 || !local_disc_handle (t->fwd_r[1]))
+	{
+	  *why = 98;
+	  return 0;
+	}
+      n = 2;				/* (r2 is a value, not an address) */
+      break;
+    case 0x58: n = 3; break;		/* ReadSysInfo */
     case 0x23: case 0x24: n = 5; break;	/* Read/SetVarVal */
-    case 0x08: case 0x0C: n = 7; break;	/* File, GBPB */
-    case 0x66: n = (r0 == 21 || r0 == 22) ? 4 : 9; break;	/* DynamicArea */
+    case 0x0C:				/* (0.46) OS_GBPB 1-4 on a local disc */
+      if (r0 < 1 || r0 > 4 || !local_disc_handle (t->fwd_r[1]))
+	{
+	  *why = 98;
+	  return 0;
+	}
+      n = 5;
+      break;
+    case 0x66:				/* DynamicArea: (0.46) only 21/22 */
+      if (r0 != 21 && r0 != 22)
+	return 0;
+      n = 4;
+      break;
     case 0x29:				/* FSControl 37 */
       if (r0 != 37)
 	return 0;
@@ -1028,7 +1120,7 @@ mod_command (int index, const char *tail, int argc)
   (void) index;
   (void) tail;
   (void) argc;
-  write0 ("MWC 0.45 (RISC OS on Linux): ");
+  write0 ("MWC 0.46 (RISC OS on Linux): ");
   write_dec (sh->workers);
   write0 (" worker cores (Linux threads in a helper process per task), counter ");
   write_dec (sh->freq);

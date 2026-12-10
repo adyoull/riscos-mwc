@@ -9,7 +9,7 @@
 #include "mwtypes.h"
 #include "cmodule.h"
 
-#define MWC_VERSION	45		/* aligned with native MWC (0.45) */
+#define MWC_VERSION	46		/* aligned with native MWC (0.46) */
 #define MWC_LEVEL	14
 #define MWC_CHUNK	0x5E700u
 

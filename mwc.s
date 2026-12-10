@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      47                @ test build number (worker image)
-        .equ VERSION,    45               @ 0.45
+        .equ BUILD,      48                @ test build number (worker image)
+        .equ VERSION,    46               @ 0.46
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
@@ -205,7 +205,10 @@
         .equ MW_LKFAR,   3036
         .equ MW_LKSPSR,  3040
         .equ MW_ANYT,    3012             @ (0.44) forwarded SWIs served in another task's turn
-        .equ MW_SIZE,    3072             @ (an ARM immediate)
+        .equ MW_FHOK,    3072             @ (0.46) 256 bits: file handles on a local disc, checked this serve
+        .equ MW_FHREQ,   3104             @ (0.46) 256 bits: handles a forwarded file SWI asked about
+        .equ MW_FSOK,    3136             @ (0.46) 256 bytes: filing system n a local disc? 0 not asked, 1 yes, 2 no
+        .equ MW_SIZE,    3584             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -468,7 +471,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.45 (10 Dec 2026)"
+        .asciz  "MWC\t\t0.46 (10 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -2776,6 +2779,54 @@ isfree: push    {r0-r3, lr}
         mov     r2, #0                    @ r2 = how many registers it takes
         cmp     r0, #0x42                 @ OS_ReadMonotonicTime: none
         beq     5f
+        cmp     r0, #0x6D                 @ (0.46) OS_PlatformFeatures 0: r0
+        bne     0f
+        cmp     r1, #0
+        bne     8f
+        mov     r2, #1
+        b       5f
+0:      cmp     r0, #0x0A                 @ (0.46) file SWIs on a handle that
+        cmpne   r0, #0x0B                 @ serve_body found on a local disc
+        cmpne   r0, #0x09                 @ this time (fh_check): OS_BGet,
+        cmpne   r0, #0x0C                 @ OS_BPut r0-r1; OS_Args 0-3, 5, 6
+        bne     0f                        @ r0-r1 (r2 is a value); OS_GBPB 1-4
+        mov     r2, #2                    @ r0-r4
+        cmp     r0, #0x09
+        bne     01f
+        cmp     r1, #6
+        bhi     8f
+        cmp     r1, #4
+        beq     8f
+        b       02f
+01:     cmp     r0, #0x0C
+        bne     02f
+        sub     r3, r1, #1
+        cmp     r3, #3
+        bhi     8f
+        mov     r2, #5
+02:     ldr     r3, [r11, #MW_NOBLK]      @ not inside a GPU wait (another
+        cmp     r3, #0                    @ SWI under way on core 0)
+        bne     8f
+        ldr     r3, [r4, #T_CTX+4]        @ the handle
+        cmp     r3, #255
+        bhi     8f
+        cmp     r3, #0
+        beq     8f
+        push    {r2}
+        and     r2, r3, #31
+        mov     r1, #1
+        lsl     r1, r1, r2                @ its bit
+        lsr     r3, r3, #5
+        add     r3, r11, r3, lsl #2
+        ldr     r2, [r3, #MW_FHOK]
+        tst     r2, r1
+        ldreq   r2, [r3, #MW_FHREQ]       @ not checked: ask for it next time
+        orreq   r2, r2, r1
+        streq   r2, [r3, #MW_FHREQ]
+        pop     {r2}
+        beq     8f
+        b       5f
+0:
         cmp     r0, #0x51                 @ OS_ReadMemMapInfo: none
         beq     5f
         mov     r2, #2                    @ (0.45: no file SWIs: on a pipe, a
@@ -3026,9 +3077,124 @@ serve:  push    {r0, lr}
         blne    addcb
 9:      pop     {r0, pc}
 
+@ (0.46) Which file handles that forwarded SWIs asked about are on a local
+@ disc filing system now: MW_FHOK for this serve (isfree serves OS_GBPB,
+@ OS_BGet/BPut and OS_Args on them in any task's turn). FileSwitch says
+@ each time (OS_Args 254), so a handle closed and reused for a pipe, a
+@ device or a network file is seen; a handle not open any more is
+@ forgotten. Filing systems by name (OS_FSControl 33), kept in MW_FSOK.
+fh_check:
+        push    {r4-r9, lr}
+        bl      fh_forget
+        mov     r4, #1                    @ handle
+1:      cmp     r4, #256
+        bhs     9f
+        lsr     r5, r4, #5
+        add     r5, r11, r5, lsl #2
+        ldr     r6, [r5, #MW_FHREQ]
+        and     r0, r4, #31
+        mov     r7, #1
+        lsl     r7, r7, r0
+        tst     r6, r7
+        beq     8f
+        mov     r0, #254
+        mov     r1, r4
+        swi     0x20009                   @ XOS_Args 254: the stream's info
+        bvs     6f
+        tst     r0, #0x800                @ unallocated
+        bne     6f
+        and     r8, r2, #0xFF             @ its filing system
+        cmp     r8, #0
+        beq     6f
+        add     r9, r11, r8
+        add     r9, r9, #MW_FSOK
+        ldrb    r0, [r9]
+        cmp     r0, #0
+        bne     3f
+        mov     r0, r8
+        bl      fs_local                  @ -> r0 1 or 2
+        strb    r0, [r9]
+3:      cmp     r0, #1
+        bne     8f
+        ldr     r0, [r5, #MW_FHOK]        @ a local disc: served in any turn
+        orr     r0, r0, r7
+        str     r0, [r5, #MW_FHOK]
+        b       8f
+6:      bic     r6, r6, r7                @ not open: forget it
+        str     r6, [r5, #MW_FHREQ]
+8:      add     r4, r4, #1
+        b       1b
+9:      pop     {r4-r9, pc}
+
+@ (0.46) No handle known to be on a local disc (an OS_Find was served).
+fh_forget:
+        push    {r0-r1, lr}
+        add     r0, r11, #MW_FHOK
+        mov     r1, #0
+        str     r1, [r0], #4
+        str     r1, [r0], #4
+        str     r1, [r0], #4
+        str     r1, [r0], #4
+        str     r1, [r0], #4
+        str     r1, [r0], #4
+        str     r1, [r0], #4
+        str     r1, [r0]
+        pop     {r0-r1, pc}
+
+@ (0.46) Filing system r0 a local disc? -> r0 1 yes, 2 no. By name.
+fs_local:
+        push    {r1-r6, lr}
+        sub     sp, sp, #32
+        mov     r1, r0
+        mov     r0, #33
+        mov     r2, sp
+        mov     r3, #32
+        mov     r4, #0
+        strb    r4, [sp]
+        swi     0x20029                   @ XOS_FSControl 33: number to name
+        movvs   r0, #2
+        bvs     9f
+        adr     r4, fs_names
+1:      ldrb    r0, [r4]
+        cmp     r0, #0
+        moveq   r0, #2                    @ end of the list: no
+        beq     9f
+        mov     r5, sp
+        mov     r6, r4
+2:      ldrb    r0, [r5], #1
+        ldrb    r1, [r6], #1
+        cmp     r0, r1
+        bne     3f
+        cmp     r0, #0
+        bne     2b
+        mov     r0, #1                    @ the same: yes
+        b       9f
+3:      ldrb    r0, [r4], #1              @ the next name
+        cmp     r0, #0
+        bne     3b
+        b       1b
+9:      add     sp, sp, #32
+        pop     {r1-r6, pc}
+fs_names:
+        .asciz  "SDFS"
+        .asciz  "ADFS"
+        .asciz  "SCSI"
+        .asciz  "SCSIFS"
+        .asciz  "RAM"
+        .asciz  "RAMFS"
+        .asciz  "IXFS"
+        .asciz  "HostFS"
+        .asciz  "FAT32"
+        .asciz  "Fat32FS"
+        .asciz  "FAT32FS"
+        .asciz  "DOSFS"
+        .byte   0
+        .balign 4
+
 @ Run the SWIs of every thread of the task paged in now, one at a time.
 serve_body:
         push    {r4-r10, lr}
+        bl      fh_check                  @ (0.46)
         bl      v3d_check                 @ (0.31)
         ldr     r5, [r11, #MW_SRVGEN]     @ (0.21)
         add     r5, r5, #1
@@ -3250,6 +3416,10 @@ serve_body:
         ldrhi   r1, [r4, #T_SWI]
         strhi   r1, [r11, #MW_SRVMAXN]
         bl      swirec                    @ (0.40) r0 = core-0 µs
+        ldr     r0, [r4, #T_SWI]          @ (0.46) OS_Find (opens or closes
+        bic     r0, r0, #0x20000          @ handles): the handles checked
+        cmp     r0, #0x0D                 @ this time aren't known now
+        bleq    fh_forget
         ldr     r0, [r4, #T_SWI]          @ (0.15) a SWI that can change the slot?
         bic     r0, r0, #0x20000          @ Then refresh the task's table now,
         movw    r1, #0x00EC               @ before the thread runs again (it
@@ -4691,7 +4861,7 @@ cmd_info:
         bl      pnl
         CLRV
         pop     {r7-r11, pc}
-1:      PS      "MWC 0.45: "
+1:      PS      "MWC 0.46: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
