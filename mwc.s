@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      45                @ test build number (worker image)
+        .equ BUILD,      47                @ test build number (worker image)
         .equ VERSION,    45               @ 0.45
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -197,6 +197,13 @@
         .equ MW_HLOW,    3000             @ ... of which mapped below 512 MB
         .equ MW_HNONE,   3004             @ ... of which not mapped (logical -1)
         .equ MW_PFAST,   3008             @ (0.44) page moves needing no private-table patch
+        .equ MW_LKT0,    3016             @ (0.45) core 0 waiting for the scheduler lock since (0: not)
+        .equ MW_LKN,     3020             @ (0.45) times core 0 took it from a holder stuck 125 ms
+        .equ MW_LKOWN,   3024             @ (0.45) ... the last holder (core + 1)
+        .equ MW_LKFLT,   3028             @ (0.45) ... its D2_FAULT, F_LR, DFAR, F_SPSR
+        .equ MW_LKLR,    3032
+        .equ MW_LKFAR,   3036
+        .equ MW_LKSPSR,  3040
         .equ MW_ANYT,    3012             @ (0.44) forwarded SWIs served in another task's turn
         .equ MW_SIZE,    3072             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
@@ -1772,16 +1779,14 @@ wait_idle:
         ldr     r3, [r3, #SC_CUR]
         cmp     r3, #0
         beq     3f
-        ldr     r3, [r11, #MW_WB]         @ (0.45) a core that stopped (an
-        cmp     r3, #0                    @ exception in MWC) never goes idle:
-        addne   r3, r3, #WH_D2            @ don't wait for it
-        ldrne   r3, [r3, r1, lsl #2]
-        cmpne   r3, #0
-        ldrne   r3, [r3, #D2_FAULT]
-        cmpne   r3, #0
+        ldr     r0, [r11, #MW_WB]         @ (0.45) a core that stopped (an
+        cmp     r0, #0                    @ exception in MWC) never goes idle:
+        addne   r0, r0, #WH_D2            @ don't wait for it (r3 = SC_CUR,
+        ldrne   r0, [r0, r1, lsl #2]      @ read once)
+        cmpne   r0, #0
+        ldrne   r0, [r0, #D2_FAULT]
+        cmpne   r0, #0
         bne     3f
-        add     r3, r10, r1, lsl #2
-        ldr     r3, [r3, #SC_CUR]
         cmp     r4, #0
         beq     5f
         ldr     r3, [r3, #T_TASK]
@@ -4997,6 +5002,29 @@ cmd_info:
         ldr     r0, [r11, #MW_ANYT]
         bl      pdec
         bl      pnl
+        ldr     r0, [r11, #MW_LKN]        @ (0.45)
+        cmp     r0, #0
+        beq     1f
+        PS      "  SCHEDULER LOCK TAKEN FROM A STUCK HOLDER "
+        bl      pdec
+        PS      " times; last held by core+1 "
+        ldr     r0, [r11, #MW_LKOWN]
+        bl      pdec
+        PS      ", its exception "
+        ldr     r0, [r11, #MW_LKFLT]
+        bl      pdec
+        PS      " at &"
+        ldr     r0, [r11, #MW_LKLR]
+        bl      phex
+        PS      " (spsr &"
+        ldr     r0, [r11, #MW_LKSPSR]
+        bl      phex
+        PS      ", DFAR &"
+        ldr     r0, [r11, #MW_LKFAR]
+        bl      phex
+        PS      ")"
+        bl      pnl
+1:
         PS      "  pages moved: unsafe "
         ldr     r0, [r11, #MW_UNSAFE]
         bl      pdec
@@ -5825,7 +5853,7 @@ wk_common:
 
 @ Look for a thread. SVC mode, IRQs off.
 sched_idle:
-        cpsid   i, #0x13
+        cpsid   if, #0x13                 @ (0.45: FIQ too)
         mrc     p15, 0, r12, c13, c0, 4
         ldr     sp, [r12, #D2_STK_SVC]
         mov     r0, #0
@@ -6123,17 +6151,68 @@ sc_lock:
         cmp     r3, #0
         bne     1b
         dmb
+        cmp     r4, #1                    @ (0.45) core 0: not waiting now
+        moveq   r3, #0
+        streq   r3, [r11, #MW_LKT0]
         pop     {r4, r5}
         bx      lr
 3:      subs    r5, r5, #1                @ (0.45) a worker spinning here a
         bne     1b                        @ long time looks at the watchdog,
         mov     r5, #0x10000              @ so a lock held for ever (a core
         cmp     r4, #1                    @ stopped holding it) still draws
-        beq     1b                        @ the record (not from core 0)
+        beq     sc_lock0                  @ the record (core 0: sc_lock0)
         push    {r12, lr}
         mrc     p15, 0, r12, c13, c0, 4
         bl      wd_check
         pop     {r12, lr}
+        b       1b
+
+@ (0.45) Core 0 (r11 = MW, IRQs off) has waited for the lock a long time.
+@ After 125 ms its holder is taken to be stuck (a worker stopped in MWC's
+@ code holding it): what that core recorded is kept for *MWCInfo, and core
+@ 0 takes the lock (its lists may be half changed, but the machine goes on
+@ and can say why, instead of a lock with the clock stopped).
+sc_lock0:
+        push    {r0-r3}
+        mrrc    p15, 1, r0, r1, c14
+        ldr     r2, [r11, #MW_LKT0]
+        cmp     r2, #0
+        streq   r0, [r11, #MW_LKT0]
+        beq     8f
+        sub     r0, r0, r2
+        ldr     r1, [r11, #MW_FREQ]
+        cmp     r0, r1, lsr #3
+        blo     8f
+        ldr     r0, [r10]                 @ the holder
+        str     r0, [r11, #MW_LKOWN]
+        ldr     r1, [r11, #MW_LKN]
+        add     r1, r1, #1
+        str     r1, [r11, #MW_LKN]
+        sub     r0, r0, #1                @ its core's record
+        cmp     r0, #1
+        blo     6f
+        cmp     r0, #3
+        bhi     6f
+        ldr     r1, [r11, #MW_WB]
+        add     r1, r1, #WH_D2
+        ldr     r1, [r1, r0, lsl #2]
+        ldr     r0, [r1, #D2_FAULT]
+        str     r0, [r11, #MW_LKFLT]
+        ldr     r0, [r1, #D2_F_LR]
+        str     r0, [r11, #MW_LKLR]
+        ldr     r0, [r1, #D2_DFAR]
+        str     r0, [r11, #MW_LKFAR]
+        ldr     r0, [r1, #D2_F_SPSR]
+        str     r0, [r11, #MW_LKSPSR]
+6:      mov     r0, #0
+        str     r0, [r11, #MW_LKT0]
+        mov     r0, #1                    @ taken: core 0 holds it
+        str     r0, [r10]
+        dmb
+        pop     {r0-r3}
+        pop     {r4, r5}
+        bx      lr
+8:      pop     {r0-r3}
         b       1b
 sc_unlock:
         dmb
@@ -6433,7 +6512,7 @@ wk_vtab:
 
 @ SVC from a thread. MWC's ThreadExit, FutexWait, FutexWake and Yield are
 @ done here; any other SWI goes to core 0 (the thread waits off the core).
-v_svc:  cpsid   a                         @ (0.45) no SError in MWC's code
+v_svc:  cpsid   af                        @ (0.45) no SError or FIQ in MWC's code
         push    {r0-r12, lr}
         mrc     p15, 0, r12, c13, c0, 4
         ldr     r10, [r12, #D2_SCHED]
@@ -7088,9 +7167,11 @@ tfault: mrc     p15, 0, r12, c13, c0, 4
         bicne   r8, r8, #1
         str     r8, [r1, #60]
         str     r0, [r1, #64]
-        ldr     r0, [r3, #T_FAR]          @ (0.45) known real now: a fault at
-        str     r0, [r3, #T_RTRY]         @ it again goes straight to the
-        mov     r0, #0                    @ thread (no refresh round trip)
+        ldr     r0, [r3, #T_FKIND]        @ (0.45) an abort: known real now:
+        cmp     r0, #3                    @ a fault at it again goes straight
+        ldrhs   r0, [r3, #T_FAR]          @ to the thread (no refresh round
+        strhs   r0, [r3, #T_RTRY]         @ trip)
+        mov     r0, #0
         mcr     p15, 0, r0, c14, c2, 1    @ timer off
         ldr     r0, [r12, #D2_FDELIV]
         add     r0, r0, #1
@@ -7161,7 +7242,7 @@ ff_done:
         bl      sc_reap
         b       rel_idle
 
-v_und:  cpsid   a                         @ (0.45, as v_svc)
+v_und:  cpsid   af                        @ (0.45, as v_svc)
         push    {r0-r3}
         mrs     r0, spsr
         and     r1, r0, #0x1f
@@ -7179,7 +7260,8 @@ v_und:  cpsid   a                         @ (0.45, as v_svc)
 1:      pop     {r0-r3}
         mov     r0, #2
         b       fault
-v_pabt: push    {r0-r3}
+v_pabt: cpsid   f                         @ (0.45)
+        push    {r0-r3}
         mrs     r0, spsr
         and     r1, r0, #0x1f
         cmp     r1, #0x10
@@ -7194,7 +7276,8 @@ v_pabt: push    {r0-r3}
 1:      pop     {r0-r3}
         mov     r0, #4
         b       fault
-v_dabt: push    {r0-r3}
+v_dabt: cpsid   f                         @ (0.45)
+        push    {r0-r3}
         mrs     r0, spsr
         and     r1, r0, #0x1f
         cmp     r1, #0x13
@@ -7238,7 +7321,8 @@ v_dabt: push    {r0-r3}
         b       fault
 
 @ IRQ (only taken in user mode): the timer preempts.
-v_irq:  sub     lr, lr, #4
+v_irq:  cpsid   f                         @ (0.45)
+        sub     lr, lr, #4
         push    {r0-r12, lr}
         mrc     p15, 0, r12, c13, c0, 4
         ldr     r9, [r12, #D2_HALSB]
@@ -7281,7 +7365,7 @@ tick:   mov     r1, #0
         pop     {r0-r12, lr}
         movs    pc, lr
 1:      bl      savectx                   @ from the IRQ stack
-        cpsid   i, #0x13
+        cpsid   if, #0x13                 @ (0.45: FIQ too)
         ldr     sp, [r12, #D2_STK_SVC]
         ldr     r10, [r12, #D2_SCHED]
         b       requeue
