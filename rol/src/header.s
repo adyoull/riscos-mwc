@@ -27,7 +27,7 @@ module_start:
 	.word	flags - module_start
 
 title:	.asciz	"MWC"
-help:	.asciz	"MWC\t\t0.44 (08 Dec 2026) RISC OS on Linux"
+help:	.asciz	"MWC\t\t0.45 (10 Dec 2026) RISC OS on Linux"
 	.align	2
 swi_names:
 	.ascii	"MWC\0"
@@ -35,7 +35,7 @@ swi_names:
 	.ascii	"ThreadInfo\0ThreadFree\0Kill\0Park\0Resume\0TaskExit\0Refresh\0"
 	.ascii	"SetFaultWord\0ReadCounter\0ReadStats\0EnumThreads\0SetThreadName\0"
 	.ascii	"ReadThread\0ReadCore0\0CacheOp\0Core0Wait\0ThreadSuspend\0"
-	.ascii	"ThreadResume\0SetForwardWord\0CurrentCore\0"
+	.ascii	"ThreadResume\0SetForwardWord\0CurrentCore\0SetFaultEntry\0ResumeContext\0"
 	.byte	0
 	.align	2
 commands:
@@ -185,7 +185,7 @@ hswi_entry:
 	bl	helper_swi
 	mov	sp, r5
 	ldr	r1, [r4, #64]			@ the caller's flags (C may change V)
-	msr	APSR_nzcvq, r1
+	msr	CPSR_fs, r1			@ (level 14: and GE)
 	ldmia	r4, {r0-r15}			@ back to the caller (sp, pc too)
 
 @ The helper's fault and signal handlers (SA_SIGINFO): r0 signo, r1
@@ -285,6 +285,14 @@ save_vfp:
 
 @ The thread pointer: TPIDRURW on RISC OS on Linux (MWC_Info r6 = 1), as the
 @ native interface reserves for it; TPIDRURO there is the HAL's vcpu.
+@ (level 14) MWC_ResumeContext: the thread's D0-D31 and FPSCR from its block.
+	.global	load_vfp
+load_vfp:
+	vldmia	r0!, {d0-d15}
+	vldmia	r0, {d16-d31}
+	vmsr	fpscr, r1
+	bx	lr
+
 	.global	set_tpidrurw
 set_tpidrurw:
 	mcr	p15, 0, r0, c13, c0, 2

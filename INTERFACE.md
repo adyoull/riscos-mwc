@@ -452,3 +452,20 @@ The error block is a placeholder (&81A500 +):
 - 25 the forward word must be in the RMA (level 7)
 
 Test on V set, not on these numbers.
+
+## Level 14 (MWC 0.45): faults handed to the faulting thread
+
+A task can ask for its threads' faults on worker cores to be handed to the thread itself, instead of ending the thread. This lets a JIT or GC resume after a fault (OpenJDK's null checks, guard pages).
+
+- **MWC_SetFaultEntry (&5E71A):** r0 = a user-mode routine in this task (bit 0 set: Thumb), or 0 for none (the default: the thread ends, as before). Per task.
+- **A fault** (undefined instruction, prefetch abort or data abort) in a thread of that task on a worker:
+  1. MWC writes a **fault block** on the thread's own stack, below its sp, 8-aligned, 344 bytes:
+     - +0 kind (1 undefined, 3 prefetch abort, 4 data abort), +4 FSR, +8 FAR (the pc for an undefined instruction), +12 pc of the faulting instruction;
+     - +16 r0-r15 (r15 = the faulting pc), +80 CPSR, +84 FPSCR, +88 D0-D31.
+  2. The thread carries on at the routine, in USR mode: r0 = the block, r1 = the thread's handle, sp = the block, lr = 0. The other registers are undefined.
+  - If the block can't be written (a bad sp), or the fault was a SWI from Thumb code, the thread ends as before.
+  - A fault in the routine itself is handed to it again (nested), with a new block below the first.
+- **MWC_ResumeContext (&5E71B), worker threads only:** r0 = a fault block (changed or not). The thread goes on with its r0-r15, CPSR (flags, GE, IT and T only; always USR mode), FPSCR and D0-D31. Doesn't return. A block that can't be read: V set, error &81A51A. From core 0: error &81A50B.
+- **`*MWCInfo`:** each core's "thread faults N (handed to the thread N)".
+- **Faults on core 0** are RISC OS's, as before (UnixLib handles them).
+- **RISC OS on Linux (ROL MWC 0.45)** does the same, from the helper's signal handler. One difference: ResumeContext can't restore the IT bits.

@@ -12,6 +12,11 @@
 ERROR_BLOCK (e_auxonly, 0x81A50B, "MWC: not from an aux thread");
 ERROR_BLOCK (e_nothread, 0x81A508, "MWC: no such thread");
 ERROR_BLOCK (e_thumb, 0x81A50F, "MWC: unknown SWI");
+ERROR_BLOCK (e_rctx, 0x81A51A, "MWC: bad context block for ResumeContext");
+
+/* (level 14) A fault block, as native: +0 kind, +4 FSR, +8 FAR, +12 pc of the
+   fault, +16 r0-r15, +80 CPSR, +84 FPSCR, +88 D0-D31.  */
+#define FB_SIZE 344
 
 #define X_BIT 0x20000u
 #define V_BIT 0x10000000u
@@ -878,6 +883,28 @@ futex_wait_swi (struct mthread *t, uint32_t *r)
 }
 
 /* r: r0-r15 and the CPSR (r[16]) of the calling thread, from its frame */
+/* (level 14) Copy N bytes between the thread's memory and ours without
+   faulting: 0 done, else not (an address nothing is at, even after the
+   memory is mapped here as in RISC OS).  */
+static int
+copy_thread_mem (void *to, const void *from, unsigned n, int to_thread)
+{
+  struct { const void *base; unsigned len; } here = { to_thread ? from : to, n },
+    there = { to_thread ? to : from, n };
+  int pid = lsys (NR_getpid, 0, 0, 0, 0);
+  for (int pass = 0; pass < 2; pass++)
+    {
+      int got = lsys6 ((unsigned) pid, (unsigned) &here, 1, (unsigned) &there, 1, 0,
+		       to_thread ? NR_process_vm_writev : NR_process_vm_readv);
+      if (got == (int) n)
+	return 0;
+      uint32_t a = (uint32_t) there.base & ~0xFFFu;
+      if (pass || need (a, ((uint32_t) there.base + n + 0xFFF) & ~0xFFFu) != 1)
+	break;
+    }
+  return -1;
+}
+
 void
 helper_swi (uint32_t *r)
 {
@@ -973,6 +1000,27 @@ helper_swi (uint32_t *r)
 	case 21:			/* Core0Wait: never from an aux thread */
 	  set_error (r, ERR (e_auxonly));
 	  return;
+	case 27:			/* ResumeContext (level 14) */
+	  {
+	    /* r0 = a fault block (MWC_SetFaultEntry): the thread goes on with
+	       its r0-r15, flags and GE (and Thumb if the CPSR's T bit is set),
+	       FPSCR and D0-D31.  (Not the IT bits: hswi_entry's return can't
+	       set them.)  */
+	    uint32_t blk[FB_SIZE / 4];
+	    if (!t || (r[0] & 3)
+		|| copy_thread_mem (blk, (const void *) r[0], FB_SIZE, 0) != 0)
+	      {
+		set_error (r, ERR (e_rctx));
+		return;
+	      }
+	    for (unsigned i = 0; i < 16; i++)
+	      r[i] = blk[4 + i];
+	    uint32_t cpsr = blk[20];
+	    r[16] = cpsr & 0xF80F0000u;		/* N Z C V Q, GE */
+	    r[15] = (cpsr & 0x20) ? (r[15] | 1) : (r[15] & ~3u);
+	    load_vfp (&blk[22], blk[21]);
+	    return;
+	  }
 	case 25:			/* CurrentCore */
 	  {
 	    unsigned cpu = 0, core = 1;
@@ -1086,6 +1134,7 @@ helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
   uint32_t *r = (uint32_t *) (uc + 32);	/* r0-r15, CPSR */
   trace ("signal sig/addr", (uint32_t) sig, info->addr);
   if (sig == SIGSEGV && (info->code == 1 || info->code == 2) /* MAPERR, ACCERR */
+      && info->addr < 0xFFFF0000u	/* (level 14: not a null check's &FFFFFFFC) */
       && need (info->addr & ~0xFFFu, (info->addr & ~0xFFFu) + 4096) == 1)
     return;				/* RISC OS's memory, mapped here now: again */
   struct mthread *t = self ();
@@ -1128,6 +1177,52 @@ helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
       t->far = info->addr;
       t->fpc = r[15];
       t->fsr = fault_fsr (*(uint32_t *) (uc + 24), sig, info->code);	/* error_code */
+      uint32_t fe = sh->helpers[t->helper].fentry;
+      extern char module_start[], __module_end[];
+      if (fe && !t->in_fault
+	  && (r[15] < (uint32_t) module_start || r[15] >= (uint32_t) __module_end))
+	{
+	  /* (level 14) the thread handles it: its fault block below its sp,
+	     then on at the routine (r0 = the block, r1 = its handle, sp =
+	     the block, lr = 0), as native.  A fault while writing the block
+	     ends the thread as before.  */
+	  uint32_t sp = (r[13] - FB_SIZE) & ~7u;
+	  uint32_t b[FB_SIZE / 4];
+	  t->in_fault = 1;
+	    {
+	      b[0] = t->fault_kind;
+	      b[1] = t->fsr;
+	      b[2] = t->far;
+	      b[3] = t->fpc;
+	      for (unsigned i = 0; i < 16; i++)
+		b[4 + i] = r[i];
+	      b[20] = r[16];
+	      /* VFP from the signal frame (uc_regspace: magic &56465001,
+		 size, D0-D31, FPSCR), else the registers as they are */
+	      const uint32_t *vf = (const uint32_t *) (uc + 232);
+	      if (vf[0] == 0x56465001u)
+		{
+		  for (unsigned i = 0; i < 64; i++)
+		    b[22 + i] = vf[2 + i];
+		  b[21] = vf[66];
+		}
+	      else
+		save_vfp (&b[22], &b[21]);
+	      if (copy_thread_mem ((void *) sp, b, FB_SIZE, 1) != 0)
+		goto no_block;
+	      r[0] = sp;
+	      r[1] = (uint32_t) t;
+	      r[13] = sp;
+	      r[14] = 0;
+	      r[15] = fe & ~1u;
+	      r[16] = (r[16] & 0xF80F0000u) | 0x10 | ((fe & 1) ? 0x20 : 0);
+	      t->in_fault = 0;
+	      sh->fdeliv++;
+	      return;			/* rt_sigreturn: on at the routine */
+	    }
+	no_block:
+	  t->in_fault = 0;
+	}
       sh->faulted++;
       if (sh->helpers[t->helper].faultword)
 	*(volatile uint32_t *) sh->helpers[t->helper].faultword = (uint32_t) t;

@@ -18,6 +18,7 @@ ERROR_BLOCK (e_mem, 0x81A513, "MWC: no memory for the shared block");
 ERROR_BLOCK (e_badop, 0x81A514, "MWC: bad cache operation");
 ERROR_BLOCK (e_ended, 0x81A517, "MWC: thread has ended");
 ERROR_BLOCK (e_self, 0x81A518, "MWC: a thread can't suspend itself");
+ERROR_BLOCK (e_notaux, 0x81A50B, "MWC: this SWI is only for threads on worker cores");
 
 struct mshared *sh;
 struct mthread *volatile mwcl_new_thread;
@@ -1003,6 +1004,20 @@ mod_swi (unsigned n, regs *r)
       r->r[0] = 0;
       r->r[1] = 0;
       return 0;
+
+    case 26:				/* SetFaultEntry (level 14) */
+      {
+	uint32_t task = cur_task ();
+	struct mhelper *h = helper_of_task (task);
+	if (!h)
+	  h = start_helper (task);
+	if (h)
+	  h->fentry = r->r[0];
+	return 0;
+      }
+
+    case 27:				/* ResumeContext: aux threads only */
+      return ERR (e_notaux);
     }
   return ERR (e_unknown);
 }
@@ -1013,7 +1028,7 @@ mod_command (int index, const char *tail, int argc)
   (void) index;
   (void) tail;
   (void) argc;
-  write0 ("MWC 0.44 (RISC OS on Linux): ");
+  write0 ("MWC 0.45 (RISC OS on Linux): ");
   write_dec (sh->workers);
   write0 (" worker cores (Linux threads in a helper process per task), counter ");
   write_dec (sh->freq);
@@ -1027,6 +1042,9 @@ mod_command (int index, const char *tail, int argc)
   write_dec (sh->killed);
   write0 (", faulted ");
   write_dec (sh->faulted);
+  write0 (" (handed to the thread ");
+  write_dec (sh->fdeliv);
+  write0 (")");
   write0 ("; futex sleeps ");
   write_dec (sh->futex_sleeps);
   write0 (", wakes ");

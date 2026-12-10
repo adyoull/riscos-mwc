@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      41                @ test build number (worker image)
-        .equ VERSION,    44               @ 0.44
+        .equ BUILD,      42                @ test build number (worker image)
+        .equ VERSION,    45               @ 0.45
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
@@ -318,6 +318,7 @@
         .equ D2_WDMW,    200              @ (0.25) the MW whose watchdog is on (0: off)
         .equ D2_WDLC,    204              @ (0.26) when this worker last looked
         .equ D2_TTBDROP, 208              @ (0.28) set by core 0: leave the private table
+        .equ D2_FDELIV,  212              @ (0.45) faults handed to the thread's own handler
         .equ D2_SIZE,    256
         .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
 
@@ -364,6 +365,7 @@
         .equ T_ANYG,     524    @ (0.28) MW_SMPTK when probed while another task was paged in
         .equ T_SIZE,     528    @ (0.21: 512 before; 0.15-0.20 had T_RTRY/T_FWDT on top of T_NAME)
         .equ TMAGIC,     0x5443574D       @ "MWCT"
+        .equ FB_SIZE,    344    @ (0.45) a fault block: kind, FSR, FAR, pc, r0-r15, CPSR, FPSCR, D0-D31
 
 @ ---- Task record (RMA): one per application space with threads
         .equ TK_NEXT,    0
@@ -381,6 +383,7 @@
         .equ TK_EXITSET, 48
         .equ TK_FAULTW,  52     @ word in the task's memory: MWC writes a faulted thread's handle
         .equ TK_FWDW,    56     @ RMA word set non-zero when a thread forwards a SWI or faults (level 7)
+        .equ TK_FENTRY,  60     @ (0.45, level 14) user-mode fault entry (0: threads end at a fault)
         .equ TK_SIZE,    64
 
 @ ---- Worker image entry table (offsets of the words at its start)
@@ -458,7 +461,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.44 (09 Dec 2026)"
+        .asciz  "MWC\t\t0.45 (10 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -487,6 +490,8 @@ mod_swinames:
         .asciz  "ThreadResume"
         .asciz  "SetForwardWord"
         .asciz  "CurrentCore"
+        .asciz  "SetFaultEntry"
+        .asciz  "ResumeContext"
         .byte   0
         .balign 4
 mod_cmds:
@@ -563,6 +568,7 @@ syn_kill:
         ERR e_inuse, 18, "MWC is in use: a task that has used it is still running (quit it first)"
         ERR e_ended, 23, "MWC: that thread has ended"
         ERR e_self, 24, "MWC: a thread can't suspend itself"
+        ERR e_rctx, 26, "MWC: bad context block for ResumeContext"
         ERR e_fwdw, 25, "MWC: the forward word must be in the RMA (a word the OS can write in any task)"
 
 str_smp:     .asciz "SMP"
@@ -3526,7 +3532,7 @@ mod_swi:
         beq     2f
         mov     r10, r11
         mov     r11, r12
-        cmp     r10, #26
+        cmp     r10, #28
         bhs     1f
         adr     r12, swi_table
         ldr     lr, [r12, r10, lsl #2]
@@ -3574,6 +3580,8 @@ swi_table:
         .word   swi_tresume - swi_table
         .word   swi_fwdword - swi_table
         .word   swi_curcore - swi_table
+        .word   swi_fentry - swi_table
+        .word   swi_notaux - swi_table     @ ResumeContext
 
 @ MWC_CacheOp (level 5): r0 = 0 clean and invalidate, 1 clean,
 @ 2 invalidate (to the point of coherency), r1 start, r2 end (exclusive).
@@ -3785,7 +3793,9 @@ swi_info:
                                           @ level 11 itself now means 255 live threads)
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #13                   @ interface level (13: SWIs that need no
+        mov     r8, #14                   @ interface level (14: faults handed to the
+                                          @ thread's own handler, MWC_SetFaultEntry and
+                                          @ MWC_ResumeContext; 13: SWIs that need no
                                           @ Wimp context served in any task's turn;
                                           @ 12: user mode on
                                           @ core 0 may read CNTVCT, 0.41)
@@ -4156,6 +4166,27 @@ swi_faultword:
         bl      get_task
         bvs     9f
         str     r4, [r0, #TK_FAULTW]
+        mov     r0, #0
+        CLRV
+        pop     {r4, pc}
+9:      SETV
+        pop     {r4, pc}
+
+@ MWC_SetFaultEntry (0.45, level 14): r0 = a user-mode routine in this task
+@ (0: none, as before). From then on a thread of the task that faults on a
+@ worker (undefined instruction, prefetch or data abort) doesn't end: the
+@ worker writes a block on the thread's own stack, below its sp (8-aligned,
+@ FB_SIZE bytes: +0 kind, +4 FSR, +8 FAR, +12 pc of the fault, +16 r0-r15,
+@ +80 CPSR, +84 FPSCR, +88 D0-D31), and the thread carries on at the routine
+@ (ARM, or Thumb if bit 0 is set) in USR mode with r0 = the block, r1 = its
+@ handle, sp = the block, lr = 0. The routine ends with MWC_ResumeContext
+@ (r0 = the block, changed or not) or with MWC_ThreadExit.
+swi_fentry:
+        push    {r4, lr}
+        mov     r4, r0
+        bl      get_task
+        bvs     9f
+        str     r4, [r0, #TK_FENTRY]
         mov     r0, #0
         CLRV
         pop     {r4, pc}
@@ -4678,6 +4709,10 @@ cmd_info:
         PS      ", thread faults "
         ldr     r0, [r8, #D2_TFAULTS]
         bl      pdec
+        PS      " (handed to the thread "
+        ldr     r0, [r8, #D2_FDELIV]
+        bl      pdec
+        PS      ")"
         PS      ", other IRQs "
         ldr     r0, [r8, #D2_OTHER]
         bl      pdec
@@ -6395,6 +6430,8 @@ v_svc:  push    {r0-r12, lr}
         beq     f_c0only
         cmp     r9, #25
         beq     f_curcore
+        cmp     r9, #27
+        beq     f_rctx
         b       fwd
 
 @ (0.38) OS_SynchroniseCodeAreas from a worker thread (a JIT), done on this
@@ -6774,6 +6811,58 @@ f_wake: bl      sc_lock
 1:      str     r4, [sp, #0]
         ldmfd   sp!, {r0-r12, pc}^
 
+@ (0.45, level 14) MWC_ResumeContext on a worker: r0 = a fault block (as
+@ MWC_SetFaultEntry describes; read as the thread). The thread goes on with
+@ its r0-r15, CPSR (flags, GE, IT and T only; USR mode), FPSCR and D0-D31.
+@ A block it can't read: V set, error.
+f_rctx: ldr     r6, [sp]
+        tst     r6, #3
+        bne     fr_err
+        sub     sp, sp, #FB_SIZE          @ read it here first
+        mov     r4, sp
+        mov     r7, #(FB_SIZE / 4)
+1:
+fr_ld:  ldrt    r5, [r6], #4
+        str     r5, [r4], #4
+        subs    r7, r7, #1
+        bne     1b
+        ldr     r0, [sp, #80]             @ CPSR: USR mode, no A/I/F/E/J
+        movw    r1, #0xFC20
+        movt    r1, #0xFE0F
+        and     r0, r0, r1
+        orr     r0, r0, #0x10
+        str     r0, [sp, #80]
+        mov     r0, #0
+        mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        bl      acct
+        ldr     r3, [r12, #D2_CUR]
+        mrc     p15, 0, r0, c13, c0, 2    @ TPIDRURW: as it is
+        str     r0, [r3, #T_TPRW]
+        add     r4, sp, #16               @ r0-r15, CPSR, FPSCR
+        add     r6, r3, #T_CTX
+        mov     r7, #18
+2:      ldr     r5, [r4], #4
+        str     r5, [r6], #4
+        subs    r7, r7, #1
+        bne     2b
+        add     r4, sp, #88               @ D0-D31
+        add     r6, r3, #T_CTX+80
+        mov     r7, #64
+3:      ldr     r5, [r4], #4
+        str     r5, [r6], #4
+        subs    r7, r7, #1
+        bne     3b
+        add     sp, sp, #(FB_SIZE + 56)   @ the copy and the SWI's frame
+        ldr     r10, [r12, #D2_SCHED]
+        b       requeue
+fr_bad: add     sp, sp, #FB_SIZE
+fr_err: adrl    r0, e_rctx
+        str     r0, [sp]
+        mrs     r9, spsr
+        orr     r9, r9, #0x10000000
+        msr     spsr_cxsf, r9
+        ldmfd   sp!, {r0-r12, pc}^
+
 f_yield:
         mov     r0, #0
         mcr     p15, 0, r0, c14, c2, 1
@@ -6900,7 +6989,60 @@ tfault: mrc     p15, 0, r12, c13, c0, 4
         bl      savectx
         cps     #0x13
         ldr     sp, [r12, #D2_STK_SVC]
-        ldr     r3, [r12, #D2_CUR]        @ tell the task: its fault word gets
+        ldr     r3, [r12, #D2_CUR]        @ (0.45) a fault entry: the thread
+        ldr     r2, [r3, #T_TASK]         @ handles it itself
+        cmp     r2, #0
+        ldrne   r8, [r2, #TK_FENTRY]
+        cmpne   r8, #0
+        beq     fd_bad
+        ldr     r0, [r3, #T_FKIND]
+        cmp     r0, #6                    @ (not a SWI from Thumb)
+        beq     fd_bad
+        ldr     r4, [r3, #T_CTX+52]       @ the thread's sp
+        sub     r4, r4, #FB_SIZE
+        bic     r4, r4, #7
+        mov     r9, r4
+        add     r6, r3, #T_FKIND          @ kind, FSR, FAR, pc
+        mov     r7, #4
+        bl      fd_copy
+        add     r6, r3, #T_CTX            @ r0-r15, CPSR, FPSCR
+        mov     r7, #18
+        bl      fd_copy
+        add     r6, r3, #T_CTX+80         @ D0-D31
+        mov     r7, #64
+        bl      fd_copy
+        add     r1, r3, #T_CTX            @ written: the thread goes on at the
+        str     r9, [r1, #0]              @ entry, r0 = the block,
+        str     r3, [r1, #4]              @ r1 = its handle,
+        str     r9, [r1, #52]             @ sp = the block,
+        mov     r0, #0
+        str     r0, [r1, #56]             @ lr = 0
+        mov     r0, #0x10                 @ USR, ARM (Thumb if bit 0)
+        tst     r8, #1
+        orrne   r0, r0, #0x20
+        bicne   r8, r8, #1
+        str     r8, [r1, #60]
+        str     r0, [r1, #64]
+        mov     r0, #0
+        str     r0, [r3, #T_RTRY]
+        mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        ldr     r0, [r12, #D2_FDELIV]
+        add     r0, r0, #1
+        str     r0, [r12, #D2_FDELIV]
+        ldr     r10, [r12, #D2_SCHED]
+        b       requeue
+
+@ Copy r7 words from r6 (RMA) to r4 in the thread's memory, as the thread
+@ (an abort there comes back at fd_bad, which ends the thread as before).
+@ Moves r4 and r6; corrupts r5, r7.
+fd_copy:
+1:      ldr     r5, [r6], #4
+fd_st:  strt    r5, [r4], #4
+        subs    r7, r7, #1
+        bne     1b
+        bx      lr
+
+fd_bad: ldr     r3, [r12, #D2_CUR]        @ tell the task: its fault word gets
         ldr     r2, [r3, #T_TASK]         @ this thread's handle (written as the
         ldr     r2, [r2, #TK_FAULTW]      @ thread, through its own table)
         cmp     r2, #0
@@ -6994,13 +7136,25 @@ v_dabt: push    {r0-r3}
         cmp     r2, r3
         bne     3f
         pop     {r0-r3}
-        adr     lr, fw_bad
+        adrl    lr, fw_bad
         movs    pc, lr                    @ back to SVC mode at fw_bad
-3:      adr     r3, ff_st                 @ the fault word write?
+3:      adrl    r3, ff_st                @ the fault word write?
+        cmp     r2, r3
+        bne     4f
+        pop     {r0-r3}
+        adr     lr, ff_done
+        movs    pc, lr
+4:      adrl    r3, fd_st                 @ (0.45) a fault block written?
+        cmp     r2, r3
+        bne     5f
+        pop     {r0-r3}
+        adrl    lr, fd_bad
+        movs    pc, lr
+5:      adrl    r3, fr_ld                 @ (0.45) a context block read?
         cmp     r2, r3
         bne     1f
         pop     {r0-r3}
-        adr     lr, ff_done
+        adrl    lr, fr_bad
         movs    pc, lr
 2:      cmp     r1, #0x10
         bne     1f

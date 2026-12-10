@@ -9,8 +9,8 @@
 #include "mwtypes.h"
 #include "cmodule.h"
 
-#define MWC_VERSION	44		/* aligned with native MWC (0.44) */
-#define MWC_LEVEL	13
+#define MWC_VERSION	45		/* aligned with native MWC (0.45) */
+#define MWC_LEVEL	14
 #define MWC_CHUNK	0x5E700u
 
 #define MAXTHREADS	255
@@ -43,6 +43,8 @@
 #define NR_cacheflush	0xf0002
 #define NR_memfd_create	385
 #define NR_close_range	436
+#define NR_process_vm_readv  376
+#define NR_process_vm_writev 377
 
 #define SIGILL	4
 #define SIGBUS	7
@@ -101,6 +103,7 @@ struct mthread {
   char name[16];
   uint32_t ctx[20];		/* r0-r15, CPSR, FPSCR (words 0-17) */
   uint64_t d[32];		/* D0-D31: ctx + 80 */
+  uint32_t in_fault;		/* (level 14) writing its fault block: a fault now ends it */
 };
 
 struct mhelper {
@@ -118,6 +121,7 @@ struct mhelper {
   volatile uint32_t cmd_done;	/* futex word: = cmd when done */
   volatile int32_t cmd_result;
   uint32_t faultword;		/* in the task's memory (shared slot) */
+  uint32_t fentry;		/* (level 14) MWC_SetFaultEntry: user-mode fault routine */
   uint32_t fwdword;		/* in the RMA: set by the helper (if it shares the RMA) and on core 0 */
   uint32_t fwd_ok;		/* the helper can write fwdword: 0 not known, 1 yes, 2 no */
   uint32_t nthreads;
@@ -143,6 +147,7 @@ struct mshared {
   volatile uint32_t pending;	/* a forwarded SWI waits (here, not in the module's
 				   statics: the helpers may not share the RMA) */
   uint32_t created, finished, killed, faulted;
+  uint32_t fdeliv;		/* (level 14) faults handed to the thread's own routine */
   uint32_t futex_sleeps, futex_wakes, futex_timeouts;
   uint32_t fwd_sent, fwd_served;
   uint32_t trace;
@@ -177,6 +182,7 @@ void mwcl_enter (uint32_t entry, uint32_t arg) __attribute__ ((noreturn));
 uint64_t read_cntvct (void);
 uint32_t read_cntfrq (void);
 void save_vfp (void *d, uint32_t *fpscr);
+void load_vfp (const void *d, uint32_t fpscr);
 void dmb_ish (void);
 void set_tpidrurw (uint32_t v);
 extern char hswi_entry[], hsig_entry[], hsig_restorer[];
