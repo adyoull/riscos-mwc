@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      48                @ test build number (worker image)
+        .equ BUILD,      49                @ test build number (worker image)
         .equ VERSION,    46               @ 0.46
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -208,6 +208,8 @@
         .equ MW_FHOK,    3072             @ (0.46) 256 bits: file handles on a local disc, checked this serve
         .equ MW_FHREQ,   3104             @ (0.46) 256 bits: handles a forwarded file SWI asked about
         .equ MW_FSOK,    3136             @ (0.46) 256 bytes: filing system n a local disc? 0 not asked, 1 yes, 2 no
+        .equ MW_LATMAXPC, 3392            @ (0.46a) the longest-waiting SWI's caller: pc after the SWI
+        .equ MW_LATMAXLR, 3396            @ (0.46a) ... and its lr
         .equ MW_SIZE,    3584             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
@@ -471,7 +473,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.46 (10 Dec 2026)"
+        .asciz  "MWC\t\t0.46 (11 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -3662,6 +3664,10 @@ latrec: push    {r0, r1, lr}
         strhi   r0, [r11, #MW_LATMAX]
         ldrhi   r1, [r4, #T_SWI]
         strhi   r1, [r11, #MW_LATMAXN]
+        ldrhi   r1, [r4, #T_CTX+60]       @ (0.46a) who called it
+        strhi   r1, [r11, #MW_LATMAXPC]
+        ldrhi   r1, [r4, #T_CTX+56]
+        strhi   r1, [r11, #MW_LATMAXLR]
         cmp     r0, #10
         ldrlo   r1, [r11, #MW_LATB0]
         addlo   r1, r1, #1
@@ -5073,6 +5079,12 @@ cmd_info:
         bl      pdec
         PS      " us (SWI &"
         ldr     r0, [r11, #MW_LATMAXN]
+        bl      phex
+        PS      ", called from pc &"      @ (0.46a)
+        ldr     r0, [r11, #MW_LATMAXPC]
+        bl      phex
+        PS      " lr &"
+        ldr     r0, [r11, #MW_LATMAXLR]
         bl      phex
         PS      "); under 10 us "
         ldr     r0, [r11, #MW_LATB0]
