@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      49                @ test build number (worker image)
+        .equ BUILD,      50                @ test build number (worker image)
         .equ VERSION,    46               @ 0.46
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -210,7 +210,8 @@
         .equ MW_FSOK,    3136             @ (0.46) 256 bytes: filing system n a local disc? 0 not asked, 1 yes, 2 no
         .equ MW_LATMAXPC, 3392            @ (0.46a) the longest-waiting SWI's caller: pc after the SWI
         .equ MW_LATMAXLR, 3396            @ (0.46a) ... and its lr
-        .equ MW_SIZE,    3584             @ (an ARM immediate)
+        .equ MW_SLONG,   3456             @ (0.46b) per MW_STAB entry {longest wait µs, caller pc, lr}: 32 x 12
+        .equ MW_SIZE,    4096             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -3574,7 +3575,22 @@ swirec: push    {r0-r6, lr}
         ldr     r3, [r1, #12]
         add     r3, r3, r5
         str     r3, [r1, #12]
-        pop     {r0-r6, pc}
+        add     r2, r11, #MW_STAB         @ (0.46b) this SWI's longest wait,
+        subs    r2, r1, r2                @ and who called it (not for the
+        bmi     9f                        @ table-full line)
+        lsr     r2, r2, #4
+        add     r2, r2, r2, lsl #1        @ x3 words
+        add     r2, r11, r2, lsl #2
+        add     r2, r2, #MW_SLONG
+        ldr     r3, [r2]
+        cmp     r6, r3
+        bls     9f
+        str     r6, [r2]
+        ldr     r3, [r4, #T_CTX+60]
+        str     r3, [r2, #4]
+        ldr     r3, [r4, #T_CTX+56]
+        str     r3, [r2, #8]
+9:      pop     {r0-r6, pc}
 
 @ (0.40) *MWCInfo: the SWI table, largest wait + core-0 time first (12 at
 @ most), with names. Keeps r4-r12.
@@ -3630,7 +3646,18 @@ info_swis:
         PS      " us, core 0 ran them "
         ldr     r0, [r4, #12]
         bl      pdec
-        PS      " us"
+        PS      " us; longest "           @ (0.46b)
+        add     r4, r7, r7, lsl #1
+        add     r4, r11, r4, lsl #2
+        add     r4, r4, #MW_SLONG
+        ldr     r0, [r4]
+        bl      pdec
+        PS      " us, from pc &"
+        ldr     r0, [r4, #4]
+        bl      phex
+        PS      " lr &"
+        ldr     r0, [r4, #8]
+        bl      phex
         bl      pnl
         subs    r8, r8, #1
         bne     1b
