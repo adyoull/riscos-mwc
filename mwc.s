@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      50                @ test build number (worker image)
+        .equ BUILD,      51                @ test build number (worker image)
         .equ VERSION,    46               @ 0.46
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -2782,11 +2782,12 @@ isfree: push    {r0-r3, lr}
         mov     r2, #0                    @ r2 = how many registers it takes
         cmp     r0, #0x42                 @ OS_ReadMonotonicTime: none
         beq     5f
-        cmp     r0, #0x6D                 @ (0.46) OS_PlatformFeatures 0: r0
-        bne     0f
-        cmp     r1, #0
+        cmp     r0, #0x6D                 @ (0.46) OS_PlatformFeatures 0, and
+        bne     0f                        @ (0.46c) 34 (CPU features, r1 the
+        cmp     r1, #0                    @ feature): table reads, r0-r1
+        cmpne   r1, #34
         bne     8f
-        mov     r2, #1
+        mov     r2, #2
         b       5f
 0:      cmp     r0, #0x0A                 @ (0.46) file SWIs on a handle that
         cmpne   r0, #0x0B                 @ serve_body found on a local disc
