@@ -8,8 +8,8 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      52                @ test build number (worker image)
-        .equ VERSION,    46               @ 0.46
+        .equ BUILD,      53                @ test build number (worker image)
+        .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
@@ -479,7 +479,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.46 (11 Dec 2026)"
+        .asciz  "MWC\t\t0.47 (12 Dec 2026)"
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -590,6 +590,12 @@ syn_kill:
 
 str_smp:     .asciz "SMP"
 str_var:     .asciz "MWC$Workers"
+str_vver:    .asciz "MWC$Version"         @ (0.47) for !Run files, launchers, BASIC
+str_vval:    .asciz "0.47"
+str_vlev:    .asciz "MWC$Level"
+str_vlevv:   .asciz "14"
+str_vcor:    .asciz "MWC$Cores"
+        .balign 4
 str_gatevar: .asciz "PiMWC$G5Core1"
 str_rama:    .asciz "PCI_RAMAlloc"
 str_ramf:    .asciz "PCI_RAMFree"
@@ -807,6 +813,8 @@ mod_init:
         str     r0, [r11, #MW_UPCV]
         mov     r0, #0                    @ (0.32) *MWCProbe off by default again:
         str     r0, [r11, #MW_ANYPRB]     @ auto broke test16's unsignalled waits
+        mov     r0, #1                    @ (0.47) MWC$Version, $Level, $Cores
+        bl      mwc_vars
         CLRV
         ldr     r12, [sp, #20]
         str     r11, [r12]
@@ -823,6 +831,38 @@ init_err:
         pop     {r7-r12, lr}
         SETV
         mov     pc, lr
+
+@ (0.47) r0 = 1: set MWC$Version ("0.47"), MWC$Level ("14") and MWC$Cores
+@ (worker cores + 1) as literal strings, so an Obey file, a launcher or BASIC
+@ can see MWC without a SWI; r0 = 0: remove them. Keeps r4-r11.
+mwc_vars:
+        push    {r4-r6, lr}
+        mov     r6, r0
+        adrl    r0, str_vver
+        adrl    r1, str_vval
+        mov     r2, #4
+        bl      1f
+        adrl    r0, str_vlev
+        adrl    r1, str_vlevv
+        mov     r2, #2
+        bl      1f
+        ldr     r0, [r11, #MW_NW]
+        add     r0, r0, #1
+        add     r1, r11, #MW_BUF
+        mov     r2, #16
+        swi     XOS_ConvertCardinal4      @ -> r0 buffer, r1 its end
+        sub     r2, r1, r0
+        mov     r1, r0
+        adrl    r0, str_vcor
+        bl      1f
+        pop     {r4-r6, pc}
+1:      cmp     r6, #0
+        mvneq   r2, #0                    @ (r2 < 0: delete)
+        mov     r3, #0
+        mov     r4, #4                    @ literal string
+        push    {lr}
+        swi     XOS_SetVarVal
+        pop     {pc}
 
 @ Is there a worker block from an earlier load? r0 = 1 if so (reused), 0 if not.
 find_workers:
@@ -1536,7 +1576,9 @@ mod_final:
         beq     1f                        @ r12 point into this module and its
         adrl    r0, e_inuse               @ record, so it would crash at its exit
         b       8f
-1:      bl      wd_off                    @ (0.42) core 0's counter access is
+1:      mov     r0, #0                    @ (0.47) MWC$Version etc. go
+        bl      mwc_vars
+        bl      wd_off                    @ (0.42) core 0's counter access is
                                           @ left on: a program that decided to
                                           @ read it must not trap after we go                    @ (0.25) before the workers' blocks go
         ldr     r10, [r11, #MW_SC]
@@ -4968,7 +5010,7 @@ cmd_info:
         bl      pnl
         CLRV
         pop     {r7-r11, pc}
-1:      PS      "MWC 0.46: "
+1:      PS      "MWC 0.47: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         PS      " worker cores, generic timer "
