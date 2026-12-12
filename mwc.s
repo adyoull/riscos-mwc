@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      56                @ test build number (worker image)
+        .equ BUILD,      58                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -468,7 +468,7 @@
 @ =========================================================================
 @ Module header
 mod_base:
-        .word   mod_start - mod_base      @ (0.47b) MWC's own Wimp task
+        .word   0                         @ (0.47b: the Wimp task is held back, b57)
         .word   mod_init - mod_base
         .word   mod_final - mod_base
         .word   mod_service - mod_base
@@ -520,12 +520,6 @@ mod_swinames:
         .byte   0
         .balign 4
 mod_cmds:
-        .asciz  "Desktop_MWC"             @ (0.47b) started by the Wimp
-        .balign 4
-        .word   cmd_desktop - mod_base
-        .word   0x00FF0000
-        .word   syn_desktop - mod_base
-        .word   help_desktop - mod_base
         .asciz  "MWCInfo"
         .balign 4
         .word   cmd_info - mod_base
@@ -849,6 +843,112 @@ init_err:
         pop     {r7-r12, lr}
         SETV
         mov     pc, lr
+
+@ (0.47b) MWC's own Wimp task. StartWimp: start it (once); StartedWimp:
+@ it didn't start; Reset: gone. Entered straight from mod_service (r12 =
+@ private word, registers as the service call gave them).
+s_wimptask:
+        push    {r11, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        beq     9f
+        cmp     r1, #0x49
+        bne     1f
+        ldr     lr, [r11, #MW_TASK]
+        cmp     lr, #0
+        bne     9f
+        mvn     lr, #0                    @ starting
+        str     lr, [r11, #MW_TASK]
+        adrl    r0, str_desktop
+        mov     r1, #0                    @ claimed
+        pop     {r11, pc}
+1:      cmp     r1, #0x4A
+        bne     2f
+        ldr     lr, [r11, #MW_TASK]
+        cmn     lr, #1                    @ asked for but never started, or
+        cmnne   lr, #2                    @ failed: try again next desktop
+        moveq   lr, #0
+        streq   lr, [r11, #MW_TASK]
+        b       9f
+2:      mov     lr, #0                    @ Reset
+        str     lr, [r11, #MW_TASK]
+9:      pop     {r11, pc}
+str_desktop:
+        .asciz  "Desktop_MWC"
+        .balign 4
+
+@ *Desktop_MWC: enter the module (its start code becomes the task).
+cmd_desktop:
+        push    {lr}
+        mov     r2, r0
+        adrl    r1, mod_title
+        mov     r0, #2                    @ OS_Module 2: enter
+        swi     XOS_Module
+        pop     {pc}
+
+@ (0.47b) The start code: MWC's own Wimp task, in user mode. It only
+@ polls, with a high-priority poll word that the doorbell sets when a
+@ worker forwards a SWI and core 0 isn't in user mode. The Wimp then
+@ returns to this task at its next pass, in user mode, so MWC's pending
+@ callback runs at once, and SWIs that need no Wimp context are served
+@ then, rather than at whichever task's next poll (up to about 2 cs while
+@ the desktop is idle). Message_Quit (or Wimp_CloseDown at finalisation)
+@ ends it.
+mod_start:
+        ldr     r11, [r12]
+        cmp     r11, #0
+        beq     8f
+        add     sp, r11, #MW_TSTK
+        ldr     r0, [r11, #MW_TASK]
+        cmp     r0, #0
+        cmpne   r0, #-1
+        bne     8f                        @ already running
+        mov     r0, #0
+        str     r0, [r11, #MW_PWORD]
+        movw    r0, #310
+        movw    r1, #0x4154               @ "TASK"
+        movt    r1, #0x4B53
+        adrl    r2, mod_title
+        adrl    r3, tmsgs
+        swi     0x600C0                   @ XWimp_Initialise
+        bvs     7f
+        str     r1, [r11, #MW_TASK]
+        mov     r0, #0                    @ no application memory: it runs
+        mvn     r1, #0                    @ from the RMA
+        swi     0x600EC                   @ XWimp_SlotSize
+1:      movw    r0, #0x19FF               @ nothing but the poll word and
+        movt    r0, #0x00C8               @ messages (bits 22, 23: priority)
+        add     r1, r11, #MW_TBLK
+        add     r3, r11, #3840            @ (MW_PWORD: not an ARM immediate)
+        add     r3, r3, #MW_PWORD-3840
+        swi     0x600C7                   @ XWimp_Poll
+        bvs     1b
+        cmp     r0, #13                   @ PollWordNonZero: the callback has
+        bne     2f                        @ run by now
+        mov     r2, #0
+        str     r2, [r11, #MW_PWORD]
+        ldr     r2, [r11, #MW_TWAKES]
+        add     r2, r2, #1
+        str     r2, [r11, #MW_TWAKES]
+        b       1b
+2:      cmp     r0, #17
+        cmpne   r0, #18
+        bne     1b
+        ldr     r2, [r1, #16]
+        cmp     r2, #0                    @ Message_Quit
+        bne     1b
+        ldr     r0, [r11, #MW_TASK]
+        movw    r1, #0x4154
+        movt    r1, #0x4B53
+        swi     0x600DD                   @ XWimp_CloseDown
+        mov     r0, #0
+        str     r0, [r11, #MW_TASK]
+        b       8f
+7:      mvn     r0, #1                    @ (-2) failed: not again this desktop
+        str     r0, [r11, #MW_TASK]
+8:      swi     0x11                      @ OS_Exit
+tmsgs:  .word   0                         @ messages: Quit only
+
 
 @ (0.47) r0 = 1: set MWC$Version ("0.47"), MWC$Level ("14") and MWC$Cores
 @ (worker cores + 1) as literal strings, so an Obey file, a launcher or BASIC
@@ -3354,8 +3454,8 @@ serve_body:
 1:      ldr     r10, [r11, #MW_SC]
         bl      cur_id
         mov     r7, r0
-        cmp     r7, #0                    @ (0.47b) no task paged in (MWC's own
-        mvneq   r7, #0                    @ task): serve only what needs none
+        cmp     r7, #0
+        beq     9f
         mrs     r8, cpsr
         cpsid   i
         WCALL   IMG_LOCK
@@ -4816,10 +4916,6 @@ swi_counter:
 @ =========================================================================
 @ Service calls
 mod_service:
-        teq     r1, #0x49                 @ (0.47b) StartWimp
-        teqne   r1, #0x4A                 @ (0.47b) StartedWimp
-        teqne   r1, #0x27                 @ (0.47b) Reset
-        beq     s_wimptask
         teq     r1, #0x2A                 @ NewApplication
         teqne   r1, #0x53                 @ WimpCloseDown
         teqne   r1, #0x8E                 @ PagesUnsafe
@@ -4888,111 +4984,6 @@ s_newapp:                                 @ the application space is being reuse
         add     r0, r0, #1
         str     r0, [r11, #MW_FREED]
         b       9b
-@ (0.47b) MWC's own Wimp task. StartWimp: start it (once); StartedWimp:
-@ it didn't start; Reset: gone. Entered straight from mod_service (r12 =
-@ private word, registers as the service call gave them).
-s_wimptask:
-        push    {r11, lr}
-        ldr     r11, [r12]
-        cmp     r11, #0
-        beq     9f
-        cmp     r1, #0x49
-        bne     1f
-        ldr     lr, [r11, #MW_TASK]
-        cmp     lr, #0
-        bne     9f
-        mvn     lr, #0                    @ starting
-        str     lr, [r11, #MW_TASK]
-        adrl    r0, str_desktop
-        mov     r1, #0                    @ claimed
-        pop     {r11, pc}
-1:      cmp     r1, #0x4A
-        bne     2f
-        ldr     lr, [r11, #MW_TASK]
-        cmn     lr, #1                    @ asked for but never started, or
-        cmnne   lr, #2                    @ failed: try again next desktop
-        moveq   lr, #0
-        streq   lr, [r11, #MW_TASK]
-        b       9f
-2:      mov     lr, #0                    @ Reset
-        str     lr, [r11, #MW_TASK]
-9:      pop     {r11, pc}
-str_desktop:
-        .asciz  "Desktop_MWC"
-        .balign 4
-
-@ *Desktop_MWC: enter the module (its start code becomes the task).
-cmd_desktop:
-        push    {lr}
-        mov     r2, r0
-        adrl    r1, mod_title
-        mov     r0, #2                    @ OS_Module 2: enter
-        swi     XOS_Module
-        pop     {pc}
-
-@ (0.47b) The start code: MWC's own Wimp task, in user mode. It only
-@ polls, with a high-priority poll word that the doorbell sets when a
-@ worker forwards a SWI and core 0 isn't in user mode. The Wimp then
-@ returns to this task at its next pass, in user mode, so MWC's pending
-@ callback runs at once, and SWIs that need no Wimp context are served
-@ then, rather than at whichever task's next poll (up to about 2 cs while
-@ the desktop is idle). Message_Quit (or Wimp_CloseDown at finalisation)
-@ ends it.
-mod_start:
-        ldr     r11, [r12]
-        cmp     r11, #0
-        beq     8f
-        add     sp, r11, #MW_TSTK
-        ldr     r0, [r11, #MW_TASK]
-        cmp     r0, #0
-        cmpne   r0, #-1
-        bne     8f                        @ already running
-        mov     r0, #0
-        str     r0, [r11, #MW_PWORD]
-        movw    r0, #310
-        movw    r1, #0x4154               @ "TASK"
-        movt    r1, #0x4B53
-        adrl    r2, mod_title
-        adrl    r3, tmsgs
-        swi     0x600C0                   @ XWimp_Initialise
-        bvs     7f
-        str     r1, [r11, #MW_TASK]
-        mov     r0, #0                    @ no application memory: it runs
-        mvn     r1, #0                    @ from the RMA
-        swi     0x600EC                   @ XWimp_SlotSize
-1:      movw    r0, #0x19FF               @ nothing but the poll word and
-        movt    r0, #0x00C8               @ messages (bits 22, 23: priority)
-        add     r1, r11, #MW_TBLK
-        add     r3, r11, #3840            @ (MW_PWORD: not an ARM immediate)
-        add     r3, r3, #MW_PWORD-3840
-        swi     0x600C7                   @ XWimp_Poll
-        bvs     1b
-        cmp     r0, #13                   @ PollWordNonZero: the callback has
-        bne     2f                        @ run by now
-        mov     r2, #0
-        str     r2, [r11, #MW_PWORD]
-        ldr     r2, [r11, #MW_TWAKES]
-        add     r2, r2, #1
-        str     r2, [r11, #MW_TWAKES]
-        b       1b
-2:      cmp     r0, #17
-        cmpne   r0, #18
-        bne     1b
-        ldr     r2, [r1, #16]
-        cmp     r2, #0                    @ Message_Quit
-        bne     1b
-        ldr     r0, [r11, #MW_TASK]
-        movw    r1, #0x4154
-        movt    r1, #0x4B53
-        swi     0x600DD                   @ XWimp_CloseDown
-        mov     r0, #0
-        str     r0, [r11, #MW_TASK]
-        b       8f
-7:      mvn     r0, #1                    @ (-2) failed: not again this desktop
-        str     r0, [r11, #MW_TASK]
-8:      swi     0x11                      @ OS_Exit
-tmsgs:  .word   0                         @ messages: Quit only
-
 s_closedown:
         ldr     r4, [r11, #MW_TASK]       @ (0.47b) MWC's own task closing
         cmp     r4, r2
