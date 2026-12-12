@@ -1,6 +1,8 @@
-# Why programs can run slower with MWC than on one core, and the design changes (9 Dec 2026)
+# Why programs can run slower with MWC than on one core, and the design changes (9 Dec 2026, updated 12 Dec)
 
-**Status: a code review.** The Pi isn't booting, so nothing here was measured on native; the ROL figures were measured under QEMU. Three separate reviews fed into it (native mwc.s, ROL MWC, UnixLib rc46's MWC runtime), plus ROL timings from a new benchmark, `mwcb` (`Multicore/mwc/rol/test/mwcb.c`).
+**Where it stands now (12 Dec):** the main causes found on 9 Dec have been fixed in MWC 0.44–0.46c and UnixLib rc47–rc68. Strada, the program that showed the problem, is now **faster** with its main thread on a worker than without MWC: Octane 5,123, against 4,431–4,508 without MWC and 4,947 for a normal start. The section **"What happened next (10–12 Dec)"** at the end has the measurements and what is left. The rest of this document is the original review, kept as it was.
+
+**Status on 9 Dec: a code review.** The Pi wasn't booting, so nothing here was measured on native; the ROL figures were measured under QEMU. Three separate reviews fed into it (native mwc.s, ROL MWC, UnixLib rc46's MWC runtime), plus ROL timings from a new benchmark, `mwcb` (`Multicore/mwc/rol/test/mwcb.c`).
 
 **The principle (owner, 9 Dec): a worker should wait for core 0 only when it needs something that needs the task's Wimp context.** Today it waits in four other places as well. Native is the source of truth, so each change is designed for native first, and ROL then follows.
 
@@ -125,3 +127,50 @@
 - **`exitt b` (a polling Wimp task):** its worker made 6,523 rounds of map + unmap + a forwarded call in 10 s; 74 calls were served in another task's turn.
 
 **UnixLib's part (the big lock) is theirs:** see the handoff `2026-12-09-multicore-unixlib-why-slower-than-one-core-lock-and-forwards.md`.
+
+## What happened next (10–12 Dec): measured on the Pi 4
+
+### MWC
+- **0.44 on the Pi,** then **0.44a.** 0.44a took the file SWIs back off the any-turn list: a handle number alone can't say whether the file is on a local disc. It also narrowed the dynamic-area SWIs to areas 256 and up, and OS_DynamicArea 21/22. A task's exit now kills only its own threads.
+- **0.45 (level 14):** faults go to the faulting thread's handler. **0.45f:** core 0 recovers the scheduler lock from a holder stuck for 125 ms; TLBs are invalidated on every core after served page-table SWIs.
+- **0.46:** file SWIs (OS_GBPB 1–4, OS_BGet/BPut, OS_Args 0–3/5/6) are served in any task's turn again, but only on handles that FileSwitch says, at each serve, are on a local disc.
+- **0.46a/b:** `*MWCInfo` gives each forwarded SWI's longest wait and the pc and lr that called it. That's how the next two finds were made.
+- **0.46c:** OS_PlatformFeatures 34 is served in any task's turn. The 415 ms OS_PlatformFeatures wait in Strada's start-up turned out to be JSC's own CPU probe (`riscosCPUHasLPAE`) running on the worker; Strada 0.0.0.197 now probes on core 0 first.
+
+### Page-move holds (item 1): no longer a cost
+- **A day's use on 0.47a:** 9,760 holds, 65 ms in all, longest 143 µs (about 7 µs each).
+- **The pages_safe fast path covers almost every move:** pages outside application space need no table scan and no worker reload.
+- **Still not done:** skipping the hold altogether and an SGI to stop the workers at once. The numbers above say neither is needed yet.
+
+### UnixLib (item 3)
+- **The lock work:**
+  - rc47: a mutex fast path;
+  - rc63/rc65: per-thread malloc and free caches;
+  - rc66: takings halved;
+  - rc67/rc68: mmap "map ahead", claiming up to 512 KB at once;
+  - an opt-in cache depth (`UnixLib$MallocCacheDepth`). Strada uses 2.
+- **Strada stage 2, aux lock takings:** about 264,000 at depth 1 → 157,000 at depth 2.
+- **OS_DynamicArea calls forwarded to core 0 per Octane run:** 3,000–3,500 → 2,318 with map-ahead.
+
+### Strada stage 2 (Octane, Pi 4)
+
+| Build | Score |
+|---|---|
+| Without MWC | 4,431–4,508 |
+| A normal start (main thread on core 0, helpers on workers) | 4,947 |
+| Stage 2, MWC 0.45f | 4,648 |
+| Stage 2, MWC 0.46a, UnixLib rc66 | 4,955 |
+| Stage 2, 0.0.0.196 (bigger JS heap) | 5,019 |
+| **Stage 2, MWC 0.46c, rc67, cache depth 2** | **5,123** |
+
+### What is still slow
+- **Core-0 stalls at start-up:** single forwarded calls (an OS_DynamicArea from a shared library) wait 200–430 ms. Core 0 takes no callback for that long while a helper task starts and loads its libraries. Strada is chasing the hold. MWC 0.47 will split each wait into "until core 0 took the callback" and "until it was served", to show which half.
+- **OS_GBPB:** about 460 calls wait about 440 ms per run. Core 0 is in the SD card driver then (BCMSupport), so it is the card, not MWC.
+- **OS_ChangeDynamicArea:** about 180 calls, about 300 ms. These are heap growth on core 0's turn.
+- **Planned for MWC 0.47b:**
+  - a TTAS scheduler lock with `wfe` on the workers;
+  - fault delivery and resume without a requeue;
+  - the timer divisions worked out once at load.
+
+### ROL
+Unchanged since 0.44, apart from following native's SWI lists (0.46, 0.46c) and the filing-system name fix (0.47).
