@@ -1,0 +1,152 @@
+# Changelog
+
+MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
+
+## 0.47 (work in progress)
+- **System variables while loaded:** `MWC$Version`, `MWC$Level` and `MWC$Cores` (worker cores + 1), so !Run files, launchers and BASIC can see MWC without a SWI. Native and ROL.
+- **`*MWCInfo reset`** clears the whole "waits for core 0" line: counts, times, the longest wait, its SWI and its caller.
+- **Fixes from the 0.46c audit (0.47a):**
+  - page moves patch private tables even when the RMA has no room for the lookup table;
+  - a table refresh keeps the old table, rather than freeing it, if a worker is still on it after 125 ms;
+  - page-move timeouts are counted;
+  - the file-handle check skips empty words;
+  - filing-system names match in either case (native and ROL).
+- **Version:** 47.
+
+## 0.46c
+OS_PlatformFeatures 34 (read CPU features) is served in any task's turn. Native and ROL.
+
+## 0.46b
+`*MWCInfo`'s SWI table gives each SWI's longest wait and its caller (pc, lr).
+
+## 0.46a
+`*MWCInfo` names the caller of the forwarded SWI that waited longest.
+
+## 0.46
+File SWIs are served in any task's turn again, but only on handles that FileSwitch says are on a local disc (checked at each serve):
+- OS_GBPB 1–4;
+- OS_BGet and OS_BPut;
+- OS_Args 0–3, 5 and 6.
+
+OS_PlatformFeatures 0 is served too. Native and ROL.
+
+## 0.45f
+Fixes from UnixLib's reviews:
+- core 0 takes the scheduler lock from a holder stuck for 125 ms, and `*MWCInfo` says who held it and where;
+- FIQs are masked in the worker vectors and while idle;
+- TLBs are invalidated on every core after served page-table SWIs;
+- a fault resume is sanitised.
+
+## 0.45 — interface level 14
+- **Faults on a worker are handed to the faulting thread's own handler:** `MWC_SetFaultEntry` (a fault block on its stack), then `MWC_ResumeContext` to carry on. Java's null checks and stack banging use it.
+- **On the Pi 4:** 40,000 faults handled, about 2.5 µs each.
+
+## 0.44a
+- A task's exit kills only its own threads.
+- Level-13 serving no longer takes file SWIs.
+- Dynamic-area SWIs are narrowed to areas 256 and up, and OS_DynamicArea 21/22.
+
+## 0.44 — interface level 13
+- **Forwarded SWIs that need no Wimp context are served in any task's turn,** not only in the calling task's.
+- **OS_Word 14** is served in any turn.
+- **Page moves outside application space** skip the private-table scan.
+- **First release of the RISC OS on Linux build** (`rol/`):
+  - a helper process per task;
+  - SWIs forwarded to core 0;
+  - futexes;
+  - suspend, kill and faults;
+  - dynamic areas mapped from RISC OS's memfds.
+
+## 0.42
+Core 0's counter access is left on when MWC is unloaded, so a program that reads it doesn't trap.
+
+## 0.41 — interface level 12
+User mode on core 0 may read the generic counter (CNTVCT).
+
+## 0.40
+`*MWCInfo` lists the most costly forwarded SWIs; `*MWCInfo reset` clears the list.
+
+## 0.39
+JIT code syncs (OS_SynchroniseCodeAreas with a range) are done by address only, with no whole-cache wipe. Sync counts appear in `*MWCInfo`.
+
+## 0.38
+OS_SynchroniseCodeAreas is done on the worker itself. MWC's worker-answered SWIs return with V clear.
+
+## 0.37
+Futex waits that didn't sleep are counted by reason.
+
+## 0.35–0.36
+Fixes from the independent review:
+- the hold/park race;
+- callback bookkeeping and nesting;
+- idle workers leave a task's table before it is freed;
+- the serve nesting guard ignores a stale mark.
+
+## 0.33–0.34 — interface level 11
+- 255 live threads.
+- Idle workers sleep without the timer's events unless a deadline is pending.
+- (0.34 put `MWC_Info` r6 back to 0.)
+
+## 0.25–0.32
+- **`*MWCWatchdog`:** a worker draws core 0's state on screen when core 0's ticker stops (for hard locks). The record grew with each version: IRQ frame, SWIs on the SVC stack, GIC state.
+- **`*MWCProbe`** tries other tasks' GPU waits.
+- **0.28:** idle workers leave a task's private table before it is freed.
+
+## 0.19–0.24
+Forwarded SWIs are served inside V3DRender's marked GPU waits (UpCall 6), with a series of fixes for nested waits:
+- probes with timeout 0;
+- no blocking wait inside another;
+- no GPU close inside another thread's wait.
+
+## 0.18 — interface level 10
+`MWC_Info` r9 is the address of the "serving" word.
+
+## 0.15–0.17
+- **0.15 (interface level 9):**
+  - worker threads see slot growth at once;
+  - `MWC_CurrentCore`.
+- **0.16:** `*MWCInfo` shows how long forwarded SWIs wait for core 0.
+- **0.17:** Core0Wait doesn't sleep while a callback is pending.
+
+## 0.10–0.14
+- **0.10:** the last three thread faults are kept for `*MWCInfo`.
+- **0.11:** RMKill and RMLoad are refused while a task that used MWC is running.
+- **0.12 (interface level 8):** serving is bounded to 40% of each 10 ms.
+- **0.13–0.14:** core-0 pc sampling.
+
+## 0.09 — interface level 7
+`MWC_SetForwardWord`, a Wimp poll word set when a worker forwards a SWI.
+
+## 0.08 — interface level 6
+`MWC_ThreadSuspend` and `MWC_ThreadResume`.
+
+## 0.06–0.07 — interface level 5
+- `MWC_CacheOp` on any core.
+- `MWC_Core0Wait` for UnixLib.
+- PagesSafe returns at once when no task has private tables.
+
+## 0.03–0.05 — interface levels 2–4
+- **Level 2:**
+  - time accounting;
+  - `MWC_ReadStats` and `MWC_EnumThreads`;
+  - the !Cores task manager.
+- **Level 3:** thread names, parents and time per core.
+- **Level 4:** core 0's time per Wimp task.
+
+## 0.02
+`OS_CallASWI`/`OS_CallASWIR12` are resolved on the workers, and r1–r3 are kept in core-0 SWIs.
+
+## 0.01 — interface level 1
+- **The module:**
+  - cores 1–3 started through HAL_SMPStartup;
+  - one run queue with 1 ms slices;
+  - futex wait and wake and yield on the workers;
+  - other SWIs forwarded to core 0 in the task's turn;
+  - a private application-space table per task;
+  - aborts stop only the faulting thread.
+- **Interface frozen at level 1:**
+  - timed futex waits;
+  - the fault word;
+  - `MWC_ReadCounter`;
+  - a re-chained exit handler;
+  - TPIDRURW saved per thread.
