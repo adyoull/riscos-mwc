@@ -355,7 +355,7 @@ local_disc_handle (uint32_t handle)
      relocated, only its GOT */
   static const char names[] =
     "SDFS\0ADFS\0SCSI\0SCSIFS\0RAM\0RAMFS\0IXFS\0HostFS\0"
-    "FAT32\0Fat32FS\0FAT32FS\0DOSFS\0";
+    "FAT32\0FAT32FS\0DOSFS\0";
   lh_last[0] = handle;
   lh_last[4] = 0;
   if (handle == 0 || handle > 255)
@@ -388,7 +388,7 @@ local_disc_handle (uint32_t handle)
 	for (const char *n = names; *n; n += strlen (n) + 1)
 	  {
 	    const char *a = name, *b = n;
-	    while (*a && *a == *b)
+	    while (*a && (*a | 0x20) == (*b | 0x20))	/* (0.47) either case */
 	      a++, b++;
 	    if (*a == 0 && *b == 0)
 	      fs_local[fs] = 1;
@@ -416,10 +416,10 @@ needs_no_task_ (struct mthread *t, uint32_t *why)
   switch (swi)
     {
     case 0x42: case 0x51: n = 0; break;	/* ReadMonotonicTime, ReadMemMapInfo */
-    case 0x6D:				/* (0.46) OS_PlatformFeatures 0 */
-      if (r0 != 0)
+    case 0x6D:				/* (0.46) OS_PlatformFeatures 0, (0.46c) 34 */
+      if (r0 != 0 && r0 != 34)
 	return 0;
-      n = 1;
+      n = 2;
       break;
     case 0x0A: case 0x0B:		/* (0.46) BGet, BPut: on a local disc */
       if (!local_disc_handle (t->fwd_r[1]))
@@ -567,6 +567,38 @@ mwcl_pending_now (void)
 }
 
 /* --- the module ------------------------------------------------------------- */
+/* (0.47) MWC$Version, MWC$Level and MWC$Cores while MWC is loaded, so a
+   !Run file, a launcher or a BASIC program can see MWC without a SWI (as
+   native MWC). on = 0 removes them. */
+static void
+setvar (const char *name, const char *value, int on)
+{
+  regs v = {{ (unsigned) name, (unsigned) value,
+	      on ? strlen (value) : (unsigned) -1, 0, 4 /* literal */ }};
+  swix_regs (0x24 /* OS_SetVarVal */, &v);
+}
+
+static void
+mwc_vars (int on)
+{
+  char ver[8], lev[4], cores[4];
+  ver[0] = '0';
+  ver[1] = '.';
+  ver[2] = '0' + MWC_VERSION / 10;
+  ver[3] = '0' + MWC_VERSION % 10;
+  ver[4] = 0;
+  lev[0] = '0' + MWC_LEVEL / 10;
+  lev[1] = '0' + MWC_LEVEL % 10;
+  lev[2] = 0;
+  unsigned n = sh ? sh->workers + 1 : 1;
+  if (n > 9)
+    cores[0] = '0' + n / 10, cores[1] = '0' + n % 10, cores[2] = 0;
+  else
+    cores[0] = '0' + n, cores[1] = 0;
+  setvar ("MWC$Version", ver, on);
+  setvar ("MWC$Level", lev, on);
+  setvar ("MWC$Cores", cores, on);
+}
 
 oserror *
 mod_init (const char *tail, int instance, void *pwp)
@@ -646,6 +678,7 @@ mod_init (const char *tail, int instance, void *pwp)
     ticker_on = 1;
   else
     trace ("OS_CallEvery refused", r.r[0], 0);
+  mwc_vars (1);
   return 0;
 }
 
@@ -676,6 +709,7 @@ mod_final (int fatal)
       r = (regs) {{ 524, (unsigned) irq524_handler, (unsigned) pw }};
       swix_regs (0x4C /* OS_ReleaseDeviceVector */, &r);
     }
+  mwc_vars (0);
   return 0;
 }
 

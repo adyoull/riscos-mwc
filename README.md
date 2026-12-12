@@ -1,4 +1,10 @@
-# MWC 0.24: user-mode threads on the worker cores
+# MWC 0.47: user-mode threads on the worker cores
+
+MWC (MultiWorkerCores) runs programs' threads on the Raspberry Pi 4's cores 1–3 under the stock RISC OS 5 ROM, using modules only; core 0 keeps running RISC OS and the desktop. UnixLib (5.0.3.13 and later) puts a program's pthreads on the workers when the program opts in. A second build of the same module, interface and version runs under RISC OS on Linux (`rol/`).
+
+- **Interface:** level 14 ([`INTERFACE.md`](INTERFACE.md)).
+- **For application writers:** [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) and [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md).
+- **Status:** 0.47 is work in progress. 0.46c is the last build that was soaked on the Pi 4.
 
 **Using MWC in a program:** see [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md).
 
@@ -6,7 +12,7 @@ One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
 (generic timer; timer PPIs numbered as the BCM2711 HAL numbers them).
 
-**SWI chunk &5E700 and errors &81A500 are placeholders, not allocated.**
+**SWI chunk &5E700 and errors &81A500 were requested from ROOL on 12 Dec 2026; until they are allocated, treat them as provisional.**
 
 ## Build
     arm-none-eabi-as -o mwc.o mwc.s
