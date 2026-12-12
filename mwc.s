@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      54                @ test build number (worker image)
+        .equ BUILD,      56                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -216,7 +216,13 @@
         .equ MW_PSB,     3848             @ (0.47) pages_safe: the "before" block (no RMA for pairs)
         .equ MW_PSA,     3852             @ ... the "after" block
         .equ MW_PSNORMA, 3856             @ ... moves patched without the pairs block (no RMA)
-        .equ MW_SIZE,    4096             @ (an ARM immediate)
+        .equ MW_TASK,    3860             @ (0.47b) MWC's own Wimp task: handle, -1 starting, 0 none
+        .equ MW_PWORD,   3864             @ ... its priority poll word (set by the doorbell)
+        .equ MW_TWAKES,  3868             @ ... times the poll word woke it
+        .equ MW_CLREND,  3860             @ *MWCInfo reset clears up to here
+        .equ MW_TBLK,    4096             @ ... its Wimp_Poll block (256 bytes; add, not ldr)
+        .equ MW_TSTK,    5120             @ ... its user stack top (MW_TBLK+256 up)
+        .equ MW_SIZE,    5120             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -337,6 +343,7 @@
         .equ D2_WDLC,    204              @ (0.26) when this worker last looked
         .equ D2_TTBDROP, 208              @ (0.28) set by core 0: leave the private table
         .equ D2_FDELIV,  212              @ (0.45) faults handed to the thread's own handler
+        .equ D2_FASTT,   216              @ (0.47b) ticks that let the thread run on (nothing else to run)
         .equ D2_SIZE,    256
         .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
 
@@ -461,7 +468,7 @@
 @ =========================================================================
 @ Module header
 mod_base:
-        .word   0
+        .word   mod_start - mod_base      @ (0.47b) MWC's own Wimp task
         .word   mod_init - mod_base
         .word   mod_final - mod_base
         .word   mod_service - mod_base
@@ -513,6 +520,12 @@ mod_swinames:
         .byte   0
         .balign 4
 mod_cmds:
+        .asciz  "Desktop_MWC"             @ (0.47b) started by the Wimp
+        .balign 4
+        .word   cmd_desktop - mod_base
+        .word   0x00FF0000
+        .word   syn_desktop - mod_base
+        .word   help_desktop - mod_base
         .asciz  "MWCInfo"
         .balign 4
         .word   cmd_info - mod_base
@@ -538,6 +551,11 @@ mod_cmds:
         .word   syn_prb - mod_base
         .word   help_prb - mod_base
         .word   0
+help_desktop:
+        .asciz  "*Desktop_MWC starts MWC's own small Wimp task. The desktop starts it; don't use it yourself.\r"
+syn_desktop:
+        .asciz  "Syntax: *Desktop_MWC"
+        .balign 4
 help_prb:
         .asciz  "*MWCProbe on lets MWC try a worker thread's V3DRender GPU wait (WAIT_BO, SYNCOBJ_WAIT) with timeout 0 at each 2 cs tick, whatever task is paged in, when all its memory is outside the application slot. A wait that is done is answered at once instead of at its task's next turn on core 0. Off by default. Auto: on while V3DRender 0.59 or later is loaded (older ones aren't safe for programs that import memory from their application slot). With no argument, shows the counts.\r"
 syn_prb:
@@ -1576,7 +1594,15 @@ mod_final:
         beq     1f                        @ r12 point into this module and its
         adrl    r0, e_inuse               @ record, so it would crash at its exit
         b       8f
-1:      mov     r0, #0                    @ (0.47) MWC$Version etc. go
+1:      ldr     r0, [r11, #MW_TASK]       @ (0.47b) MWC's own task
+        cmp     r0, #0
+        ble     11f
+        movw    r1, #0x4154
+        movt    r1, #0x4B53
+        swi     0x600DD                   @ XWimp_CloseDown
+        mov     r0, #0
+        str     r0, [r11, #MW_TASK]
+11:     mov     r0, #0                    @ (0.47) MWC$Version etc. go
         bl      mwc_vars
         bl      wd_off                    @ (0.42) core 0's counter access is
                                           @ left on: a program that decided to
@@ -2640,6 +2666,11 @@ hub_irq:
         ldrne   r0, [r11, #MW_DBOTH]
         addne   r0, r0, #1
         strne   r0, [r11, #MW_DBOTH]
+        beq     1f                        @ (0.47b) core 0 not in user mode, so
+        ldr     r0, [r11, #MW_TASK]       @ the callback would wait for some
+        cmp     r0, #0                    @ task's next turn: wake MWC's own
+        movgt   r0, #1                    @ task, so the Wimp returns to user
+        strgt   r0, [r11, #MW_PWORD]      @ mode at its next pass
 1:      bl      addcb
         pop     {r0-r4, r9, r11, pc}
 
@@ -3323,8 +3354,8 @@ serve_body:
 1:      ldr     r10, [r11, #MW_SC]
         bl      cur_id
         mov     r7, r0
-        cmp     r7, #0
-        beq     9f
+        cmp     r7, #0                    @ (0.47b) no task paged in (MWC's own
+        mvneq   r7, #0                    @ task): serve only what needs none
         mrs     r8, cpsr
         cpsid   i
         WCALL   IMG_LOCK
@@ -4785,6 +4816,10 @@ swi_counter:
 @ =========================================================================
 @ Service calls
 mod_service:
+        teq     r1, #0x49                 @ (0.47b) StartWimp
+        teqne   r1, #0x4A                 @ (0.47b) StartedWimp
+        teqne   r1, #0x27                 @ (0.47b) Reset
+        beq     s_wimptask
         teq     r1, #0x2A                 @ NewApplication
         teqne   r1, #0x53                 @ WimpCloseDown
         teqne   r1, #0x8E                 @ PagesUnsafe
@@ -4853,7 +4888,116 @@ s_newapp:                                 @ the application space is being reuse
         add     r0, r0, #1
         str     r0, [r11, #MW_FREED]
         b       9b
+@ (0.47b) MWC's own Wimp task. StartWimp: start it (once); StartedWimp:
+@ it didn't start; Reset: gone. Entered straight from mod_service (r12 =
+@ private word, registers as the service call gave them).
+s_wimptask:
+        push    {r11, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        beq     9f
+        cmp     r1, #0x49
+        bne     1f
+        ldr     lr, [r11, #MW_TASK]
+        cmp     lr, #0
+        bne     9f
+        mvn     lr, #0                    @ starting
+        str     lr, [r11, #MW_TASK]
+        adrl    r0, str_desktop
+        mov     r1, #0                    @ claimed
+        pop     {r11, pc}
+1:      cmp     r1, #0x4A
+        bne     2f
+        ldr     lr, [r11, #MW_TASK]
+        cmn     lr, #1                    @ asked for but never started, or
+        cmnne   lr, #2                    @ failed: try again next desktop
+        moveq   lr, #0
+        streq   lr, [r11, #MW_TASK]
+        b       9f
+2:      mov     lr, #0                    @ Reset
+        str     lr, [r11, #MW_TASK]
+9:      pop     {r11, pc}
+str_desktop:
+        .asciz  "Desktop_MWC"
+        .balign 4
+
+@ *Desktop_MWC: enter the module (its start code becomes the task).
+cmd_desktop:
+        push    {lr}
+        mov     r2, r0
+        adrl    r1, mod_title
+        mov     r0, #2                    @ OS_Module 2: enter
+        swi     XOS_Module
+        pop     {pc}
+
+@ (0.47b) The start code: MWC's own Wimp task, in user mode. It only
+@ polls, with a high-priority poll word that the doorbell sets when a
+@ worker forwards a SWI and core 0 isn't in user mode. The Wimp then
+@ returns to this task at its next pass, in user mode, so MWC's pending
+@ callback runs at once, and SWIs that need no Wimp context are served
+@ then, rather than at whichever task's next poll (up to about 2 cs while
+@ the desktop is idle). Message_Quit (or Wimp_CloseDown at finalisation)
+@ ends it.
+mod_start:
+        ldr     r11, [r12]
+        cmp     r11, #0
+        beq     8f
+        add     sp, r11, #MW_TSTK
+        ldr     r0, [r11, #MW_TASK]
+        cmp     r0, #0
+        cmpne   r0, #-1
+        bne     8f                        @ already running
+        mov     r0, #0
+        str     r0, [r11, #MW_PWORD]
+        movw    r0, #310
+        movw    r1, #0x4154               @ "TASK"
+        movt    r1, #0x4B53
+        adrl    r2, mod_title
+        adrl    r3, tmsgs
+        swi     0x600C0                   @ XWimp_Initialise
+        bvs     7f
+        str     r1, [r11, #MW_TASK]
+        mov     r0, #0                    @ no application memory: it runs
+        mvn     r1, #0                    @ from the RMA
+        swi     0x600EC                   @ XWimp_SlotSize
+1:      movw    r0, #0x19FF               @ nothing but the poll word and
+        movt    r0, #0x00C8               @ messages (bits 22, 23: priority)
+        add     r1, r11, #MW_TBLK
+        add     r3, r11, #3840            @ (MW_PWORD: not an ARM immediate)
+        add     r3, r3, #MW_PWORD-3840
+        swi     0x600C7                   @ XWimp_Poll
+        bvs     1b
+        cmp     r0, #13                   @ PollWordNonZero: the callback has
+        bne     2f                        @ run by now
+        mov     r2, #0
+        str     r2, [r11, #MW_PWORD]
+        ldr     r2, [r11, #MW_TWAKES]
+        add     r2, r2, #1
+        str     r2, [r11, #MW_TWAKES]
+        b       1b
+2:      cmp     r0, #17
+        cmpne   r0, #18
+        bne     1b
+        ldr     r2, [r1, #16]
+        cmp     r2, #0                    @ Message_Quit
+        bne     1b
+        ldr     r0, [r11, #MW_TASK]
+        movw    r1, #0x4154
+        movt    r1, #0x4B53
+        swi     0x600DD                   @ XWimp_CloseDown
+        mov     r0, #0
+        str     r0, [r11, #MW_TASK]
+        b       8f
+7:      mvn     r0, #1                    @ (-2) failed: not again this desktop
+        str     r0, [r11, #MW_TASK]
+8:      swi     0x11                      @ OS_Exit
+tmsgs:  .word   0                         @ messages: Quit only
+
 s_closedown:
+        ldr     r4, [r11, #MW_TASK]       @ (0.47b) MWC's own task closing
+        cmp     r4, r2
+        moveq   r4, #0
+        streq   r4, [r11, #MW_TASK]
         cmp     r0, #0
         bne     9b
         mov     r4, r2
@@ -4993,7 +5137,8 @@ cmd_info:
         blo     2b
         add     r1, r11, #MW_KCTL0        @ (0.43) and the page-move holds
         add     r1, r1, #MW_HOLDN-MW_KCTL0
-        add     r2, r11, #MW_SIZE
+        add     r2, r11, #3840            @ (0.47b) MW_CLREND: not MWC's
+        add     r2, r2, #MW_CLREND-3840   @ task's own words
 3:      str     r0, [r1], #4
         cmp     r1, r2
         blo     3b
@@ -5045,6 +5190,10 @@ cmd_info:
 4:      PS      ", ticks "
         ldr     r0, [r8, #D2_TICKS]
         bl      pdec
+        PS      " ("                      @ (0.47b)
+        ldr     r0, [r8, #D2_FASTT]
+        bl      pdec
+        PS      " ran on)"
         PS      ", runs "
         ldr     r0, [r8, #D2_RUNS]
         bl      pdec
@@ -5326,6 +5475,16 @@ cmd_info:
         PS      "; SWIs served in another task's turn (no Wimp context needed) "
         ldr     r0, [r11, #MW_ANYT]
         bl      pdec
+        ldr     r0, [r11, #MW_TASK]       @ (0.47b)
+        cmp     r0, #0
+        ble     41f
+        PS      "; MWC's Wimp task woke "
+        ldr     r0, [r11, #MW_TWAKES]
+        bl      pdec
+        PS      " times"
+        b       42f
+41:     PS      "; MWC's Wimp task not running"
+42:
         bl      pnl
         ldr     r0, [r11, #MW_WITO]       @ (0.47) only when any happened
         ldr     r1, [r11, #MW_UNSTO]
@@ -7718,7 +7877,47 @@ tick:   mov     r1, #0
         bne     1f
         pop     {r0-r12, lr}
         movs    pc, lr
-1:      bl      savectx                   @ from the IRQ stack
+1:      ldr     r10, [r12, #D2_SCHED]     @ (0.47b) nothing else could run here
+        ldr     r0, [r10, #SC_HEAD]       @ (empty queue, no hold, no deadline,
+        ldr     r1, [r10, #SC_TAIL]       @ no reload, no table change, the
+        cmp     r0, r1                    @ thread not killed, suspended or
+        bne     2f                        @ held): let it run on, without the
+        ldr     r0, [r10, #SC_HOLD]       @ save, the queue and the lock. A
+        ldr     r1, [r10, #SC_NDLLO]      @ requeue let an idle core take it,
+        orr     r0, r0, r1                @ moving it every tick, cold caches
+        ldr     r1, [r10, #SC_NDLHI]      @ and all (GearDox's JIT: 1.4x
+        orr     r0, r0, r1                @ slower than core 0)
+        ldr     r1, [r10, #SC_MOVETO]
+        orr     r0, r0, r1
+        ldr     r1, [r12, #D2_TTBDROP]
+        orr     r0, r0, r1
+        ldr     r1, [r3, #T_FLAGS]
+        orr     r0, r0, r1
+        ldr     r1, [r3, #T_SUSP]
+        orr     r0, r0, r1
+        ldr     r1, [r3, #T_TASK]
+        ldr     r1, [r1, #TK_HOLD]
+        orr     r0, r0, r1
+        ldr     r1, [r10, #SC_GEN]
+        ldr     r2, [r12, #D2_GEN]
+        eor     r1, r1, r2
+        orrs    r0, r0, r1
+        bne     2f
+        bl      acct                      @ its time so far, then a new slice
+        mrrc    p15, 1, r1, r2, c14
+        str     r1, [r12, #D2_RUNSTLO]
+        str     r2, [r12, #D2_RUNSTHI]
+        ldr     r1, [r12, #D2_FASTT]
+        add     r1, r1, #1
+        str     r1, [r12, #D2_FASTT]
+        ldr     r1, [r12, #D2_SLICE]
+        mcr     p15, 0, r1, c14, c2, 0    @ CNTP_TVAL = slice
+        mov     r1, #1
+        mcr     p15, 0, r1, c14, c2, 1    @ timer on
+        isb
+        pop     {r0-r12, lr}
+        movs    pc, lr
+2:      bl      savectx                   @ from the IRQ stack
         cpsid   if, #0x13                 @ (0.45: FIQ too)
         ldr     sp, [r12, #D2_STK_SVC]
         ldr     r10, [r12, #D2_SCHED]
