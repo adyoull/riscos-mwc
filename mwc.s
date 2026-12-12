@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      51                @ test build number (worker image)
+        .equ BUILD,      52                @ test build number (worker image)
         .equ VERSION,    46               @ 0.46
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -211,6 +211,11 @@
         .equ MW_LATMAXPC, 3392            @ (0.46a) the longest-waiting SWI's caller: pc after the SWI
         .equ MW_LATMAXLR, 3396            @ (0.46a) ... and its lr
         .equ MW_SLONG,   3456             @ (0.46b) per MW_STAB entry {longest wait µs, caller pc, lr}: 32 x 12
+        .equ MW_WITO,    3840             @ (0.47) refresh: a worker still on the task after 125 ms (old table kept, not freed)
+        .equ MW_UNSTO,   3844             @ (0.47) page move: a worker not idle after 125 ms
+        .equ MW_PSB,     3848             @ (0.47) pages_safe: the "before" block (no RMA for pairs)
+        .equ MW_PSA,     3852             @ ... the "after" block
+        .equ MW_PSNORMA, 3856             @ ... moves patched without the pairs block (no RMA)
         .equ MW_SIZE,    4096             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
@@ -2222,6 +2227,11 @@ refresh:
         dsb
         mov     r0, r9
         bl      wait_idle
+        mov     r4, r0                    @ (0.47) 1: a worker still on it
+        cmp     r4, #0
+        ldrne   r0, [r11, #MW_WITO]
+        addne   r0, r0, #1
+        strne   r0, [r11, #MW_WITO]
         ldr     r1, [r11, #MW_THREADS]
 1:      cmp     r1, #0
         beq     2f
@@ -2238,7 +2248,9 @@ refresh:
         str     r7, [r9, #TK_NMB]
         str     r8, [r9, #TK_TTB]
         str     r10, [r9, #TK_LIMIT]
-        cmp     r2, #0
+        cmp     r4, #0                    @ (0.47) a worker may still walk the
+        movne   r2, #0                    @ old table: keep it (a small leak,
+        cmp     r2, #0                    @ counted) rather than free it
         movne   r0, #7
         swine   XOS_Module
         bl      bump_gen
@@ -2400,11 +2412,18 @@ pages_safe:
         stm     r0, {r5-r7}
         mov     r9, r3
         mov     r10, r4
+        str     r3, [r11, #MW_PSB]        @ (0.47) for pfind without pairs
+        str     r4, [r11, #MW_PSA]
         mov     r0, #6                    @ pairs (old, new physical address)
         lsl     r3, r8, #3
         swi     XOS_Module
-        bvs     99f
-        mov     r7, r2
+        bvc     90f
+        ldr     r0, [r11, #MW_PSNORMA]    @ (0.47) no RMA: patch anyway,
+        add     r0, r0, #1                @ looking each page up (slow, but
+        str     r0, [r11, #MW_PSNORMA]    @ the workers never run on stale
+        mov     r9, #0                    @ tables)
+        b       92f
+90:     mov     r7, r2
         mov     r6, #0
 91:     add     r0, r6, r6, lsl #1
         ldr     r0, [r9, r0, lsl #2]      @ page number before
@@ -2419,7 +2438,7 @@ pages_safe:
         cmp     r6, r8
         blo     91b
         mov     r9, r7                    @ r9 = pairs, r8 = count
-        ldr     r4, [r11, #MW_TASKS]
+92:     ldr     r4, [r11, #MW_TASKS]
 1:      cmp     r4, #0
         beq     8f
         mov     r5, #0                    @ megabyte
@@ -2440,15 +2459,8 @@ pages_safe:
         beq     4f
         lsr     r1, r0, #12
         lsl     r1, r1, #12
-        mov     r2, #0
-31:     cmp     r2, r8
-        bhs     4f
-        ldr     r3, [r9, r2, lsl #3]
-        cmp     r3, r1
-        addne   r2, r2, #1
-        bne     31b
-        add     r3, r9, r2, lsl #3
-        ldr     r3, [r3, #4]
+        bl      pfind                     @ (0.47)
+        bne     4f
         ubfx    r0, r0, #0, #12
         orr     r0, r0, r3
         str     r0, [r6, r7, lsl #2]
@@ -2482,22 +2494,15 @@ pages_safe:
         ldr     r1, [r1, #T_LINK]
         b       61b
 62:     ldr     r1, [r4, #TK_ID]          @ the identity page itself
-        mov     r2, #0
-63:     cmp     r2, r8
-        bhs     7f
-        ldr     r3, [r9, r2, lsl #3]
-        cmp     r3, r1
-        addne   r2, r2, #1
-        bne     63b
-        add     r3, r9, r2, lsl #3
-        ldr     r3, [r3, #4]
-        str     r3, [r4, #TK_ID]
+        bl      pfind
+        streq   r3, [r4, #TK_ID]
 7:      ldr     r4, [r4, #TK_NEXT]
         b       1b
 8:      dsb
-        mov     r0, #7
-        mov     r2, r9
-        swi     XOS_Module
+        cmp     r9, #0
+        movne   r0, #7
+        movne   r2, r9
+        swine   XOS_Module
 99:     bl      bump_gen
         pop     {r4-r10, pc}
 
@@ -2516,6 +2521,52 @@ pagephys:
         ldr     r0, [r1, #8]
         movvs   r0, #1                    @ (matches no page)
         pop     {r4, pc}
+
+@ (0.47) pages_safe: old physical address r1 -> eq and r3 = its new one,
+@ or ne (not moved). r8 = count, r9 = the pairs block, or 0 when the RMA
+@ had none: then each page's before and after (MW_PSB/MW_PSA, 3 words an
+@ entry) are looked up, slowly. Keeps r0-r2, r4-r12.
+pfind:  cmp     r9, #0
+        beq     5f
+        push    {r2}
+        mov     r2, #0
+1:      cmp     r2, r8
+        bhs     2f
+        ldr     r3, [r9, r2, lsl #3]
+        cmp     r3, r1
+        addne   r2, r2, #1
+        bne     1b
+        add     r3, r9, r2, lsl #3
+        ldr     r3, [r3, #4]
+        pop     {r2}
+        cmp     r3, r3                    @ eq: found
+        bx      lr
+2:      pop     {r2}
+        mov     r3, #0
+        cmp     r3, #1                    @ ne
+        bx      lr
+5:      push    {r0-r2, r4-r6, lr}
+        mov     r5, r1
+        mov     r4, #0
+6:      cmp     r4, r8
+        bhs     8f
+        ldr     r6, [r11, #MW_PSB]
+        add     r0, r4, r4, lsl #1
+        ldr     r0, [r6, r0, lsl #2]
+        bl      pagephys
+        cmp     r0, r5
+        addne   r4, r4, #1
+        bne     6b
+        ldr     r6, [r11, #MW_PSA]
+        add     r0, r4, r4, lsl #1
+        ldr     r0, [r6, r0, lsl #2]
+        bl      pagephys
+        mov     r3, r0
+        cmp     r3, r3
+        pop     {r0-r2, r4-r6, pc}
+8:      mov     r3, #0
+        cmp     r3, #1
+        pop     {r0-r2, r4-r6, pc}
 
 @ =========================================================================
 @ The hub: core 0's side.
@@ -3097,6 +3148,10 @@ fh_check:
         add     r5, r11, r5, lsl #2
         ldr     r6, [r5, #MW_FHREQ]
         and     r0, r4, #31
+        lsrs    r7, r6, r0                @ (0.47) none asked for in the rest
+        addeq   r4, r4, #32               @ of this word: on to the next
+        biceq   r4, r4, #31
+        beq     1b
         mov     r7, #1
         lsl     r7, r7, r0
         tst     r6, r7
@@ -3167,6 +3222,12 @@ fs_local:
         mov     r6, r4
 2:      ldrb    r0, [r5], #1
         ldrb    r1, [r6], #1
+        sub     r2, r0, #'A'              @ (0.47) letters in either case
+        cmp     r2, #25
+        orrls   r0, r0, #0x20
+        sub     r2, r1, #'A'
+        cmp     r2, #25
+        orrls   r1, r1, #0x20
         cmp     r0, r1
         bne     3f
         cmp     r0, #0
@@ -3189,7 +3250,6 @@ fs_names:
         .asciz  "IXFS"
         .asciz  "HostFS"
         .asciz  "FAT32"
-        .asciz  "Fat32FS"
         .asciz  "FAT32FS"
         .asciz  "DOSFS"
         .byte   0
@@ -4835,6 +4895,10 @@ s_unsafe:
         dsb
         mov     r0, #0
         bl      wait_idle
+        cmp     r0, #0                    @ (0.47) counted (the move can't be
+        ldrne   r0, [r11, #MW_UNSTO]      @ stopped; *MWCInfo shows it)
+        addne   r0, r0, #1
+        strne   r0, [r11, #MW_UNSTO]
         b       9b
 s_safe: ldr     r2, [sp, #8]
         ldr     r3, [sp, #12]
@@ -4891,6 +4955,15 @@ cmd_info:
 3:      str     r0, [r1], #4
         cmp     r1, r2
         blo     3b
+        add     r1, r11, #MW_LATSUM       @ (0.47) and the wait and core-0
+        sub     r1, r1, #4                @ times (MW_LATN..MW_SRVMAX), with
+        add     r2, r11, #MW_SRVMAX       @ (offsets split to be ARM
+        add     r2, r2, #4                @ immediates)
+4:      str     r0, [r1], #4              @ the longest's SWIs, so the whole
+        cmp     r1, r2                    @ "waits for core 0" line restarts
+        blo     4b                        @ with the table
+        str     r0, [r11, #MW_LATMAXN]
+        str     r0, [r11, #MW_SRVMAXN]
         PS      "MWC: forwarded SWI table and page-move holds cleared"
         bl      pnl
         CLRV
@@ -5212,6 +5285,23 @@ cmd_info:
         ldr     r0, [r11, #MW_ANYT]
         bl      pdec
         bl      pnl
+        ldr     r0, [r11, #MW_WITO]       @ (0.47) only when any happened
+        ldr     r1, [r11, #MW_UNSTO]
+        orr     r0, r0, r1
+        ldr     r1, [r11, #MW_PSNORMA]
+        orrs    r0, r0, r1
+        beq     2f
+        PS      "  workers not idle after 125 ms: at a table refresh "
+        ldr     r0, [r11, #MW_WITO]
+        bl      pdec
+        PS      " (old table kept), at a page move "
+        ldr     r0, [r11, #MW_UNSTO]
+        bl      pdec
+        PS      "; page moves patched with no RMA for the pairs "
+        ldr     r0, [r11, #MW_PSNORMA]
+        bl      pdec
+        bl      pnl
+2:
         ldr     r0, [r11, #MW_LKN]        @ (0.45)
         cmp     r0, #0
         beq     1f
