@@ -13,6 +13,7 @@ ERROR_BLOCK (e_auxonly, 0x81A50B, "MWC: not from an aux thread");
 ERROR_BLOCK (e_nothread, 0x81A508, "MWC: no such thread");
 ERROR_BLOCK (e_thumb, 0x81A50F, "MWC: unknown SWI");
 ERROR_BLOCK (e_rctx, 0x81A51A, "MWC: bad context block for ResumeContext");
+ERROR_BLOCK (e_wimppoll, 0x81A51B, "MWC: Wimp_Poll can't be called from a worker thread (poll from a core-0 thread)");
 
 /* (level 14) A fault block, as native: +0 kind, +4 FSR, +8 FAR, +12 pc of the
    fault, +16 r0-r15, +80 CPSR, +84 FPSCR, +88 D0-D31.  */
@@ -1036,6 +1037,12 @@ helper_swi (uint32_t *r)
 	default:			/* the rest: on core 0 */
 	  break;
 	}
+    }
+  else if (base == 0x400C7 || base == 0x400E1)	/* (0.47) Wimp_Poll(Idle): */
+    {				/* served in a callback it would switch tasks
+				   there and stall the program: refused */
+      set_error (r, ERR (e_wimppoll));
+      return;
     }
   else if (base == 0x6E)		/* OS_SynchroniseCodeAreas */
     {

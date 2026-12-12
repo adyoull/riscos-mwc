@@ -3,6 +3,7 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 0.47 (work in progress)
+- **Wimp_Poll and Wimp_PollIdle from a worker thread are refused** with "MWC: Wimp_Poll can't be called from a worker thread (poll from a core-0 thread)" (error &81A51B), instead of being forwarded. Served in a callback on core 0 they switched tasks there, and the program stalled silently (OpenJDK's AWT thread, 12 Dec). Native and ROL.
 - **System variables while loaded:** `MWC$Version`, `MWC$Level` and `MWC$Cores` (worker cores + 1), so !Run files, launchers and BASIC can see MWC without a SWI. Native and ROL.
 - **`*MWCInfo reset`** clears the whole "waits for core 0" line: counts, times, the longest wait, its SWI and its caller.
 - **Fixes from the 0.46c audit (0.47a):**

@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      53                @ test build number (worker image)
+        .equ BUILD,      54                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -6873,6 +6873,10 @@ v_svc:  cpsid   af                        @ (0.45) no SError or FIQ in MWC's cod
         bic     r11, r11, #0x20000
         cmp     r11, #0x6E                @ (0.38) OS_SynchroniseCodeAreas: done
         beq     f_sync                    @ here, for this core's caches
+        sub     r9, r11, #0x40000         @ (0.47) Wimp_Poll and Wimp_PollIdle
+        cmp     r9, #0xC7                 @ from a worker: refused. Served in a
+        cmpne   r9, #0xE1                 @ callback they'd switch tasks there
+        beq     f_nopoll                  @ and stall the program
         ldr     r9, [r12, #D2_SWIBASE]
         sub     r9, r11, r9
         cmp     r9, #64
@@ -6985,8 +6989,12 @@ f_curcore:
         ldmfd   sp!, {r0-r12, pc}^
 
 @ MWC_Core0Wait from a worker thread: an error (it would hold core 0).
+f_nopoll:                                 @ (0.47)
+        adr     r0, e_nopoll
+        b       1f
 f_c0only:
         adr     r0, e_c0only
+1:
         str     r0, [sp]
         mrs     r9, spsr
         orr     r9, r9, #0x10000000
@@ -7150,6 +7158,10 @@ e_cachemem:
 e_c0only:
         .word   ERRBASE + 22
         .asciz  "MWC: this SWI is only for core 0"
+        .balign 4
+e_nopoll:                                 @ (0.47: in the worker image)
+        .word   ERRBASE + 27
+        .asciz  "MWC: Wimp_Poll can't be called from a worker thread (poll from a core-0 thread)"
         .balign 4
 wd_zero:                                  @ (0.45) stands in for the IRQ stack
         .space  96                        @ when there's no MW_IRQTOP
