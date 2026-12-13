@@ -8,7 +8,7 @@
         .fpu    neon-vfpv4
         .arm
 
-        .equ BUILD,      58                @ test build number (worker image)
+        .equ BUILD,      60                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -578,7 +578,7 @@ syn_kill:
         .endm
         ERR e_smp, 0, "MWC can't run beside the SMP module"
         ERR e_nocores, 1, "MWC needs a machine with more than one core"
-        ERR e_notimer, 2, "MWC 0.01 needs the ARM generic timer"
+        ERR e_notimer, 2, "MWC needs a CPU with the ARM generic timer (Cortex-A7, A15, A53, A72); this one has none"
         ERR e_ttbcr, 3, "MWC needs short-descriptor page tables"
         ERR e_old, 4, "The worker cores run a different MWC: restart the machine to load this one"
         ERR e_start, 5, "MWC: a worker core didn't start"
