@@ -717,7 +717,7 @@ str_var:     .asciz "MWC$Workers"
 str_vver:    .asciz "MWC$Version"         @ (0.47) for !Run files, launchers, BASIC
 str_vval:    .asciz "0.47"
 str_vlev:    .asciz "MWC$Level"
-str_vlevv:   .asciz "14"
+str_vlevv:   .asciz "15"            @ (keep in step with MWC_Info r8)
 str_vcor:    .asciz "MWC$Cores"
         .balign 4
 str_gatevar: .asciz "PiMWC$G5Core1"
@@ -1084,7 +1084,7 @@ mod_start:
 tmsgs:  .word   0                         @ messages: Quit only
 
 
-@ (0.47) r0 = 1: set MWC$Version ("0.47"), MWC$Level ("14") and MWC$Cores
+@ (0.47) r0 = 1: set MWC$Version ("0.47"), MWC$Level ("15") and MWC$Cores
 @ (worker cores + 1) as literal strings, so an Obey file, a launcher or BASIC
 @ can see MWC without a SWI; r0 = 0: remove them. Keeps r4-r11.
 mwc_vars:
