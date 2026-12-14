@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      64                @ test build number (worker image)
+        .equ BUILD,      66                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -399,6 +399,7 @@
         .equ SC_SYNCR,   1412             @ (0.39) OS_SynchroniseCodeAreas on workers: by address
         .equ SC_SYNCW,   1416             @ ... whole form asked for
         .equ SC_SYNCX,   1420             @ ... a range done with the whole I-cache (too big, or unreadable)
+        .equ SC_WFIB,    1424             @ (b65, A9) a byte a core: 1 while that worker sleeps in WFI
         .equ SC_SIZE,    1536
 
 @ ---- Per-core data (D2); TPIDRPRW points at it on each worker
@@ -460,6 +461,8 @@
         .equ D2_FREQ,    220              @ (b61) counter Hz, for MWC_ReadCounter here
         .equ D2_EMPTY,   224              @ (b61, A9) WFE wakes in a row that found nothing
         .equ D2_WAKEW,   228              @ (b64, A9) WFI returns while idle
+        .equ D2_DBDEV,   232              @ (b65, A9) this core's doorbell interrupt (SGI 0)
+        .equ D2_DBW,     236              @ (b65, A9) doorbells taken (woken from WFI by new work)
         .equ D2_SIZE,    256
         .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
 
@@ -1190,6 +1193,22 @@ a9_tminit:
         bvs     9f
         adrl    r0, a9_epva
         str     r3, [r0]
+        ldr     r1, [r11, #MW_GTPHYS]     @ (b65) the GIC distributor
+        add     r1, r1, #0x1000
+        mov     r0, #13
+        mov     r2, #0x1000
+        swi     0x20068
+        bvs     9f
+        adrl    r0, a9_gicdva
+        str     r3, [r0]
+        ldr     r1, [r11, #MW_GTPHYS]     @ (b65) the L2C-310
+        add     r1, r1, #0x2000
+        mov     r0, #13
+        mov     r2, #0x1000
+        swi     0x20068
+        movvs   r3, #0                    @ (none: CacheOp stays L1 only)
+        adrl    r0, a9_l2va
+        str     r3, [r0]
         add     r0, r11, #MW_CXSEQ        @ the 64-bit extension's block
         adrl    r1, a9_cxblk
         str     r0, [r1]
@@ -1552,6 +1571,10 @@ build_block:
         add     r1, r1, r6, lsl #5
         .endif
         str     r1, [r8, #D2_TIMERDEV]
+        .ifdef  PLAT_A9
+        sub     r1, r1, #29               @ (b65) SGI 0 on this core: the
+        str     r1, [r8, #D2_DBDEV]       @ doorbell new work rings
+        .endif
         add     r6, r6, #1
         cmp     r6, r7
         bls     3b
@@ -4079,8 +4102,9 @@ overbudget:
 ticks_us:
         push    {r1, r2}
         T2US    r0, r0, r1, r11
-        pop     {r1, r2}
-        bx      lr
+        cmp     r1, #0                    @ (b65) flags as before b61: Z, N, V
+        pop     {r1, r2}                  @ clear, C set (a caller after a
+        bx      lr                        @ failed X SWI relied on V clear)
 
 @ (0.40) Add a served SWI to the table: r0 its core-0 µs, MW_LASTW its
 @ wait, r4 the thread. 32 entries, found by SWI number (X bit ignored); a
@@ -4362,8 +4386,22 @@ swi_table:
 @ here, on core 0. Either way it reaches every core.
 swi_cacheop:
         push    {r0, lr}
+        .ifdef  PLAT_A9                   @ (b65) the outer cache: an
+        cmp     r0, #2                    @ invalidate first (so the L1 can't
+        bleq    a9_l2op                   @ refill from stale L2 lines after)
+        push    {r1, r2}
+        .endif
         mov     r3, #0
         bl      cacheop
+        .ifdef  PLAT_A9
+        pop     {r1, r2}
+        cmp     r0, #0
+        bne     1f
+        ldr     r0, [sp]
+        cmp     r0, #2                    @ a clean: after the L1's
+        blne    a9_l2op
+        mov     r0, #0
+        .endif
         cmp     r0, #0
         bne     1f
         pop     {r0, lr}
@@ -5405,6 +5443,7 @@ s_safe: ldr     r2, [sp, #8]
         ldr     r2, [r11, #MW_HOLDT0]
         sub     r1, r1, r2                @ ticks
         T2US    r1, r1, r2, r11           @ -> microseconds
+        cmp     r2, #0                    @ (b65) flags as before b61
         ldr     r2, [r11, #MW_HOLDT]
         add     r2, r2, r1
         str     r2, [r11, #MW_HOLDT]
@@ -6656,6 +6695,13 @@ wk_common:
         blx     r3
         mrc     p15, 0, r12, c13, c0, 4
         str     r0, [r12, #D2_ENRES]
+        .ifdef  PLAT_A9
+        ldr     r0, [r12, #D2_DBDEV]      @ (b65) and its doorbell (SGI 0)
+        ldr     r9, [r12, #D2_HALSB]
+        ldr     r3, [r12, #D2_IRQEN]
+        blx     r3
+        mrc     p15, 0, r12, c13, c0, 4
+        .endif
         mov     r0, #6
         cmp     r5, #0
         strne   r0, [r5, #D1_PROG]
@@ -6763,18 +6809,38 @@ sched_idle:
         ldr     r1, [r12, #D2_WFES]
         add     r1, r1, #1
         str     r1, [r12, #D2_WFES]
+        @ (b65) Asleep in WFI: say so (SC_WFIB, this core's byte), so new
+        @ work rings this core's doorbell (sc_push), then look at the queue
+        @ once more (work pushed before the byte was seen).
+        ldr     r2, [r12, #D2_CORE]
+        add     r2, r2, #SC_WFIB
+        mov     r1, #1
+        strb    r1, [r10, r2]
+        dsb
+        ldr     r1, [r10, #SC_HEAD]
+        ldr     r3, [r10, #SC_TAIL]
+        cmp     r1, r3
+        bne     .Lidle_up
         ldr     r3, [r12, #D2_TICKS]      @ (b64) WFI comes back early on the
-        dsb                               @ ARMX6 too (about 450 times a tick,
+        ldr     r4, [r12, #D2_DBW]        @ ARMX6 too (about 450 times a tick,
 .Lidle_w2:                                @ nothing pending: b63's record). So
         cpsie   i                         @ sleep again, looking only at this
         wfi                               @ core's own data, until the timer
-        cpsid   i                         @ has ticked: no bus traffic meanwhile
+        cpsid   i                         @ has ticked or the doorbell rang
         ldr     r1, [r12, #D2_WAKEW]
         add     r1, r1, #1                @ (WFI returns, for *MWCInfo)
         str     r1, [r12, #D2_WAKEW]
+        ldr     r1, [r12, #D2_DBW]
+        cmp     r1, r4
+        bne     .Lidle_up
         ldr     r1, [r12, #D2_TICKS]
         cmp     r1, r3
         beq     .Lidle_w2
+.Lidle_up:
+        ldr     r2, [r12, #D2_CORE]
+        add     r2, r2, #SC_WFIB
+        mov     r1, #0
+        strb    r1, [r10, r2]
         b       1b
         .else
         mrc     p15, 0, r2, c14, c1, 0
@@ -7106,6 +7172,21 @@ sc_push:
         str     r2, [r10, #SC_PUSHES]
         dsb                               @ (0.33) idle workers may be asleep
         sev                               @ without the timer's events
+        .ifdef  PLAT_A9                   @ (b65) and workers in WFI: their
+        ldr     r2, [r10, #SC_WFIB]       @ doorbells, SGI 0 straight to the
+        cmp     r2, #0                    @ GIC (GICD_SGIR), as the HAL's
+        bxeq    lr                        @ doorbell device does
+        mov     r3, #0
+        tst     r2, #0xFF00
+        orrne   r3, r3, #0x20000          @ core 1
+        tst     r2, #0xFF0000
+        orrne   r3, r3, #0x40000          @ core 2
+        tst     r2, #0xFF000000
+        orrne   r3, r3, #0x80000          @ core 3
+        adrl    r2, a9_gicdva
+        ldr     r2, [r2]
+        str     r3, [r2, #0xF00]          @ GICD_SGIR: targets, SGI 0
+        .endif
         bx      lr
 @ Wake up to r1 threads sleeping on address r0 (lock held) -> r0 woken.
 @ Corrupts r1-r6.
@@ -7550,8 +7631,33 @@ f_cache:
         bls     3f
         cmp     r3, r2
         movlo   r1, r3                    @ then go on from there
-3:      mov     r3, #1
+3:
+        .ifdef  PLAT_A9                   @ (b65) the outer cache: an
+        push    {r1}                      @ invalidate first, all of it as
+        ldr     r0, [sp, #4]              @ asked (again on a resume:
+        cmp     r0, #2                    @ harmless)
+        ldreq   r1, [sp, #8]
+        bleq    a9_l2op
+        pop     {r1}                      @ (where to go on)
+        .endif
+        mov     r3, #1
         bl      cacheop
+        .ifdef  PLAT_A9
+        cmp     r0, #1                    @ a clean: the outer cache for
+        bhi     4f                        @ what's done so far (all of it,
+        ldr     r3, [sp]                  @ or up to r1 when stopped)
+        cmp     r3, #2
+        beq     4f
+        push    {r0-r2}
+        cmp     r0, #1
+        moveq   r2, r1                    @ stopped: up to here
+        ldrne   r2, [sp, #12 + 8]         @ done: to the end
+        ldr     r1, [sp, #12 + 4]         @ from the start as asked
+        mov     r0, r3
+        bl      a9_l2op
+        pop     {r0-r2}
+4:
+        .endif
         mrs     r9, spsr
         cmp     r0, #1
         bne     1f
@@ -8222,6 +8328,20 @@ v_irq:  cpsid   f                         @ (0.45)
         ldr     r1, [r12, #D2_TIMERDEV]
         cmp     r0, r1
         beq     tick
+        .ifdef  PLAT_A9
+        ldr     r1, [r12, #D2_DBDEV]      @ (b65) the doorbell: new work.
+        cmp     r0, r1                    @ EOI it; the idle loop sees
+        bne     .Lnotdb                   @ D2_DBW move and looks again
+        ldr     r1, [r12, #D2_DBW]
+        add     r1, r1, #1
+        str     r1, [r12, #D2_DBW]
+        ldr     r9, [r12, #D2_HALSB]
+        ldr     r2, [r12, #D2_IRQCLR]
+        blx     r2
+        pop     {r0-r12, lr}
+        movs    pc, lr
+.Lnotdb:
+        .endif
         str     r0, [r12, #D2_OTHERDEV]   @ not ours: just EOI it
         ldr     r1, [r12, #D2_OTHER]
         add     r1, r1, #1
@@ -8980,6 +9100,74 @@ wd_font:   @ 8x12, one byte a row (bit 7 = left), for: 0123456789ABCDEFGHIJKLMNO
 a9_gtva: .word  0                         @ the global timer's logical address (CBAR+&200; set at init)
 a9_epva: .word  0                         @ EPIT2's logical address
 a9_cxblk: .word 0                         @ MW_CXSEQ: the counter's top word and the last bottom word
+a9_gicdva: .word 0                        @ (b65) the GIC distributor (CBAR+&1000)
+a9_l2va: .word  0                         @ (b65) the L2C-310 outer cache (CBAR+&2000)
+
+@ (b65) MWC_CacheOp's outer half: the L2C-310 (PL310), which the CP15
+@ operations to the point of coherency don't reach on a Cortex-A9. r0 = 0
+@ clean and invalidate, 1 clean, 2 invalidate; r1 start, r2 end
+@ (exclusive). By physical address, a line at a time: each page is
+@ translated as USR would see it (ATS1CUR, or ATS1CUW to invalidate), so
+@ a page the caller couldn't read (write) is left alone. Partial lines at
+@ the ends of an invalidate are cleaned too. Then a cache sync. Keeps
+@ every register and the flags.
+a9_l2op:
+        push    {r0-r10, lr}
+        mrs     r10, apsr
+        adr     r9, a9_l2va
+        ldr     r9, [r9]
+        cmp     r9, #0
+        beq     9f
+        ldr     r3, [r9, #0x100]          @ control: enabled?
+        tst     r3, #1
+        beq     9f
+        mov     r6, r1                    @ the range as asked (for partial lines)
+        mov     r7, r2
+        bic     r4, r1, #31               @ r4 = this line
+        cmp     r0, #1
+        movweq  r8, #0x7B0                @ clean line by PA
+        movwhi  r8, #0x770                @ invalidate line by PA
+        movwlo  r8, #0x7F0                @ clean and invalidate line by PA
+1:      cmp     r4, r7
+        bhs     8f
+        cmp     r0, #2                    @ this page as USR sees it
+        mcreq   p15, 0, r4, c7, c8, 3     @ ATS1CUW
+        mcrne   p15, 0, r4, c7, c8, 2     @ ATS1CUR
+        isb
+        mrc     p15, 0, r5, c7, c4, 0     @ PAR
+        tst     r5, #1
+        bne     6f                        @ not allowed: skip the page
+        lsr     r5, r5, #12
+        lsl     r5, r5, #12               @ the page's PA
+2:      ubfx    r3, r4, #0, #12
+        orr     r3, r5, r3                @ this line's PA
+        mov     r1, r8
+        cmp     r8, #0x770                @ an invalidate's partial line:
+        bne     3f                        @ clean it too
+        cmp     r4, r6
+        movlo   r1, #0x7F0
+        add     r2, r4, #32
+        cmp     r2, r7
+        movhi   r1, #0x7F0
+3:      str     r3, [r9, r1]
+        add     r4, r4, #32
+        cmp     r4, r7
+        bhs     8f
+        tst     r4, #0xFF0
+        tsteq   r4, #0x00F                @ (a new page?)
+        bne     2b
+        b       1b
+6:      orr     r4, r4, #0xFF0
+        orr     r4, r4, #0x00F
+        add     r4, r4, #1                @ the next page
+        b       1b
+8:      mov     r3, #0
+        str     r3, [r9, #0x730]          @ cache sync
+7:      ldr     r3, [r9, #0x730]
+        tst     r3, #1
+        bne     7b
+9:      msr     apsr_nzcvq, r10
+        pop     {r0-r10, pc}
 
 @ -> r0, r1 the counter: EPIT2 counted up (it counts down from &FFFFFFFF),
 @ its top word from the block a9_cntupd keeps (a seqlock: a9_cntupd on

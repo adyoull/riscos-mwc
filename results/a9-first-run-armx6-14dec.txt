@@ -17,3 +17,9 @@ MWCTest20 (OS_SynchroniseCodeAreas on a worker): pass, 336,864 syncs in 3 s (112
         wrong code 0; core 3 ran it, 1317 runs, 8118 ticks "ran on".
 MWCTest19: needs MWC_Info r2 (rate), which is 0 on the A9 by design; its thread read CNTVCT in user mode
         and took an undefined instruction, which MWC caught and recorded (thread faulted, machine fine).
+
+Pi 4 regression, build 66 (Pi build), 14 Dec 21:40, loaded by hand after a restart:
+  MWCTest14 pass, MWCTest16 pass (run outside a TaskWindow, output to null:, then Space by TestAgent KEY down/up),
+  MWCTest19 pass, MWCTest20 pass, MWCTest21 pass (in TaskWindows), filet2 PASS (6092 reads, 0 wrong).
+  (b65 fixed ticks_us and the page-move hold timing to leave the flags as before b61: a served SWI's V
+  could otherwise reach the caller.)
