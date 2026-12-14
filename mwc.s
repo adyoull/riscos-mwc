@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      66                @ test build number (worker image)
+        .equ BUILD,      68                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -1214,6 +1214,8 @@ a9_tminit:
         str     r0, [r1]
         @ EPIT2: free running from &FFFFFFFF (set-and-forget, reload),
         @ ipg_clk, no interrupt. Left alone if a reload of MWC set it so.
+        adrl    r3, a9_epva               @ (b67: the mappings above use r3)
+        ldr     r3, [r3]
         ldr     r0, [r3, #0]              @ CR
         movw    r1, #0x000F
         movt    r1, #0x0300
@@ -1252,7 +1254,7 @@ a9_tminit:
         str     r0, [r7, #12]
         str     r0, [r7, #8]              @ on, no IRQ, no reload
         @ both rates over 20 cs
-        mov     r6, #0x400000             @ (a bound: interrupts off would
+        mov     r6, #0x8000000            @ (a bound: interrupts off would
         swi     XOS_ReadMonotonicTime     @ stop the clock)
         mov     r4, r0
 2:      subs    r6, r6, #1

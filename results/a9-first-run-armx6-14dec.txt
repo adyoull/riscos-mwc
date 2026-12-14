@@ -23,3 +23,11 @@ Pi 4 regression, build 66 (Pi build), 14 Dec 21:40, loaded by hand after a resta
   MWCTest19 pass, MWCTest20 pass, MWCTest21 pass (in TaskWindows), filet2 PASS (6092 reads, 0 wrong).
   (b65 fixed ticks_us and the page-move hold timing to leave the flags as before b61: a served SWI's V
   could otherwise reach the caller.)
+
+ARMX6, build 68 (A9), 14 Dec 22:06 (b66/b67 didn't load: the new GIC/L2 mappings reused r3, so EPIT2 wasn't
+set up; MWC wrote its setup to the L2C-310's read-only ID registers instead; fixed in b68):
+  MWCTest21a pass: MWC_Info r2 0, MWC_ReadCounter 66,000,000 Hz; counter 134 cs vs OS clock 135 cs since the
+             anchor; a worker's MWC_ReadCounter fell between core 0's 20 of 20.
+  MWCTest22a pass: MWC_CacheOp clean reaches RAM (read through an uncached alias): core 0 64/64, worker 64/64.
+  MWCTest19a pass: thread start on an idle worker average 164 us, longest 342 us (doorbell; it was up to the
+             1 ms tick); futex deadline 100 ms, 20 runs all on time (result 4).
