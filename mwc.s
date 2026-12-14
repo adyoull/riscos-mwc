@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      68                @ test build number (worker image)
+        .equ BUILD,      69                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -463,6 +463,7 @@
         .equ D2_WAKEW,   228              @ (b64, A9) WFI returns while idle
         .equ D2_DBDEV,   232              @ (b65, A9) this core's doorbell interrupt (SGI 0)
         .equ D2_DBW,     236              @ (b65, A9) doorbells taken (woken from WFI by new work)
+        .equ D2_CNTEMU,  240              @ (b69, A9) counter reads (MRRC CNTVCT) answered here
         .equ D2_SIZE,    256
         .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
 
@@ -1209,9 +1210,8 @@ a9_tminit:
         movvs   r3, #0                    @ (none: CacheOp stays L1 only)
         adrl    r0, a9_l2va
         str     r3, [r0]
-        add     r0, r11, #MW_CXSEQ        @ the 64-bit extension's block
-        adrl    r1, a9_cxblk
-        str     r0, [r1]
+        bl      a9_emuinit                @ (b69) the extension's block, and
+        bvs     9f                        @ core 0's counter reads
         @ EPIT2: free running from &FFFFFFFF (set-and-forget, reload),
         @ ipg_clk, no interrupt. Left alone if a reload of MWC set it so.
         adrl    r3, a9_epva               @ (b67: the mappings above use r3)
@@ -1237,11 +1237,7 @@ a9_tminit:
         str     r0, [r3, #0]
         orr     r0, r0, #1                @ EN
         str     r0, [r3, #0]
-1:      mov     r0, #0
-        str     r0, [r11, #MW_CXHI]
-        str     r0, [r11, #MW_CXLAST]
-        str     r0, [r11, #MW_CXSEQ]
-        bl      a9_cntupd
+1:      bl      a9_cntupd                 @ (the block keeps its words over a reload)
         @ core 0's private timer, briefly, for the private timers' rate
         adrl    r7, a9_gtva
         ldr     r7, [r7]
@@ -1298,6 +1294,185 @@ a9_tminit:
 9:      str     r0, [sp]
         SETV
         pop     {r0-r7, r12, pc}
+
+
+@ (b69, A9) Core 0's half of the counter read: a copy of this block in the
+@ RMA, kept for good (MWC$A9Emu names it, and a reload of MWC uses it again),
+@ on the undefined instruction vector (OS_ClaimProcessorVector). A user mode
+@ MRRC p15, 1, Rt, Rt2, c14 (CNTVCT) is answered with the counter; anything
+@ else goes on to the handler before it. It stays after MWC goes (as the
+@ Pi's counter access does), so a program that has decided to read the
+@ counter doesn't trap then. Its first words are the counter's 64-bit
+@ extension (a9_cxblk points here): the seqlock count, top word and last
+@ bottom word, kept by a9_cntupd every 2 cs while MWC is loaded and by
+@ each read here.
+        .balign 4
+a9e_start:
+        .word   0                         @ +0 seq
+        .word   0                         @ +4 top word
+        .word   0                         @ +8 last bottom word
+        .word   0                         @ +12 EPIT2's logical address
+a9e_prev: .word 0                         @ +16 the handler before this one
+        .word   0x45435745                @ +20 "EWCE"
+        .word   0                         @ +24 reads answered
+a9e_h:  push    {r0-r12, lr}
+        mrs     r0, spsr                  @ USR, ARM or Thumb, not in an IT block
+        and     r1, r0, #0x1F
+        cmp     r1, #0x10
+        bne     .Le_no
+        movw    r1, #0xFC00
+        movt    r1, #0x0600
+        tst     r0, r1
+        bne     .Le_no
+        tst     r0, #0x20
+        bne     .Le_t
+        ldr     r2, [lr, #-4]             @ ARM: MRRC p15, 1, Rt, Rt2, c14
+        movw    r3, #0x0FFF
+        movt    r3, #0x0FF0
+        and     r3, r2, r3
+        movw    r1, #0x0F1E
+        movt    r1, #0x0C50
+        cmp     r3, r1
+        bne     .Le_no
+        ubfx    r4, r2, #12, #4
+        ubfx    r5, r2, #16, #4
+        mov     r6, #0
+        b       .Le_go
+.Le_t:    ldrh    r2, [lr, #-2]             @ Thumb-2: EC5x xF1E
+        ldrh    r3, [lr]
+        bic     r1, r2, #0xF
+        movw    r7, #0xEC50
+        cmp     r1, r7
+        bne     .Le_no
+        movw    r1, #0x0FFF
+        and     r1, r3, r1
+        movw    r7, #0x0F1E
+        cmp     r1, r7
+        bne     .Le_no
+        and     r5, r2, #0xF
+        ubfx    r4, r3, #12, #4
+        mov     r6, #2
+.Le_go:   cmp     r4, #13                   @ r0-r12 only, two different ones
+        bhs     .Le_no
+        cmp     r5, #13
+        bhs     .Le_no
+        cmp     r4, r5
+        beq     .Le_no
+        adr     r7, a9e_start
+        ldr     r3, [r7, #12]
+        ldr     r0, [r3, #16]             @ EPITCNR
+        mvn     r0, r0
+        ldr     r1, [r7, #4]
+        ldr     r2, [r7, #8]
+        cmp     r0, r2
+        addlo   r1, r1, #1                @ it wrapped since the last look
+        ldr     r8, [r7, #0]              @ (a writer, as a9_cntupd: IRQs are
+        add     r8, r8, #1                @ off here, so not inside it)
+        str     r8, [r7, #0]
+        dmb
+        str     r1, [r7, #4]
+        str     r0, [r7, #8]
+        dmb
+        add     r8, r8, #1
+        str     r8, [r7, #0]
+        ldr     r8, [r7, #24]
+        add     r8, r8, #1
+        str     r8, [r7, #24]
+        str     r0, [sp, r4, lsl #2]
+        str     r1, [sp, r5, lsl #2]
+        ldr     lr, [sp, #52]
+        add     lr, lr, r6
+        str     lr, [sp, #52]
+        ldmfd   sp!, {r0-r12, pc}^
+.Le_no: pop     {r0-r12, lr}
+        ldr     pc, a9e_prev
+        .balign 4
+a9e_end:
+        .equ    A9E_SIZE, a9e_end - a9e_start
+        .equ    A9E_H, a9e_h - a9e_start
+
+str_a9e: .asciz "MWC$A9Emu"
+        .balign 4
+
+@ (b69) The block above: found again (MWC$A9Emu, its marker) or made and
+@ put on the undefined instruction vector. r11 = MW. -> a9_cxblk set.
+@ V set, r0 an error, if it can't.
+a9_emuinit:
+        push    {r0-r6, lr}
+        sub     sp, sp, #16
+        adrl    r0, str_a9e
+        mov     r1, sp
+        mov     r2, #15
+        mov     r3, #0
+        mov     r4, #3                    @ expanded
+        swi     XOS_ReadVarVal
+        bvs     2f
+        mov     r0, #0
+        strb    r0, [sp, r2]
+        mov     r0, #16
+        mov     r1, sp
+        swi     XOS_ReadUnsigned
+        bvs     2f
+        tst     r2, #3
+        bne     2f
+        mov     r6, r2
+        ldr     r0, [r6, #20]             @ (the variable is ours, set this boot)
+        movw    r1, #0x5745
+        movt    r1, #0x4543
+        cmp     r0, r1
+        beq     5f                        @ found: still on the vector
+2:      mov     r0, #6                    @ make it
+        mov     r3, #A9E_SIZE
+        swi     XOS_Module
+        bvs     9f
+        mov     r6, r2
+        adrl    r1, a9e_start
+        mov     r3, #0
+3:      ldr     r0, [r1, r3]
+        str     r0, [r6, r3]
+        add     r3, r3, #4
+        cmp     r3, #A9E_SIZE
+        blo     3b
+        adrl    r0, a9_epva
+        ldr     r0, [r0]
+        str     r0, [r6, #12]
+        mov     r0, #1
+        mov     r1, r6
+        add     r2, r6, #A9E_SIZE
+        sub     r2, r2, #4
+        swi     XOS_SynchroniseCodeAreas
+        mov     r0, #0x101                @ claim: undefined instruction
+        add     r1, r6, #A9E_H
+        swi     0x20069                   @ XOS_ClaimProcessorVector
+        bvs     8f
+        str     r1, [r6, #16]             @ the handler before ours
+        mov     r0, r6                    @ MWC$A9Emu
+        add     r1, sp, #0
+        mov     r2, #16
+        swi     XOS_ConvertHex8
+        adrl    r0, str_a9e
+        add     r1, sp, #0
+        mov     r2, #8
+        mov     r3, #0
+        mov     r4, #0
+        swi     XOS_SetVarVal
+5:      adrl    r0, a9_epva
+        ldr     r0, [r0]
+        str     r0, [r6, #12]             @ (the same mapping on a reload)
+        adrl    r1, a9_cxblk
+        str     r6, [r1]
+        add     sp, sp, #16
+        CLRV
+        pop     {r0-r6, pc}
+8:      mov     r1, r0
+        mov     r0, #7
+        mov     r2, r6
+        swi     XOS_Module                @ (not on the vector: free it)
+        mov     r0, r1
+9:      add     sp, sp, #16
+        str     r0, [sp]
+        SETV
+        pop     {r0-r6, pc}
 
 @ r0 ticks in 20 cs -> r0 Hz, to the nearest 100 kHz. Keeps r1-r12.
 a9_rate:
@@ -4597,11 +4772,9 @@ swi_tresume:
 swi_info:
         mov     r0, #VERSION
         ldr     r1, [r11, #MW_NW]
-        .ifdef  PLAT_A9                   @ (b61, level 15) 0: user mode can't
-        mov     r2, #0                    @ read the counter: MWC_ReadCounter
-        .else                             @ gives it, and its rate in r2
-        ldr     r2, [r11, #MW_FREQ]
-        .endif
+        ldr     r2, [r11, #MW_FREQ]       @ (b69: the A9 build answers user mode's
+                                          @ CNTVCT reads itself, so the rate here too;
+                                          @ level 15: 0 would mean use MWC_ReadCounter)
         ldr     r3, [r11, #MW_ALO]
         ldr     r4, [r11, #MW_AHI]
         ldr     r5, [r11, #MW_ACS]
@@ -8239,6 +8412,67 @@ ff_done:
         b       rel_idle
 
 v_und:  cpsid   af                        @ (0.45, as v_svc)
+        .ifdef  PLAT_A9
+        @ (b69) A thread reading the generic timer's counter (MRRC p15, 1,
+        @ Rt, Rt2, c14: CNTVCT, as UnixLib does) on a Cortex-A9, which has
+        @ none: answered here with MWC's counter, and the thread goes on.
+        push    {r0-r12, lr}
+        mrs     r0, spsr                  @ USR, ARM or Thumb, not in an IT block
+        and     r1, r0, #0x1F
+        cmp     r1, #0x10
+        bne     .Lwu_no
+        movw    r1, #0xFC00
+        movt    r1, #0x0600
+        tst     r0, r1
+        bne     .Lwu_no
+        tst     r0, #0x20
+        bne     .Lwu_t
+        ldr     r2, [lr, #-4]             @ ARM: MRRC p15, 1, Rt, Rt2, c14
+        movw    r3, #0x0FFF
+        movt    r3, #0x0FF0
+        and     r3, r2, r3
+        movw    r1, #0x0F1E
+        movt    r1, #0x0C50
+        cmp     r3, r1
+        bne     .Lwu_no
+        ubfx    r4, r2, #12, #4
+        ubfx    r5, r2, #16, #4
+        mov     r6, #0
+        b       .Lwu_go
+.Lwu_t:    ldrh    r2, [lr, #-2]             @ Thumb-2: EC5x xF1E
+        ldrh    r3, [lr]
+        bic     r1, r2, #0xF
+        movw    r7, #0xEC50
+        cmp     r1, r7
+        bne     .Lwu_no
+        movw    r1, #0x0FFF
+        and     r1, r3, r1
+        movw    r7, #0x0F1E
+        cmp     r1, r7
+        bne     .Lwu_no
+        and     r5, r2, #0xF
+        ubfx    r4, r3, #12, #4
+        mov     r6, #2
+.Lwu_go:   cmp     r4, #13                   @ r0-r12 only, two different ones
+        bhs     .Lwu_no
+        cmp     r5, #13
+        bhs     .Lwu_no
+        cmp     r4, r5
+        beq     .Lwu_no
+        bl      a9_rdcnt
+        str     r0, [sp, r4, lsl #2]
+        str     r1, [sp, r5, lsl #2]
+        ldr     lr, [sp, #52]
+        add     lr, lr, r6
+        str     lr, [sp, #52]
+        mrc     p15, 0, r12, c13, c0, 4
+        ldr     r0, [r12, #D2_CNTEMU]
+        add     r0, r0, #1
+        str     r0, [r12, #D2_CNTEMU]
+        ldmfd   sp!, {r0-r12, pc}^
+.Lwu_no:
+        pop     {r0-r12, lr}
+        .endif
         push    {r0-r3}
         mrs     r0, spsr
         and     r1, r0, #0x1f

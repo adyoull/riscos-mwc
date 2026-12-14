@@ -31,3 +31,11 @@ set up; MWC wrote its setup to the L2C-310's read-only ID registers instead; fix
   MWCTest22a pass: MWC_CacheOp clean reaches RAM (read through an uncached alias): core 0 64/64, worker 64/64.
   MWCTest19a pass: thread start on an idle worker average 164 us, longest 342 us (doorbell; it was up to the
              1 ms tick); futex deadline 100 ms, 20 runs all on time (result 4).
+
+ARMX6, build 69 (A9), 14 Dec 22:30: user mode CNTVCT reads (MRRC p15,1,Rt,Rt2,c14, ARM or Thumb-2)
+answered by MWC: on workers in v_und, on core 0 by a kept RMA block on the undefined instruction vector
+(OS_ClaimProcessorVector; MWC$A9Emu). MWC_Info r2 is the rate again.
+  MWCTest21 (the Pi's, unchanged: core 0 reads CNTVCT in user mode): pass (148,306,412 ticks vs 148,500,000).
+  MWCTest19 (the Pi's, unchanged: its threads read CNTVCT on the workers): pass (3 deadlines on time, 100 threads).
+  filet2 (UnixLib, UnixLib$MWC 1): did NOT finish. It wrote its 1 MB file, MWC saw the task, but no MWC
+  thread was made and it was still running after 5 minutes (left in its TaskWindow). Not yet understood.
