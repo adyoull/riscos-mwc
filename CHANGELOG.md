@@ -3,6 +3,15 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 0.47 (work in progress)
+- **A Cortex-A9 build (build 61, not yet run on an A9).** The same source builds a second binary with `--defsym PLAT_A9=1` (see `build.sh`): same module name, SWIs, version and interface, for i.MX6 machines such as the ARMX6. A9 differences:
+  - the A9 has no generic timer: the counter is the global timer, measured against the centisecond clock at load, and each worker's 1 ms slice is its private timer (PPI 29);
+  - the A9 has no hardware divide: a software divide, with the divisions by the timer rate worked out once at load;
+  - idle workers that need a periodic wake (a futex deadline, the watchdog) get one from the private timer, as the event stream did;
+  - a worker core's L1 data cache is invalidated, and ACTLR's SMP and FW bits set, before its caches go on;
+  - user mode can't read the counter: `MWC_Info` r2 is 0, so libraries that read it themselves stay off MWC until they ask `MWC_ReadCounter` instead;
+  - the routines were checked on QEMU's i.MX6 (sabrelite) model: 220 register combinations of the divide, the counter, the private timer, and the stage-1 cache code.
+- **Divisions by the timer rate are worked out once** (both builds), instead of a divide on every forwarded SWI, page move and tick.
+- **Interface level 15:** `MWC_ReadCounter` also returns the counter's rate in r2, and is answered on a worker without core 0. `MWC_Info` r2 = 0 means user mode can't read the counter (the A9 build).
 - **A worker's tick lets the thread run on** when nothing else could run on that core: the run queue is empty, and there is no hold, deadline, reload or table change. Before, every 1 ms tick saved the thread and put it back on the queue, where an idle core could take it. So a lone busy thread could move between cores every tick, with cold caches, TLB and branch predictor each time. GearDox's dynarec ran 1.3–1.6× slower on a worker than on core 0. `*MWCInfo` shows "ticks N (M ran on)" for each core. (build 55)
 - **MWC's own Wimp task** (build 56) is **held back** (switched off from build 57). Build 56 placed its code in front of the Service_WimpCloseDown handler, whose `9b` jumps then landed on the new code's own exit. That popped the wrong registers in the OS whenever a desktop task started or ended, which hung the Pi at boot and when any module task started. Fixed in build 58. Build 59 (task on) ran, but on the file test it gave no gain and added task switches (longest wait 24 ms -> 203 ms), so it stays off.
 - **Wimp_Poll and Wimp_PollIdle from a worker thread are refused** with "MWC: Wimp_Poll can't be called from a worker thread (poll from a core-0 thread)" (error &81A51B), instead of being forwarded. Served in a callback on core 0 they switched tasks there, and the program stalled silently (OpenJDK's AWT thread, 12 Dec). Native and ROL.

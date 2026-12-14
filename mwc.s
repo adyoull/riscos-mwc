@@ -4,11 +4,111 @@
 @ numbered by the BCM2711 HAL). Built from the PiMWC gate prototypes.
 @ Multicore project, 2026-11-30. Assemble with GNU as; link at 0; binary.
         .syntax unified
+@ (b61) Two builds from this source: the default is the Raspberry Pi 4 one
+@ (Cortex-A72, the ARM generic timer). --defsym PLAT_A9=1 builds the
+@ Cortex-A9 one (i.MX6, e.g. the ARMX6): no generic timer (the global timer
+@ is the counter, each core's private timer the slice), no hardware divide,
+@ no Hyp mode. Same name, SWIs, version and interface.
+        .ifdef  PLAT_A9
+        .arch   armv7-a
+        .fpu    neon
+        .else
         .arch   armv7ve
         .fpu    neon-vfpv4
+        .endif
         .arm
 
-        .equ BUILD,      60                @ test build number (worker image)
+@ ---- (b61) the platform layer. Each keeps every register but its outputs,
+@ and the flags. The A9 forms call routines in the worker image (a9_*), which
+@ both core 0 and the workers run (pc-relative, so in either copy).
+        .macro  RDCNT lo, hi              @ the 64-bit counter
+        .ifdef  PLAT_A9
+        sub     sp, sp, #8
+        push    {r0-r3, r12, lr}
+        bl      a9_rdcnt
+        str     r0, [sp, #24]
+        str     r1, [sp, #28]
+        pop     {r0-r3, r12, lr}
+        ldr     \lo, [sp], #4
+        ldr     \hi, [sp], #4
+        .else
+        mrrc    p15, 1, \lo, \hi, c14
+        .endif
+        .endm
+        .macro  DIVU rd, rn, rm           @ rd = rn / rm (0 if rm is 0)
+        .ifdef  PLAT_A9
+        sub     sp, sp, #4
+        push    {r0-r3, r12, lr}
+        str     \rm, [sp, #-4]!
+        str     \rn, [sp, #-4]!
+        ldr     r0, [sp], #4
+        ldr     r1, [sp], #4
+        bl      a9_udiv
+        str     r0, [sp, #24]
+        pop     {r0-r3, r12, lr}
+        ldr     \rd, [sp], #4
+        .else
+        udiv    \rd, \rn, \rm
+        .endif
+        .endm
+        .macro  DIVUNE rd, rn, rm
+        .ifdef  PLAT_A9
+        beq     .Lud\@
+        DIVU    \rd, \rn, \rm
+.Lud\@:
+        .else
+        udivne  \rd, \rn, \rm
+        .endif
+        .endm
+        .macro  T2US rd, rs, rt, mw       @ rd = rs counter ticks in µs (rt corrupted)
+        .ifdef  PLAT_A9
+        ldr     \rt, [\mw, #MW_RUS]       @ 2^32 / (ticks a µs): a multiply,
+        umull   \rt, \rd, \rs, \rt          @ not a software divide
+        .else
+        ldr     \rt, [\mw, #MW_TPUS]
+        udiv    \rd, \rs, \rt
+        .endif
+        .endm
+        .macro  TMRCTL r                  @ this core's slice timer: r = 1 on, 0 off
+        .ifdef  PLAT_A9
+        push    {r0-r3, r12, lr}
+        mov     r0, \r
+        bl      a9_ptctl
+        pop     {r0-r3, r12, lr}
+        .else
+        mcr     p15, 0, \r, c14, c2, 1
+        .endif
+        .endm
+        .macro  TMRVAL r                  @ ... r ticks from now
+        .ifdef  PLAT_A9
+        push    {r0-r3, r12, lr}
+        mov     r0, \r
+        bl      a9_ptval
+        pop     {r0-r3, r12, lr}
+        .else
+        mcr     p15, 0, \r, c14, c2, 0
+        .endif
+        .endm
+        .macro  SPIRQ rd                  @ rd = the IRQ mode's sp
+        .ifdef  PLAT_A9
+        sub     sp, sp, #4
+        push    {r0, r1}
+        mrs     r0, cpsr
+        orr     r1, r0, #0xC0             @ (I and F masked while in IRQ mode)
+        bic     r1, r1, #0x1F
+        orr     r1, r1, #0x12
+        msr     cpsr_c, r1
+        mov     r1, sp
+        msr     cpsr_c, r0
+        str     r1, [sp, #8]
+        pop     {r0, r1}
+        ldr     \rd, [sp], #4
+        .else
+        mrs     \rd, sp_irq
+        .endif
+        .endm
+
+        .equ BUILD,      61                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -220,6 +320,15 @@
         .equ MW_PWORD,   3864             @ ... its priority poll word (set by the doorbell)
         .equ MW_TWAKES,  3868             @ ... times the poll word woke it
         .equ MW_CLREND,  3860             @ *MWCInfo reset clears up to here
+        .equ MW_TPMS,    3872             @ (b61) counter ticks a ms (worked out once, at init)
+        .equ MW_TP2MS,   3876             @ ... 2 ms
+        .equ MW_TP2CS,   3880             @ ... 2 cs
+        .equ MW_TPCS,    3884             @ ... 1 cs
+        .equ MW_TOVH,    3888             @ ... a callback's overhead (1 / SERVE_OVH s)
+        .equ MW_TBUD,    3892             @ ... the serve budget (SERVE_PCT % of 10 ms)
+        .equ MW_TPUS,    3896             @ ... a µs (at least 1)
+        .equ MW_RUS,     3900             @ ... 2^32 / MW_TPUS, for a multiply instead (A9)
+        .equ MW_GTPHYS,  3904             @ (A9) the private memory region's physical base (CBAR)
         .equ MW_TBLK,    4096             @ ... its Wimp_Poll block (256 bytes; add, not ldr)
         .equ MW_TSTK,    5120             @ ... its user stack top (MW_TBLK+256 up)
         .equ MW_SIZE,    5120             @ (an ARM immediate)
@@ -344,6 +453,7 @@
         .equ D2_TTBDROP, 208              @ (0.28) set by core 0: leave the private table
         .equ D2_FDELIV,  212              @ (0.45) faults handed to the thread's own handler
         .equ D2_FASTT,   216              @ (0.47b) ticks that let the thread run on (nothing else to run)
+        .equ D2_FREQ,    220              @ (b61) counter Hz, for MWC_ReadCounter here
         .equ D2_SIZE,    256
         .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
 
@@ -578,7 +688,9 @@ syn_kill:
         .endm
         ERR e_smp, 0, "MWC can't run beside the SMP module"
         ERR e_nocores, 1, "MWC needs a machine with more than one core"
-        ERR e_notimer, 2, "MWC needs a CPU with the ARM generic timer (Cortex-A7, A15, A53, A72); this one has none"
+        ERR e_notimer, 2, "MWC needs a CPU with the ARM generic timer (Cortex-A7, A15, A53, A72); this one has none (a Cortex-A9 needs MWC's A9 build)"
+        ERR e_nota9, 28, "This is MWC's Cortex-A9 build: this CPU isn't a Cortex-A9 (use the standard build)"
+        ERR e_gtrate, 29, "MWC couldn't measure the global timer (are interrupts off?)"
         ERR e_ttbcr, 3, "MWC needs short-descriptor page tables"
         ERR e_old, 4, "The worker cores run a different MWC: restart the machine to load this one"
         ERR e_start, 5, "MWC: a worker core didn't start"
@@ -652,11 +764,20 @@ mod_init:
         cmp     r0, #4
         movhi   r0, #4
         sub     r7, r0, #1                @ workers
-        @ generic timer, short descriptors
+        @ generic timer (A9: a Cortex-A9), short descriptors
+        .ifdef  PLAT_A9
+        mrc     p15, 0, r0, c0, c0, 0     @ MIDR: part number &C09
+        ubfx    r1, r0, #4, #12
+        movw    r2, #0xC09
+        cmp     r1, r2
+        adrlne  r0, e_nota9
+        bne     init_err
+        .else
         mrc     p15, 0, r0, c0, c1, 1     @ ID_PFR1
         tst     r0, #0xF0000
         adrleq  r0, e_notimer
         beq     init_err
+        .endif
         mrc     p15, 0, r0, c2, c0, 2     @ TTBCR
         cmp     r0, #0
         adrlne  r0, e_ttbcr
@@ -674,8 +795,14 @@ mod_init:
         cmp     r1, #MW_SIZE
         blo     1b
         str     r7, [r11, #MW_NW]
+        .ifdef  PLAT_A9
+        bl      a9_gtinit                 @ the global timer: mapped, running, its rate
+        bvs     init_err_free
+        .else
         mrc     p15, 0, r0, c14, c0, 0    @ CNTFRQ
         str     r0, [r11, #MW_FREQ]
+        .endif
+        bl      mk_div                    @ (b61) the divisions by it, once
         mrc     p15, 0, r0, c2, c0, 0
         str     r0, [r11, #MW_OSTTBR]
         mov     r0, #6
@@ -779,18 +906,20 @@ mod_init:
         @ (0.41, level 12) user mode on core 0 may read the counters too
         @ (CNTKCTL.PL0VCTEN/PL0PCTEN), as on the workers, so a library can
         @ time itself without a SWI. (0.42) Left on at finalisation.
+        .ifndef PLAT_A9                   @ (A9: no counter user mode can read)
         mrc     p15, 0, r0, c14, c1, 0
         str     r0, [r11, #MW_KCTL0]
         orr     r0, r0, #3
         mcr     p15, 0, r0, c14, c1, 0
         isb
+        .endif
         @ the clock anchor
-        mrrc    p15, 1, r0, r1, c14       @ CNTVCT
+        RDCNT    r0, r1       @ CNTVCT
         str     r0, [r11, #MW_ALO]
         str     r1, [r11, #MW_AHI]
         swi     XOS_ReadMonotonicTime
         str     r0, [r11, #MW_ACS]
-        mrs     r0, sp_irq                @ (0.13) the IRQ stack's top, for the
+        SPIRQ   r0                        @ (0.13) the IRQ stack's top, for the
         add     r0, r0, #0xFF0            @ pc sampler: the end of sp_irq's page
         add     r0, r0, #0xF              @ (RMLoad may run in a callback, with
         bic     r0, r0, #0xFF0            @ a frame still on the IRQ stack)
@@ -803,9 +932,14 @@ mod_init:
         bic     r0, r0, #0xF
         str     r0, [r11, #MW_SVCTOP]
         mov     r0, #13                   @ (0.30) the GIC-400 distributor
+        .ifdef  PLAT_A9                   @ (A9: the private region + &1000)
+        ldr     r1, [r11, #MW_GTPHYS]
+        add     r1, r1, #0x1000
+        .else
         mov     r1, #0xFF000000           @ (&FF841000 on the Pi 4) for the
         orr     r1, r1, #0x00840000       @ watchdog: which interrupts are
         orr     r1, r1, #0x1000           @ active or pending. Read only.
+        .endif
         mov     r2, #0x1000
         swi     0x20068                   @ XOS_Memory 13: map in IO
         movvs   r3, #0
@@ -982,6 +1116,105 @@ mwc_vars:
         swi     XOS_SetVarVal
         pop     {pc}
 
+@ (b61) The divisions by the counter's rate, done once (the A9 has no
+@ hardware divide; on the Pi they were a DIVU each time). r11 = MW.
+mk_div: push    {r0-r3, lr}
+        ldr     r0, [r11, #MW_FREQ]
+        mov     r1, #1000
+        DIVU    r2, r0, r1
+        str     r2, [r11, #MW_TPMS]
+        mov     r1, #500
+        DIVU    r2, r0, r1
+        str     r2, [r11, #MW_TP2MS]
+        mov     r1, #50
+        DIVU    r2, r0, r1
+        str     r2, [r11, #MW_TP2CS]
+        mov     r1, #100
+        DIVU    r2, r0, r1
+        str     r2, [r11, #MW_TPCS]
+        movw    r1, #(SERVE_OVH & 0xFFFF)
+        movt    r1, #(SERVE_OVH >> 16)
+        DIVU    r2, r0, r1
+        str     r2, [r11, #MW_TOVH]
+        mov     r1, #(10000 / SERVE_PCT)
+        DIVU    r2, r0, r1
+        str     r2, [r11, #MW_TBUD]
+        movw    r1, #(1000000 & 0xFFFF)
+        movt    r1, #(1000000 >> 16)
+        DIVU    r2, r0, r1
+        cmp     r2, #0
+        moveq   r2, #1
+        str     r2, [r11, #MW_TPUS]
+        mvn     r0, #0                    @ 2^32 / ticks a µs, rounded up (a
+        DIVU    r3, r0, r2                @ multiply by it, top word, is the
+        cmp     r2, #1                    @ division)
+        addne   r3, r3, #1
+        str     r3, [r11, #MW_RUS]
+        pop     {r0-r3, pc}
+
+        .ifdef  PLAT_A9
+@ (b61, A9) The global timer: the Cortex-A9 private memory region (CBAR)
+@ mapped, the global timer (+&200) started if it isn't running, and its
+@ rate measured against the centisecond clock over 20 cs -> MW_FREQ (to
+@ the nearest 100 kHz; PERIPHCLK is half the CPU clock). r11 = MW.
+@ V set, r0 an error, if it can't.
+a9_gtinit:
+        push    {r0-r6, lr}
+        mrc     p15, 4, r1, c15, c0, 0    @ CBAR
+        lsr     r1, r1, #13
+        lsl     r1, r1, #13
+        str     r1, [r11, #MW_GTPHYS]
+        mov     r0, #13
+        mov     r2, #0x1000
+        swi     0x20068                   @ XOS_Memory 13: map in IO
+        bvs     9f
+        add     r3, r3, #0x200
+        adrl    r0, a9_gtva
+        str     r3, [r0]
+        ldr     r0, [r3, #8]              @ control: enabled?
+        tst     r0, #1
+        bne     1f
+        bic     r0, r0, #0xFF00           @ prescaler 0, no comparator IRQ
+        bic     r0, r0, #0x0E
+        orr     r0, r0, #1
+        str     r0, [r3, #8]
+1:      mov     r6, #0x400000             @ (a bound: interrupts off would
+        swi     XOS_ReadMonotonicTime     @ stop the clock)
+        mov     r4, r0
+2:      subs    r6, r6, #1
+        beq     8f
+        swi     XOS_ReadMonotonicTime
+        cmp     r0, r4
+        beq     2b
+        mov     r4, r0
+        bl      a9_rdcnt
+        mov     r5, r0
+3:      subs    r6, r6, #1
+        beq     8f
+        swi     XOS_ReadMonotonicTime
+        sub     r0, r0, r4
+        cmp     r0, #20
+        blo     3b
+        bl      a9_rdcnt
+        sub     r0, r0, r5                @ ticks in 20 cs
+        add     r0, r0, r0, lsl #2        @ a second
+        movw    r1, #(50000 & 0xFFFF)
+        movt    r1, #(50000 >> 16)
+        add     r0, r0, r1
+        add     r1, r1, r1                @ 100 kHz
+        DIVU    r0, r0, r1
+        mul     r0, r0, r1
+        cmp     r0, #0
+        beq     8f
+        str     r0, [r11, #MW_FREQ]
+        CLRV
+        pop     {r0-r6, pc}
+8:      adrl    r0, e_gtrate
+9:      str     r0, [sp]
+        SETV
+        pop     {r0-r6, pc}
+        .endif
+
 @ Is there a worker block from an earlier load? r0 = 1 if so (reused), 0 if not.
 find_workers:
         push    {r4-r10, lr}
@@ -1078,7 +1311,7 @@ upgrade:
         str     r8, [r10, #SC_MOVETO]     @ move, cores
         dsb
         sev
-        mrrc    p15, 1, r4, r5, c14
+        RDCNT    r4, r5
         mov     r7, #1
 1:      add     r1, r8, #WH_D2
         ldr     r1, [r1, r7, lsl #2]
@@ -1088,7 +1321,7 @@ upgrade:
         movt    r1, #(MAGIC >> 16)
         cmp     r0, r1
         beq     2f
-        mrrc    p15, 1, r0, r1, c14
+        RDCNT    r0, r1
         sub     r0, r0, r4
         ldr     r1, [r11, #MW_FREQ]
         cmp     r0, r1
@@ -1212,10 +1445,10 @@ build_block:
         str     r1, [r8, #D2_OSTTBR]
         str     r9, [r8, #D2_SCHED]
         str     r6, [r8, #D2_CORE]
-        ldr     r1, [r11, #MW_FREQ]
-        mov     r2, #1000
-        udiv    r1, r1, r2
+        ldr     r1, [r11, #MW_TPMS]       @ (b61) freq / 1000, worked out once
         str     r1, [r8, #D2_SLICE]
+        ldr     r1, [r11, #MW_FREQ]       @ (b61) for MWC_ReadCounter on a worker
+        str     r1, [r8, #D2_FREQ]
         ldr     r1, [r11, #MW_DB]
         str     r1, [r8, #D2_DBELL]
         ldr     r1, [r11, #MW_HALSB]
@@ -1229,8 +1462,12 @@ build_block:
         movw    r1, #(SWIBASE & 0xFFFF)
         movt    r1, #(SWIBASE >> 16)
         str     r1, [r8, #D2_SWIBASE]
+        .ifdef  PLAT_A9                   @ the private timer, PPI 29: the i.MX6
+        mov     r1, #29                   @ HAL numbers interrupts as the GIC does
+        .else                             @ (banked, the same on every core)
         mov     r1, #222                  @ timer PPI 30: 192 + 32*core + 30 (BCM2711 HAL)
         add     r1, r1, r6, lsl #5
+        .endif
         str     r1, [r8, #D2_TIMERDEV]
         add     r6, r6, #1
         cmp     r6, r7
@@ -1369,12 +1606,12 @@ start_cores:
         mov     r9, #58                   @ HAL_SMPStartup
         swi     XOS_Hardware
         bvs     84f
-        mrrc    p15, 1, r4, r5, c14       @ wait up to a second
+        RDCNT    r4, r5       @ wait up to a second
 7:      dmb
         ldr     r0, [r6, #D1_PROG]
         cmp     r0, #6
         bge     8f
-        mrrc    p15, 1, r0, r1, c14
+        RDCNT    r0, r1
         sub     r0, r0, r4
         ldr     r1, [r11, #MW_FREQ]
         cmp     r0, r1
@@ -1511,7 +1748,7 @@ filt:   push    {r0-r3, r11, lr}
         bl      addcb
         push    {r4-r6}                   @ core 0's time: task r2 runs from now
         add     r4, r11, #MW_C0
-        mrrc    p15, 1, r0, r1, c14
+        RDCNT    r0, r1
         bl      c0_close
         ldr     r2, [sp, #20]             @ its handle (r2 at entry)
         str     r2, [r4, #C0_CUR]
@@ -1532,7 +1769,7 @@ filt:   push    {r0-r3, r11, lr}
 @ The Wimp pre-filter: a task (r2) calls Wimp_Poll, so its turn ends.
 pfilt:  push    {r0-r6, lr}
         add     r4, r12, #MW_C0
-        mrrc    p15, 1, r0, r1, c14
+        RDCNT    r0, r1
         bl      c0_close
         mov     r2, #0
         str     r2, [r4, #C0_CUR]
@@ -1604,7 +1841,7 @@ c0_forget:
         eor     r0, r0, r2
         lsls    r0, r0, #16
         bne     1f
-        mrrc    p15, 1, r0, r1, c14       @ it was on core 0: close its turn
+        RDCNT    r0, r1       @ it was on core 0: close its turn
         bl      c0_close
         mov     r2, #0
         str     r2, [r4, #C0_CUR]
@@ -1651,7 +1888,7 @@ swi_core0:
         str     r5, [r0, #0]
         ldr     r2, [r4, #C0_CUR]
         str     r2, [r0, #4]
-        mrrc    p15, 1, r2, r3, c14
+        RDCNT    r2, r3
         str     r2, [r0, #8]
         str     r3, [r0, #12]
         ldr     r2, [r4, #C0_IDLELO]
@@ -1937,7 +2174,7 @@ app_limit:
 wait_idle:
         push    {r4-r8, r10, r12, lr}
         mov     r4, r0
-        mrrc    p15, 1, r5, r6, c14       @ CNTVCT
+        RDCNT    r5, r6       @ CNTVCT
         ldr     r7, [r11, #MW_FREQ]
         lsr     r7, r7, #3
         ldr     r10, [r11, #MW_SC]
@@ -1973,7 +2210,7 @@ wait_idle:
         beq     5f
 3:      add     r1, r1, #1
         b       2b
-5:      mrrc    p15, 1, r0, r2, c14
+5:      RDCNT    r0, r2
         sub     r0, r0, r5
         cmp     r0, r7
         blo     1b
@@ -2172,10 +2409,8 @@ ttb_drop:
         str     r0, [r11, #MW_TTBDROP]
         dsb
         sev
-        mrrc    p15, 1, r6, r1, c14
-        ldr     r2, [r11, #MW_FREQ]
-        mov     r0, #500
-        udiv    r2, r2, r0                @ 2 ms
+        RDCNT    r6, r1
+        ldr     r2, [r11, #MW_TP2MS]      @ 2 ms
 3:      mov     r3, #1                    @ all done?
 4:      cmp     r3, r5
         bhi     9f
@@ -2186,7 +2421,7 @@ ttb_drop:
         bne     5f
         add     r3, r3, #1
         b       4b
-5:      mrrc    p15, 1, r0, r1, c14
+5:      RDCNT    r0, r1
         sub     r0, r0, r6
         cmp     r0, r2
         blo     3b
@@ -3229,14 +3464,12 @@ upc_h:  cmp     r0, #6
         mov     r0, #1
         str     r0, [r11, #MW_INUPC]
         mov     r6, r1                    @ the poll word
-        mrrc    p15, 1, r7, r8, c14       @ when we came in
-        ldr     r9, [r11, #MW_FREQ]
-        mov     r0, #50
-        udiv    r9, r9, r0                @ 2 cs of the counter
+        RDCNT    r7, r8       @ when we came in
+        ldr     r9, [r11, #MW_TP2CS]      @ 2 cs of the counter
 1:      ldr     r0, [r6]
         cmp     r0, #0
         bne     8f
-        mrrc    p15, 1, r0, r1, c14
+        RDCNT    r0, r1
         sub     r0, r0, r7
         cmp     r0, r9
         bhs     8f
@@ -3437,13 +3670,11 @@ serve_body:
         add     r5, r5, #1
         str     r5, [r11, #MW_SRVGEN]
         mov     r5, #0                    @ anything served?
-        mrrc    p15, 1, r0, r1, c14       @ (level 8) this callback starts now;
+        RDCNT    r0, r1       @ (level 8) this callback starts now;
         str     r0, [r11, #MW_SRVST]      @ a new 10 ms window?
         ldr     r1, [r11, #MW_WINST]
         sub     r2, r0, r1
-        ldr     r3, [r11, #MW_FREQ]
-        mov     r1, #100
-        udiv    r3, r3, r1
+        ldr     r3, [r11, #MW_TPCS]
         cmp     r2, r3
         strhs   r0, [r11, #MW_WINST]
         movhs   r1, #0
@@ -3534,7 +3765,7 @@ serve_body:
         msr     cpsr_c, r8
         cmp     r4, #0
         beq     9f
-        mrrc    p15, 1, r0, r1, c14       @ (0.16) how long it waited for core 0
+        RDCNT    r0, r1       @ (0.16) how long it waited for core 0
         str     r0, [r11, #MW_SVT0]
         ldr     r1, [r4, #T_FWDT]
         sub     r0, r0, r1
@@ -3640,7 +3871,7 @@ serve_body:
 48:     ldr     r0, [r11, #MW_PRBN]
         add     r0, r0, #1
         str     r0, [r11, #MW_PRBN]
-49:     mrrc    p15, 1, r0, r1, c14       @ (0.16) how long core 0 ran it
+49:     RDCNT    r0, r1       @ (0.16) how long core 0 ran it
         ldr     r1, [r11, #MW_SVT0]
         sub     r0, r0, r1
         bl      ticks_us
@@ -3735,12 +3966,10 @@ serve_body:
         ldr     r0, [r0, #SC_FWDHEAD]
         cmp     r0, #0
         blne    defer
-9:      mrrc    p15, 1, r0, r1, c14       @ (level 8) charge this callback to
+9:      RDCNT    r0, r1       @ (level 8) charge this callback to
         ldr     r1, [r11, #MW_SRVST]      @ the window
         sub     r0, r0, r1
-        ldr     r1, [r11, #MW_FREQ]
-        ldr     r2, =SERVE_OVH
-        udiv    r1, r1, r2
+        ldr     r1, [r11, #MW_TOVH]
         add     r0, r0, r1
         ldr     r1, [r11, #MW_WINUSE]
         add     r1, r1, r0
@@ -3754,27 +3983,19 @@ serve_body:
 @ time) has reached SERVE_PCT % of 10 ms (freq / (10000 / PCT) ticks).
 @ Corrupts r0-r3.
 overbudget:
-        mrrc    p15, 1, r0, r1, c14
+        RDCNT    r0, r1
         ldr     r1, [r11, #MW_SRVST]
         sub     r0, r0, r1
         ldr     r1, [r11, #MW_WINUSE]
         add     r0, r0, r1
-        ldr     r1, [r11, #MW_FREQ]
-        mov     r2, #(10000 / SERVE_PCT)
-        udiv    r1, r1, r2
+        ldr     r1, [r11, #MW_TBUD]
         cmp     r0, r1
         bx      lr
 
 @ (0.16) r0 counter ticks -> r0 µs. Keeps r1-r12.
 ticks_us:
         push    {r1, r2}
-        ldr     r1, [r11, #MW_FREQ]
-        movw    r2, #(1000000 & 0xFFFF)
-        movt    r2, #(1000000 >> 16)
-        udiv    r1, r1, r2
-        cmp     r1, #0
-        moveq   r1, #1
-        udiv    r0, r0, r1
+        T2US    r0, r0, r1, r11
         pop     {r1, r2}
         bx      lr
 
@@ -3983,7 +4204,7 @@ hub_after:
         mov     r0, #0
         str     r0, [r11, #MW_DEFER]
         str     r0, [r11, #MW_WINUSE]     @ a new window from this tick
-        mrrc    p15, 1, r0, r1, c14
+        RDCNT    r0, r1
         str     r0, [r11, #MW_WINST]
         bl      addcb
         pop     {r0-r3, r11, pc}
@@ -4102,10 +4323,10 @@ swi_c0wait:
         bne     8f
         bl      c0w_late
         bhs     8f
-        mrrc    p15, 1, r8, r9, c14       @ (0.08: the sleep counts as idle)
+        RDCNT    r8, r9       @ (0.08: the sleep counts as idle)
         dsb
         wfi                               @ (IRQs masked: it still wakes on one)
-        mrrc    p15, 1, r10, r12, c14
+        RDCNT    r10, r12
         subs    r10, r10, r8
         sbc     r12, r12, r9              @ r10/r12 = how long core 0 slept
         add     r8, r11, #MW_C0
@@ -4148,7 +4369,7 @@ swi_c0wait:
 c0w_late:
         orrs    r5, r2, r3
         beq     1f
-        mrrc    p15, 1, r5, r6, c14
+        RDCNT    r5, r6
         subs    r5, r5, r2
         sbcs    r6, r6, r3
         movhs   r6, #4
@@ -4253,7 +4474,11 @@ swi_tresume:
 swi_info:
         mov     r0, #VERSION
         ldr     r1, [r11, #MW_NW]
+        .ifdef  PLAT_A9                   @ (b61, level 15) 0: user mode can't
+        mov     r2, #0                    @ read the counter: MWC_ReadCounter
+        .else                             @ gives it, and its rate in r2
         ldr     r2, [r11, #MW_FREQ]
+        .endif
         ldr     r3, [r11, #MW_ALO]
         ldr     r4, [r11, #MW_AHI]
         ldr     r5, [r11, #MW_ACS]
@@ -4262,7 +4487,10 @@ swi_info:
                                           @ level 11 itself now means 255 live threads)
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #14                   @ interface level (14: faults handed to the
+        mov     r8, #15                   @ interface level (15: MWC_ReadCounter gives
+                                          @ the rate in r2, and MWC_Info's r2 is 0 when
+                                          @ user mode can't read the counter (A9);
+                                          @ 14: faults handed to the
                                           @ thread's own handler, MWC_SetFaultEntry and
                                           @ MWC_ResumeContext; 13: SWIs that need no
                                           @ Wimp context served in any task's turn;
@@ -4351,7 +4579,7 @@ swi_create:
         str     r8, [r4, #T_TP]
         ldr     r0, [r11, #MW_SERVING]    @ made by an aux thread (through core 0)?
         str     r0, [r4, #T_PARENT]
-        mrrc    p15, 1, r0, r1, c14
+        RDCNT    r0, r1
         str     r0, [r4, #T_BORNLO]
         str     r1, [r4, #T_BORNHI]
         ldr     r3, [sp, #40]             @ caller's r3 (flags), pushed by mod_swi
@@ -4682,7 +4910,7 @@ swi_stats:
         str     r9, [r0, #4]
         ldr     r1, [r11, #MW_FREQ]
         str     r1, [r0, #8]
-        mrrc    p15, 1, r1, r2, c14
+        RDCNT    r1, r2
         str     r1, [r0, #12]
         str     r2, [r0, #16]
         ldr     r1, [r10, #SC_LIVE]
@@ -4907,9 +5135,12 @@ swi_readth:
 9:      SETV
         pop     {r4-r7, pc}
 
-@ MWC_ReadCounter -> r0, r1: the counter the worker cores read (CNTVCT)
+@ MWC_ReadCounter -> r0, r1: the counter the worker cores read (CNTVCT;
+@ A9: the global timer), (b61, level 15) r2 its rate in Hz. On a worker it's
+@ answered there (f_counter).
 swi_counter:
-        mrrc    p15, 1, r0, r1, c14
+        RDCNT    r0, r1
+        ldr     r2, [r11, #MW_FREQ]
         CLRV
         bx      lr
 
@@ -5061,7 +5292,7 @@ s_unsafe:
 3:      ldr     r0, [r10, #SC_HOLD]
         cmp     r0, #0
         bne     4f
-        mrrc    p15, 1, r1, r2, c14       @ the hold starts (not nested)
+        RDCNT    r1, r2       @ the hold starts (not nested)
         str     r1, [r11, #MW_HOLDT0]
         ldr     r1, [r11, #MW_HOLDN]
         add     r1, r1, #1
@@ -5087,15 +5318,10 @@ s_safe: ldr     r2, [sp, #8]
         movmi   r0, #0
         str     r0, [r10, #SC_HOLD]
         bne     5f                        @ (0.43) the hold ends: time it
-        mrrc    p15, 1, r1, r2, c14
+        RDCNT    r1, r2
         ldr     r2, [r11, #MW_HOLDT0]
         sub     r1, r1, r2                @ ticks
-        ldr     r2, [r11, #MW_FREQ]
-        movw    r3, #(1000000 & 0xFFFF)
-        movt    r3, #(1000000 >> 16)
-        udiv    r2, r2, r3                @ ticks a microsecond
-        cmp     r2, #0
-        udivne  r1, r1, r2                @ -> microseconds
+        T2US    r1, r1, r2, r11           @ -> microseconds
         ldr     r2, [r11, #MW_HOLDT]
         add     r2, r2, r1
         str     r2, [r11, #MW_HOLDT]
@@ -5149,7 +5375,11 @@ cmd_info:
 1:      PS      "MWC 0.47: "
         ldr     r0, [r11, #MW_NW]
         bl      pdec
+        .ifdef  PLAT_A9
+        PS      " worker cores, global timer "
+        .else
         PS      " worker cores, generic timer "
+        .endif
         ldr     r0, [r11, #MW_FREQ]
         bl      pdec
         PS      " Hz, worker block &"
@@ -5355,7 +5585,7 @@ cmd_info:
         ldr     r0, [r11, #MW_LATSUM]
         ldr     r1, [r11, #MW_LATN]
         cmp     r1, #0
-        udivne  r0, r0, r1
+        DIVUNE  r0, r0, r1
         bl      pdec
         PS      " us, longest "
         ldr     r0, [r11, #MW_LATMAX]
@@ -5389,7 +5619,7 @@ cmd_info:
         ldr     r0, [r11, #MW_SRVSUM]
         ldr     r1, [r11, #MW_LATN]
         cmp     r1, #0
-        udivne  r0, r0, r1
+        DIVUNE  r0, r0, r1
         bl      pdec
         PS      " us, longest "
         ldr     r0, [r11, #MW_SRVMAX]
@@ -5658,7 +5888,7 @@ info_flog:
         ldr     r9, [r10, #SC_FLOGN]
         cmp     r9, #0
         beq     9f
-        mrrc    p15, 1, r4, r5, c14       @ now
+        RDCNT    r4, r5       @ now
         cmp     r9, #3
         movhi   r9, #3
         ldr     r8, [r10, #SC_FLOGI]
@@ -5725,17 +5955,17 @@ pago:   push    {r4, lr}
         cmp     r1, #0
         bne     1f
         movw    r3, #1000
-        udiv    r2, r2, r3
+        DIVU    r2, r2, r3
         cmp     r2, #0
         moveq   r2, #1
-        udiv    r0, r0, r2
+        DIVU    r0, r0, r2
         bl      pdec
         PS      " ms ago"
         pop     {r4, pc}
 1:      lsr     r0, r0, #6
         orr     r0, r0, r1, lsl #26
         lsr     r2, r2, #6
-        udiv    r0, r0, r2
+        DIVU    r0, r0, r2
         bl      pdec
         PS      " s ago"
         pop     {r4, pc}
@@ -5762,7 +5992,7 @@ info_c0:
         ldr     r1, [r11, #MW_HOLDHI]
         orrs    r2, r0, r1
         beq     8f
-        mrrc    p15, 1, r2, r3, c14
+        RDCNT    r2, r3
         subs    r0, r2, r0
         sbc     r1, r3, r1
         bl      pago
@@ -5802,7 +6032,7 @@ info_smp:
         bl      pdec
         PS      " samples in all; newest first):"
         bl      pnl
-        mrrc    p15, 1, r4, r5, c14
+        RDCNT    r4, r5
         cmp     r9, #8
         movhi   r9, #8
         ldr     r8, [r11, #MW_SMPN]
@@ -5862,7 +6092,7 @@ smp_tick:
         mvn     r2, #0
         cmp     r4, #0
         beq     28f
-        mrs     r0, sp_irq
+        SPIRQ   r0
         cmp     r0, r4
         bhs     28f
         ldr     r1, [r4, #-4]
@@ -5918,21 +6148,15 @@ smp_tick:
         cmp     r0, #0
         beq     19f
         ldr     r1, [r0, #T_FWDT]
-        mrrc    p15, 1, r2, r3, c14
+        RDCNT    r2, r3
         sub     r1, r2, r1
-        ldr     r2, [r12, #MW_FREQ]
-        mov     r3, #1000
-        udiv    r2, r2, r3
+        ldr     r2, [r12, #MW_TPMS]
         cmp     r1, r2
         blo     19f
-        mrs     r2, sp_irq
+        SPIRQ   r2
         cmp     r2, r4
         bhs     19f
-        ldr     r2, [r12, #MW_FREQ]
-        movw    r3, #(1000000 & 0xFFFF)
-        movt    r3, #(1000000 >> 16)
-        udiv    r2, r2, r3
-        udiv    r1, r1, r2
+        T2US    r1, r1, r2, r12
         ldr     r2, [r12, #MW_WSN]
         and     r3, r2, #3
         add     r2, r2, #1
@@ -5957,7 +6181,7 @@ smp_tick:
         beq     9f
         mov     r0, #2
         str     r0, [r12, #MW_SMPWHY]
-        mrrc    p15, 1, r0, r1, c14
+        RDCNT    r0, r1
         ldr     r2, [r12, #MW_HOLDLO]
         ldr     r3, [r12, #MW_HOLDHI]
         subs    r2, r0, r2
@@ -5969,7 +6193,7 @@ smp_tick:
         blo     9f
 1:      mov     r1, #3
         str     r1, [r12, #MW_SMPWHY]
-        mrs     r1, sp_irq
+        SPIRQ   r1
         cmp     r1, r4
         bhs     9f                        @ (no interrupt frame)
         mov     r1, #0                    @ (0.14: any mode; SVC shows where a
@@ -5987,8 +6211,18 @@ smp_tick:
         str     r2, [r3, #12]
         and     r2, r2, #0x1F
         cmp     r2, #0x10
+        .ifdef  PLAT_A9
+        movne   r1, #0
+        bne     .Lnolrusr
+        sub     sp, sp, #4                @ lr_usr, the ARMv7-A way
+        stmia   sp, {lr}^
+        nop
+        ldr     r1, [sp], #4
+.Lnolrusr:
+        .else
         mrseq   r1, lr_usr
         movne   r1, #0
+        .endif
         str     r1, [r3, #4]
 9:      pop     {r0-r4, pc}
 
@@ -6105,7 +6339,7 @@ cmd_wdog:
 51:     PS      "on, limit "
         ldr     r0, [r11, #MW_WDLIM]
         ldr     r1, [r11, #MW_FREQ]
-        udiv    r0, r0, r1
+        DIVU    r0, r0, r1
         bl      pdec
         PS      " s"
         ldr     r0, [r11, #MW_WDFIRED]
@@ -6202,7 +6436,7 @@ wd_on:  push    {r0-r6, lr}
         str     r0, [r11, #MW_WDLIM]
         ldr     r0, [r11, #MW_SMPTK]
         str     r0, [r11, #MW_WDSEEN]
-        mrrc    p15, 1, r0, r1, c14
+        RDCNT    r0, r1
         str     r0, [r11, #MW_WDT0]
         mov     r0, #0
         str     r0, [r11, #MW_WDFIRED]
@@ -6316,8 +6550,10 @@ wk_common:
         vmsr    fpexc, r0
         vmrs    r0, fpexc
         str     r0, [r12, #D2_FPEXC]
+        .ifndef PLAT_A9
         mov     r0, #0xF7                 @ CNTKCTL: user mode may read the counters;
         mcr     p15, 0, r0, c14, c1, 0    @ an event every 2^16 ticks (deadlines)
+        .endif
         mrc     p15, 0, r0, c1, c0, 0
         str     r0, [r12, #D2_SCTLR]
         mrc     p15, 0, r0, c2, c0, 0
@@ -6327,7 +6563,7 @@ wk_common:
         mrs     r0, cpsr
         str     r0, [r12, #D2_CPSR]
         mov     r0, #0
-        mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        TMRCTL     r0    @ timer off
         ldr     r0, [r12, #D2_TIMERDEV]   @ this core's timer PPI (banked: enabled here)
         ldr     r9, [r12, #D2_HALSB]
         ldr     r3, [r12, #D2_IRQEN]
@@ -6349,7 +6585,7 @@ sched_idle:
         mrc     p15, 0, r12, c13, c0, 4
         ldr     sp, [r12, #D2_STK_SVC]
         mov     r0, #0
-        mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        TMRCTL     r0    @ timer off
         isb
         str     r0, [r12, #D2_CUR]
         str     r0, [r12, #D2_STATE]
@@ -6367,7 +6603,7 @@ sched_idle:
         ldr     r2, [r10, #SC_NDLHI]
         orrs    r3, r1, r2
         beq     2f
-        mrrc    p15, 1, r3, r4, c14
+        RDCNT    r3, r4
         subs    r3, r3, r1
         sbcs    r4, r4, r2
         blo     2f
@@ -6407,7 +6643,23 @@ sched_idle:
         orr     r1, r1, r2                @ while a futex deadline is pending
         ldr     r2, [r12, #D2_WDMW]       @ or the watchdog is on: otherwise
         orr     r1, r1, r2                @ sleep until a SEV (new work, a
-        mrc     p15, 0, r2, c14, c1, 0    @ deadline, a hold released, a move)
+        .ifdef  PLAT_A9                   @ deadline, a hold released, a move)
+        cmp     r1, #0                    @ (A9: no event stream. The private
+        beq     .Lidle_nowake             @ timer, 1 ms, with IRQs let in for
+        ldr     r1, [r12, #D2_SLICE]      @ the WFE: tick SEVs when idle, so a
+        TMRVAL  r1                        @ tick just before the WFE isn't lost)
+        mov     r1, #1
+        TMRCTL  r1
+.Lidle_nowake:
+        ldr     r1, [r12, #D2_WFES]
+        add     r1, r1, #1
+        str     r1, [r12, #D2_WFES]
+        cpsie   i
+        wfe
+        cpsid   i
+        b       1b
+        .else
+        mrc     p15, 0, r2, c14, c1, 0
         cmp     r1, #0
         biceq   r3, r2, #4                @ CNTKCTL.EVNTEN
         orrne   r3, r2, #4
@@ -6419,6 +6671,7 @@ sched_idle:
         str     r1, [r12, #D2_WFES]
         wfe
         b       1b
+        .endif
 
 @ Move to a newer worker block (r1): its image adopts this core.
 rehome: ldr     r2, [r12, #D2_CORE]
@@ -6469,11 +6722,11 @@ run:    str     r0, [r12, #D2_CUR]
         ldr     r1, [r0, #T_TPRW]
         mcr     p15, 0, r1, c13, c0, 2    @ TPIDRURW: as the thread left it
         ldr     r1, [r12, #D2_SLICE]
-        mcr     p15, 0, r1, c14, c2, 0    @ CNTP_TVAL = slice
+        TMRVAL     r1    @ CNTP_TVAL = slice
         mov     r1, #1
-        mcr     p15, 0, r1, c14, c2, 1    @ timer on
+        TMRCTL     r1    @ timer on
         isb
-        mrrc    p15, 1, r1, r2, c14       @ when it started (for its time)
+        RDCNT    r1, r2       @ when it started (for its time)
         str     r1, [r12, #D2_RUNSTLO]
         str     r2, [r12, #D2_RUNSTHI]
         add     r11, r0, #T_CTX
@@ -6666,7 +6919,7 @@ sc_lock:
 @ and can say why, instead of a lock with the clock stopped).
 sc_lock0:
         push    {r0-r3}
-        mrrc    p15, 1, r0, r1, c14
+        RDCNT    r0, r1
         ldr     r2, [r11, #MW_LKT0]
         cmp     r2, #0
         streq   r0, [r11, #MW_LKT0]
@@ -6857,7 +7110,7 @@ sc_expire:
         ldr     r5, [r10, #SC_NDLHI]
         orrs    r0, r4, r5
         beq     9f
-        mrrc    p15, 1, r6, r7, c14       @ now
+        RDCNT    r6, r7       @ now
         subs    r0, r6, r4
         sbcs    r0, r7, r5
         blo     9f
@@ -6958,7 +7211,7 @@ acct:   ldr     r3, [r12, #D2_CUR]
         ldr     r5, [r12, #D2_RUNSTHI]
         orrs    r2, r4, r5
         beq     9f
-        mrrc    p15, 1, r0, r1, c14
+        RDCNT    r0, r1
         subs    r0, r0, r4
         sbc     r1, r1, r5
         ldr     r4, [r3, #T_TIMELO]
@@ -7048,6 +7301,8 @@ v_svc:  cpsid   af                        @ (0.45) no SError or FIQ in MWC's cod
         beq     f_c0only
         cmp     r9, #25
         beq     f_curcore
+        cmp     r9, #14                   @ (b61) MWC_ReadCounter
+        beq     f_counter
         cmp     r9, #27
         beq     f_rctx
         b       fwd
@@ -7136,6 +7391,13 @@ f_curcore:
         mrs     r9, spsr
         bic     r9, r9, #0x10000000
         msr     spsr_cxsf, r9
+        ldmfd   sp!, {r0-r12, pc}^
+
+@ (b61) MWC_ReadCounter on a worker: r0, r1 the counter, r2 its rate.
+f_counter:
+        RDCNT   r0, r1
+        ldr     r2, [r12, #D2_FREQ]
+        stmia   sp, {r0-r2}
         ldmfd   sp!, {r0-r12, pc}^
 
 @ MWC_Core0Wait from a worker thread: an error (it would hold core 0).
@@ -7330,7 +7592,7 @@ svc_thumb:
         b       tfault
 
 t_exit: mov     r0, #0
-        mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        TMRCTL     r0    @ timer off
         bl      acct
         ldr     r3, [r12, #D2_CUR]
         ldr     r0, [sp, #0]
@@ -7360,7 +7622,7 @@ fw_ld:  ldrt    r0, [r2]                  @ as the thread (an abort comes back a
         str     r1, [r3, #T_DLHI]
         orrs    r4, r0, r1
         beq     5f
-        mrrc    p15, 1, r4, r5, c14       @ already passed?
+        RDCNT    r4, r5       @ already passed?
         subs    r6, r4, r0
         sbcs    r6, r5, r1
         bhs     7f
@@ -7386,7 +7648,7 @@ fw_ld:  ldrt    r0, [r2]                  @ as the thread (an abort comes back a
         str     r0, [r10, #SC_WAITS]
         mov     r0, #0
         str     r0, [sp, #0]              @ returns 0 when woken
-        mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        TMRCTL     r0    @ timer off
         bl      savectx
         ldr     r10, [r12, #D2_SCHED]
         b       rel_idle
@@ -7413,7 +7675,7 @@ fw_bad: ldr     r0, [r10, #SC_FWBAD]      @ (0.37)
         ldmfd   sp!, {r0-r12, pc}^
 killself:                                 @ lock held, frame on the SVC stack
         mov     r0, #0
-        mcr     p15, 0, r0, c14, c2, 1
+        TMRCTL     r0
         bl      acct
         add     sp, sp, #56
         ldr     r0, [r12, #D2_CUR]
@@ -7477,7 +7739,7 @@ fr_ld:  ldrt    r5, [r6], #4
         and     r0, r0, r1
         str     r0, [sp, #84]
         mov     r0, #0
-        mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        TMRCTL     r0    @ timer off
         bl      acct
         ldr     r3, [r12, #D2_CUR]
         mrc     p15, 0, r0, c13, c0, 2    @ TPIDRURW: as it is
@@ -7510,7 +7772,7 @@ fr_err: adrl    r0, e_rctx
 
 f_yield:
         mov     r0, #0
-        mcr     p15, 0, r0, c14, c2, 1
+        TMRCTL     r0
         bl      savectx
         ldr     r10, [r12, #D2_SCHED]
 requeue:                                  @ (saved) back on the queue, or reaped if killed
@@ -7533,9 +7795,9 @@ fwd:    orr     r11, r11, #0x20000
         ldr     r3, [r12, #D2_CUR]
         str     r11, [r3, #T_SWI]
         mov     r0, #0
-        mcr     p15, 0, r0, c14, c2, 1
+        TMRCTL     r0
         bl      savectx
-fwdq:   mrrc    p15, 1, r0, r1, c14       @ (0.16) when it was sent
+fwdq:   RDCNT    r0, r1       @ (0.16) when it was sent
         ldr     r2, [r12, #D2_CUR]
         str     r0, [r2, #T_FWDT]
         ldr     r10, [r12, #D2_SCHED]     @ (0.15: a fault for a refresh joins here)
@@ -7616,7 +7878,7 @@ tfchk:  and     r3, r1, #0x400
         str     r0, [r3, #T_SWI]          @ -1: refresh only, then retry
         mrc     p15, 0, r12, c13, c0, 4
         mov     r0, #0
-        mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        TMRCTL     r0    @ timer off
         bl      savectx                   @ (pc = the faulting instruction)
         cps     #0x13
         ldr     sp, [r12, #D2_STK_SVC]
@@ -7676,7 +7938,7 @@ tfault: mrc     p15, 0, r12, c13, c0, 4
         ldrhs   r0, [r3, #T_FAR]          @ to the thread (no refresh round
         strhs   r0, [r3, #T_RTRY]         @ trip)
         mov     r0, #0
-        mcr     p15, 0, r0, c14, c2, 1    @ timer off
+        TMRCTL     r0    @ timer off
         ldr     r0, [r12, #D2_FDELIV]
         add     r0, r0, #1
         str     r0, [r12, #D2_FDELIV]
@@ -7702,7 +7964,7 @@ ff_st:  strtne  r3, [r2]
 ff_done:
         bl      set_fwdw
         mov     r0, #0
-        mcr     p15, 0, r0, c14, c2, 1
+        TMRCTL     r0
         ldr     r0, [r12, #D2_TFAULTS]
         add     r0, r0, #1
         str     r0, [r12, #D2_TFAULTS]
@@ -7735,7 +7997,7 @@ ff_done:
         str     r1, [r0, #24]
         ldr     r1, [r3, #T_CTX+52]
         str     r1, [r0, #28]
-        mrrc    p15, 1, r1, r2, c14
+        RDCNT    r1, r2
         str     r1, [r0, #32]
         str     r2, [r0, #36]
         ldr     r1, [r10, #SC_FLOGN]
@@ -7853,7 +8115,7 @@ v_irq:  cpsid   f                         @ (0.45)
         pop     {r0-r12, lr}
         movs    pc, lr
 tick:   mov     r1, #0
-        mcr     p15, 0, r1, c14, c2, 1    @ timer off (level-triggered)
+        TMRCTL     r1    @ timer off (level-triggered)
         isb
         ldr     r9, [r12, #D2_HALSB]
         ldr     r2, [r12, #D2_IRQCLR]
@@ -7866,6 +8128,9 @@ tick:   mov     r1, #0
         ldr     r3, [r12, #D2_CUR]
         cmp     r3, #0
         bne     1f
+        .ifdef  PLAT_A9                   @ (b61) idle (the A9's 1 ms wake):
+        sev                               @ the WFE wakes whenever this came
+        .endif
         pop     {r0-r12, lr}
         movs    pc, lr
 1:      ldr     r10, [r12, #D2_SCHED]     @ (0.47b) nothing else could run here
@@ -7895,16 +8160,16 @@ tick:   mov     r1, #0
         orrs    r0, r0, r1
         bne     2f
         bl      acct                      @ its time so far, then a new slice
-        mrrc    p15, 1, r1, r2, c14
+        RDCNT    r1, r2
         str     r1, [r12, #D2_RUNSTLO]
         str     r2, [r12, #D2_RUNSTHI]
         ldr     r1, [r12, #D2_FASTT]
         add     r1, r1, #1
         str     r1, [r12, #D2_FASTT]
         ldr     r1, [r12, #D2_SLICE]
-        mcr     p15, 0, r1, c14, c2, 0    @ CNTP_TVAL = slice
+        TMRVAL     r1    @ CNTP_TVAL = slice
         mov     r1, #1
-        mcr     p15, 0, r1, c14, c2, 1    @ timer on
+        TMRCTL     r1    @ timer on
         isb
         pop     {r0-r12, lr}
         movs    pc, lr
@@ -7955,7 +8220,7 @@ wd_check:
         ldr     r0, [r11, #MW_WDON]
         cmp     r0, #0
         beq     9f
-        mrrc    p15, 1, r3, r4, c14
+        RDCNT    r3, r4
         ldr     r0, [r12, #D2_WDLC]       @ (0.26) the longest gap between looks
         str     r3, [r12, #D2_WDLC]
         cmp     r0, #0
@@ -7978,7 +8243,7 @@ wd_check:
 1:      ldr     r5, [r11, #MW_WDT0]
         dmb                               @ (0.26) read the counter after WDT0:
         isb                               @ (0.29) and really after: a counter
-        mrrc    p15, 1, r3, r4, c14       @ read isn't ordered by DMB alone
+        RDCNT    r3, r4       @ read isn't ordered by DMB alone
         sub     r5, r3, r5
         cmp     r5, #0                    @ (0.29) behind another core's reading
         blt     9f                        @ (by a tick): not a stop
@@ -8007,7 +8272,7 @@ wd_check:
         dmb
         str     r5, [r11, #MW_WDSIL]
         bl      wd_draw
-        mrrc    p15, 1, r3, r4, c14
+        RDCNT    r3, r4
         str     r3, [r11, #MW_WDLAST]
         mov     r0, #2                    @ drawn
         dmb
@@ -8059,8 +8324,8 @@ wd_draw1:
         ldr     r0, [r11, #MW_WDSIL]
         ldr     r1, [r11, #MW_FREQ]
         mov     r2, #1000
-        udiv    r1, r1, r2
-        udiv    r0, r0, r1
+        DIVU    r1, r1, r2
+        DIVU    r0, r0, r1
         bl      wd_dec
         adrl    r0, wds_ms
 1:      bl      wd_put
@@ -8163,10 +8428,10 @@ wd_draw1:
         mov     r9, r8
         adrl    r0, wds_wk
         bl      wd_put
-        mrrc    p15, 1, r6, r7, c14
+        RDCNT    r6, r7
         ldr     r7, [r11, #MW_FREQ]
         mov     r0, #1000
-        udiv    r7, r7, r0                @ ticks a ms
+        DIVU    r7, r7, r0                @ ticks a ms
         mov     r5, #1
 5:      ldr     r0, [r11, #MW_NW]
         cmp     r5, r0
@@ -8190,7 +8455,7 @@ wd_draw1:
         strbeq  r0, [r9], #1
         beq     7f
         sub     r0, r6, r0
-        udiv    r0, r0, r7
+        DIVU    r0, r0, r7
         bl      wd_dec
 7:
         mov     r0, #' '
@@ -8201,7 +8466,7 @@ wd_draw1:
 6:      adrl    r0, wds_gap
         bl      wd_put
         ldr     r0, [r11, #MW_WDGAP]
-        udiv    r0, r0, r7
+        DIVU    r0, r0, r7
         bl      wd_dec
         adrl    r0, wds_ms
         bl      wd_put
@@ -8400,7 +8665,7 @@ wd_hex2:
 wd_dec: push    {r0-r4, lr}
         mov     r3, #0
         mov     r4, #10
-1:      udiv    r1, r0, r4
+1:      DIVU    r1, r0, r4
         mls     r2, r1, r4, r0
         add     r2, r2, #'0'
         push    {r2}
@@ -8586,6 +8851,71 @@ wd_font:   @ 8x12, one byte a row (bit 7 = left), for: 0123456789ABCDEFGHIJKLMNO
         .byte   0x00, 0x20, 0x30, 0x10, 0x10, 0x18, 0x18, 0x10, 0x10, 0x30, 0x20, 0x00   @ ')'
         .byte   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x30, 0x30, 0x30, 0x20   @ ','
         .balign 4
+        .ifdef  PLAT_A9
+@ (b61, A9) The platform layer's routines, called by the macros (RDCNT,
+@ DIVU, TMRCTL, TMRVAL) from core 0 and the workers alike. They may
+@ corrupt r0-r3 and r12 (the macros keep them), never lr's caller's flags.
+a9_gtva: .word  0                         @ the global timer's logical address (set at init)
+
+@ -> r0, r1 the global timer (high word read twice: it may carry between)
+a9_rdcnt:
+        mrs     r12, apsr
+        adr     r3, a9_gtva
+        ldr     r3, [r3]
+1:      ldr     r1, [r3, #4]
+        ldr     r0, [r3, #0]
+        ldr     r2, [r3, #4]
+        cmp     r1, r2
+        bne     1b
+        msr     apsr_nzcvq, r12
+        bx      lr
+
+@ r0 / r1 -> r0 (0 if r1 is 0), unsigned: shift and subtract.
+a9_udiv:
+        mrs     r12, apsr
+        mov     r2, r0
+        mov     r0, #0
+        cmp     r1, #0
+        beq     9f
+        mov     r3, #1
+1:      cmp     r1, #0x80000000           @ divisor up to just below the dividend
+        cmplo   r1, r2
+        lsllo   r1, r1, #1
+        lsllo   r3, r3, #1
+        blo     1b
+2:      cmp     r2, r1
+        subhs   r2, r2, r1
+        orrhs   r0, r0, r3
+        lsr     r1, r1, #1
+        lsrs    r3, r3, #1
+        bne     2b
+9:      msr     apsr_nzcvq, r12
+        bx      lr
+
+@ This core's private timer (the global timer's address + &400; banked per
+@ core): r0 = 1 on (IRQ on reaching 0), 0 off. The event flag is cleared
+@ either way (the IRQ follows it, as the generic timer's ISTATUS).
+a9_ptctl:
+        adr     r3, a9_gtva
+        ldr     r3, [r3]
+        add     r3, r3, #0x400
+        mov     r1, #0
+        str     r1, [r3, #8]              @ control: off
+        mov     r1, #1
+        str     r1, [r3, #12]             @ the event flag cleared
+        add     r1, r0, r0, lsl #2        @ 1 -> 5: enable, IRQ
+        str     r1, [r3, #8]
+        dsb
+        bx      lr
+
+@ r0 = ticks from now (the load register: the counter starts from it).
+a9_ptval:
+        adr     r3, a9_gtva
+        ldr     r3, [r3]
+        add     r3, r3, #0x400
+        str     r0, [r3, #0]
+        bx      lr
+        .endif
         .balign 64
 wk_end:
 
@@ -8599,6 +8929,7 @@ s1_start:
         str     r0, [r12, #D1_PROG]
         mrs     r0, cpsr
         str     r0, [r12, #D1_CPSR]
+        .ifndef PLAT_A9                   @ (an A9 has no Hyp mode)
         and     r0, r0, #0x1f
         cmp     r0, #0x1a                 @ Hyp?
         bne     1f
@@ -8640,10 +8971,40 @@ s1_start:
         adr     lr, 2f
         msr     elr_hyp, lr
         eret
+        .endif
 1:      cpsid   aif, #0x13
 2:      adr     r12, s1data
         mov     r0, #2
         str     r0, [r12, #D1_PROG]
+        .ifdef  PLAT_A9
+        @ (b61) A Cortex-A9 comes out of reset with its L1 data cache holding
+        @ junk: invalidate it by set/way before the caches go on. Then SMP
+        @ (coherency, bit 6) and FW (maintenance broadcast, bit 0) in ACTLR,
+        @ as core 0 has them.
+        mov     r0, #0
+        mcr     p15, 2, r0, c0, c0, 0     @ CSSELR: L1 data
+        isb
+        mrc     p15, 1, r0, c0, c0, 0     @ CCSIDR
+        and     r1, r0, #7
+        add     r1, r1, #4                @ log2(line bytes)
+        ubfx    r2, r0, #3, #10           @ ways - 1
+        ubfx    r3, r0, #13, #15          @ sets - 1
+        clz     r4, r2                    @ the way's shift
+3:      mov     r5, r3
+4:      lsl     r6, r2, r4
+        orr     r6, r6, r5, lsl r1
+        mcr     p15, 0, r6, c7, c6, 2     @ DCISW
+        subs    r5, r5, #1
+        bge     4b
+        subs    r2, r2, #1
+        bge     3b
+        dsb
+        mrc     p15, 0, r0, c1, c0, 1     @ ACTLR
+        str     r0, [r12, #D1_ACTLR]      @ (as it came: for *MWCInfo)
+        orr     r0, r0, #0x41
+        mcr     p15, 0, r0, c1, c0, 1
+        isb
+        .endif
         mrc     p15, 0, r0, c9, c12, 0    @ (0.39) PMU: the cycle counter
         orr     r0, r0, #1                @ running (PMCR.E), and user mode
         mcr     p15, 0, r0, c9, c12, 0    @ may read it (PMUSERENR.EN), so a
@@ -8684,6 +9045,9 @@ s1_start:
         ldr     r4, [r12, #D1_OSTTBR2]
         ldr     r1, [r12, #D1_STAGE2]
         bx      r1
+        .if     (. - s1_start) > 0x200
+        .error  "stage 1 is over &200 bytes: start_cores puts s1data at +&200"
+        .endif
         .balign 0x200, 0
 s1data:
 s1_end:
