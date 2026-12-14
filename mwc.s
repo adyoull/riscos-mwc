@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      61                @ test build number (worker image)
+        .equ BUILD,      64                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -458,6 +458,8 @@
         .equ D2_FDELIV,  212              @ (0.45) faults handed to the thread's own handler
         .equ D2_FASTT,   216              @ (0.47b) ticks that let the thread run on (nothing else to run)
         .equ D2_FREQ,    220              @ (b61) counter Hz, for MWC_ReadCounter here
+        .equ D2_EMPTY,   224              @ (b61, A9) WFE wakes in a row that found nothing
+        .equ D2_WAKEW,   228              @ (b64, A9) WFI returns while idle
         .equ D2_SIZE,    256
         .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
 
@@ -6728,10 +6730,21 @@ sched_idle:
         ldr     r2, [r12, #D2_WDMW]       @ or the watchdog is on: otherwise
         orr     r1, r1, r2                @ sleep until a SEV (new work, a
         .ifdef  PLAT_A9                   @ deadline, a hold released, a move)
-        cmp     r1, #0                    @ (A9: no event stream. The private
-        beq     .Lidle_nowake             @ timer, 1 ms, with IRQs let in for
-        ldr     r1, [r12, #D2_SLICE]      @ the WFE: tick SEVs when idle, so a
-        TMRVAL  r1                        @ tick just before the WFE isn't lost)
+        @ (A9) No event stream: the private timer, 1 ms, with IRQs let in
+        @ (the tick SEVs when idle, so one just before the WFE isn't lost).
+        @ And on the ARMX6 something keeps setting the event register (WFE
+        @ came back about 5 million times a second, first load): after 64
+        @ wakes in a row that found nothing, WFI with the 1 ms timer instead,
+        @ until there's work again (new work waits up to 1 ms then).
+        ldr     r2, [r12, #D2_EMPTY]
+        add     r2, r2, #1
+        str     r2, [r12, #D2_EMPTY]
+        cmp     r2, #64
+        bhs     .Lidle_wfi
+        cmp     r1, #0
+        beq     .Lidle_nowake
+        ldr     r1, [r12, #D2_SLICE]
+        TMRVAL  r1
         mov     r1, #1
         TMRCTL  r1
 .Lidle_nowake:
@@ -6741,6 +6754,27 @@ sched_idle:
         cpsie   i
         wfe
         cpsid   i
+        b       1b
+.Lidle_wfi:
+        ldr     r1, [r12, #D2_SLICE]
+        TMRVAL  r1
+        mov     r1, #1
+        TMRCTL  r1
+        ldr     r1, [r12, #D2_WFES]
+        add     r1, r1, #1
+        str     r1, [r12, #D2_WFES]
+        ldr     r3, [r12, #D2_TICKS]      @ (b64) WFI comes back early on the
+        dsb                               @ ARMX6 too (about 450 times a tick,
+.Lidle_w2:                                @ nothing pending: b63's record). So
+        cpsie   i                         @ sleep again, looking only at this
+        wfi                               @ core's own data, until the timer
+        cpsid   i                         @ has ticked: no bus traffic meanwhile
+        ldr     r1, [r12, #D2_WAKEW]
+        add     r1, r1, #1                @ (WFI returns, for *MWCInfo)
+        str     r1, [r12, #D2_WAKEW]
+        ldr     r1, [r12, #D2_TICKS]
+        cmp     r1, r3
+        beq     .Lidle_w2
         b       1b
         .else
         mrc     p15, 0, r2, c14, c1, 0
@@ -6768,6 +6802,10 @@ rehome: ldr     r2, [r12, #D2_CORE]
 
 @ r0 = TCB (state 1). Install it and drop to user mode.
 run:    str     r0, [r12, #D2_CUR]
+        .ifdef  PLAT_A9
+        mov     r1, #0                    @ (A9) back to WFE when next idle
+        str     r1, [r12, #D2_EMPTY]
+        .endif
         mov     r1, #1
         str     r1, [r12, #D2_STATE]
         ldr     r1, [r12, #D2_RUNS]
@@ -8959,7 +8997,7 @@ a9_rdcnt:
         ldr     r2, [r3, #8]              @ bottom word then
         adr     r0, a9_epva
         ldr     r0, [r0]
-        ldr     r0, [r0, #12]             @ CNR
+        ldr     r0, [r0, #16]             @ EPITCNR (+&10; +&0C is the compare register)
         mvn     r0, r0
         dmb
         ldr     r3, [r3, #0]
@@ -8984,7 +9022,7 @@ a9_cntupd:
         dmb
         adr     r1, a9_epva
         ldr     r1, [r1]
-        ldr     r1, [r1, #12]
+        ldr     r1, [r1, #16]             @ EPITCNR
         mvn     r1, r1
         ldr     r2, [r3, #8]
         cmp     r1, r2
