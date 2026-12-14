@@ -4,7 +4,8 @@ MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry P
 
 ## 0.47 (work in progress)
 - **A Cortex-A9 build (build 61, not yet run on an A9).** The same source builds a second binary with `--defsym PLAT_A9=1` (see `build.sh`): same module name, SWIs, version and interface, for i.MX6 machines such as the ARMX6. A9 differences:
-  - the A9 has no generic timer: the counter is the global timer, measured against the centisecond clock at load, and each worker's 1 ms slice is its private timer (PPI 29);
+  - the A9 has no generic timer, and the ARMX6's CPU clock changes as it runs (the A9's global and private timers run at half of it). So the counter is the i.MX6's EPIT2: HAL timer 2, found stopped, on ipg_clk, which doesn't follow the CPU clock. It's a 32-bit down-counter made 64-bit by core 0's 2 cs ticker. Its rate is measured against the centisecond clock at load;
+  - each worker's 1 ms slice is its private timer (PPI 29; the i.MX6 HAL numbers core n's own interrupts 128 + 32n + ID). Its rate is measured at load, so a slice is longer while the CPU runs slower;
   - the A9 has no hardware divide: a software divide, with the divisions by the timer rate worked out once at load;
   - idle workers that need a periodic wake (a futex deadline, the watchdog) get one from the private timer, as the event stream did;
   - a worker core's L1 data cache is invalidated, and ACTLR's SMP and FW bits set, before its caches go on;

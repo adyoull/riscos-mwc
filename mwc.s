@@ -329,6 +329,10 @@
         .equ MW_TPUS,    3896             @ ... a µs (at least 1)
         .equ MW_RUS,     3900             @ ... 2^32 / MW_TPUS, for a multiply instead (A9)
         .equ MW_GTPHYS,  3904             @ (A9) the private memory region's physical base (CBAR)
+        .equ MW_PTFREQ,  3908             @ (A9) the private timers' rate at load (Hz)
+        .equ MW_CXSEQ,   3920             @ (A9) the counter's extension: seqlock count,
+        .equ MW_CXHI,    3924             @ ... top word,
+        .equ MW_CXLAST,  3928             @ ... the bottom word when last looked at
         .equ MW_TBLK,    4096             @ ... its Wimp_Poll block (256 bytes; add, not ldr)
         .equ MW_TSTK,    5120             @ ... its user stack top (MW_TBLK+256 up)
         .equ MW_SIZE,    5120             @ (an ARM immediate)
@@ -690,7 +694,7 @@ syn_kill:
         ERR e_nocores, 1, "MWC needs a machine with more than one core"
         ERR e_notimer, 2, "MWC needs a CPU with the ARM generic timer (Cortex-A7, A15, A53, A72); this one has none (a Cortex-A9 needs MWC's A9 build)"
         ERR e_nota9, 28, "This is MWC's Cortex-A9 build: this CPU isn't a Cortex-A9 (use the standard build)"
-        ERR e_gtrate, 29, "MWC couldn't measure the global timer (are interrupts off?)"
+        ERR e_gtrate, 29, "MWC couldn't measure its timers (are interrupts off?)"
         ERR e_ttbcr, 3, "MWC needs short-descriptor page tables"
         ERR e_old, 4, "The worker cores run a different MWC: restart the machine to load this one"
         ERR e_start, 5, "MWC: a worker core didn't start"
@@ -796,7 +800,7 @@ mod_init:
         blo     1b
         str     r7, [r11, #MW_NW]
         .ifdef  PLAT_A9
-        bl      a9_gtinit                 @ the global timer: mapped, running, its rate
+        bl      a9_tminit                 @ the counter (EPIT2) and the private timers' rate
         bvs     init_err_free
         .else
         mrc     p15, 0, r0, c14, c0, 0    @ CNTFRQ
@@ -1153,14 +1157,19 @@ mk_div: push    {r0-r3, lr}
         pop     {r0-r3, pc}
 
         .ifdef  PLAT_A9
-@ (b61, A9) The global timer: the Cortex-A9 private memory region (CBAR)
-@ mapped, the global timer (+&200) started if it isn't running, and its
-@ rate measured against the centisecond clock over 20 cs -> MW_FREQ (to
-@ the nearest 100 kHz; PERIPHCLK is half the CPU clock). r11 = MW.
-@ V set, r0 an error, if it can't.
-a9_gtinit:
-        push    {r0-r6, lr}
-        mrc     p15, 4, r1, c15, c0, 0    @ CBAR
+@ (b61, A9) The timers. The ARMX6's CPU clock changes as it runs, and the
+@ Cortex-A9's global and private timers run at half of it, so neither can
+@ be the counter. The counter is the i.MX6's EPIT2 (HAL timer 2, found
+@ stopped: the HAL has GPT as its centisecond timer) on ipg_clk, which
+@ doesn't follow the CPU clock: a 32-bit down-counter, made 64-bit by
+@ a9_cntupd every 2 cs (MW_CX*). The private timers (CBAR+&600) still
+@ time slices; their rate is measured here, at load, for D2_SLICE (a
+@ slice is longer while the CPU runs slower). r11 = MW. V set, r0 an
+@ error, if it can't.
+        .equ    EPIT2_PHYS, 0x020D4000
+a9_tminit:
+        push    {r0-r7, r12, lr}
+        mrc     p15, 4, r1, c15, c0, 0    @ CBAR: the private memory region
         lsr     r1, r1, #13
         lsl     r1, r1, #13
         str     r1, [r11, #MW_GTPHYS]
@@ -1171,14 +1180,58 @@ a9_gtinit:
         add     r3, r3, #0x200
         adrl    r0, a9_gtva
         str     r3, [r0]
-        ldr     r0, [r3, #8]              @ control: enabled?
-        tst     r0, #1
-        bne     1f
-        bic     r0, r0, #0xFF00           @ prescaler 0, no comparator IRQ
-        bic     r0, r0, #0x0E
-        orr     r0, r0, #1
-        str     r0, [r3, #8]
-1:      mov     r6, #0x400000             @ (a bound: interrupts off would
+        mov     r0, #13
+        movw    r1, #(EPIT2_PHYS & 0xFFFF)
+        movt    r1, #(EPIT2_PHYS >> 16)
+        mov     r2, #0x1000
+        swi     0x20068
+        bvs     9f
+        adrl    r0, a9_epva
+        str     r3, [r0]
+        add     r0, r11, #MW_CXSEQ        @ the 64-bit extension's block
+        adrl    r1, a9_cxblk
+        str     r0, [r1]
+        @ EPIT2: free running from &FFFFFFFF (set-and-forget, reload),
+        @ ipg_clk, no interrupt. Left alone if a reload of MWC set it so.
+        ldr     r0, [r3, #0]              @ CR
+        movw    r1, #0x000F
+        movt    r1, #0x0300
+        and     r2, r0, r1                @ EN ENMOD OCIEN RLD, CLKSRC
+        movw    r1, #0x000B
+        movt    r1, #0x0100               @ EN, ENMOD, RLD, CLKSRC = ipg_clk
+        cmp     r2, r1
+        ldreq   r2, [r3, #8]
+        cmneq   r2, #1                    @ LR = &FFFFFFFF?
+        beq     1f
+        mov     r0, #0
+        str     r0, [r3, #0]              @ stopped
+        mvn     r0, #0
+        str     r0, [r3, #8]              @ LR
+        mov     r0, #1
+        str     r0, [r3, #4]              @ SR: compare flag cleared
+        movw    r0, #0x000A               @ ENMOD, RLD; prescaler 0; ipg_clk;
+        movt    r0, #0x010C               @ counting in WAIT and DOZE modes too
+        str     r0, [r3, #0]
+        orr     r0, r0, #1                @ EN
+        str     r0, [r3, #0]
+1:      mov     r0, #0
+        str     r0, [r11, #MW_CXHI]
+        str     r0, [r11, #MW_CXLAST]
+        str     r0, [r11, #MW_CXSEQ]
+        bl      a9_cntupd
+        @ core 0's private timer, briefly, for the private timers' rate
+        adrl    r7, a9_gtva
+        ldr     r7, [r7]
+        add     r7, r7, #0x400
+        mov     r0, #0
+        str     r0, [r7, #8]              @ off
+        mvn     r0, #0
+        str     r0, [r7, #0]              @ load &FFFFFFFF
+        mov     r0, #1
+        str     r0, [r7, #12]
+        str     r0, [r7, #8]              @ on, no IRQ, no reload
+        @ both rates over 20 cs
+        mov     r6, #0x400000             @ (a bound: interrupts off would
         swi     XOS_ReadMonotonicTime     @ stop the clock)
         mov     r4, r0
 2:      subs    r6, r6, #1
@@ -1189,14 +1242,43 @@ a9_gtinit:
         mov     r4, r0
         bl      a9_rdcnt
         mov     r5, r0
+        ldr     r2, [r7, #4]
+        push    {r2}
 3:      subs    r6, r6, #1
-        beq     8f
+        beq     7f
         swi     XOS_ReadMonotonicTime
         sub     r0, r0, r4
         cmp     r0, #20
         blo     3b
         bl      a9_rdcnt
-        sub     r0, r0, r5                @ ticks in 20 cs
+        ldr     r3, [r7, #4]              @ private timer: counted down
+        pop     {r2}
+        sub     r2, r2, r3                @ private timer ticks in 20 cs
+        mov     r1, #0
+        str     r1, [r7, #8]              @ core 0's private timer off again
+        str     r1, [r7, #12]
+        mov     r1, #1
+        str     r1, [r7, #12]
+        sub     r0, r0, r5                @ counter ticks in 20 cs
+        bl      a9_rate
+        str     r0, [r11, #MW_FREQ]
+        mov     r0, r2
+        bl      a9_rate
+        str     r0, [r11, #MW_PTFREQ]
+        ldr     r0, [r11, #MW_FREQ]
+        cmp     r0, #0
+        beq     8f
+        CLRV
+        pop     {r0-r7, r12, pc}
+7:      pop     {r2}
+8:      adrl    r0, e_gtrate
+9:      str     r0, [sp]
+        SETV
+        pop     {r0-r7, r12, pc}
+
+@ r0 ticks in 20 cs -> r0 Hz, to the nearest 100 kHz. Keeps r1-r12.
+a9_rate:
+        push    {r1, lr}
         add     r0, r0, r0, lsl #2        @ a second
         movw    r1, #(50000 & 0xFFFF)
         movt    r1, #(50000 >> 16)
@@ -1204,15 +1286,7 @@ a9_gtinit:
         add     r1, r1, r1                @ 100 kHz
         DIVU    r0, r0, r1
         mul     r0, r0, r1
-        cmp     r0, #0
-        beq     8f
-        str     r0, [r11, #MW_FREQ]
-        CLRV
-        pop     {r0-r6, pc}
-8:      adrl    r0, e_gtrate
-9:      str     r0, [sp]
-        SETV
-        pop     {r0-r6, pc}
+        pop     {r1, pc}
         .endif
 
 @ Is there a worker block from an earlier load? r0 = 1 if so (reused), 0 if not.
@@ -1445,7 +1519,13 @@ build_block:
         str     r1, [r8, #D2_OSTTBR]
         str     r9, [r8, #D2_SCHED]
         str     r6, [r8, #D2_CORE]
+        .ifdef  PLAT_A9                   @ (A9: the private timer's ticks a ms,
+        ldr     r1, [r11, #MW_PTFREQ]     @ at load)
+        mov     r2, #1000
+        DIVU    r1, r1, r2
+        .else
         ldr     r1, [r11, #MW_TPMS]       @ (b61) freq / 1000, worked out once
+        .endif
         str     r1, [r8, #D2_SLICE]
         ldr     r1, [r11, #MW_FREQ]       @ (b61) for MWC_ReadCounter on a worker
         str     r1, [r8, #D2_FREQ]
@@ -1463,8 +1543,9 @@ build_block:
         movt    r1, #(SWIBASE >> 16)
         str     r1, [r8, #D2_SWIBASE]
         .ifdef  PLAT_A9                   @ the private timer, PPI 29: the i.MX6
-        mov     r1, #29                   @ HAL numbers interrupts as the GIC does
-        .else                             @ (banked, the same on every core)
+        mov     r1, #157                  @ HAL numbers core n's (n > 0) own
+        add     r1, r1, r6, lsl #5        @ interrupts 128 + 32n + ID (probe6:
+        .else                             @ the doorbells, SGI 0, are 160/192/224)
         mov     r1, #222                  @ timer PPI 30: 192 + 32*core + 30 (BCM2711 HAL)
         add     r1, r1, r6, lsl #5
         .endif
@@ -5376,7 +5457,7 @@ cmd_info:
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         .ifdef  PLAT_A9
-        PS      " worker cores, global timer "
+        PS      " worker cores, EPIT2 counter "
         .else
         PS      " worker cores, generic timer "
         .endif
@@ -6081,6 +6162,9 @@ info_smp:
 @ SPSR's mode, so another layout gives no samples, not wrong ones).
 smp_tick:
         push    {r0-r4, lr}
+        .ifdef  PLAT_A9
+        bl      a9_cntupd                 @ (A9) the counter's top word
+        .endif
         ldr     r0, [r12, #MW_SMPTK]
         add     r0, r0, #1
         str     r0, [r12, #MW_SMPTK]
@@ -8855,20 +8939,64 @@ wd_font:   @ 8x12, one byte a row (bit 7 = left), for: 0123456789ABCDEFGHIJKLMNO
 @ (b61, A9) The platform layer's routines, called by the macros (RDCNT,
 @ DIVU, TMRCTL, TMRVAL) from core 0 and the workers alike. They may
 @ corrupt r0-r3 and r12 (the macros keep them), never lr's caller's flags.
-a9_gtva: .word  0                         @ the global timer's logical address (set at init)
+a9_gtva: .word  0                         @ the global timer's logical address (CBAR+&200; set at init)
+a9_epva: .word  0                         @ EPIT2's logical address
+a9_cxblk: .word 0                         @ MW_CXSEQ: the counter's top word and the last bottom word
 
-@ -> r0, r1 the global timer (high word read twice: it may carry between)
+@ -> r0, r1 the counter: EPIT2 counted up (it counts down from &FFFFFFFF),
+@ its top word from the block a9_cntupd keeps (a seqlock: a9_cntupd on
+@ core 0 every 2 cs; the bottom word wraps every 65 s at 66 MHz).
 a9_rdcnt:
         mrs     r12, apsr
-        adr     r3, a9_gtva
+        push    {r4}
+1:      adr     r3, a9_cxblk
         ldr     r3, [r3]
-1:      ldr     r1, [r3, #4]
-        ldr     r0, [r3, #0]
-        ldr     r2, [r3, #4]
-        cmp     r1, r2
+        ldr     r4, [r3, #0]              @ seq
+        tst     r4, #1
         bne     1b
+        dmb
+        ldr     r1, [r3, #4]              @ top word
+        ldr     r2, [r3, #8]              @ bottom word then
+        adr     r0, a9_epva
+        ldr     r0, [r0]
+        ldr     r0, [r0, #12]             @ CNR
+        mvn     r0, r0
+        dmb
+        ldr     r3, [r3, #0]
+        cmp     r3, r4
+        bne     1b
+        cmp     r0, r2
+        addlo   r1, r1, #1                @ it wrapped since
+        pop     {r4}
         msr     apsr_nzcvq, r12
         bx      lr
+
+@ (core 0: init, and smp_tick every 2 cs, IRQs off) the counter's top word
+@ kept up. Keeps every register and the flags.
+a9_cntupd:
+        push    {r0-r4, lr}
+        mrs     r4, apsr
+        adr     r3, a9_cxblk
+        ldr     r3, [r3]
+        ldr     r0, [r3, #0]
+        add     r0, r0, #1                @ seq odd: being changed
+        str     r0, [r3, #0]
+        dmb
+        adr     r1, a9_epva
+        ldr     r1, [r1]
+        ldr     r1, [r1, #12]
+        mvn     r1, r1
+        ldr     r2, [r3, #8]
+        cmp     r1, r2
+        ldrlo   r2, [r3, #4]
+        addlo   r2, r2, #1
+        strlo   r2, [r3, #4]
+        str     r1, [r3, #8]
+        dmb
+        add     r0, r0, #1                @ even: settled
+        str     r0, [r3, #0]
+        msr     apsr_nzcvq, r4
+        pop     {r0-r4, pc}
 
 @ r0 / r1 -> r0 (0 if r1 is 0), unsigned: shift and subtract.
 a9_udiv:
