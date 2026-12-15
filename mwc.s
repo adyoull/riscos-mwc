@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      83                @ test build number (worker image)
+        .equ BUILD,      84                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -927,15 +927,15 @@ mod_init:
         bne     2f
         bl      start_cores
         bvs     init_err_free
-2:      @ lazy task swapping off (a worker would fault on a lazily mapped page)
+2:      @ (b84) lazy task swapping left as it is: only read. Off, every Wimp
+        @ task switch on the desktop mapped whole slots in and out (on the
+        @ ARMx6, 25% of core 0 for an 8 MB task, 50% for 32 MB; Reel 2-3x
+        @ slower). capture turns it off just while it copies a table instead.
         mov     r0, #5
         mvn     r1, #0
         swi     XOS_AMBControl
         movvs   r1, #0
         str     r1, [r11, #MW_LAZY]
-        mov     r0, #5
-        mov     r1, #0
-        swi     XOS_AMBControl
         @ the hub: core 0's doorbell
         ldr     r0, [r11, #MW_DEV0]
         adrl    r1, hub_irq
@@ -2993,6 +2993,11 @@ capture:
         add     r1, r1, #4
         cmp     r1, #2048
         blo     1b
+        ldr     r0, [r11, #MW_LAZY]       @ (b84) lazy task swapping on: off
+        cmp     r0, #0                    @ for the copy, which maps the slot
+        movne   r0, #5                    @ in whole (a worker would fault on
+        movne   r1, #0                    @ a page not mapped yet)
+        swine   XOS_AMBControl
         ldr     r9, [r11, #MW_L1PT]
         mov     r6, #0
 2:      ldr     r10, [r9, r6, lsl #2]     @ the OS's L1 entry for this megabyte
@@ -3020,6 +3025,11 @@ capture:
 4:      add     r6, r6, #1
         cmp     r6, r5
         blo     2b
+        ldr     r0, [r11, #MW_LAZY]       @ (b84) and on again
+        cmp     r0, #0
+        movne   r0, #5
+        movne   r1, #1
+        swine   XOS_AMBControl
         dsb
         mov     r0, r8
         bl      l2phys
