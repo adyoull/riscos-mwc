@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      84                @ test build number (worker image)
+        .equ BUILD,      85                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -348,6 +348,8 @@
         .equ MW_BLAST,   3984             @ ... MW_SMPTK when a worker last had work
         .equ MW_BOOSTN,  3988             @ ... times held (for *MWCInfo)
         .equ MW_FHNEED,  3996             @ (b82) serves left that check handles (another task's file SWI asked)
+        .equ MW_MOVEDP,  4004             @ (b85) Service_MemoryMoved seen: serve_body checks the slot
+        .equ MW_NOMAP,   4000             @ (b85) cur_id found &8000 unmapped (lazy swapping) and touched it
         .equ MW_C0WID,   3992             @ (b81) the task paged in at the last MWC_Core0Wait
         .equ MW_TICKV,   3948             @ (b73) TickerV claimed: it resumes paused serving
         .equ MW_TBLK,    4096             @ ... its Wimp_Poll block (256 bytes; add, not ldr)
@@ -2551,6 +2553,38 @@ cur_id: ldr     r1, [r11, #MW_L2PT]
         lslne   r0, r0, #12
         bx      lr
 
+@ (b85) As cur_id, but if &8000 isn't mapped, map it first. With lazy task
+@ swapping (on since b84) the OS maps a task's pages only when touched, so
+@ after a task switch this entry is usually empty for a C program: b84 took
+@ that as "no task" and stopped serving its threads' SWIs while its main
+@ thread waited for them in MWC_Core0Wait (Reel locked the desktop). Only
+@ for SWIs a program makes and MWC's callbacks, never service calls: there
+@ the slot may be being replaced or freed, and a page mapped then outlives
+@ it (the first try did that at Service_NewApplication; a Pi crashed).
+cur_idt:
+        ldr     r1, [r11, #MW_L2PT]
+        ldr     r0, [r1, #32]
+        tst     r0, #3
+        bne     1f
+        push    {r1-r3, lr}
+        mvn     r0, #0
+        swi     XOS_ReadDynamicArea       @ r1 = the slot's size above &8000
+        movvs   r1, #0
+        cmp     r1, #0
+        movne   r0, #0x8000
+        ldrbne  r0, [r0]                  @ (a lazy fix-up, as the kernel's own)
+        ldr     r0, [r11, #MW_NOMAP]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_NOMAP]
+        pop     {r1-r3, lr}
+        ldr     r0, [r1, #32]
+        tst     r0, #3
+        moveq   r0, #0
+        bxeq    lr
+1:      lsr     r0, r0, #12
+        lsl     r0, r0, #12
+        bx      lr
+
 @ r0 = id -> r0 = task record or 0. Corrupts r1.
 find_task:
         ldr     r1, [r11, #MW_TASKS]
@@ -2993,11 +3027,20 @@ capture:
         add     r1, r1, #4
         cmp     r1, #2048
         blo     1b
-        ldr     r0, [r11, #MW_LAZY]       @ (b84) lazy task swapping on: off
-        cmp     r0, #0                    @ for the copy, which maps the slot
-        movne   r0, #5                    @ in whole (a worker would fault on
-        movne   r1, #0                    @ a page not mapped yet)
-        swine   XOS_AMBControl
+        @ (b85) lazy task swapping: map the whole slot in first by touching
+        @ each page, as the kernel's AMB_MakeFullyHonest does (b84 turned
+        @ lazy swapping off and on around the copy instead: two whole map-outs,
+        @ a nested AMBControl, and the slot left unmapped again after)
+        push    {r0-r3}
+        mvn     r0, #0
+        swi     XOS_ReadDynamicArea       @ r0 = &8000, r1 = size
+        movvs   r1, #0
+        add     r1, r0, r1
+5:      cmp     r0, r1
+        ldrblo  r2, [r0]
+        addlo   r0, r0, #4096
+        blo     5b
+        pop     {r0-r3}
         ldr     r9, [r11, #MW_L1PT]
         mov     r6, #0
 2:      ldr     r10, [r9, r6, lsl #2]     @ the OS's L1 entry for this megabyte
@@ -3025,11 +3068,6 @@ capture:
 4:      add     r6, r6, #1
         cmp     r6, r5
         blo     2b
-        ldr     r0, [r11, #MW_LAZY]       @ (b84) and on again
-        cmp     r0, #0
-        movne   r0, #5
-        movne   r1, #1
-        swine   XOS_AMBControl
         dsb
         mov     r0, r8
         bl      l2phys
@@ -3130,7 +3168,7 @@ refresh_if_changed:
 @ slot changed), or V set.
 get_task:
         push    {r4-r6, lr}
-        bl      cur_id
+        bl      cur_idt
         cmp     r0, #0
         adrleq  r0, e_noapp
         beq     9f
@@ -3487,7 +3525,7 @@ addcb:  push    {r0-r3, lr}
 @ such a task's threads as "(not a Wimp task)". Keeps every register.
 fill_wimp:
         push    {r0-r3, lr}
-        bl      cur_id
+        bl      cur_idt
         cmp     r0, #0
         beq     9f
         bl      find_task
@@ -4100,6 +4138,14 @@ fs_names:
 @ Run the SWIs of every thread of the task paged in now, one at a time.
 serve_body:
         push    {r4-r10, lr}
+        ldr     r0, [r11, #MW_MOVEDP]     @ (b85) a slot change seen in a
+        cmp     r0, #0                    @ service call while &8000 wasn't
+        beq     .Lmv1                     @ mapped: check it here, where
+        mov     r0, #0                    @ mapping it is safe
+        str     r0, [r11, #MW_MOVEDP]
+        bl      cur_idt
+        bl      refresh_if_changed
+.Lmv1:
         ldr     r0, [r11, #MW_FHNEED]     @ (b82) handles checked (OS_Args
         cmp     r0, #0                    @ 254 each) only for 64 serves after
         subne   r0, r0, #1                @ another task's file SWI asked; else
@@ -4120,7 +4166,7 @@ serve_body:
         movhs   r2, #0                    @ (b81: within 10 ms, not 1, of the
         bhs     .Lsf1                     @ wait, and the task paged in now is
         push    {r0, r1}                  @ the one that waited)
-        bl      cur_id
+        bl      cur_idt
         ldr     r2, [r11, #MW_C0WID]
         cmp     r0, r2
         pop     {r0, r1}
@@ -4142,7 +4188,7 @@ serve_body:
         bl      overbudget                @ already used up: pause at once
         bhs     8f
 1:      ldr     r10, [r11, #MW_SC]
-        bl      cur_id
+        bl      cur_idt
         mov     r7, r0
         cmp     r7, #0
         beq     9f
@@ -4937,7 +4983,7 @@ swi_c0wait:
         adrlne  r0, e_cachebad
         bne     9f
         push    {r0, r1}                  @ (b81) which task waits, and when
-        bl      cur_id
+        bl      cur_idt
         str     r0, [r11, #MW_C0WID]
         RDCNT   r5, r6
         str     r5, [r11, #MW_C0WT]
@@ -5349,7 +5395,7 @@ kill_entry:
         mov     r4, r0
         mov     r0, #0
         b       5f
-2:      bl      cur_id
+2:      bl      cur_idt
         cmp     r0, #0
         beq     4f
         bl      find_task
@@ -5382,7 +5428,7 @@ kill_entry:
 @ MWC_Park: hold every thread of this task off the cores (r0 = 0 when they're off)
 swi_park:
         push    {lr}
-        bl      cur_id
+        bl      cur_idt
         bl      find_task
         cmp     r0, #0
         beq     8f
@@ -5408,7 +5454,7 @@ swi_park:
 
 swi_resume:
         push    {lr}
-        bl      cur_id
+        bl      cur_idt
         bl      find_task
         cmp     r0, #0
         beq     8f
@@ -5426,7 +5472,7 @@ swi_resume:
 @ MWC_TaskExit: end every thread of this task and forget it
 swi_taskexit:
         push    {r4, lr}
-        bl      cur_id
+        bl      cur_idt
         bl      find_task
         cmp     r0, #0
         beq     8f
@@ -5449,7 +5495,7 @@ swi_taskexit:
 @ MWC_Refresh: the slot changed; give this task's threads the new table
 swi_refresh:
         push    {lr}
-        bl      cur_id
+        bl      cur_idt
         bl      find_task
         cmp     r0, #0
         beq     8f
@@ -5896,15 +5942,18 @@ s_prereset:
 .Lpr9:      pop     {r0-r12, pc}
         .endif
 s_moved:
+        mov     r0, #1                    @ (b85) and again at the next serve
+        str     r0, [r11, #MW_MOVEDP]
         bl      refresh_if_changed
         b       9b
 s_newapp:                                 @ the application space is being reused
         bl      cur_id
         cmp     r0, #0
-        beq     9b
+        beq     .Lna2
         bl      find_task
         cmp     r0, #0
         beq     9b
+.Lna3:
         ldr     r1, [r0, #TK_HOLD]
         tst     r1, #1
         bne     9b                        @ parked by its owner (system/vfork): theirs
@@ -5913,6 +5962,21 @@ s_newapp:                                 @ the application space is being reuse
         add     r0, r0, #1
         str     r0, [r11, #MW_FREED]
         b       9b
+.Lna2:  mov     r0, #5                    @ (b85) &8000 not mapped (lazy task
+        swi     XWimp_ReadSysInfo         @ swapping): the record by the Wimp
+        bvs     9b                        @ task now, as WimpCloseDown does (not
+        cmp     r0, #0                    @ cur_idt: the slot is being replaced)
+        beq     9b
+        ldr     r1, [r11, #MW_TASKS]
+.Lna4:  cmp     r1, #0
+        beq     9b
+        ldr     r2, [r1, #TK_WIMP]
+        cmp     r2, r0
+        movne   r2, r1
+        ldrne   r1, [r2, #TK_NEXT]
+        bne     .Lna4
+        mov     r0, r1
+        b       .Lna3
 s_closedown:
         ldr     r4, [r11, #MW_TASK]       @ (0.47b) MWC's own task closing
         cmp     r4, r2
@@ -6543,6 +6607,9 @@ cmd_info:
         ldr     r0, [r11, #MW_RFLTN]
         bl      pdec
         PS      " refreshed)"
+        PS      "; &8000 mapped in for the task check "   @ (b85)
+        ldr     r0, [r11, #MW_NOMAP]
+        bl      pdec
         ldr     r0, [r11, #MW_SAFE]
         cmp     r0, #0
         beq     69f
