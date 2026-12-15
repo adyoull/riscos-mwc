@@ -30,6 +30,40 @@ The same binary runs on a machine without MWC. UnixLib asks for MWC by name
 at run time; when it isn't there, every thread runs on core 0 as before. A
 program built this way doesn't have to know whether MWC exists.
 
+### The rule: an MWC program must still work on one core
+
+Making a program MWC-compatible must not make it depend on MWC. **It must still
+run correctly, single-cored, on a machine where MWC isn't loaded**: on core 0
+alone, as it did before. MWC is something a program uses when it's there, not
+something it needs.
+
+In practice:
+- **Ask at run time.** Check for MWC (`XMWC_Info` with V set, or no
+  `MWC$Level`) and fall back when it's missing or below the level you need.
+  Never `RMEnsure MWC ... Error` in a !Run file, and never fail at start
+  because MWC is absent. UnixLib already does this for pthreads.
+- **Every MWC-only feature has a fallback.**
+  - The forward word: poll as before if `MWC_SetForwardWord` fails.
+  - `MWC_Core0Wait`: a plain wait loop or `OS_UpCall 6`.
+  - Thread names, `MWC_CacheOp`, `*MWCInfo`: skip them.
+- **Don't assume threads run at the same time.** With MWC absent, threads
+  take turns on core 0. A design that only works if two threads truly run
+  in parallel (one spins waiting for another without ever yielding) will
+  hang there. Use blocking waits (mutexes, condition variables, futexes),
+  which work both ways.
+- **Keep shared state you change yourself in step.** Anything a program sets
+  while using MWC, it puts back in every exit path, MWC or not. Reel's CPU
+  speed hold is an example: it uses Portable_Speed2 directly, works with or
+  without MWC, and restores on quit, at exit and in its crash handler.
+- **Test both ways.** Before release, run the program with MWC loaded and
+  after `*RMKill MWC` (quit the program first; MWC refuses while a task that
+  used it is running).
+
+The exception is a program that only makes sense on several cores (a
+multicore benchmark, a test of MWC itself). It should say so clearly at
+start and refuse politely when MWC is missing. That's the exception, not the
+rule.
+
 What it has given so far, on a Pi 4 (MWC against core 0 alone):
 
 | Program | Without MWC | With MWC |

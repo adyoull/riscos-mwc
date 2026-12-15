@@ -1,5 +1,7 @@
 # Getting the most from MWC (0.47)
 
+**First rule:** an MWC program must still work single-cored, without MWC loaded. See "The rule" in [`DEVELOPER-GUIDE.md`](DEVELOPER-GUIDE.md). Everything below is about going faster when MWC *is* there.
+
 Worker threads run user code at full speed. Every SWI they make that isn't answered on the worker goes to core 0, so the aim is to keep them away from core 0.
 
 ## Is MWC there? (0.47)
