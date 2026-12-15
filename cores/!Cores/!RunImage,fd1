@@ -163,7 +163,7 @@
 163 REM ---- sampling ----
 164 DEF PROCsample
 165 LOCAL n%,f%,now,dt,c%,o%,busy,h%,i%,j%,k%,d,s%,a1%,a2%,a3%,a4%,lo%,hi%,mv%
-166 SYS "XMWC_ReadStats",st%,2048 TO n% ;f%
+166 SYS "XOS_SWINumberFromString",,"MWC_ReadStats" TO ;f% : IF (f% AND 1)=0 THEN SYS "XMWC_ReadStats",st%,2048 TO n% ;f%
 167 IF (f% AND 1)<>0 OR n%>2048 THEN mwc%=FALSE : msg$="MWC 0.03 or later isn't loaded" : ENDPROC
 168 IF st%!0<2 THEN mwc%=FALSE : msg$="This MWC is too old (interface level 2 needed)" : ENDPROC
 169 SYS "XMWC_Info" TO ver% ;f%
