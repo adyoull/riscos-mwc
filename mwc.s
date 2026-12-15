@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      76                @ test build number (worker image)
+        .equ BUILD,      77                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -337,6 +337,9 @@
         .equ MW_ERRSWI,  3936             @ ... the last one's SWI offset
         .equ MW_ERRNUM,  3940             @ ... and its error number
         .equ MW_TPRO0,   3944             @ (b71, A9) core 0's TPIDRURO as MWC found it
+        .equ MW_C0WT,    3952             @ (b77) counter (low word) when MWC_Core0Wait last returned
+        .equ MW_SRVFREE, 3956             @ ... this serve came straight from one: no limit
+        .equ MW_FREEN,   3960             @ ... serves like that (for *MWCInfo)
         .equ MW_TICKV,   3948             @ (b73) TickerV claimed: it resumes paused serving
         .equ MW_TBLK,    4096             @ ... its Wimp_Poll block (256 bytes; add, not ldr)
         .equ MW_TSTK,    5120             @ ... its user stack top (MW_TBLK+256 up)
@@ -4034,6 +4037,16 @@ serve_body:
         mov     r5, #0                    @ anything served?
         RDCNT    r0, r1       @ (level 8) this callback starts now;
         str     r0, [r11, #MW_SRVST]      @ a new 10 ms window?
+        ldr     r2, [r11, #MW_C0WT]       @ (b77) straight from MWC_Core0Wait
+        sub     r2, r0, r2                @ (within 1 ms): core 0's task is
+        ldr     r3, [r11, #MW_TPMS]       @ only waiting for its threads, so
+        cmp     r2, r3                    @ no 40% limit: pausing would only
+        movlo   r2, #1                    @ slow that task down
+        movhs   r2, #0
+        str     r2, [r11, #MW_SRVFREE]
+        ldrlo   r3, [r11, #MW_FREEN]
+        addlo   r3, r3, #1
+        strlo   r3, [r11, #MW_FREEN]
         ldr     r1, [r11, #MW_WINST]
         sub     r2, r0, r1
         ldr     r3, [r11, #MW_TPCS]
@@ -4345,6 +4358,10 @@ serve_body:
 @ time) has reached SERVE_PCT % of 10 ms (freq / (10000 / PCT) ticks).
 @ Corrupts r0-r3.
 overbudget:
+        ldr     r0, [r11, #MW_SRVFREE]    @ (b77) no limit (LO)
+        cmp     r0, #0
+        cmpne   r0, #2
+        bxne    lr
         RDCNT    r0, r1
         ldr     r1, [r11, #MW_SRVST]
         sub     r0, r0, r1
@@ -4766,6 +4783,8 @@ swi_c0wait:
         movlo   r6, #3
 8:      mov     r5, #0
         str     r5, [r4, #SC_C0WADDR]
+        RDCNT   r5, r8                    @ (b77) when it returned: a serve
+        str     r5, [r11, #MW_C0WT]       @ that follows at once has no limit
         msr     cpsr_c, r7
         mov     r0, r6
         CLRV
@@ -6033,6 +6052,10 @@ cmd_info:
         PS      ", serving paused at the limit "
         ldr     r0, [r11, #MW_DEFERS]
         bl      pdec
+        PS      " (serves with no limit, core 0's task waiting for its threads: "
+        ldr     r0, [r11, #MW_FREEN]
+        bl      pdec
+        PS      ")"
         PS      ", core-0 waits not slept for a callback "
         ldr     r0, [r11, #MW_C0WCB]
         bl      pdec
