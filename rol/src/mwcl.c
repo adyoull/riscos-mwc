@@ -23,7 +23,18 @@ ERROR_BLOCK (e_notaux, 0x81A50B, "MWC: this SWI is only for threads on worker co
 struct mshared *sh;
 struct mthread *volatile mwcl_new_thread;
 static void *pw;
-static int ticker_on, irq_on;
+static int ticker_on, irq_on, filt_on;
+
+/* (0.47) core 0's time per Wimp task, from the Wimp filters (as native):
+   between a task's return from Wimp_Poll and its next Wimp_Poll the time
+   is that task's. Only ever touched in the RISC OS process. */
+#define C0_MAX 64
+static struct
+{
+  uint32_t cur, n, next;
+  uint64_t st;
+  struct { uint32_t h, polls; uint64_t t; } e[C0_MAX];
+} c0;
 
 extern uint32_t mwcl_halclear, mwcl_halclear_sb;
 extern char irq524_handler[], ticker[];
@@ -737,6 +748,108 @@ mwcl_pending_now (void)
   return sh->pending;
 }
 
+/* --- core 0's time per Wimp task ---------------------------------------------- */
+static unsigned
+c0_find (uint32_t h)
+{
+  for (unsigned i = 0; i < c0.n; i++)
+    if (c0.e[i].h == h)
+      return i;
+  unsigned i;
+  if (c0.n < C0_MAX)
+    i = c0.n++;
+  else
+    {
+      i = c0.next;
+      c0.next = (c0.next + 1) & (C0_MAX - 1);
+    }
+  c0.e[i].h = h;
+  c0.e[i].polls = 0;
+  c0.e[i].t = 0;
+  return i;
+}
+
+/* the time since the turn began to whoever had core 0 (the Wimp: nobody) */
+static void
+c0_close (uint64_t now)
+{
+  if (c0.st && c0.cur && now > c0.st)
+    c0.e[c0_find (c0.cur)].t += now - c0.st;
+}
+
+void
+filt_post (uint32_t task)
+{
+  uint64_t now = read_cntvct ();
+  c0_close (now);
+  c0.cur = task;
+  c0.st = now;
+  c0.e[c0_find (task)].polls++;
+}
+
+void
+filt_pre (uint32_t task)
+{
+  (void) task;
+  uint64_t now = read_cntvct ();
+  c0_close (now);
+  c0.cur = 0;
+  c0.st = now;
+}
+
+/* a Wimp task has ended: forget it (handles are reused) */
+static void
+c0_forget (uint32_t task)
+{
+  if (((c0.cur ^ task) & 0xffff) == 0)
+    {
+      uint64_t now = read_cntvct ();
+      c0_close (now);
+      c0.cur = 0;
+      c0.st = now;
+    }
+  for (unsigned i = 0; i < c0.n; i++)
+    if (((c0.e[i].h ^ task) & 0xffff) == 0)
+      {
+	c0.e[i] = c0.e[--c0.n];
+	if (c0.next >= c0.n)
+	  c0.next = 0;
+	break;
+      }
+}
+
+extern void filt_post_v (void), filt_pre_v (void);
+
+/* register the filters (at start, and when the FilterManager starts);
+   on = 0 removes them */
+static void
+filters (int on)
+{
+  regs r;
+  if (on && !filt_on)
+    {
+      r = (regs) {{ (unsigned) "MWC", (unsigned) filt_post_v, (unsigned) pw, 0, 0 }};
+      if (swix_regs (0x42641 /* Filter_RegisterPostFilter */, &r))
+	return;
+      r = (regs) {{ (unsigned) "MWC", (unsigned) filt_pre_v, (unsigned) pw, 0 }};
+      if (swix_regs (0x42640 /* Filter_RegisterPreFilter */, &r))
+	{
+	  r = (regs) {{ (unsigned) "MWC", (unsigned) filt_post_v, (unsigned) pw, 0, 0 }};
+	  swix_regs (0x42643 /* Filter_DeRegisterPostFilter */, &r);
+	  return;
+	}
+      filt_on = 1;
+    }
+  else if (!on && filt_on)
+    {
+      r = (regs) {{ (unsigned) "MWC", (unsigned) filt_post_v, (unsigned) pw, 0, 0 }};
+      swix_regs (0x42643 /* Filter_DeRegisterPostFilter */, &r);
+      r = (regs) {{ (unsigned) "MWC", (unsigned) filt_pre_v, (unsigned) pw, 0 }};
+      swix_regs (0x42642 /* Filter_DeRegisterPreFilter */, &r);
+      filt_on = 0;
+    }
+}
+
 /* --- the module ------------------------------------------------------------- */
 /* (0.47) MWC$Version, MWC$Level and MWC$Cores while MWC is loaded, so a
    !Run file, a launcher or a BASIC program can see MWC without a SWI (as
@@ -849,6 +962,7 @@ mod_init (const char *tail, int instance, void *pwp)
     ticker_on = 1;
   else
     trace ("OS_CallEvery refused", r.r[0], 0);
+  filters (1);
   mwc_vars (1);
   return 0;
 }
@@ -880,6 +994,7 @@ mod_final (int fatal)
       r = (regs) {{ 524, (unsigned) irq524_handler, (unsigned) pw }};
       swix_regs (0x4C /* OS_ReleaseDeviceVector */, &r);
     }
+  filters (0);
   mwc_vars (0);
   return 0;
 }
@@ -887,8 +1002,13 @@ mod_final (int fatal)
 void
 mod_service (regs *r)
 {
-  if (r->r[1] == 0x53 && r->r[0] == 0)	/* Service_WimpCloseDown: r2 task */
+  if (r->r[1] == 0x87)			/* Service_FilterManagerInstalled */
+    filters (1);
+  else if (r->r[1] == 0x88)		/* Service_FilterManagerDying */
+    filt_on = 0;
+  else if (r->r[1] == 0x53 && r->r[0] == 0)	/* Service_WimpCloseDown: r2 task */
     {
+      c0_forget (r->r[2]);
       /* r0 <> 0 is Wimp_Initialise by a program run from task r2: that task
 	 isn't ending (native MWC ignores it too). The task ending is the
 	 one paged in; the Wimp handle only if its slot can't be found. */
@@ -1212,30 +1332,46 @@ mod_swi (unsigned n, regs *r)
       }
 
     case 19:				/* ReadCore0 */
-      /* (0.47) no time per Wimp task here yet (native measures it with Wimp
-	 filters), but core 0's idle time: the counter less the RISC OS
-	 thread's CPU time from Linux, so core 0's load shows */
-      if (r->r[1] >= 32)
-	{
-	  uint32_t *b = (uint32_t *) r->r[0];
-	  memset (b, 0, 32);
-	  uint64_t now = read_cntvct ();
-	  char path[48], *p = path, st = 0;
-	  const char *a = "/proc/self/task/";
-	  while (*a)
-	    *p++ = *a++;
-	  p = lx_dec (p, (uint32_t) sh->ros_pid);
-	  for (a = "/stat"; *a; )
-	    *p++ = *a++;
-	  *p = 0;
-	  uint64_t j = 0, busy;
-	  uint32_t cpu = 0;
-	  busy = lx_stat (path, &st, &j, &cpu) == 0 ? lx_ticks (j) : 0;
-	  uint64_t idle = now > busy ? now - busy : 0;
-	  b[2] = (uint32_t) now; b[3] = (uint32_t) (now >> 32);
-	  b[4] = (uint32_t) idle; b[5] = (uint32_t) (idle >> 32);
-	}
-      r->r[0] = 32;
+      /* (0.47) per Wimp task from the Wimp filters (as native), the current
+	 turn included (so words 6/7 are 0); the Wimp's and idle time is the
+	 counter less the RISC OS thread's CPU time from Linux (it sleeps when
+	 idle), so core 0's load shows */
+      {
+	uint32_t need = 32 + 16 * c0.n;
+	if (r->r[1] >= need)
+	  {
+	    uint32_t *b = (uint32_t *) r->r[0];
+	    memset (b, 0, 32);
+	    uint64_t now = read_cntvct ();
+	    char path[48], *p = path, st = 0;
+	    const char *a = "/proc/self/task/";
+	    while (*a)
+	      *p++ = *a++;
+	    p = lx_dec (p, (uint32_t) sh->ros_pid);
+	    for (a = "/stat"; *a; )
+	      *p++ = *a++;
+	    *p = 0;
+	    uint64_t j = 0, busy;
+	    uint32_t cpu = 0;
+	    busy = lx_stat (path, &st, &j, &cpu) == 0 ? lx_ticks (j) : 0;
+	    uint64_t idle = now > busy ? now - busy : 0;
+	    b[0] = c0.n;
+	    b[1] = c0.cur;
+	    b[2] = (uint32_t) now; b[3] = (uint32_t) (now >> 32);
+	    b[4] = (uint32_t) idle; b[5] = (uint32_t) (idle >> 32);
+	    for (unsigned i = 0; i < c0.n; i++)
+	      {
+		uint64_t t = c0.e[i].t;
+		if (c0.cur && c0.e[i].h == c0.cur && c0.st && now > c0.st)
+		  t += now - c0.st;
+		b[8 + i * 4] = c0.e[i].h;
+		b[9 + i * 4] = (uint32_t) t;
+		b[10 + i * 4] = (uint32_t) (t >> 32);
+		b[11 + i * 4] = c0.e[i].polls;
+	      }
+	  }
+	r->r[0] = need;
+      }
       return 0;
 
     case 20:				/* CacheOp: coherent; check the op */

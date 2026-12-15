@@ -1,0 +1,15 @@
+10 REM MWC_ReadCore0: core 0's time per Wimp task
+20 DIM b% 1200
+30 SYS "MWC_ReadCore0",b%,1200 TO n%
+40 SYS "MWC_ReadCounter" TO lo%,hi%,fq%
+50 PRINT "need ";n%;" entries ";b%!0;" cur ";~b%!4;" freq ";fq%
+60 now=(b%!8 AND &7FFFFFFF)+(b%!12)*2^32 : IF b%!8<0 THEN now+=2^31
+70 PRINT "idle s ";((b%!16 AND &7FFFFFFF)+(b%!20)*2^32)/fq%
+80 IF b%!0>0 THEN FOR i%=0 TO b%!0-1 : o%=b%+32+i%*16 : PROCe(o%) : NEXT
+90 END
+100 DEF PROCe(o%)
+110 LOCAL a%,f%,n$
+120 SYS "XTaskManager_TaskNameFromHandle",!o% TO a% ;f%
+130 n$="?" : IF (f% AND 1)=0 THEN n$="" : WHILE ?a%>=32 : n$+=CHR$?a% : a%+=1 : ENDWHILE
+140 PRINT ~!o%;" ";n$;" ms=";INT((o%!4 AND &7FFFFFFF)/fq%*1000);" polls=";o%!12
+150 ENDPROC

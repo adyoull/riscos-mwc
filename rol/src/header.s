@@ -59,6 +59,8 @@ flags:	.word	1				@ 32-bit compatible
 service:
 	mov	r0, r0
 	teq	r1, #0x53
+	teqne	r1, #0x87
+	teqne	r1, #0x88
 	teqne	r1, #0x91
 	movne	pc, lr
 service_handler:
@@ -67,6 +69,8 @@ service_table:
 	.word	0
 	.word	service_handler - module_start
 	.word	0x53
+	.word	0x87
+	.word	0x88
 	.word	0x91
 	.word	0
 
@@ -259,6 +263,31 @@ ticker:
 	ldrne	r12, [sp, #16]
 	blne	add_callback
 	ldmfd	sp!, {r0-r3, r12, pc}
+
+@ (0.47) The Wimp filters, for core 0's time per Wimp task (as native):
+@ the post-filter (a task gets control back from Wimp_Poll) begins its
+@ turn, the pre-filter (it calls Wimp_Poll) ends it. r2 = the task handle.
+@ Filters may be called in USR mode: the C runs in SVC. Every register kept.
+	.global	filt_post_v, filt_pre_v
+	.extern	filt_post, filt_pre
+filt_post_v:
+	stmfd	sp!, {r0-r4, r12, lr}
+	mrs	r4, cpsr
+	tst	r4, #0xf
+	swieq	0x20016				@ XOS_EnterOS (from USR)
+	mov	r0, r2
+	bl	filt_post
+	msr	cpsr_cxsf, r4
+	ldmfd	sp!, {r0-r4, r12, pc}
+filt_pre_v:
+	stmfd	sp!, {r0-r4, r12, lr}
+	mrs	r4, cpsr
+	tst	r4, #0xf
+	swieq	0x20016
+	mov	r0, r2
+	bl	filt_pre
+	msr	cpsr_cxsf, r4
+	ldmfd	sp!, {r0-r4, r12, pc}
 
 mwcl_halclear:	.word	0
 mwcl_halclear_sb: .word	0
