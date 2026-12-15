@@ -1,0 +1,38 @@
+MWC version 47, interface level 15; MWC_Info r2 54000000; MWC_ReadCounter rate 54000000 Hz
+  MWC_Info r2 = the rate: user mode may read the counter
+since MWC's anchor: counter 8 cs, OS clock 8 cs
+a worker thread's MWC_ReadCounter, 20 times: between core 0's 20, outside or a wrong rate 0
+pass: the counter and its rate, on core 0 and a worker
+MWC version 47, interface level 15, 3 workers, MWC_Info r2 54000000, counter 54000000 Hz
+thread start on an idle worker: average 646 us, longest 4297 us, over 500 us 2 of 20
+futex wait, deadline 100 ms: 20 runs, all on time (result 4)
+pass: threads start at once on idle workers; deadlines on time
+lazy task swapping: not asked (RISC OS on Linux)
+round 1: thread sum 132105216 (expected 132105216), pages written wrong 0, thread state 3
+round 2: thread sum 132111360 (expected 132111360), pages written wrong 0, thread state 3
+round 3: thread sum 132117504 (expected 132117504), pages written wrong 0, thread state 3
+PASS
+thread state 5, code at &9314
+done
+workers 3, 6 threads x 200000 rounds
+thread 1: state 3, rounds 200000, woken 195311, deadline 4666, bad 0
+thread 2: state 3, rounds 200000, woken 195301, deadline 4675, bad 0
+thread 3: state 3, rounds 200000, woken 195364, deadline 4615, bad 0
+thread 4: state 3, rounds 200000, woken 195326, deadline 4659, bad 0
+thread 5: state 3, rounds 200000, woken 195355, deadline 4632, bad 0
+thread 6: state 3, rounds 200000, woken 195312, deadline 4674, bad 0
+time 3543 cs; core 0 wakes 877367; shared word 300000
+PASS: registers kept through every futex wait and wake
+filet: 74811 reads of 4 KB in 10 s, 0 wrong, 0 polls: PASS
+MWC 0.47 (RISC OS on Linux): 3 worker cores (Linux threads in a helper process per task), counter 54000000 Hz
+  threads made 51, finished 50, killed 0, faulted 1 (handed to the thread 0); futex sleeps 1200034, wakes 1177383, timeouts 27941; SWIs sent to core 0 299256, served 299256
+  last thread fault: &F7B38468, data abort at pc &00009348, address &00000004, FSR &00000007; registers (r0-r12, sp, lr, pc, cpsr):
+    000000A0 000000A1 000000A2 000000A3 000000A4 000000A5 000000A6 000000A7
+    000000A8 000000A9 000000AA 000000AB 00000004 0000B408 24BE3A4C 00009348
+    60000010
+  forward round trip 30 us average (to served: 13 us, longest 23945 us); callbacks 320159, finding the task 1 us each; served in another task's turn (no Wimp context needed) 136
+  mapping syncs: full 13, by range 115; 125 us each on average
+  found waiting for their task's turn (SWI, why, times): &00059D02 not on the list x87;
+  core 0: a call waits 0, callback queued 0, ticker on, ticks 10557, IRQ 524 claimed, callbacks while busy 0
+  dynamic areas mapped into helpers 3, dropped 7; private memory refused 0; resyncs on map generation 18
+  Linux calls (IXSupport_LinuxSyscall) made in helpers 0, sent to core 0 0
