@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      73                @ test build number (worker image)
+        .equ BUILD,      76                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -406,6 +406,9 @@
         .equ SC_SYNCX,   1420             @ ... a range done with the whole I-cache (too big, or unreadable)
         .equ SC_WFIB,    1424             @ (b65, A9) a byte a core: 1 while that worker sleeps in WFI
         .equ SC_RSTPARK, 1428             @ (b72, A9) the machine is restarting: workers stop for good
+        .equ SC_DBDEV,   1432             @ (b75) the HAL doorbell device (Ring: cores as a bit mask)
+        .equ SC_QW,      1440             @ (b74) +16*core: starts while a core was idle: count,
+                                          @ wait sum (64-bit counter ticks), longest
         .equ SC_SIZE,    1536
 
 @ ---- Per-core data (D2); TPIDRPRW points at it on each worker
@@ -515,7 +518,8 @@
         .equ T_FWDT,     516    @ (0.16) counter (low word) when the thread was sent to core 0
         .equ T_PRBG,     520    @ (0.21) MW_SRVGEN when its GPU wait was last probed
         .equ T_ANYG,     524    @ (0.28) MW_SMPTK when probed while another task was paged in
-        .equ T_SIZE,     528    @ (0.21: 512 before; 0.15-0.20 had T_RTRY/T_FWDT on top of T_NAME)
+        .equ T_PUSHT,    528    @ (b74) counter (low word) when queued; bit 0: a worker was idle then
+        .equ T_SIZE,     532    @ (b74: 528 before) (0.21: 512 before; 0.15-0.20 had T_RTRY/T_FWDT on top of T_NAME)
         .equ TMAGIC,     0x5443574D       @ "MWCT"
         .equ FB_SIZE,    344    @ (0.45) a fault block: kind, FSR, FAR, pc, r0-r15, CPSR, FPSCR, D0-D31
 
@@ -1750,6 +1754,8 @@ build_block:
         str     r10, [r11, #MW_WB]
         str     r9, [r11, #MW_SC]
         str     r4, [r11, #MW_IMG]
+        ldr     r0, [r11, #MW_DB]         @ (b75) for sc_push's doorbells
+        str     r0, [r9, #SC_DBDEV]
         add     r8, r9, #SC_SIZE          @ D2 base
         str     r8, [sp, #20]
         mov     r0, #D2_SIZE
@@ -5895,6 +5901,34 @@ cmd_info:
         PS      ", other IRQs "
         ldr     r0, [r8, #D2_OTHER]
         bl      pdec
+        .ifdef  PLAT_A9
+        PS      ", doorbells "            @ (b75)
+        ldr     r0, [r8, #D2_DBW]
+        bl      pdec
+        .endif
+        add     r9, r10, r7, lsl #4       @ (b74) start latency
+        add     r9, r9, #SC_QW
+        PS      "; starts with a worker idle "
+        ldr     r0, [r9, #0]
+        bl      pdec
+        ldr     r1, [r9, #0]
+        cmp     r1, #0
+        beq     .Lqwp9
+        PS      ", average "
+        ldr     r1, [r9, #0]
+        ldr     r0, [r9, #8]
+        cmp     r0, #0
+        ldr     r0, [r9, #4]
+        mvnne   r0, #0
+        DIVU    r0, r0, r1
+        bl      ticks_us
+        bl      pdec
+        PS      " us, longest "
+        ldr     r0, [r9, #12]
+        bl      ticks_us
+        bl      pdec
+        PS      " us"
+.Lqwp9:
         ldr     r0, [r8, #D2_FAULT]
         cmp     r0, #0
         beq     5f
@@ -7275,6 +7309,29 @@ run:    str     r0, [r12, #D2_CUR]
         RDCNT    r1, r2       @ when it started (for its time)
         str     r1, [r12, #D2_RUNSTLO]
         str     r2, [r12, #D2_RUNSTHI]
+        ldr     r3, [r0, #T_PUSHT]        @ (b74) queued while a worker was
+        tst     r3, #1                    @ idle: how long until it ran
+        beq     .Lqw9
+        bic     r3, r3, #1
+        sub     r3, r1, r3
+        mov     r4, #0
+        str     r4, [r0, #T_PUSHT]
+        ldr     r2, [r12, #D2_CORE]
+        add     r2, r10, r2, lsl #4
+        add     r2, r2, #SC_QW
+        ldr     r4, [r2, #0]
+        add     r4, r4, #1
+        str     r4, [r2, #0]
+        ldr     r4, [r2, #4]
+        ldr     r5, [r2, #8]
+        adds    r4, r4, r3
+        adc     r5, r5, #0
+        str     r4, [r2, #4]
+        str     r5, [r2, #8]
+        ldr     r4, [r2, #12]
+        cmp     r3, r4
+        strhi   r3, [r2, #12]
+.Lqw9:
         add     r11, r0, #T_CTX
         add     r1, r11, #80
         vldmia  r1!, {d0-d15}
@@ -7518,6 +7575,16 @@ sc_push:
         movne   r2, #8
         strne   r2, [r0, #T_STATE]
         bxne    lr
+        RDCNT   r2, r3                    @ (b74) when queued, and whether a
+        bic     r2, r2, #1                @ worker was idle then (for the
+        ldr     r3, [r10, #SC_BUSY+4]     @ start-latency figures)
+        cmp     r3, #0
+        ldrne   r3, [r10, #SC_BUSY+8]
+        cmpne   r3, #0
+        ldrne   r3, [r10, #SC_BUSY+12]
+        cmpne   r3, #0
+        orreq   r2, r2, #1
+        str     r2, [r0, #T_PUSHT]
         ldr     r2, [r10, #SC_TAIL]
         add     r3, r10, #SC_Q
         str     r0, [r3, r2, lsl #2]
@@ -7534,16 +7601,36 @@ sc_push:
         ldr     r2, [r10, #SC_WFIB]       @ doorbells, SGI 0 straight to the
         cmp     r2, #0                    @ GIC (GICD_SGIR), as the HAL's
         bxeq    lr                        @ doorbell device does
-        mov     r3, #0
-        tst     r2, #0xFF00
-        orrne   r3, r3, #0x20000          @ core 1
-        tst     r2, #0xFF0000
-        orrne   r3, r3, #0x40000          @ core 2
-        tst     r2, #0xFF000000
-        orrne   r3, r3, #0x80000          @ core 3
-        adrl    r2, a9_gicdva
-        ldr     r2, [r2]
-        str     r3, [r2, #0xF00]          @ GICD_SGIR: targets, SGI 0
+        push    {r0, r1, r12, lr}         @ (b76) one core: the thread's own
+        ldr     r3, [r0, #T_LAST]         @ if it sleeps (the queue leaves a
+        sub     r1, r3, #1                @ thread for its own idle core), else
+        cmp     r1, #2                    @ the first that sleeps
+        bhi     .Lpk_any
+        add     r1, r10, r3
+        ldrb    r1, [r1, #SC_WFIB]
+        cmp     r1, #0
+        bne     .Lpk_go
+.Lpk_any:
+        mov     r3, #1
+.Lpk_l: add     r1, r10, r3
+        ldrb    r1, [r1, #SC_WFIB]
+        cmp     r1, #0
+        bne     .Lpk_go
+        add     r3, r3, #1
+        cmp     r3, #3
+        bls     .Lpk_l
+        b       .Lpk_9
+.Lpk_go:
+        add     r1, r10, r3               @ rung: the next push picks another
+        mov     r2, #0
+        strb    r2, [r1, #SC_WFIB]
+        mov     r2, #1
+        lsl     r1, r2, r3
+        ldr     r0, [r10, #SC_DBDEV]
+        ldr     r2, [r0, #68]             @ HALDevice_DBellRing (b75: b65's own
+        blx     r2                        @ GICD_SGIR write never arrived)
+.Lpk_9:
+        pop     {r0, r1, r12, lr}
         .endif
         bx      lr
 @ Wake up to r1 threads sleeping on address r0 (lock held) -> r0 woken.
