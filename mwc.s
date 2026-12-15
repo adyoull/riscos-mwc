@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      79                @ test build number (worker image)
+        .equ BUILD,      80                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -415,6 +415,8 @@
         .equ SC_SYNCW,   1416             @ ... whole form asked for
         .equ SC_SYNCX,   1420             @ ... a range done with the whole I-cache (too big, or unreadable)
         .equ SC_WFIB,    1424             @ (b65, A9) a byte a core: 1 while that worker sleeps in WFI
+                                          @ (bytes 1-3 for cores 1-3; byte 0 stays 0, so one
+                                          @ word load sees whether any worker sleeps)
         .equ SC_RSTPARK, 1428             @ (b72, A9) the machine is restarting: workers stop for good
         .equ SC_DBDEV,   1432             @ (b75) the HAL doorbell device (Ring: cores as a bit mask)
         .equ SC_QW,      1440             @ (b74) +16*core: starts while a core was idle: count,
@@ -1388,6 +1390,48 @@ a9e_h:  push    {r0-r12, lr}
         movt    r1, #0x0C50
         cmp     r3, r1
         bne     .Le_no
+        lsr     r7, r2, #28               @ (b80) its condition: AL, or
+        cmp     r7, #0xE                  @ tested against the caller's flags
+        beq     .Lec_go                 @ (a conditional MRRC that fails
+        cmp     r7, #0xF                  @ may still trap: then it does
+        beq     .Le_no                  @ nothing). &F: not this instruction
+        mov     r9, #0
+        msr     cpsr_f, r0
+        adr     r8, .Lec_tab
+        add     pc, r8, r7, lsl #3
+.Lec_tab:
+        moveq   r9, #1
+        b       .Lec_chk
+        movne   r9, #1
+        b       .Lec_chk
+        movhs   r9, #1
+        b       .Lec_chk
+        movlo   r9, #1
+        b       .Lec_chk
+        movmi   r9, #1
+        b       .Lec_chk
+        movpl   r9, #1
+        b       .Lec_chk
+        movvs   r9, #1
+        b       .Lec_chk
+        movvc   r9, #1
+        b       .Lec_chk
+        movhi   r9, #1
+        b       .Lec_chk
+        movls   r9, #1
+        b       .Lec_chk
+        movge   r9, #1
+        b       .Lec_chk
+        movlt   r9, #1
+        b       .Lec_chk
+        movgt   r9, #1
+        b       .Lec_chk
+        movle   r9, #1
+        b       .Lec_chk
+.Lec_chk:
+        cmp     r9, #0
+        ldmfdeq sp!, {r0-r12, pc}^      @ condition failed: on to the next
+.Lec_go:
         ubfx    r4, r2, #12, #4
         ubfx    r5, r2, #16, #4
         mov     r6, #0
@@ -5454,8 +5498,8 @@ swi_stats:
         cmp     r1, r8
         blo     8f
         ldr     r10, [r11, #MW_SC]
-        mov     r1, #4                    @ interface level
-        str     r1, [r0, #0]
+        mov     r1, #15                   @ interface level (b80: as MWC_Info's
+        str     r1, [r0, #0]              @ r8; it said 4 since level 4)
         str     r9, [r0, #4]
         ldr     r1, [r11, #MW_FREQ]
         str     r1, [r0, #8]
@@ -5976,6 +6020,8 @@ cmd_info:
         blo     4b                        @ with the table
         str     r0, [r11, #MW_LATMAXN]
         str     r0, [r11, #MW_SRVMAXN]
+        str     r0, [r11, #MW_FREEN]      @ (b80) with "serving paused"
+        str     r0, [r11, #MW_BOOSTN]     @ and the clock holds
         PS      "MWC: forwarded SWI table and page-move holds cleared"
         bl      pnl
         CLRV
@@ -8867,6 +8913,48 @@ v_und:  cpsid   af                        @ (0.45, as v_svc)
         movt    r1, #0x0C50
         cmp     r3, r1
         bne     .Lwu_no
+        lsr     r7, r2, #28               @ (b80) its condition: AL, or
+        cmp     r7, #0xE                  @ tested against the caller's flags
+        beq     .Lwuc_go                 @ (a conditional MRRC that fails
+        cmp     r7, #0xF                  @ may still trap: then it does
+        beq     .Lwu_no                  @ nothing). &F: not this instruction
+        mov     r9, #0
+        msr     cpsr_f, r0
+        adr     r8, .Lwuc_tab
+        add     pc, r8, r7, lsl #3
+.Lwuc_tab:
+        moveq   r9, #1
+        b       .Lwuc_chk
+        movne   r9, #1
+        b       .Lwuc_chk
+        movhs   r9, #1
+        b       .Lwuc_chk
+        movlo   r9, #1
+        b       .Lwuc_chk
+        movmi   r9, #1
+        b       .Lwuc_chk
+        movpl   r9, #1
+        b       .Lwuc_chk
+        movvs   r9, #1
+        b       .Lwuc_chk
+        movvc   r9, #1
+        b       .Lwuc_chk
+        movhi   r9, #1
+        b       .Lwuc_chk
+        movls   r9, #1
+        b       .Lwuc_chk
+        movge   r9, #1
+        b       .Lwuc_chk
+        movlt   r9, #1
+        b       .Lwuc_chk
+        movgt   r9, #1
+        b       .Lwuc_chk
+        movle   r9, #1
+        b       .Lwuc_chk
+.Lwuc_chk:
+        cmp     r9, #0
+        ldmfdeq sp!, {r0-r12, pc}^      @ condition failed: on to the next
+.Lwuc_go:
         ubfx    r4, r2, #12, #4
         ubfx    r5, r2, #16, #4
         mov     r6, #0

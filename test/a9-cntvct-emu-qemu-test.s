@@ -101,7 +101,6 @@
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
 
-
         .text
         .global _start
 _start: ldr sp, =0x10800000
@@ -119,27 +118,59 @@ _start: ldr sp, =0x10800000
         ldr r2, =fake
         str r1, [r2, #16]
         mov r11, #0
-        cps #0x10                    @ user mode
+        @ (b80) E: the handler entered as for a trapped MRRCEQ whose
+        @ condition fails (Z clear): it must do nothing and go on after it
+        mov r2, #0x55
+        mov r3, #0x66
+        cps #0x1B
+        ldr lr, =fakeins+4
+        mov r0, #0x10                @ USR, ARM, flags clear (Z=0)
+        msr spsr_cxsf, r0
+        ldr pc, =a9e_h
+fakeins: .word 0x0C532F1E            @ MRRCEQ p15, 1, r2, r3, c14
+        cmp r2, #0x55                @ (now USR mode)
+        addne r11, r11, #1
+        cmp r3, #0x66
+        addne r11, r11, #2
+        ldr r5, =0x1234
+        @ C: MRRCEQ with Z set: traps, condition passes, emulated
+        mov r2, #0
+        mov r3, #7
+        cmp r2, r2
+        .word 0x0C532F1E
+        cmp r2, r5
+        addne r11, r11, #4
+        cmp r3, #0
+        addne r11, r11, #8
+        @ D: MRRCNE with Z set (fails): nothing changes, trapped or not
+        mov r2, #9
+        mov r3, #9
+        cmp r2, r2
+        .word 0x1C532F1E             @ MRRCNE
+        cmp r2, #9
+        addne r11, r11, #16
+        cmp r3, #9
+        addne r11, r11, #16
+        @ the b69 cases
         ldr r4, =0x44
         mov r2, #0
         mov r3, #0
         mrrc p15, 1, r2, r3, c14     @ ARM form
-        ldr r5, =0x1234
         cmp r2, r5
-        addne r11, r11, #1
+        addne r11, r11, #32
         cmp r3, #0
-        addne r11, r11, #1
+        addne r11, r11, #32
         cmp r4, #0x44
-        addne r11, r11, #1
+        addne r11, r11, #32
         blx thumbpart
         cmp r6, r5
-        addne r11, r11, #1
+        addne r11, r11, #64
         cmp r7, #0
-        addne r11, r11, #1
+        addne r11, r11, #64
         mov r0, #0
         .word 0xE7F000F0             @ UDF: not ours -> prev
         cmp r10, #1                  @ prev set r10
-        addne r11, r11, #1
+        addne r11, r11, #128
         svc 0                        @ back to SVC via our svc stub
         .thumb
 thumbpart:
@@ -200,10 +231,11 @@ a9e_prev: .word 0                         @ +16 the handler before this one
         .word   0x45435745                @ +20 "EWCE"
         .word   0                         @ +24 reads answered
 a9e_h:  push    {r0-r12, lr}
-        mrs     r0, spsr                  @ USR, ARM or Thumb, not in an IT block
-        and     r1, r0, #0x1F
-        cmp     r1, #0x10
-        bne     .Le_no
+        mrs     r0, spsr                  @ (b70) any mode but UND and FIQ (whose
+        and     r1, r0, #0x1F             @ r8-r12 aren't these): the Pi lets
+        cmp     r1, #0x1B                 @ privileged code read CNTVCT too, and
+        cmpne   r1, #0x11                 @ UnixLib may in a callback
+        beq     .Le_no
         movw    r1, #0xFC00
         movt    r1, #0x0600
         tst     r0, r1
@@ -218,6 +250,48 @@ a9e_h:  push    {r0-r12, lr}
         movt    r1, #0x0C50
         cmp     r3, r1
         bne     .Le_no
+        lsr     r7, r2, #28               @ (b80) its condition: AL, or
+        cmp     r7, #0xE                  @ tested against the caller's flags
+        beq     .Lec_go                 @ (a conditional MRRC that fails
+        cmp     r7, #0xF                  @ may still trap: then it does
+        beq     .Le_no                  @ nothing). &F: not this instruction
+        mov     r9, #0
+        msr     cpsr_f, r0
+        adr     r8, .Lec_tab
+        add     pc, r8, r7, lsl #3
+.Lec_tab:
+        moveq   r9, #1
+        b       .Lec_chk
+        movne   r9, #1
+        b       .Lec_chk
+        movhs   r9, #1
+        b       .Lec_chk
+        movlo   r9, #1
+        b       .Lec_chk
+        movmi   r9, #1
+        b       .Lec_chk
+        movpl   r9, #1
+        b       .Lec_chk
+        movvs   r9, #1
+        b       .Lec_chk
+        movvc   r9, #1
+        b       .Lec_chk
+        movhi   r9, #1
+        b       .Lec_chk
+        movls   r9, #1
+        b       .Lec_chk
+        movge   r9, #1
+        b       .Lec_chk
+        movlt   r9, #1
+        b       .Lec_chk
+        movgt   r9, #1
+        b       .Lec_chk
+        movle   r9, #1
+        b       .Lec_chk
+.Lec_chk:
+        cmp     r9, #0
+        ldmfdeq sp!, {r0-r12, pc}^      @ condition failed: on to the next
+.Lec_go:
         ubfx    r4, r2, #12, #4
         ubfx    r5, r2, #16, #4
         mov     r6, #0
@@ -274,6 +348,5 @@ a9e_h:  push    {r0-r12, lr}
 a9e_end:
         .equ    A9E_SIZE, a9e_end - a9e_start
         .equ    A9E_H, a9e_h - a9e_start
-
 
         .ltorg
