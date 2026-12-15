@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      85                @ test build number (worker image)
+        .equ BUILD,      86                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -411,6 +411,8 @@
         .equ SC_Q,       128              @ 256 slots (0.33; 64 before): MAXLIVE + 1
         .equ SC_FLOGN,   1152             @ thread faults logged (0.10), kept after the task ends
         .equ SC_FLOGI,   1156             @ the entry to write next (0-2)
+        .equ SC_FREGS,   1168             @ (b86) the last fault's r0-r12, sp, lr, pc, cpsr (17 words)
+        .equ SC_FREGT,   1240             @ ... and its TCB
         .equ SC_FLOG,    1280             @ 3 x 40: TCB, Wimp task, kind, FSR, FAR, pc, lr, sp, counter lo, hi
         .equ SC_FWNE,    1400             @ (0.37) futex waits not slept: the word had changed
         .equ SC_FWPAST,  1404             @ ... the deadline had passed
@@ -6782,7 +6784,24 @@ info_flog:
         bl      pnl
         add     r7, r7, #1
         b       1b
-9:      pop     {r4-r9, pc}
+9:      ldr     r0, [r10, #SC_FREGT]      @ (b86) the last one's registers
+        cmp     r0, #0
+        beq     8f
+        PS      "  last thread fault's registers (r0-r12, sp, lr, pc, cpsr):"
+        add     r6, r10, #SC_FREGS
+        mov     r7, #0
+7:      tst     r7, #7
+        bne     71f
+        bl      pnl
+        PS      "   "
+71:     PS      " "
+        ldr     r0, [r6, r7, lsl #2]
+        bl      phex
+        add     r7, r7, #1
+        cmp     r7, #17
+        blo     7b
+        bl      pnl
+8:      pop     {r4-r9, pc}
 
 @ Print a time in counter ticks (r0 low, r1 high) as "N ms ago" or "N s ago".
 pago:   push    {r4, lr}
@@ -8995,6 +9014,14 @@ ff_done:
         RDCNT    r1, r2
         str     r1, [r0, #32]
         str     r2, [r0, #36]
+        add     r0, r10, #SC_FREGS        @ (b86) every register, as saved
+        add     r1, r3, #T_CTX            @ at the fault (r0-r12, sp, lr, pc,
+        mov     r2, #17                   @ cpsr)
+.Lfr1:  ldr     r4, [r1], #4
+        str     r4, [r0], #4
+        subs    r2, r2, #1
+        bne     .Lfr1
+        str     r3, [r10, #SC_FREGT]
         ldr     r1, [r10, #SC_FLOGN]
         add     r1, r1, #1
         str     r1, [r10, #SC_FLOGN]
