@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      82                @ test build number (worker image)
+        .equ BUILD,      83                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -347,7 +347,7 @@
         .equ MW_BSLOW,   3980             @ ... the 'slow' speed index to put back
         .equ MW_BLAST,   3984             @ ... MW_SMPTK when a worker last had work
         .equ MW_BOOSTN,  3988             @ ... times held (for *MWCInfo)
-        .equ MW_FHNEED,  3996             @ (b82) another task's file SWI asked about a handle
+        .equ MW_FHNEED,  3996             @ (b82) serves left that check handles (another task's file SWI asked)
         .equ MW_C0WID,   3992             @ (b81) the task paged in at the last MWC_Core0Wait
         .equ MW_TICKV,   3948             @ (b73) TickerV claimed: it resumes paused serving
         .equ MW_TBLK,    4096             @ ... its Wimp_Poll block (256 bytes; add, not ldr)
@@ -3691,8 +3691,8 @@ isfree: push    {r0-r3, lr}
         cmp     r3, #3
         bhi     8f
         mov     r2, #5
-02:     mov     r3, #1                    @ (b82) next serve checks handles
-        str     r3, [r11, #MW_FHNEED]
+02:     mov     r3, #64                   @ (b82) the next 64 serves check
+        str     r3, [r11, #MW_FHNEED]     @ handles
         ldr     r3, [r11, #MW_NOBLK]      @ not inside a GPU wait (another
         cmp     r3, #0                    @ SWI under way on core 0)
         bne     8f
@@ -3972,8 +3972,6 @@ serve:  push    {r0, lr}
 @ forgotten. Filing systems by name (OS_FSControl 33), kept in MW_FSOK.
 fh_check:
         push    {r4-r9, lr}
-        mov     r0, #0                    @ (b82)
-        str     r0, [r11, #MW_FHNEED]
         bl      fh_forget
         mov     r4, #1                    @ handle
 1:      cmp     r4, #256
@@ -4093,9 +4091,11 @@ fs_names:
 serve_body:
         push    {r4-r10, lr}
         ldr     r0, [r11, #MW_FHNEED]     @ (b82) handles checked (OS_Args
-        cmp     r0, #0                    @ 254 each) only when another task's
-        bleq    fh_forget                 @ file SWI asked last time; else
-        blne    fh_check                  @ just none known (0.46)
+        cmp     r0, #0                    @ 254 each) only for 64 serves after
+        subne   r0, r0, #1                @ another task's file SWI asked; else
+        strne   r0, [r11, #MW_FHNEED]     @ just none known (0.46)
+        bleq    fh_forget
+        blne    fh_check
         bl      v3d_check                 @ (0.31)
         ldr     r5, [r11, #MW_SRVGEN]     @ (0.21)
         add     r5, r5, #1
@@ -4721,20 +4721,21 @@ boost_cb:
         bvs     .Lbc8
         cmp     r3, #0
         beq     .Lbc5
-        str     r1, [r4, #MW_BSLOW]
+        cmp     r1, r2                    @ (b83) already 'fast' (someone else,
+        mvneq   r1, #0                    @ e.g. Reel, holds it): nothing to
+        str     r1, [r4, #MW_BSLOW]       @ set, nothing to put back (-1)
+        beq     .Lbc7
         mov     r1, r2
         mov     r0, #8
         swi     0x62FCE
         bvs     .Lbc8
-        mov     r0, #1
+.Lbc7:  mov     r0, #1
         str     r0, [r4, #MW_BOOSTED]
         ldr     r0, [r4, #MW_BOOSTN]
         add     r0, r0, #1
         str     r0, [r4, #MW_BOOSTN]
         b       .Lbc8
-.Lbc5:  ldr     r1, [r4, #MW_BSLOW]
-        mov     r0, #8
-        swi     0x62FCE
+.Lbc5:  bl      boost_put                 @ (b83)
         mov     r0, #0
         str     r0, [r4, #MW_BOOSTED]
 .Lbc8:  mov     r0, #0
@@ -4755,15 +4756,28 @@ boost_off:
 .Lbo2:  ldr     r0, [r11, #MW_BOOSTED]
         cmp     r0, #0
         beq     .Lbo9
+        mov     r4, r11
         mov     r0, #9
         swi     0x62FCE
-        bvs     .Lbo9
-        ldr     r1, [r11, #MW_BSLOW]
-        mov     r0, #8
-        swi     0x62FCE
+        blvc    boost_put
         mov     r0, #0
         str     r0, [r11, #MW_BOOSTED]
 .Lbo9:  pop     {r0-r4, pc}
+
+@ (b83) Put the user's 'slow' back: r1/r2 the indices now (Portable_Speed2
+@ 9), r4 = MW. Not if MWC set nothing (-1), nor if 'slow' isn't 'fast' any
+@ more: someone else changed it since (and owns it now). Corrupts r0-r2.
+boost_put:
+        push    {lr}
+        ldr     r0, [r4, #MW_BSLOW]
+        cmn     r0, #1
+        beq     1f
+        cmp     r1, r2
+        bne     1f
+        mov     r1, r0
+        mov     r0, #8
+        swi     0x62FCE
+1:      pop     {pc}
 
 @ (b73) TickerV, every centisecond: if serving is paused and this 10 ms
 @ window is (all but a quarter) over, resume it. Passes the call on; keeps
