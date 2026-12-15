@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      72                @ test build number (worker image)
+        .equ BUILD,      73                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -337,6 +337,7 @@
         .equ MW_ERRSWI,  3936             @ ... the last one's SWI offset
         .equ MW_ERRNUM,  3940             @ ... and its error number
         .equ MW_TPRO0,   3944             @ (b71, A9) core 0's TPIDRURO as MWC found it
+        .equ MW_TICKV,   3948             @ (b73) TickerV claimed: it resumes paused serving
         .equ MW_TBLK,    4096             @ ... its Wimp_Poll block (256 bytes; add, not ldr)
         .equ MW_TSTK,    5120             @ ... its user stack top (MW_TBLK+256 up)
         .equ MW_SIZE,    5120             @ (an ARM immediate)
@@ -985,6 +986,13 @@ mod_init:
         movvc   r0, #1
         movvs   r0, #0
         str     r0, [r11, #MW_UPCV]
+        mov     r0, #0x1C                 @ (b73) TickerV: resume paused serving
+        adrl    r1, tick_h                @ at the next tick (OS_CallAfter 1
+        mov     r2, r11                   @ waited two: 10-20 ms)
+        swi     XOS_Claim
+        movvc   r0, #1
+        movvs   r0, #0
+        str     r0, [r11, #MW_TICKV]
         mov     r0, #0                    @ (0.32) *MWCProbe off by default again:
         str     r0, [r11, #MW_ANYPRB]     @ auto broke test16's unsignalled waits
         mov     r0, #1                    @ (0.47) MWC$Version, $Level, $Cores
@@ -2307,7 +2315,16 @@ mod_final:
         swi     XOS_Release
         mov     r0, #0
         str     r0, [r11, #MW_UPCV]
-52:     adrl    r0, smp_tick              @ (0.13) the pc sampler
+52:     ldr     r0, [r11, #MW_TICKV]      @ (b73)
+        cmp     r0, #0
+        beq     54f
+        mov     r0, #0x1C
+        adrl    r1, tick_h
+        mov     r2, r11
+        swi     XOS_Release
+        mov     r0, #0
+        str     r0, [r11, #MW_TICKV]
+54:     adrl    r0, smp_tick              @ (0.13) the pc sampler
         mov     r1, r11
         swi     XOS_RemoveTickerEvent
         mov     r2, #8                    @ (0.35) every one there is, whatever
@@ -4527,6 +4544,9 @@ defer:  push    {lr}
         ldr     r0, [r11, #MW_DEFERS]
         add     r0, r0, #1
         str     r0, [r11, #MW_DEFERS]
+        ldr     r0, [r11, #MW_TICKV]      @ (b73) TickerV resumes it
+        cmp     r0, #0
+        popne   {pc}
         mov     r0, #1
         adrl    r1, hub_after
         mov     r2, r11
@@ -4535,6 +4555,23 @@ defer:  push    {lr}
         strvs   r0, [r11, #MW_DEFER]
         blvs    addcb
         pop     {pc}
+
+@ (b73) TickerV, every centisecond: if serving is paused and this 10 ms
+@ window is (all but a quarter) over, resume it. Passes the call on; keeps
+@ every register. r12 = MW.
+tick_h: push    {r0, r1, lr}
+        ldr     r0, [r12, #MW_DEFER]
+        cmp     r0, #0
+        beq     .Ltk9
+        RDCNT   r0, r1
+        ldr     r1, [r12, #MW_WINST]
+        sub     r0, r0, r1
+        ldr     r1, [r12, #MW_TPCS]
+        sub     r1, r1, r1, lsr #2
+        cmp     r0, r1
+        blhs    hub_after
+.Ltk9:  pop     {r0, r1, lr}
+        mov     pc, lr
 
 @ (level 8) The ticker event after a pause: resume serving. IRQ or SVC
 @ mode, r12 = MW; keeps every register.
