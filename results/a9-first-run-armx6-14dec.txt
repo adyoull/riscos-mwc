@@ -39,3 +39,15 @@ answered by MWC: on workers in v_und, on core 0 by a kept RMA block on the undef
   MWCTest19 (the Pi's, unchanged: its threads read CNTVCT on the workers): pass (3 deadlines on time, 100 threads).
   filet2 (UnixLib, UnixLib$MWC 1): did NOT finish. It wrote its 1 MB file, MWC saw the task, but no MWC
   thread was made and it was still running after 5 minutes (left in its TaskWindow). Not yet understood.
+
+14 Dec 22:30-23:05: filet2 (UnixLib) on build 69/70 spun for ever on core 0. Disassembly of the loop
+(pc &CFA0): UnixLib's futex wait as an aux thread, re-reading TPIDRURO and stopping only when it reads 0.
+UnixLib takes a non-zero TPIDRURO as "a thread on a worker"; the A9's reset value is UNKNOWN (the Pi's
+firmware leaves 0). Build 71 clears core 0's TPIDRURO at load (noted in *MWCInfo). Not yet run.
+The stuck task couldn't be stopped (Task Manager Quit, Alt+Break Stop); the ARMX6 needed a restart.
+
+15 Dec 07:33: after that restart the ARMX6 hung at the splash screen. Likely cause: a restart there
+doesn't reset cores 1-3, which kept running MWC's idle loop on its 1 ms timer in memory the new boot
+overwrote. Build 72: on Service_PreReset each worker stops (timer off, L1 cleaned and invalidated,
+WFI with everything masked) and core 0 then holds cores 1-3 in reset through SRC_SCR (as Linux's
+imx_enable_cpu(cpu, false)). Not yet run; needs the owner there for a restart test.

@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      69                @ test build number (worker image)
+        .equ BUILD,      72                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -333,6 +333,10 @@
         .equ MW_CXSEQ,   3920             @ (A9) the counter's extension: seqlock count,
         .equ MW_CXHI,    3924             @ ... top word,
         .equ MW_CXLAST,  3928             @ ... the bottom word when last looked at
+        .equ MW_ERRN,    3932             @ (b70) MWC SWIs that returned an error
+        .equ MW_ERRSWI,  3936             @ ... the last one's SWI offset
+        .equ MW_ERRNUM,  3940             @ ... and its error number
+        .equ MW_TPRO0,   3944             @ (b71, A9) core 0's TPIDRURO as MWC found it
         .equ MW_TBLK,    4096             @ ... its Wimp_Poll block (256 bytes; add, not ldr)
         .equ MW_TSTK,    5120             @ ... its user stack top (MW_TBLK+256 up)
         .equ MW_SIZE,    5120             @ (an ARM immediate)
@@ -400,6 +404,7 @@
         .equ SC_SYNCW,   1416             @ ... whole form asked for
         .equ SC_SYNCX,   1420             @ ... a range done with the whole I-cache (too big, or unreadable)
         .equ SC_WFIB,    1424             @ (b65, A9) a byte a core: 1 while that worker sleeps in WFI
+        .equ SC_RSTPARK, 1428             @ (b72, A9) the machine is restarting: workers stop for good
         .equ SC_SIZE,    1536
 
 @ ---- Per-core data (D2); TPIDRPRW points at it on each worker
@@ -464,6 +469,7 @@
         .equ D2_DBDEV,   232              @ (b65, A9) this core's doorbell interrupt (SGI 0)
         .equ D2_DBW,     236              @ (b65, A9) doorbells taken (woken from WFI by new work)
         .equ D2_CNTEMU,  240              @ (b69, A9) counter reads (MRRC CNTVCT) answered here
+        .equ D2_PARKED,  244              @ (b72, A9) 1: stopped for the restart, caches written out
         .equ D2_SIZE,    256
         .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
 
@@ -813,6 +819,18 @@ mod_init:
         str     r0, [r11, #MW_FREQ]
         .endif
         bl      mk_div                    @ (b61) the divisions by it, once
+        .ifdef  PLAT_A9
+        @ (b71) Core 0's TPIDRURO: UnixLib takes a non-zero value as "this
+        @ is a thread on a worker" (the Pi's firmware leaves it 0; RISC OS
+        @ doesn't use it). A Cortex-A9 comes out of reset with it unknown,
+        @ and the ARMX6 had it set: UnixLib then took core 0 for an aux
+        @ thread and spun for ever on the big lock. Cleared (noted for
+        @ *MWCInfo).
+        mrc     p15, 0, r0, c13, c0, 3
+        str     r0, [r11, #MW_TPRO0]
+        mov     r0, #0
+        mcr     p15, 0, r0, c13, c0, 3
+        .endif
         mrc     p15, 0, r0, c2, c0, 0
         str     r0, [r11, #MW_OSTTBR]
         mov     r0, #6
@@ -1210,6 +1228,14 @@ a9_tminit:
         movvs   r3, #0                    @ (none: CacheOp stays L1 only)
         adrl    r0, a9_l2va
         str     r3, [r0]
+        mov     r0, #13                   @ (b72) the SRC (i.MX6: &020D8000),
+        movw    r1, #0x8000               @ to hold the workers in reset at
+        movt    r1, #0x020D               @ a restart
+        mov     r2, #0x1000
+        swi     0x20068
+        movvs   r3, #0
+        adrl    r0, a9_srcva
+        str     r3, [r0]
         bl      a9_emuinit                @ (b69) the extension's block, and
         bvs     9f                        @ core 0's counter reads
         @ EPIT2: free running from &FFFFFFFF (set-and-forget, reload),
@@ -1316,10 +1342,11 @@ a9e_prev: .word 0                         @ +16 the handler before this one
         .word   0x45435745                @ +20 "EWCE"
         .word   0                         @ +24 reads answered
 a9e_h:  push    {r0-r12, lr}
-        mrs     r0, spsr                  @ USR, ARM or Thumb, not in an IT block
-        and     r1, r0, #0x1F
-        cmp     r1, #0x10
-        bne     .Le_no
+        mrs     r0, spsr                  @ (b70) any mode but UND and FIQ (whose
+        and     r1, r0, #0x1F             @ r8-r12 aren't these): the Pi lets
+        cmp     r1, #0x1B                 @ privileged code read CNTVCT too, and
+        cmpne   r1, #0x11                 @ UnixLib may in a callback
+        beq     .Le_no
         movw    r1, #0xFC00
         movt    r1, #0x0600
         tst     r0, r1
@@ -1390,6 +1417,7 @@ a9e_h:  push    {r0-r12, lr}
 a9e_end:
         .equ    A9E_SIZE, a9e_end - a9e_start
         .equ    A9E_H, a9e_h - a9e_start
+        .equ    A9E_ROOM, 512             @ (b70) the block's size: later code fits
 
 str_a9e: .asciz "MWC$A9Emu"
         .balign 4
@@ -1399,6 +1427,7 @@ str_a9e: .asciz "MWC$A9Emu"
 @ V set, r0 an error, if it can't.
 a9_emuinit:
         push    {r0-r6, lr}
+        mov     r5, #0                    @ (b70) an older block to take words from
         sub     sp, sp, #16
         adrl    r0, str_a9e
         mov     r1, sp
@@ -1416,13 +1445,35 @@ a9_emuinit:
         tst     r2, #3
         bne     2f
         mov     r6, r2
+        mov     r5, #0
         ldr     r0, [r6, #20]             @ (the variable is ours, set this boot)
         movw    r1, #0x5745
         movt    r1, #0x4543
         cmp     r0, r1
-        beq     5f                        @ found: still on the vector
+        bne     2f
+        ldr     r0, [r6, #-4]             @ (b70) the heap block's size: room
+        sub     r0, r0, #4                @ for this MWC's code? If not, a new
+        cmp     r0, #A9E_SIZE             @ block in front of it (the old one
+        movlo   r5, r6                    @ stays on the vector behind ours,
+        blo     2f                        @ its words copied)
+        adrl    r1, a9e_start             @ (b70) found, still on the vector:
+        mov     r3, #A9E_H                @ this MWC's code in it (IRQs off:
+        mrs     r4, cpsr                  @ the words above it stay)
+        cpsid   i
+4:      ldr     r0, [r1, r3]
+        str     r0, [r6, r3]
+        add     r3, r3, #4
+        cmp     r3, #A9E_SIZE
+        blo     4b
+        msr     cpsr_c, r4
+        mov     r0, #1
+        mov     r1, r6
+        add     r2, r6, #A9E_SIZE
+        sub     r2, r2, #4
+        swi     XOS_SynchroniseCodeAreas
+        b       5f
 2:      mov     r0, #6                    @ make it
-        mov     r3, #A9E_SIZE
+        mov     r3, #A9E_ROOM
         swi     XOS_Module
         bvs     9f
         mov     r6, r2
@@ -1436,6 +1487,11 @@ a9_emuinit:
         adrl    r0, a9_epva
         ldr     r0, [r0]
         str     r0, [r6, #12]
+        cmp     r5, #0                    @ (b70) an older block: its extension
+        ldrne   r0, [r5, #4]              @ words, so the counter goes on
+        strne   r0, [r6, #4]
+        ldrne   r0, [r5, #8]
+        strne   r0, [r6, #8]
         mov     r0, #1
         mov     r1, r6
         add     r2, r6, #A9E_SIZE
@@ -4512,6 +4568,16 @@ mod_swi:
         add     r12, r12, lr
         blx     r12
         mrs     r12, cpsr                 @ (keep V as the routine left it)
+        tst     r12, #0x10000000          @ (b70) an error: note it for *MWCInfo
+        beq     4f
+        ldr     lr, [r11, #MW_ERRN]
+        add     lr, lr, #1
+        str     lr, [r11, #MW_ERRN]
+        ldr     lr, [sp, #12]
+        str     lr, [r11, #MW_ERRSWI]
+        ldr     lr, [r0]
+        str     lr, [r11, #MW_ERRNUM]
+4:
         ldr     r10, [sp, #12]
         cmp     r10, #0
         cmpne   r10, #6
@@ -5443,6 +5509,10 @@ swi_counter:
 @ =========================================================================
 @ Service calls
 mod_service:
+        .ifdef  PLAT_A9
+        teq     r1, #0x45                 @ (b72) PreReset: stop the workers
+        beq     s_prereset
+        .endif
         teq     r1, #0x2A                 @ NewApplication
         teqne   r1, #0x53                 @ WimpCloseDown
         teqne   r1, #0x8E                 @ PagesUnsafe
@@ -5493,6 +5563,60 @@ mod_service:
 s_filter:
         bl      filter_on
         b       9b
+
+        .ifdef  PLAT_A9
+@ (b72) Service_PreReset on the ARMX6: a restart there doesn't reset cores
+@ 1-3, which went on running MWC's idle loop (its 1 ms timer) in memory the
+@ new boot overwrote, and the machine hung at the splash screen. So: every
+@ worker is told to stop (SC_RSTPARK and its doorbell), given up to 20 ms
+@ to write out its caches and say so, then held in reset through the SRC
+@ (SRC_SCR core 1-3 enable bits off), as Linux takes a core off line.
+@ HAL_SMPStartup turns them on again when MWC next loads.
+s_prereset:
+        push    {r0-r12, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        beq     .Lpr9
+        ldr     r10, [r11, #MW_SC]
+        mov     r0, #1
+        str     r0, [r10, #SC_RSTPARK]
+        dsb
+        sev
+        adrl    r2, a9_gicdva             @ SGI 0 to cores 1-3
+        ldr     r2, [r2]
+        cmp     r2, #0
+        movne   r3, #0x0E0000
+        strne   r3, [r2, #0xF00]
+        RDCNT   r4, r5                    @ up to 20 ms for them to say so
+        ldr     r6, [r11, #MW_TPMS]
+        add     r6, r6, r6, lsl #2        @ 5 ms
+        lsl     r6, r6, #2                @ 20 ms
+.Lpr1:      ldr     r7, [r11, #MW_WB]
+        ldr     r8, [r7, #WH_NW]
+        mov     r9, #1
+.Lpr2:      cmp     r9, r8
+        bhi     .Lpr4                        @ all of them
+        add     r0, r7, #WH_D2
+        ldr     r0, [r0, r9, lsl #2]
+        ldr     r0, [r0, #D2_PARKED]      @ (coherent: SMP)
+        cmp     r0, #0
+        beq     .Lpr3
+        add     r9, r9, #1
+        b       .Lpr2
+.Lpr3:      RDCNT   r0, r1
+        sub     r0, r0, r4
+        cmp     r0, r6
+        blo     .Lpr1
+.Lpr4:      adrl    r2, a9_srcva              @ held in reset
+        ldr     r2, [r2]
+        cmp     r2, #0
+        beq     .Lpr9
+        ldr     r0, [r2, #0]              @ SRC_SCR
+        bic     r0, r0, #0x01C00000       @ core 1, 2, 3 enable
+        str     r0, [r2, #0]
+        dsb
+.Lpr9:      pop     {r0-r12, pc}
+        .endif
 s_moved:
         bl      refresh_if_changed
         b       9b
@@ -5769,6 +5893,28 @@ cmd_info:
         ldr     r0, [r10, #SC_FAULTS]
         bl      pdec
         PS      " faulted"
+        ldr     r0, [r11, #MW_ERRN]       @ (b70)
+        cmp     r0, #0
+        beq     1f
+        PS      "; MWC SWI errors "
+        bl      pdec
+        PS      " (last: SWI +"
+        ldr     r0, [r11, #MW_ERRSWI]
+        bl      pdec
+        PS      ", error &"
+        ldr     r0, [r11, #MW_ERRNUM]
+        bl      phex
+        PS      ")"
+1:
+        .ifdef  PLAT_A9
+        ldr     r0, [r11, #MW_TPRO0]      @ (b71)
+        cmp     r0, #0
+        beq     2f
+        PS      "; core 0's TPIDRURO was &"
+        bl      phex
+        PS      " (cleared)"
+2:
+        .endif
         bl      pnl
         bl      info_flog
         bl      info_c0
@@ -8574,6 +8720,11 @@ v_irq:  cpsid   f                         @ (0.45)
         ldr     r9, [r12, #D2_HALSB]
         ldr     r2, [r12, #D2_IRQCLR]
         blx     r2
+        mrc     p15, 0, r12, c13, c0, 4
+        ldr     r1, [r12, #D2_SCHED]      @ (b72) the restart's doorbell?
+        ldr     r1, [r1, #SC_RSTPARK]
+        cmp     r1, #0
+        bne     a9_resetpark
         pop     {r0-r12, lr}
         movs    pc, lr
 .Lnotdb:
@@ -8603,6 +8754,12 @@ tick:   mov     r1, #0
         add     r1, r1, #1
         str     r1, [r12, #D2_TICKS]
         bl      wd_check                  @ (0.25)
+        .ifdef  PLAT_A9
+        ldr     r3, [r12, #D2_SCHED]      @ (b72) restarting: stop here
+        ldr     r3, [r3, #SC_RSTPARK]
+        cmp     r3, #0
+        bne     a9_resetpark
+        .endif
         ldr     r3, [r12, #D2_CUR]
         cmp     r3, #0
         bne     1f
@@ -9338,6 +9495,43 @@ a9_epva: .word  0                         @ EPIT2's logical address
 a9_cxblk: .word 0                         @ MW_CXSEQ: the counter's top word and the last bottom word
 a9_gicdva: .word 0                        @ (b65) the GIC distributor (CBAR+&1000)
 a9_l2va: .word  0                         @ (b65) the L2C-310 outer cache (CBAR+&2000)
+a9_srcva: .word 0                         @ (b72) the i.MX6 System Reset Controller
+
+@ (b72) A worker stops for good: RISC OS is restarting (Service_PreReset),
+@ which on the ARMX6 doesn't reset this core. Its private timer off, its
+@ L1 data cache cleaned and invalidated (so nothing of its is lost or
+@ written later over the new system), D2_PARKED set and written out, then
+@ WFI for ever with everything masked. Core 0 then holds it in reset
+@ through the SRC. r12 = D2.
+a9_resetpark:
+        cpsid   aif
+        mov     r0, #0
+        TMRCTL  r0
+        mov     r0, #0
+        mcr     p15, 2, r0, c0, c0, 0     @ CSSELR: L1 data
+        isb
+        mrc     p15, 1, r0, c0, c0, 0     @ CCSIDR
+        and     r1, r0, #7
+        add     r1, r1, #4
+        ubfx    r2, r0, #3, #10
+        ubfx    r3, r0, #13, #15
+        clz     r4, r2
+.Lrp_w: mov     r5, r3
+.Lrp_s: lsl     r6, r2, r4
+        orr     r6, r6, r5, lsl r1
+        mcr     p15, 0, r6, c7, c14, 2    @ DCCISW
+        subs    r5, r5, #1
+        bge     .Lrp_s
+        subs    r2, r2, #1
+        bge     .Lrp_w
+        dsb
+        mov     r0, #1
+        str     r0, [r12, #D2_PARKED]
+        add     r0, r12, #D2_PARKED
+        mcr     p15, 0, r0, c7, c14, 1    @ DCCIMVAC: that word to memory
+        dsb
+.Lrp_f: wfi
+        b       .Lrp_f
 
 @ (b65) MWC_CacheOp's outer half: the L2C-310 (PL310), which the CP15
 @ operations to the point of coherency don't reach on a Cortex-A9. r0 = 0
