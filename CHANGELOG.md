@@ -3,6 +3,15 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 0.47 (work in progress)
+- **From a second outside review, on performance** (build 82):
+  - **File handles are checked only when needed.** Every serve used to clear the record of which handles are on a local disc and make XOS_Args 254 for each handle asked about. That record only matters for another task's file SWIs (served in any task's turn, 0.46). Now a serve checks handles only for 64 serves after such a SWI asked; otherwise it just clears the record. MWCTest25 (a thread reading a local file while its own task waits): build 81 and 82 alike.
+  - The scheduler lock's barriers are `dmb ish` / `dsb ish` (normal memory, these cores), and `a9_rdcnt` loads its block's address once, not on every seqlock retry.
+  - filet2 (UnixLib rc6) single-tasking on the ARMX6, alternating: build 81 12,104 and 11,672; build 82 12,528 and 12,037. T14/16/19/20/21 pass on the Pi (filet2 13,092); MWCTest19/20/21/22a on the ARMX6.
+  - Not taken:
+    - ASIDs: RISC OS's mappings are global, so they'd need MWC's private tables rewritten as non-global. Task switches on a worker and TLB-wide flushes are rare in the workloads measured.
+    - A lock-free FutexWake when nobody waits: UnixLib only wakes when its futex word says someone does.
+    - One-core doorbells on the Pi: thread starts there already take 0–3 µs.
+    - Unrolling the L2 loop: by-PA operations on the L2C-310 r3p2 each wait for the line, so the loop overhead doesn't count.
 - **"Only waiting for its threads" is recognised more often** (build 81). Build 77 lifted the 40% limit only for a serve within 1 ms of MWC_Core0Wait returning; now it's within 10 ms of the task's last MWC_Core0Wait (stamped on entry and on return), and only while the task paged in is the one that waited. With UnixLib rc6 (one OS_GBPB per lseek + read) filet2 on the ARMX6: single-tasking 9,594 → 12,312 reads in 10 s (no pauses, average wait 5 µs; core 0's 0.78 ms per read is now the limit); in a TaskWindow 6,086 → 7,210 (the rest is the TaskWindow switching to the desktop; the desktop kept redrawing). Pi: T14/16/19/20/21 pass, filet2 14,077. ARMX6: MWCTest19/20/21/22a pass.
 - **Fixes from an outside review** (build 80):
   - `MWC_ReadStats` word 0 is the interface level, 15, as `MWC_Info` r8; it said 4 since level 4. !Cores and other readers only test it as "at least".

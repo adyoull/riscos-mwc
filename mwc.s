@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      81                @ test build number (worker image)
+        .equ BUILD,      82                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -347,6 +347,7 @@
         .equ MW_BSLOW,   3980             @ ... the 'slow' speed index to put back
         .equ MW_BLAST,   3984             @ ... MW_SMPTK when a worker last had work
         .equ MW_BOOSTN,  3988             @ ... times held (for *MWCInfo)
+        .equ MW_FHNEED,  3996             @ (b82) another task's file SWI asked about a handle
         .equ MW_C0WID,   3992             @ (b81) the task paged in at the last MWC_Core0Wait
         .equ MW_TICKV,   3948             @ (b73) TickerV claimed: it resumes paused serving
         .equ MW_TBLK,    4096             @ ... its Wimp_Poll block (256 bytes; add, not ldr)
@@ -3690,7 +3691,9 @@ isfree: push    {r0-r3, lr}
         cmp     r3, #3
         bhi     8f
         mov     r2, #5
-02:     ldr     r3, [r11, #MW_NOBLK]      @ not inside a GPU wait (another
+02:     mov     r3, #1                    @ (b82) next serve checks handles
+        str     r3, [r11, #MW_FHNEED]
+        ldr     r3, [r11, #MW_NOBLK]      @ not inside a GPU wait (another
         cmp     r3, #0                    @ SWI under way on core 0)
         bne     8f
         ldr     r3, [r4, #T_CTX+4]        @ the handle
@@ -3969,6 +3972,8 @@ serve:  push    {r0, lr}
 @ forgotten. Filing systems by name (OS_FSControl 33), kept in MW_FSOK.
 fh_check:
         push    {r4-r9, lr}
+        mov     r0, #0                    @ (b82)
+        str     r0, [r11, #MW_FHNEED]
         bl      fh_forget
         mov     r4, #1                    @ handle
 1:      cmp     r4, #256
@@ -4087,7 +4092,10 @@ fs_names:
 @ Run the SWIs of every thread of the task paged in now, one at a time.
 serve_body:
         push    {r4-r10, lr}
-        bl      fh_check                  @ (0.46)
+        ldr     r0, [r11, #MW_FHNEED]     @ (b82) handles checked (OS_Args
+        cmp     r0, #0                    @ 254 each) only when another task's
+        bleq    fh_forget                 @ file SWI asked last time; else
+        blne    fh_check                  @ just none known (0.46)
         bl      v3d_check                 @ (0.31)
         ldr     r5, [r11, #MW_SRVGEN]     @ (0.21)
         add     r5, r5, #1
@@ -7721,7 +7729,7 @@ sc_lock:
         strex   r3, r4, [r10]
         cmp     r3, #0
         bne     1b
-        dmb
+        dmb     ish                       @ (b82: inner shareable)
         cmp     r4, #1                    @ (0.45) core 0: not waiting now
         moveq   r3, #0
         streq   r3, [r11, #MW_LKT0]
@@ -7786,10 +7794,10 @@ sc_lock0:
 8:      pop     {r0-r3}
         b       1b
 sc_unlock:
-        dmb
+        dmb     ish                       @ (b82) normal memory, these cores
         mov     r2, #0
         str     r2, [r10]
-        dsb
+        dsb     ish
         bx      lr
 @ r0 = TCB onto the back of the queue (lock held). Corrupts r2, r3.
 sc_push:
@@ -9993,26 +10001,26 @@ a9_l2op:
 @ core 0 every 2 cs; the bottom word wraps every 65 s at 66 MHz).
 a9_rdcnt:
         mrs     r12, apsr
-        push    {r4}
-1:      adr     r3, a9_cxblk
-        ldr     r3, [r3]
-        ldr     r4, [r3, #0]              @ seq
+        push    {r4, r5}
+        adr     r5, a9_cxblk              @ (b82) the block, once
+        ldr     r5, [r5]
+1:      ldr     r4, [r5, #0]              @ seq
         tst     r4, #1
         bne     1b
         dmb
-        ldr     r1, [r3, #4]              @ top word
-        ldr     r2, [r3, #8]              @ bottom word then
+        ldr     r1, [r5, #4]              @ top word
+        ldr     r2, [r5, #8]              @ bottom word then
         adr     r0, a9_epva
         ldr     r0, [r0]
         ldr     r0, [r0, #16]             @ EPITCNR (+&10; +&0C is the compare register)
         mvn     r0, r0
         dmb
-        ldr     r3, [r3, #0]
+        ldr     r3, [r5, #0]
         cmp     r3, r4
         bne     1b
         cmp     r0, r2
         addlo   r1, r1, #1                @ it wrapped since
-        pop     {r4}
+        pop     {r4, r5}
         msr     apsr_nzcvq, r12
         bx      lr
 
