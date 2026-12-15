@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      80                @ test build number (worker image)
+        .equ BUILD,      81                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -347,6 +347,7 @@
         .equ MW_BSLOW,   3980             @ ... the 'slow' speed index to put back
         .equ MW_BLAST,   3984             @ ... MW_SMPTK when a worker last had work
         .equ MW_BOOSTN,  3988             @ ... times held (for *MWCInfo)
+        .equ MW_C0WID,   3992             @ (b81) the task paged in at the last MWC_Core0Wait
         .equ MW_TICKV,   3948             @ (b73) TickerV claimed: it resumes paused serving
         .equ MW_TBLK,    4096             @ ... its Wimp_Poll block (256 bytes; add, not ldr)
         .equ MW_TSTK,    5120             @ ... its user stack top (MW_TBLK+256 up)
@@ -4094,16 +4095,24 @@ serve_body:
         mov     r5, #0                    @ anything served?
         RDCNT    r0, r1       @ (level 8) this callback starts now;
         str     r0, [r11, #MW_SRVST]      @ a new 10 ms window?
-        ldr     r2, [r11, #MW_C0WT]       @ (b77) straight from MWC_Core0Wait
-        sub     r2, r0, r2                @ (within 1 ms): core 0's task is
-        ldr     r3, [r11, #MW_TPMS]       @ only waiting for its threads, so
-        cmp     r2, r3                    @ no 40% limit: pausing would only
-        movlo   r2, #1                    @ slow that task down
-        movhs   r2, #0
-        str     r2, [r11, #MW_SRVFREE]
-        ldrlo   r3, [r11, #MW_FREEN]
-        addlo   r3, r3, #1
-        strlo   r3, [r11, #MW_FREEN]
+        ldr     r2, [r11, #MW_C0WT]       @ (b77) straight from MWC_Core0Wait:
+        sub     r2, r0, r2                @ core 0's task is only waiting for
+        ldr     r3, [r11, #MW_TPCS]       @ its threads, so no 40% limit:
+        cmp     r2, r3                    @ pausing would only slow it down.
+        movhs   r2, #0                    @ (b81: within 10 ms, not 1, of the
+        bhs     .Lsf1                     @ wait, and the task paged in now is
+        push    {r0, r1}                  @ the one that waited)
+        bl      cur_id
+        ldr     r2, [r11, #MW_C0WID]
+        cmp     r0, r2
+        pop     {r0, r1}
+        moveq   r2, #1
+        movne   r2, #0
+.Lsf1:  str     r2, [r11, #MW_SRVFREE]
+        cmp     r2, #0
+        ldrne   r3, [r11, #MW_FREEN]
+        addne   r3, r3, #1
+        strne   r3, [r11, #MW_FREEN]
         ldr     r1, [r11, #MW_WINST]
         sub     r2, r0, r1
         ldr     r3, [r11, #MW_TPCS]
@@ -4895,6 +4904,12 @@ swi_c0wait:
         tst     r0, #3
         adrlne  r0, e_cachebad
         bne     9f
+        push    {r0, r1}                  @ (b81) which task waits, and when
+        bl      cur_id
+        str     r0, [r11, #MW_C0WID]
+        RDCNT   r5, r6
+        str     r5, [r11, #MW_C0WT]
+        pop     {r0, r1}
         ldr     r4, [r11, #MW_SC]
         mrs     r7, cpsr
         cpsid   i
