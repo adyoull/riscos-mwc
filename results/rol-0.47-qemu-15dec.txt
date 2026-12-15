@@ -1,0 +1,36 @@
+MWC version 47, interface level 15; MWC_Info r2 62500000; MWC_ReadCounter rate 62500000 Hz
+  MWC_Info r2 = the rate: user mode may read the counter
+since MWC's anchor: counter 640 cs, OS clock 640 cs
+a worker thread's MWC_ReadCounter, 20 times: between core 0's 20, outside or a wrong rate 0
+pass: the counter and its rate, on core 0 and a worker
+MWC version 47, interface level 15, 2 workers, MWC_Info r2 62500000, counter 62500000 Hz
+thread start on an idle worker: average 2177 us, longest 4183 us, over 500 us 20 of 20
+futex wait, deadline 100 ms: 20 runs, all on time (result 4)
+FAIL: see above
+lazy task swapping: not asked (RISC OS on Linux)
+round 1: thread sum 132105216 (expected 132105216), pages written wrong 0, thread state 3
+round 2: thread sum 132111360 (expected 132111360), pages written wrong 0, thread state 3
+round 3: thread sum 132117504 (expected 132117504), pages written wrong 0, thread state 3
+PASS
+thread state 5, code at &9310
+done
+workers 2, 6 threads x 20000 rounds
+thread 1: state 3, rounds 20000, woken 8833, deadline 10652, bad 0
+thread 2: state 3, rounds 20000, woken 8776, deadline 10682, bad 0
+thread 3: state 3, rounds 20000, woken 8821, deadline 10712, bad 0
+thread 4: state 3, rounds 20000, woken 8733, deadline 10778, bad 0
+thread 5: state 3, rounds 20000, woken 9209, deadline 10278, bad 0
+thread 6: state 3, rounds 20000, woken 8774, deadline 10713, bad 0
+time 2564 cs; core 0 wakes 31431; shared word 30000
+PASS: registers kept through every futex wait and wake
+MWC 0.47 (RISC OS on Linux): 2 worker cores (Linux threads in a helper process per task), counter 62500000 Hz
+  threads made 10, finished 9, killed 0, faulted 1 (handed to the thread 0); futex sleeps 116377, wakes 61428, timeouts 60184; SWIs sent to core 0 0, served 0
+  last thread fault: &F78E4468, data abort at pc &00009344, address &00000004, FSR &00000007; registers (r0-r12, sp, lr, pc, cpsr):
+    000000A0 000000A1 000000A2 000000A3 000000A4 000000A5 000000A6 000000A7
+    000000A8 000000A9 000000AA 000000AB 00000004 0000B408 24A3EB2C 00009344
+    60800010
+  core 0: a call waits 0, callback queued 0, ticker on, ticks 8368, IRQ 524 claimed, callbacks while busy 0
+  dynamic areas mapped into helpers 0, dropped 0; private memory refused 0; resyncs on map generation 0
+  Linux calls (IXSupport_LinuxSyscall) made in helpers 0, sent to core 0 0
+  helper 1: task &1D8039F4, Linux pid 115, threads made 10, areas mapped 0
+

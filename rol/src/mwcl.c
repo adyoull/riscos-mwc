@@ -925,6 +925,7 @@ mod_swi (unsigned n, regs *r)
 	uint64_t c = read_cntvct ();
 	r->r[0] = (uint32_t) c;
 	r->r[1] = (uint32_t) (c >> 32);
+	r->r[2] = sh->freq;		/* (level 15) its rate */
 	return 0;
       }
 
@@ -1152,9 +1153,24 @@ oserror *
 mod_command (int index, const char *tail, int argc)
 {
   (void) index;
-  (void) tail;
-  (void) argc;
-  write0 ("MWC 0.46 (RISC OS on Linux): ");
+  if (argc >= 1 && tail && (tail[0] | 0x20) == 'r')
+    {
+      /* (0.47) *MWCInfo reset, as native: the forward timings and the
+	 "waiting for their task's turn" list start again */
+      sh->fwd_wait = sh->fwd_total = sh->fwd_maxwait = 0;
+      sh->fwd_timed = 0;
+      sh->cb_runs = 0;
+      sh->cb_ticks = 0;
+      sh->any_turn = 0;
+      sh->syncs = sh->range_syncs = 0;
+      sh->sync_ticks = 0;
+      for (int i = 0; i < 16; i++)
+	sh->wait_swi[i] = sh->wait_why[i] = sh->wait_n[i] = 0;
+      write0 ("MWC: forward timings cleared");
+      newline ();
+      return 0;
+    }
+  write0 ("MWC 0.47 (RISC OS on Linux): ");
   write_dec (sh->workers);
   write0 (" worker cores (Linux threads in a helper process per task), counter ");
   write_dec (sh->freq);
@@ -1182,6 +1198,39 @@ mod_command (int index, const char *tail, int argc)
   write0 (", served ");
   write_dec (sh->fwd_served);
   newline ();
+  if (sh->lf_handle)
+    {
+      /* (0.47, native b86) the last thread fault that ended its thread */
+      write0 ("  last thread fault: &");
+      write_hex8 (sh->lf_handle);
+      write0 (", ");
+      switch (sh->lf_kind)	/* (no pointer tables: data isn't relocated) */
+	{
+	case 1: write0 ("undefined instruction"); break;
+	case 3: write0 ("prefetch abort"); break;
+	case 4: write0 ("data abort"); break;
+	case 6: write0 ("SWI from Thumb"); break;
+	default: write0 ("kind "); write_dec (sh->lf_kind); break;
+	}
+      write0 (" at pc &");
+      write_hex8 (sh->lf_pc);
+      write0 (", address &");
+      write_hex8 (sh->lf_far);
+      write0 (", FSR &");
+      write_hex8 (sh->lf_fsr);
+      write0 ("; registers (r0-r12, sp, lr, pc, cpsr):");
+      for (int i = 0; i < 17; i++)
+	{
+	  if ((i & 7) == 0)
+	    {
+	      newline ();
+	      write0 ("   ");
+	    }
+	  write0 (" ");
+	  write_hex8 (sh->lf_regs[i]);
+	}
+      newline ();
+    }
   if (sh->fwd_timed)
     {
       uint32_t f = sh->freq / 1000000;	/* ticks per us */

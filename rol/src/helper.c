@@ -994,6 +994,7 @@ helper_swi (uint32_t *r)
 	    uint64_t c = read_cntvct ();
 	    r[0] = (uint32_t) c;
 	    r[1] = (uint32_t) (c >> 32);
+	    r[2] = sh->freq;		/* (level 15) its rate */
 	    return;
 	  }
 	case 20:			/* CacheOp: coherent; nothing to do */
@@ -1231,6 +1232,15 @@ helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
 	  t->in_fault = 0;
 	}
       sh->faulted++;
+      /* (0.47, native b86) every register, as at the fault */
+      sh->lf_handle = (uint32_t) t;
+      sh->lf_kind = t->fault_kind;
+      sh->lf_fsr = t->fsr;
+      sh->lf_far = t->far;
+      sh->lf_pc = t->fpc;
+      for (unsigned i = 0; i < 17; i++)
+	sh->lf_regs[i] = r[i];
+      sh->lf_time = read_cntvct ();
       if (sh->helpers[t->helper].faultword)
 	*(volatile uint32_t *) sh->helpers[t->helper].faultword = (uint32_t) t;
       set_forward_word (&sh->helpers[t->helper]);

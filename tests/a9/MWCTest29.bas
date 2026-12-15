@@ -19,7 +19,8 @@
 210 MOV R0,#0:SWI xex%
 220 ]
 230 NEXT
-240 SYS "OS_AMBControl",5,-1 TO ,lz%:PROCw("lazy task swapping "+STR$lz%)
+240 lz%=-1:IF FNrol=0 THEN SYS "XOS_AMBControl",5,-1 TO ,lz%;f%
+245 IF lz%=-1 THEN PROCw("lazy task swapping: not asked (RISC OS on Linux)") ELSE PROCw("lazy task swapping "+STR$lz%)
 250 b%=(big%+4095) AND NOT 4095:bad%=0
 260 FOR rnd%=1 TO 3
 270 e%=0:FOR p%=0 TO np%-1:v%=p%*7+rnd%:b%!(p%*4096)=v%:e%+=v%:NEXT
@@ -40,3 +41,4 @@
 650 DEF PROCres(s$):PROCw(s$):IF Q%<>0 THEN CLOSE#Q%:Q%=0
 660 SYS "OS_SetVarVal","MWC$Test29Res",s$,LEN s$,0,4:ENDPROC
 700 DEF FNenv:LOCAL a$:SYS "OS_GetEnv" TO a$:=a$
+710 DEF FNrol:LOCAL n%:SYS "XOS_ReadVarVal","IXFS$HardDisc4",0,-1,0,0 TO ,,n%:=n%<>0

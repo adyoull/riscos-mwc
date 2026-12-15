@@ -1,11 +1,11 @@
-# MWC 0.44 for RISC OS on Linux (module source), interface level 13
+# MWC 0.47 for RISC OS on Linux (module source), interface level 15
 
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
 
 - the same SWI chunk (&5E700) and names;
-- the same interface level (12);
-- the same version number (0.44, released together with native 0.44).
+- the same interface level (15);
+- the same version number (0.47, as native 0.47).
 
 The aim is that programs behave the same on both.
 
@@ -26,6 +26,17 @@ The aim is that programs behave the same on both.
 - **Kill / suspend / faults** use tgkill SIGUSR1 / SIGUSR2 and SEGV/BUS/ILL handlers.
   - The suspended context is saved like native: r0–r15, CPSR, FPSCR and D0–D31.
   - Fault records use native's kinds.
+
+## 0.47 (15 Dec 2026): brought level with native 0.47 build 87
+
+- **Interface level 15:** `MWC_ReadCounter` returns the counter's rate in r2, on core 0 and in the helper (answered there without core 0, as native answers it on a worker).
+- **`*MWCInfo`** says 0.47. It shows the last thread fault that ended its thread, with every register as at the fault (native build 86). `*MWCInfo reset` clears the forward timings and the "waiting for their task's turn" list.
+- **Native 0.47 changes that don't apply here, and why:**
+  - the 40% serving budget and its pauses (builds 73, 77, 81): this build serves every waiting SWI in each callback, with no budget;
+  - checking file handles only when needed (build 82): this build already checks them only for another task's file SWIs;
+  - lazy task swapping, the &8000 task check and page-move patching (builds 84, 85, 87): threads share the slot through a memfd, not private page tables;
+  - the CPU clock hold, the Cortex-A9 build and its doorbells: Linux schedules the cores and sets their speed.
+- Tested under QEMU (ROL test bed): MWCTest21a, 29, 30 and 31 pass. MWCTest19a's thread starts take about 2 ms there (Linux threads under QEMU's emulation), against native's 0.5 ms limit; its futex deadlines are on time.
 
 ## Differences from native (all allowed by the interface)
 

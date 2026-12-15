@@ -10,7 +10,7 @@
 #include "cmodule.h"
 
 #define MWC_VERSION	47		/* aligned with native MWC (0.47) */
-#define MWC_LEVEL	14
+#define MWC_LEVEL	15
 #define MWC_CHUNK	0x5E700u
 
 #define MAXTHREADS	255
@@ -164,6 +164,11 @@ struct mshared {
   uint32_t lsys_odd, lsys_odd_r7, lsys_odd_swi;	/* r7 out of range: count, last r7, its SWI */	/* IXSupport_LinuxSyscall: made in the helper, sent to core 0 */
   uint32_t lsys_fwd_nr[512];	/* sent to core 0, by Linux call number */		/* resyncs on RISC OS's map generation word */
   uint32_t wmask[4];		/* the worker CPUs: all RISC OS may use but the first */
+  /* (0.47, native b86) the last thread fault that ended its thread, for
+     *MWCInfo: handle, kind, FSR, FAR, pc, then r0-r15 and CPSR */
+  uint32_t lf_handle, lf_kind, lf_fsr, lf_far, lf_pc;
+  uint32_t lf_regs[17];
+  uint64_t lf_time;
 
   struct mhelper helpers[MAXHELPERS];
   struct mthread threads[MAXTHREADS];

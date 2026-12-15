@@ -27,7 +27,7 @@ module_start:
 	.word	flags - module_start
 
 title:	.asciz	"MWC"
-help:	.asciz	"MWC\t\t0.46 (10 Dec 2026) RISC OS on Linux"
+help:	.asciz	"MWC\t\t0.47 (15 Dec 2026) RISC OS on Linux"
 	.align	2
 swi_names:
 	.ascii	"MWC\0"
