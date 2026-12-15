@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      86                @ test build number (worker image)
+        .equ BUILD,      87                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -3254,7 +3254,20 @@ pages_safe:
         beq     79f                       @ not mapped: maybe in a parked slot
         cmp     r1, #0x20000000
         blo     79f                       @ application space
-        ldr     r2, [r11, #MW_TASKS]
+        ldr     r6, [r11, #MW_L1PT]       @ (b87) not really mapped there: the
+        lsr     r5, r1, #20               @ kernel's 'Nowhere' (L2PT entry
+        ldr     r6, [r6, r5, lsl #2]      @ always 0), which every page not
+        and     r5, r6, #3                @ mapped now gets as its address.
+        cmp     r5, #0                    @ With lazy task swapping (b84) that
+        beq     79f                       @ includes pages of the task paged in
+        cmp     r5, #1                    @ not touched since it was: they're
+        bne     72f                       @ in private tables, so patch (b84-
+        ldr     r6, [r11, #MW_L2PT]       @ 86 skipped them: a worker ran on
+        lsr     r5, r1, #12               @ from a page the VPU had been given,
+        ldr     r6, [r6, r5, lsl #2]      @ Reel's two thread faults)
+        tst     r6, #3
+        beq     79f
+72:     ldr     r2, [r11, #MW_TASKS]
 71:     cmp     r2, #0
         beq     74f
         ldr     r5, [r2, #TK_BLOCK]       @ the private table's RMA block
@@ -6043,10 +6056,28 @@ s_unsafe:
         add     r5, r2, r5, lsl #2
         ldr     r5, [r5, #4]              @ logical address
         cmn     r5, #1
-        ldreq   r6, [r11, #MW_HNONE]
-        addeq   r6, r6, #1
-        streq   r6, [r11, #MW_HNONE]
-        beq     2f
+        beq     11f
+        cmp     r5, #0x20000000           @ (b87) or at 'Nowhere' (not
+        bhs     12f                       @ really mapped there): counted as
+        b       13f                       @ not mapped too
+12:     ldr     r6, [r11, #MW_L1PT]
+        lsr     r7, r5, #20
+        ldr     r6, [r6, r7, lsl #2]
+        and     r7, r6, #3
+        cmp     r7, #0
+        beq     11f
+        cmp     r7, #1
+        bne     13f
+        ldr     r6, [r11, #MW_L2PT]
+        lsr     r7, r5, #12
+        ldr     r6, [r6, r7, lsl #2]
+        tst     r6, #3
+        bne     13f
+11:     ldr     r6, [r11, #MW_HNONE]
+        add     r6, r6, #1
+        str     r6, [r11, #MW_HNONE]
+        b       2f
+13:
         cmp     r5, #0x20000000
         ldrlo   r6, [r11, #MW_HLOW]
         addlo   r6, r6, #1
