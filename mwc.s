@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      77                @ test build number (worker image)
+        .equ BUILD,      78                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -340,6 +340,13 @@
         .equ MW_C0WT,    3952             @ (b77) counter (low word) when MWC_Core0Wait last returned
         .equ MW_SRVFREE, 3956             @ ... this serve came straight from one: no limit
         .equ MW_FREEN,   3960             @ ... serves like that (for *MWCInfo)
+        .equ MW_BOOSTOK, 3964             @ (b78) Portable_Speed2 is there: hold the clock up
+        .equ MW_BWANT,   3968             @ ... 1: workers busy, want 'slow' = 'fast'
+        .equ MW_BPEND,   3972             @ ... boost_cb asked for
+        .equ MW_BOOSTED, 3976             @ ... 'slow' is held at 'fast' now
+        .equ MW_BSLOW,   3980             @ ... the 'slow' speed index to put back
+        .equ MW_BLAST,   3984             @ ... MW_SMPTK when a worker last had work
+        .equ MW_BOOSTN,  3988             @ ... times held (for *MWCInfo)
         .equ MW_TICKV,   3948             @ (b73) TickerV claimed: it resumes paused serving
         .equ MW_TBLK,    4096             @ ... its Wimp_Poll block (256 bytes; add, not ldr)
         .equ MW_TSTK,    5120             @ ... its user stack top (MW_TBLK+256 up)
@@ -993,6 +1000,11 @@ mod_init:
         movvc   r0, #1
         movvs   r0, #0
         str     r0, [r11, #MW_UPCV]
+        mov     r0, #9                    @ (b78) Portable_Speed2 9: can the
+        swi     0x62FCE                   @ CPU speeds be set? (XPortable_Speed2)
+        movvc   r0, #1
+        movvs   r0, #0
+        str     r0, [r11, #MW_BOOSTOK]
         mov     r0, #0x1C                 @ (b73) TickerV: resume paused serving
         adrl    r1, tick_h                @ at the next tick (OS_CallAfter 1
         mov     r2, r11                   @ waited two: 10-20 ms)
@@ -2349,7 +2361,8 @@ mod_final:
         bvs     6f
         subs    r2, r2, #1
         bne     51b
-6:      ldr     r0, [r11, #MW_CLAIMED]
+6:      bl      boost_off                 @ (b78)
+        ldr     r0, [r11, #MW_CLAIMED]
         cmp     r0, #0
         beq     7f
         ldr     r0, [r11, #MW_DEV0]
@@ -4579,6 +4592,114 @@ defer:  push    {lr}
         blvs    addcb
         pop     {pc}
 
+@ (b78) The ARMX6 drops the whole chip to its 'slow' CPU speed (324 MHz
+@ against 1 GHz) once the desktop has idled a while: it sees core 0's
+@ idling, not the workers' threads, which then ran 3 times slower. While a
+@ worker has work, 'slow' is held at the 'fast' speed (Portable_Speed2 8);
+@ the user's 'slow' goes back 1 s after the workers have none. From
+@ smp_tick (core 0, every 2 cs, r12 = MW): the SWIs are made in a callback.
+@ Keeps every register.
+boost_tick:
+        push    {r0-r4, lr}
+        ldr     r0, [r12, #MW_BOOSTOK]
+        cmp     r0, #0
+        beq     .Lbt9
+        ldr     r1, [r12, #MW_SC]
+        ldr     r2, [r1, #SC_BUSY+4]
+        ldr     r3, [r1, #SC_BUSY+8]
+        orr     r2, r2, r3
+        ldr     r3, [r1, #SC_BUSY+12]
+        orr     r2, r2, r3
+        ldr     r3, [r1, #SC_HEAD]
+        ldr     r4, [r1, #SC_TAIL]
+        cmp     r3, r4
+        orrne   r2, r2, #1
+        ldr     r0, [r12, #MW_SMPTK]
+        cmp     r2, #0
+        strne   r0, [r12, #MW_BLAST]
+        movne   r2, #1                    @ r2 = wanted
+        bne     .Lbt1
+        ldr     r2, [r12, #MW_BOOSTED]    @ idle: keep it until 1 s (50 ticks)
+        ldr     r1, [r12, #MW_BLAST]
+        sub     r1, r0, r1
+        cmp     r1, #50
+        movhs   r2, #0
+.Lbt1:  ldr     r1, [r12, #MW_BOOSTED]
+        cmp     r1, r2
+        beq     .Lbt9
+        ldr     r1, [r12, #MW_BPEND]
+        cmp     r1, #0
+        bne     .Lbt9
+        str     r2, [r12, #MW_BWANT]
+        mov     r1, #1
+        str     r1, [r12, #MW_BPEND]
+        mrs     r4, cpsr                  @ (ticker events: SVC, IRQs off)
+        adrl    r0, boost_cb
+        mov     r1, r12
+        swi     XOS_AddCallBack
+        movvs   r0, #0
+        strvs   r0, [r12, #MW_BPEND]
+        msr     cpsr_c, r4
+.Lbt9:  pop     {r0-r4, pc}
+
+@ (b78) The callback: hold 'slow' at 'fast', or put the user's back.
+@ SVC, r12 = MW.
+boost_cb:
+        push    {r0-r4, lr}
+        mov     r4, r12
+        ldr     r3, [r4, #MW_BWANT]
+        ldr     r0, [r4, #MW_BOOSTED]
+        cmp     r0, r3
+        beq     .Lbc8
+        mov     r0, #9                    @ the indices now: r1 slow, r2 fast
+        swi     0x62FCE
+        bvs     .Lbc8
+        cmp     r3, #0
+        beq     .Lbc5
+        str     r1, [r4, #MW_BSLOW]
+        mov     r1, r2
+        mov     r0, #8
+        swi     0x62FCE
+        bvs     .Lbc8
+        mov     r0, #1
+        str     r0, [r4, #MW_BOOSTED]
+        ldr     r0, [r4, #MW_BOOSTN]
+        add     r0, r0, #1
+        str     r0, [r4, #MW_BOOSTN]
+        b       .Lbc8
+.Lbc5:  ldr     r1, [r4, #MW_BSLOW]
+        mov     r0, #8
+        swi     0x62FCE
+        mov     r0, #0
+        str     r0, [r4, #MW_BOOSTED]
+.Lbc8:  mov     r0, #0
+        str     r0, [r4, #MW_BPEND]
+        pop     {r0-r4, pc}
+
+@ (b78) At the end: no callback left, and the user's 'slow' back. r11 = MW.
+@ Keeps every register.
+boost_off:
+        push    {r0-r4, lr}
+        mov     r3, #2
+.Lbo1:  adrl    r0, boost_cb
+        mov     r1, r11
+        swi     XOS_RemoveCallBack
+        bvs     .Lbo2
+        subs    r3, r3, #1
+        bne     .Lbo1
+.Lbo2:  ldr     r0, [r11, #MW_BOOSTED]
+        cmp     r0, #0
+        beq     .Lbo9
+        mov     r0, #9
+        swi     0x62FCE
+        bvs     .Lbo9
+        ldr     r1, [r11, #MW_BSLOW]
+        mov     r0, #8
+        swi     0x62FCE
+        mov     r0, #0
+        str     r0, [r11, #MW_BOOSTED]
+.Lbo9:  pop     {r0-r4, pc}
+
 @ (b73) TickerV, every centisecond: if serving is paused and this 10 ms
 @ window is (all but a quarter) over, resume it. Passes the call on; keeps
 @ every register. r12 = MW.
@@ -5967,6 +6088,19 @@ cmd_info:
         ldr     r0, [r11, #MW_NW]
         cmp     r7, r0
         bls     2b
+        PS      "  CPU clock: "           @ (b78)
+        ldr     r0, [r11, #MW_BOOSTOK]
+        cmp     r0, #0
+        bne     .Lck1
+        PS      "Portable_Speed2 not available"
+        b       .Lck9
+.Lck1:  PS      "'slow' held at 'fast' while workers had work "
+        ldr     r0, [r11, #MW_BOOSTN]
+        bl      pdec
+        PS      " times; held now: "
+        ldr     r0, [r11, #MW_BOOSTED]
+        bl      pdec
+.Lck9:  bl      pnl
         PS      "  threads: "
         ldr     r0, [r10, #SC_LIVE]
         bl      pdec
@@ -6624,6 +6758,7 @@ smp_tick:
         ldr     r0, [r12, #MW_SMPTK]
         add     r0, r0, #1
         str     r0, [r12, #MW_SMPTK]
+        bl      boost_tick                @ (b78)
         ldr     r0, [r12, #MW_WDON]       @ (0.25) the watchdog's record: where
         cmp     r0, #0                    @ core 0 was at each of its last ticks
         beq     29f
