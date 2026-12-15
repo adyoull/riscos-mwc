@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      78                @ test build number (worker image)
+        .equ BUILD,      79                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -4614,6 +4614,10 @@ boost_tick:
         ldr     r4, [r1, #SC_TAIL]
         cmp     r3, r4
         orrne   r2, r2, #1
+        ldr     r3, [r1, #SC_FWDHEAD]     @ (b79) and threads waiting for
+        orr     r2, r2, r3                @ core 0 to run a SWI for them, or
+        ldr     r3, [r12, #MW_SERVING]    @ one it's running now: core 0
+        orr     r2, r2, r3                @ serving them should be fast too
         ldr     r0, [r12, #MW_SMPTK]
         cmp     r2, #0
         strne   r0, [r12, #MW_BLAST]
