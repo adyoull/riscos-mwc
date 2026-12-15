@@ -104,6 +104,11 @@ struct mthread {
   uint32_t ctx[20];		/* r0-r15, CPSR, FPSCR (words 0-17) */
   uint64_t d[32];		/* D0-D31: ctx + 80 */
   uint32_t in_fault;		/* (level 14) writing its fault block: a fault now ends it */
+  /* (0.47) from Linux's /proc/<helper>/task/<tid>/stat when last read: the
+     core it was on (MWC numbering), its CPU time (counter ticks), and
+     whether it was running */
+  uint32_t lx_core, lx_running;
+  uint64_t lx_time;
 };
 
 struct mhelper {

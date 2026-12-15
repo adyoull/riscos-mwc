@@ -337,6 +337,177 @@ note_wait (uint32_t swi, uint32_t why)
       }
 }
 
+/* --- (0.47) what the cores and threads are doing, from Linux -------------
+   Native MWC measures each worker core and thread itself. Here the workers
+   are Linux CPUs and the threads Linux threads, so the kernel's own figures
+   are read: /proc/stat for each CPU's busy time, and each thread's
+   /proc/<helper>/task/<tid>/stat for the CPU it last ran on, its CPU time
+   and whether it's running. Jiffies are USER_HZ (100 a second). */
+static char lx_buf[4096];
+
+static int
+lx_read (const char *path)
+{
+  int fd = lsys (NR_open, (unsigned) path, 0x80000 /* O_CLOEXEC */, 0, 0);
+  if (fd < 0)
+    return -1;
+  int n = lsys (NR_read, fd, (unsigned) lx_buf, sizeof lx_buf - 1, 0);
+  lsys (NR_close, fd, 0, 0, 0);
+  if (n < 0)
+    return -1;
+  lx_buf[n] = 0;
+  return n;
+}
+
+static char *
+lx_dec (char *p, uint32_t v)
+{
+  char t[12];
+  int n = 0;
+  do
+    t[n++] = '0' + v % 10;
+  while ((v /= 10) != 0);
+  while (n)
+    *p++ = t[--n];
+  return p;
+}
+
+static const char *
+lx_num (const char *p, uint64_t *v)
+{
+  while (*p == ' ')
+    p++;
+  uint64_t x = 0;
+  while (*p >= '0' && *p <= '9')
+    x = x * 10 + (uint64_t) (*p++ - '0');
+  *v = x;
+  return p;
+}
+
+static uint64_t
+lx_ticks (uint64_t jiffies)
+{
+  return jiffies * (sh->freq / 100);
+}
+
+/* worker core n (1 up) <-> Linux CPU number, as MWC_CurrentCore counts */
+static int
+lx_cpu_of_core (unsigned core)
+{
+  unsigned n = 0;
+  for (unsigned c = 0; c < 128; c++)
+    if (sh->wmask[c / 32] & (1u << (c % 32)))
+      if (++n == core)
+	return (int) c;
+  return -1;
+}
+
+static uint32_t
+lx_core_of_cpu (unsigned cpu)
+{
+  uint32_t core = 1;
+  if (cpu >= 128 || !(sh->wmask[cpu / 32] & (1u << (cpu % 32))))
+    return 0;
+  for (unsigned c = 0; c < cpu; c++)
+    if (sh->wmask[c / 32] & (1u << (c % 32)))
+      core++;
+  return core;
+}
+
+/* a /proc/.../stat line: state (field 3), utime + stime (14, 15),
+   processor (39); 0 if it was read */
+static int
+lx_stat (const char *path, char *state, uint64_t *jiffies, uint32_t *cpu)
+{
+  if (lx_read (path) < 0)
+    return -1;
+  const char *p = lx_buf, *q = 0;
+  for (; *p; p++)
+    if (*p == ')')
+      q = p;
+  if (!q)
+    return -1;
+  p = q + 2;				/* field 3 */
+  *state = *p;
+  uint64_t v = 0, ut = 0, stt = 0;
+  for (int f = 4; f <= 39 && *p; f++)
+    {
+      while (*p && *p != ' ')
+	p++;
+      p = lx_num (p, &v);
+      if (f == 14)
+	ut = v;
+      else if (f == 15)
+	stt = v;
+      else if (f == 39)
+	*cpu = (uint32_t) v;
+    }
+  *jiffies = ut + stt;
+  return 0;
+}
+
+/* refresh a live thread's figures (a finished one keeps its last) */
+static void
+lx_thread (struct mthread *t)
+{
+  if (!t->inuse || t->tid <= 0 || !live (t))
+    return;
+  struct mhelper *h = &sh->helpers[t->helper];
+  char path[64], *p = path;
+  const char *a = "/proc/";
+  while (*a)
+    *p++ = *a++;
+  p = lx_dec (p, (uint32_t) h->pid);
+  for (a = "/task/"; *a; )
+    *p++ = *a++;
+  p = lx_dec (p, (uint32_t) t->tid);
+  for (a = "/stat"; *a; )
+    *p++ = *a++;
+  *p = 0;
+  char st = 0;
+  uint64_t j = 0;
+  uint32_t cpu = 0;
+  if (lx_stat (path, &st, &j, &cpu) < 0)
+    return;
+  t->lx_core = lx_core_of_cpu (cpu);
+  t->lx_time = lx_ticks (j);
+  t->lx_running = st == 'R';
+}
+
+/* CPU n's busy time from /proc/stat (user, nice, system, irq, softirq,
+   steal), in counter ticks */
+static uint64_t
+lx_cpu_busy (int cpu)
+{
+  if (cpu < 0 || lx_read ("/proc/stat") < 0)
+    return 0;
+  char want[16], *w = want;
+  *w++ = 'c'; *w++ = 'p'; *w++ = 'u';
+  w = lx_dec (w, (uint32_t) cpu);
+  *w++ = ' ';
+  *w = 0;
+  size_t wl = (size_t) (w - want);
+  for (const char *p = lx_buf; *p; )
+    {
+      size_t k = 0;
+      while (k < wl && p[k] == want[k])
+	k++;
+      if (k == wl)
+	{
+	  uint64_t f[8];
+	  p += wl;
+	  for (int i = 0; i < 8; i++)
+	    p = lx_num (p, &f[i]);
+	  return lx_ticks (f[0] + f[1] + f[2] + f[5] + f[6] + f[7]);
+	}
+      while (*p && *p != '\n')
+	p++;
+      if (*p)
+	p++;
+    }
+  return 0;
+}
+
 static int needs_no_task_ (struct mthread *t, uint32_t *why);
 
 /* (0.46) A file handle on a local disc filing system: a read or write on
@@ -948,6 +1119,27 @@ mod_swi (unsigned n, regs *r)
 	    b[8] = sh->killed; b[9] = sh->faulted;
 	    b[10] = sh->futex_sleeps; b[11] = sh->futex_wakes; b[12] = sh->futex_timeouts;
 	    b[13] = sh->fwd_sent; b[14] = sh->fwd_served; b[15] = tasks;
+	    /* (0.47) each worker core, from Linux: its CPU's busy time, and
+	       the MWC thread running on it if any */
+	    for (unsigned i = 0; i < MAXTHREADS; i++)
+	      lx_thread (&sh->threads[i]);
+	    for (unsigned c = 1; c <= sh->workers; c++)
+	      {
+		uint32_t *o = &b[20 + (c - 1) * 8];
+		uint64_t busy = lx_cpu_busy (lx_cpu_of_core (c));
+		o[2] = (uint32_t) busy;
+		o[3] = (uint32_t) (busy >> 32);
+		for (unsigned i = 0; i < MAXTHREADS; i++)
+		  {
+		    struct mthread *u = &sh->threads[i];
+		    if (u->inuse && live (u) && u->lx_running && u->lx_core == c)
+		      {
+			o[0] = 1;
+			o[1] = (uint32_t) u;
+			break;
+		      }
+		  }
+	      }
 	  }
 	r->r[0] = need;
 	return 0;
@@ -974,8 +1166,10 @@ mod_swi (unsigned n, regs *r)
 	r->r[1] = t->helper + 1;
 	r->r[2] = t->wimp;
 	r->r[3] = t->state;
-	r->r[4] = (uint32_t) -1;
-	r->r[5] = r->r[6] = 0;
+	lx_thread (t);			/* (0.47) from Linux */
+	r->r[4] = t->lx_core ? t->lx_core : (uint32_t) -1;
+	r->r[5] = (uint32_t) t->lx_time;
+	r->r[6] = (uint32_t) (t->lx_time >> 32);
 	r->r[7] = 0;
 	r->r[8] = t->slices;
 	return 0;
@@ -1000,7 +1194,15 @@ mod_swi (unsigned n, regs *r)
 	    uint32_t *b = (uint32_t *) r->r[1];
 	    memset (b, 0, need);
 	    b[0] = (uint32_t) t; b[1] = t->helper + 1; b[2] = t->wimp;
-	    b[3] = t->state; b[4] = (uint32_t) -1; b[5] = t->parent;
+	    lx_thread (t);		/* (0.47) from Linux: its time goes to the
+					   core it was last on */
+	    b[3] = t->state; b[4] = t->lx_core ? t->lx_core : (uint32_t) -1; b[5] = t->parent;
+	    b[8] = (uint32_t) t->lx_time; b[9] = (uint32_t) (t->lx_time >> 32);
+	    if (t->lx_core >= 1 && t->lx_core <= sh->workers)
+	      {
+		b[20 + 2 * (t->lx_core - 1)] = (uint32_t) t->lx_time;
+		b[21 + 2 * (t->lx_core - 1)] = (uint32_t) (t->lx_time >> 32);
+	      }
 	    b[6] = t->ptag; b[7] = t->tp; b[10] = t->made_lo; b[11] = t->made_hi;
 	    b[13] = t->slices; b[14] = t->result; b[15] = t->fault_kind;
 	    memcpy (&b[16], t->name, 16);
@@ -1009,9 +1211,30 @@ mod_swi (unsigned n, regs *r)
 	return 0;
       }
 
-    case 19:				/* ReadCore0: not measured here */
+    case 19:				/* ReadCore0 */
+      /* (0.47) no time per Wimp task here yet (native measures it with Wimp
+	 filters), but core 0's idle time: the counter less the RISC OS
+	 thread's CPU time from Linux, so core 0's load shows */
       if (r->r[1] >= 32)
-	memset ((void *) r->r[0], 0, 32);
+	{
+	  uint32_t *b = (uint32_t *) r->r[0];
+	  memset (b, 0, 32);
+	  uint64_t now = read_cntvct ();
+	  char path[48], *p = path, st = 0;
+	  const char *a = "/proc/self/task/";
+	  while (*a)
+	    *p++ = *a++;
+	  p = lx_dec (p, (uint32_t) sh->ros_pid);
+	  for (a = "/stat"; *a; )
+	    *p++ = *a++;
+	  *p = 0;
+	  uint64_t j = 0, busy;
+	  uint32_t cpu = 0;
+	  busy = lx_stat (path, &st, &j, &cpu) == 0 ? lx_ticks (j) : 0;
+	  uint64_t idle = now > busy ? now - busy : 0;
+	  b[2] = (uint32_t) now; b[3] = (uint32_t) (now >> 32);
+	  b[4] = (uint32_t) idle; b[5] = (uint32_t) (idle >> 32);
+	}
       r->r[0] = 32;
       return 0;
 

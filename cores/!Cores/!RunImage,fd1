@@ -302,8 +302,8 @@
 302 LOCAL pg%,ps%,f%
 303 SYS "XOS_Memory",8+(1<<8) TO ,pg%,ps% ;f%
 304 IF (f% AND 1)=0 THEN totalmem=FNu(pg%)*ps%
-305 ENDPROC
-306 
+305 IF totalmem<=0 THEN SYS "XOS_ReadMemMapInfo" TO ps%,pg% ;f% : IF (f% AND 1)=0 THEN totalmem=FNu(pg%)*ps%
+306 ENDPROC
 307 REM RAM: TaskManager's tasks and slots, every dynamic area, the free pool
 308 DEF PROCmem
 309 LOCAL r0%,e%,p%,f%,a%,sz%,mx%,np%,i%,j%,t%,done%

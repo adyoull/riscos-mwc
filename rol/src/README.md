@@ -36,7 +36,8 @@ The aim is that programs behave the same on both.
   - checking file handles only when needed (build 82): this build already checks them only for another task's file SWIs;
   - lazy task swapping, the &8000 task check and page-move patching (builds 84, 85, 87): threads share the slot through a memfd, not private page tables;
   - the CPU clock hold, the Cortex-A9 build and its doorbells: Linux schedules the cores and sets their speed.
-- Tested under QEMU (ROL test bed): MWCTest21a, 29, 30 and 31 pass; MWCTest19a's thread starts take about 2 ms there (QEMU's emulation). On the ROL Pi 4: all of MWCTest21a, 19a (0.65 ms starts), 29, 30 and 31 (1.2 million rounds) pass; filet2 74,811 reads in 10 s.
+- **What the cores and threads are doing, from Linux** (so !Cores works here): `MWC_ReadStats` fills each worker core's busy time (its CPU's from `/proc/stat`, so it includes any Linux work on that CPU, not only MWC threads) and the MWC thread running on it. `MWC_EnumThreads` and `MWC_ReadThread` give each thread's last core and its CPU time, from `/proc/<helper>/task/<tid>/stat`; a thread's time goes to the core it was last on. `MWC_ReadCore0` gives core 0's idle time (the counter less the RISC OS thread's CPU time), but no time per Wimp task yet: native measures that with Wimp filters.
+- Tested under QEMU (ROL test bed): MWCTest21a, 29, 30 and 31 pass. MWCTest19a's thread starts take about 2 ms there (Linux threads under QEMU's emulation), against native's 0.5 ms limit; its futex deadlines are on time.
 
 ## Differences from native (all allowed by the interface)
 
