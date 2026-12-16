@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      98                @ test build number (worker image)
+        .equ BUILD,      99                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -380,6 +380,7 @@
         .equ MW_DIAG,    4044             @ (b95, A9) the diagnostic register: core n's before,
                                           @ after at +8n, +8n+4 (cores 0-3: 32 bytes)
         .equ MW_HIST,    4080             @ (b97) the exception history block (0: none)
+        .equ MW_SCUD,    4084             @ (b99, A9) the SCU diagnostic register (+&30): before, after
         .equ MW_WBLK,    4076             @ (b96) *MWCWatch: its RMA block (0: off)
         .equ MW_NODB,    4040             @ (b94) *MWCDoorbell off: core 0's doorbell IRQ disabled
         .equ WB_BASE,    0                @ (b96) *MWCWatch block: first page watched
@@ -401,6 +402,9 @@
         .equ HB_TICK,    8                @ ... MWC's 2 cs tick (kept by smp_tick)
         .equ HB_FROZEN,  12               @ ... non-zero: not recording
         .equ HB_MAGIC,   16               @ ... "HIST"
+        .equ HB_FRZTK,   20               @ (b99) MWC's tick at the last freeze (0: never)
+        .equ HB_CMDS,    24               @ (b99) *MWCHist commands seen
+        .equ HB_FRZN,    28               @ (b99) freezes asked for
         .equ HB_VEN,     32               @ ... the 4 veneers (64 bytes each)
         .equ HB_RING,    1024             @ ... 4096 entries: return pc, then PSR(low 8) | type<<8 | tick<<16
         .equ HB_SIZE,    1024+32768
@@ -768,7 +772,7 @@ mod_cmds:
         .word   help_db - mod_base
         .word   0
 help_hist:
-        .asciz  "*MWCHist shows the newest entries of core 0's interrupt history: for every centisecond timer interrupt and every MWC doorbell, the address core 0 returns to, the mode it came from, and MWC's 2 cs tick. *MWCHist freeze stops recording (for a program's fault handler to keep the moments before a fault); *MWCHist on records again; *MWCHist find <address> lists entries within 16 bytes of an address; *MWCHist <n> shows n entries.\r"
+        .asciz  "*MWCHist shows the newest entries of core 0's interrupt history: for every centisecond timer interrupt and every MWC doorbell, the address core 0 returns to, the mode it came from, and MWC's 2 cs tick. *MWCHist freeze stops recording until *MWCHist on (for a program's fault handler to keep the moments before a fault) and sets MWC$HistFrozen to the tick, so the handler can check it arrived; *MWCHist on records again and sets it to 0; *MWCHist find <address> lists entries within 16 bytes of an address; *MWCHist <n> shows n entries.\r"
 syn_hist:
         .asciz  "Syntax: *MWCHist [<n> | freeze | on | find <address>]"
         .balign 4
@@ -1615,7 +1619,20 @@ a9_errata:
         isb
         mrc     p15, 0, r1, c15, c0, 1
         str     r1, [r11, #MW_DIAG+4]
-        msr     cpsr_c, r3
+        adrl    r2, a9_gtva               @ (b99) erratum 764369 (i.MX6
+        ldr     r2, [r2]                  @ ERR004325): bit 0 of the SCU's
+        cmp     r2, #0                    @ diagnostic register (PERIPHBASE
+        beq     8f                        @ +&30), as Linux sets it. The
+        sub     r2, r2, #0x200            @ mapping is CBAR's 4 KB page
+        ldr     r1, [r2, #0x30]
+        str     r1, [r11, #MW_SCUD]
+        orr     r1, r1, #1
+        dsb
+        str     r1, [r2, #0x30]
+        dsb
+        ldr     r1, [r2, #0x30]
+        str     r1, [r11, #MW_SCUD+4]
+8:      msr     cpsr_c, r3
 9:      pop     {r1-r3, pc}
 
 str_a9e: .asciz "MWC$A9Emu"
@@ -1784,6 +1801,9 @@ find_workers:
         str     r0, [r11, #MW_SC]
         ldr     r0, [r4, #WH_IMG]
         str     r0, [r11, #MW_IMG]
+        .ifdef  PLAT_A9
+        bl      a9_errata                 @ (b99) core 0's bits and the SCU's
+        .endif                            @ on a reload too
         mov     r0, #1
         str     r0, [r11, #MW_REUSED]
         ldr     r10, [r11, #MW_SC]        @ tidy what an earlier instance left
@@ -1871,6 +1891,9 @@ upgrade:
         mov     r3, #0
         mov     r4, #0
         swi     XOS_SetVarVal
+        .ifdef  PLAT_A9
+        bl      a9_errata                 @ (b99) core 0's bits and the SCU's
+        .endif
         mov     r0, #2
         str     r0, [r11, #MW_REUSED]
         CLRV
@@ -6748,6 +6771,12 @@ cmd_info:
         cmp     r5, #4
         blo     3b
         pop     {r4, r5}
+        PS      "; SCU diagnostic (764369) &"
+        ldr     r0, [r11, #MW_SCUD]
+        bl      phex
+        PS      " -> &"
+        ldr     r0, [r11, #MW_SCUD+4]
+        bl      phex
         .endif
         bl      pnl
         bl      info_flog
@@ -8076,6 +8105,32 @@ hist_off:
 9:      CLRV
         pop     {r0-r3, pc}
 
+@ (b99) MWC$HistFrozen: the tick of the freeze, or 0 when recording, so a
+@ program's fault handler can read back that its freeze arrived.
+@ r4 = the block, r11 = MW. Keeps every register; no error.
+hist_var:
+        push    {r0-r4, lr}
+        sub     sp, sp, #16
+        mov     r0, #0
+        ldr     r1, [r4, #HB_FROZEN]
+        cmp     r1, #0
+        ldrne   r0, [r4, #HB_FRZTK]
+        mov     r1, sp
+        mov     r2, #16
+        swi     XOS_ConvertCardinal4
+        bvs     9f
+        sub     r2, r1, r0                @ its length
+        adr     r0, str_hfvar
+        mov     r1, sp
+        mov     r3, #0
+        mov     r4, #0
+        swi     XOS_SetVarVal
+9:      add     sp, sp, #16
+        CLRV
+        pop     {r0-r4, pc}
+str_hfvar: .asciz "MWC$HistFrozen"
+        .balign 4
+
 @ (b97) *MWCHist [<n> | freeze | on | find <address>]
 cmd_hist:
         push    {r7-r11, lr}
@@ -8089,7 +8144,10 @@ cmd_hist:
         PS      "MWC interrupt history: not running"
         bl      pnl
         b       90f
-1:      mov     r7, #32                   @ entries to show
+1:      ldr     r2, [r4, #HB_CMDS]        @ (b99)
+        add     r2, r2, #1
+        str     r2, [r4, #HB_CMDS]
+        mov     r7, #32                   @ entries to show
         mvn     r8, #0                    @ find: none
         cmp     r1, #0
         beq     20f
@@ -8100,9 +8158,16 @@ cmd_hist:
         ldrb    r3, [r0, #1]
         orr     r3, r3, #0x20
         cmp     r3, #'r'                  @ freeze
-        moveq   r3, #1
-        streq   r3, [r4, #HB_FROZEN]
-        beq     20f
+        bne     11f
+        mov     r3, #1                    @ (b99) latched: only *MWCHist on
+        str     r3, [r4, #HB_FROZEN]      @ (or a reload) records again
+        ldr     r3, [r11, #MW_SMPTK]
+        str     r3, [r4, #HB_FRZTK]
+        ldr     r3, [r4, #HB_FRZN]
+        add     r3, r3, #1
+        str     r3, [r4, #HB_FRZN]
+        bl      hist_var                  @ MWC$HistFrozen = the tick
+        b       20f
 11:     ldrb    r2, [r0], #1              @ find <address>
         cmp     r2, #' '
         bhi     11b
@@ -8114,9 +8179,12 @@ cmd_hist:
         movw    r7, #4096
         b       20f
 10:     cmp     r2, #'o'                  @ on
-        moveq   r3, #0
-        streq   r3, [r4, #HB_FROZEN]
-        beq     20f
+        bne     12f
+        mov     r3, #0
+        str     r3, [r4, #HB_FROZEN]
+        bl      hist_var                  @ (b99) MWC$HistFrozen = 0
+        b       20f
+12:
         mov     r1, r0                    @ <n>
         mov     r0, #10
         swi     XOS_ReadUnsigned
@@ -8130,8 +8198,17 @@ cmd_hist:
         ldr     r0, [r4, #HB_FROZEN]
         cmp     r0, #0
         beq     21f
-        PS      " (frozen)"
-21:     PS      "; tick now "
+        PS      " (frozen at tick "
+        ldr     r0, [r4, #HB_FRZTK]
+        bl      pdec
+        PS      ")"
+21:     PS      "; freezes asked "
+        ldr     r0, [r4, #HB_FRZN]
+        bl      pdec
+        PS      ", commands "
+        ldr     r0, [r4, #HB_CMDS]
+        bl      pdec
+        PS      "; tick now "
         ldr     r0, [r11, #MW_SMPTK]
         bl      pdec
         PS      " (2 cs); newest first:"
@@ -9497,7 +9574,8 @@ cacheop:
         cmp     r3, r2
         movhi   r3, r2                    @ or of the range
         bic     r10, r4, r5               @ r10 = the first line
-        cmp     r0, #3
+        dsb     ish                       @ (b99) 764369: stores before the
+        cmp     r0, #3                    @ maintenance by address
         beq     22f
         cmp     r0, #1
         bhi     3f
