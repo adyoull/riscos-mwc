@@ -1,4 +1,4 @@
-/* MWCTest36: 0 A.D.'s frame pattern. The main thread (core 0) hands jobs
+/* MWCTest36: 0 A.D.'s frame pattern (b88: and core 0's condition flags). The main thread (core 0) hands jobs
    to a pool of MWC threads every "frame" through a mutex and condition
    variables (futex wakes and waits between core 0 and the workers), checks
    its own r1-r12 and lr in a loop while they work, then waits for them.
@@ -20,6 +20,13 @@
 struct blk { volatile uint32_t left, bad, lastbad, seen, expect, done, other, pad;
              uint32_t r[12]; uint32_t lr; uint32_t pad2[3]; };
 extern void c0chk (struct blk *);
+/* (b88) the condition flags too: core 0 sets N, Z, C and V to a known
+   pattern, runs 48 instructions that don't touch them, reads them back */
+struct fblk { volatile uint32_t left, bad, seen, expect, done; uint32_t pat[5]; };
+extern void c0flag (struct fblk *);
+static struct fblk fb = { 0, 0, 0, 0, 0, { 0x50000000u, 0xA0000000u, 0xF0000000u, 0x30000000u, 0x00000000u } };
+static unsigned fbad, frounds;
+static uint32_t fseen, fexp;
 
 static FILE *res;
 static void out (const char *fmt, ...)
@@ -172,6 +179,10 @@ int main (int argc, char **argv)
       b->left = per; b->done = 0; b->bad = 0;
       c0chk (b);
       note (0, b);
+      fb.left = per / 4; fb.done = 0; fb.bad = 0;
+      c0flag (&fb);
+      frounds += fb.done;
+      if (fb.bad) { fbad += fb.bad; fseen = fb.seen; fexp = fb.expect; }
       pthread_mutex_lock (&mx);
       while (jobs_left > 0)
         pthread_cond_wait (&cdone, &mx);
@@ -194,6 +205,10 @@ int main (int argc, char **argv)
       out ("\n");
       if (total_bad[k] || !total_rounds[k]) bad++;
     }
+  out ("core 0's flags (NZCV): %u rounds, %u wrong", frounds, fbad);
+  if (fbad) out (" (last: &%08X, should be &%08X)", fseen, fexp);
+  out ("\n");
+  if (fbad || !frounds) bad++;
   out ("frames %u (%u a second), pool jobs %u, pool SWIs %u\n", frames, frames / (secs ? secs : 1), pool_jobs, pool_swis);
   if (pool_jobs != frames * (unsigned) np) { out ("pool jobs should be %u\n", frames * np); bad++; }
   if (gw) out ("GPU-wait UpCalls: %u (%u claimed)\n", upcalls, upclaimed);

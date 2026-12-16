@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      88                @ test build number (worker image)
+        .equ BUILD,      89                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -3518,13 +3518,15 @@ addcb:  push    {r0-r3, lr}
         bic     r0, r3, #0x1f
         orr     r0, r0, #0x93             @ SVC, IRQs off
         msr     cpsr_c, r0
-        push    {lr}
-        adrl    r0, hub_cb
-        mov     r1, r11
-        swi     XOS_AddCallBack
-        movvs   r0, #0                    @ (0.35) refused: not pending after all
-        strvs   r0, [r11, #MW_CBPEND]     @ (else no callback is ever asked again)
-        pop     {lr}
+        mrs     r2, spsr                  @ (b89) SPSR_svc too, not only lr_svc:
+        push    {r2, lr}                  @ the SWI overwrites both, and the code
+        adrl    r0, hub_cb                @ we interrupted may be between an
+        mov     r1, r11                   @ MSR SPSR and its MOVS pc (kernel
+        swi     XOS_AddCallBack           @ Docs/32bit asks that code to keep
+        movvs   r0, #0                    @ IRQs off there, but MWC's doorbells
+        strvs   r0, [r11, #MW_CBPEND]     @ make IRQ-time SWIs far more often
+        pop     {r2, lr}                  @ than before, so be safe)
+        msr     spsr_cxsf, r2
         msr     cpsr_c, r3
         b       9f
 1:      adrl    r0, hub_cb
@@ -4771,11 +4773,13 @@ boost_tick:
         mov     r1, #1
         str     r1, [r12, #MW_BPEND]
         mrs     r4, cpsr                  @ (ticker events: SVC, IRQs off)
+        mrs     r3, spsr                  @ (b89) keep SPSR_svc, as addcb
         adrl    r0, boost_cb
         mov     r1, r12
         swi     XOS_AddCallBack
         movvs   r0, #0
         strvs   r0, [r12, #MW_BPEND]
+        msr     spsr_cxsf, r3
         msr     cpsr_c, r4
 .Lbt9:  pop     {r0-r4, pc}
 
