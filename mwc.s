@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      92                @ test build number (worker image)
+        .equ BUILD,      94                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -376,6 +376,7 @@
         .equ ICB_RN,     188              @ ... differences by register (13 words)
         .equ MW_RISKN,   4032             @ (b92) forwarded SWIs that act on core 0's
         .equ MW_RISKS,   4036             @ ... program, not the thread: count, last
+        .equ MW_NODB,    4040             @ (b94) *MWCDoorbell off: core 0's doorbell IRQ disabled
         .equ MW_LSWI,    4028             @ (b90) the SWI serve_body ran last
         .equ MW_SIZE,    5376             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
@@ -450,6 +451,7 @@
         .equ SC_DBDEV,   1432             @ (b75) the HAL doorbell device (Ring: cores as a bit mask)
         .equ SC_QW,      1440             @ (b74) +16*core: starts while a core was idle: count,
                                           @ wait sum (64-bit counter ticks), longest
+        .equ SC_NODB,    1520             @ (b94) *MWCDoorbell off: workers don't ring core 0
         .equ SC_SIZE,    1536
 
 @ ---- Per-core data (D2); TPIDRPRW points at it on each worker
@@ -716,7 +718,18 @@ mod_cmds:
         .word   0x00010000
         .word   syn_prb - mod_base
         .word   help_prb - mod_base
+        .asciz  "MWCDoorbell"
+        .balign 4
+        .word   cmd_db - mod_base
+        .word   0x00010000
+        .word   syn_db - mod_base
+        .word   help_db - mod_base
         .word   0
+help_db:
+        .asciz  "*MWCDoorbell off stops core 0 taking the worker cores' doorbell interrupt: threads' SWIs for core 0 are then served from the centisecond ticker instead (slower). For tests of the interrupt path. *MWCDoorbell on puts it back (the default).\r"
+syn_db:
+        .asciz  "Syntax: *MWCDoorbell [on | off]"
+        .balign 4
 help_desktop:
         .asciz  "*Desktop_MWC starts MWC's own small Wimp task. The desktop starts it; don't use it yourself.\r"
 syn_desktop:
@@ -5102,7 +5115,14 @@ boost_put:
 @ window is (all but a quarter) over, resume it. Passes the call on; keeps
 @ every register. r12 = MW.
 tick_h: push    {r0, r1, lr}
-        ldr     r0, [r12, #MW_DEFER]
+        ldr     r0, [r12, #MW_NODB]       @ (b93) no doorbell: serve from here
+        cmp     r0, #0
+        beq     1f
+        push    {r11}
+        mov     r11, r12
+        bl      addcb
+        pop     {r11}
+1:      ldr     r0, [r12, #MW_DEFER]
         cmp     r0, #0
         beq     .Ltk9
         RDCNT   r0, r1
@@ -7590,6 +7610,38 @@ cmd_wdog:
         pop     {r7-r11, pc}
 
 @ (0.28) *MWCProbe [on | off]
+@ (b94) *MWCDoorbell [on | off]
+cmd_db:
+        push    {r7-r11, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        adrleq  r0, e_noinit
+        beq     cmd_err
+        cmp     r1, #0
+        beq     5f
+        ldrb    r1, [r0, #1]
+        orr     r1, r1, #0x20
+        cmp     r1, #'n'                  @ "on"
+        moveq   r1, #0
+        movne   r1, #1
+        ldr     r2, [r11, #MW_NODB]
+        cmp     r1, r2
+        beq     5f
+        str     r1, [r11, #MW_NODB]       @ (the GIC can't disable an SGI:
+        ldr     r0, [r11, #MW_SC]         @ the workers stop ringing instead)
+        str     r1, [r0, #SC_NODB]
+        dsb
+5:      PS      "MWC doorbell interrupt on core 0: "
+        ldr     r0, [r11, #MW_NODB]
+        cmp     r0, #0
+        bne     1f
+        PS      "on"
+        b       2f
+1:      PS      "off (serving from the ticker)"
+2:      bl      pnl
+        CLRV
+        pop     {r7-r11, pc}
+
 cmd_prb:
         push    {r7-r11, lr}
         ldr     r11, [r12]
@@ -9094,6 +9146,9 @@ f_wake: bl      sc_lock
         mov     r2, #1
         str     r2, [r10, #SC_C0WOKE]
         dsb
+        ldr     r0, [r10, #SC_NODB]       @ (b93)
+        cmp     r0, #0
+        bne     1f
         ldr     r0, [r12, #D2_DBELL]      @ ring core 0
         mov     r1, #1
         ldr     r2, [r0, #68]
@@ -9225,6 +9280,9 @@ fwdq:   RDCNT    r0, r1       @ (0.16) when it was sent
         str     r0, [r1, #SC_BUSY]
         bl      sc_unlock
         bl      set_fwdw                  @ (level 7: the task's poll word)
+        ldr     r0, [r10, #SC_NODB]       @ (b93) doorbell off: core 0's ticker
+        cmp     r0, #0                    @ serves it
+        bne     sched_idle
         ldr     r0, [r12, #D2_DBELL]      @ ring core 0
         mov     r1, #1
         ldr     r2, [r0, #68]
