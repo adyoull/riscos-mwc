@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      99                @ test build number (worker image)
+        .equ BUILD,      100               @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -380,6 +380,7 @@
         .equ MW_DIAG,    4044             @ (b95, A9) the diagnostic register: core n's before,
                                           @ after at +8n, +8n+4 (cores 0-3: 32 bytes)
         .equ MW_HIST,    4080             @ (b97) the exception history block (0: none)
+        .equ MW_NOHOLD,  4092             @ (b100) *MWCClockHold off: MWC never changes the CPU speed
         .equ MW_SCUD,    4084             @ (b99, A9) the SCU diagnostic register (+&30): before, after
         .equ MW_WBLK,    4076             @ (b96) *MWCWatch: its RMA block (0: off)
         .equ MW_NODB,    4040             @ (b94) *MWCDoorbell off: core 0's doorbell IRQ disabled
@@ -405,6 +406,8 @@
         .equ HB_FRZTK,   20               @ (b99) MWC's tick at the last freeze (0: never)
         .equ HB_CMDS,    24               @ (b99) *MWCHist commands seen
         .equ HB_FRZN,    28               @ (b99) freezes asked for
+        .equ HB_SPIDX,   36               @ (b100) CPU speed changes MWC made: count
+        .equ HB_SPLOG,   64               @ ... the last 16: tick, then 1 up/2 back | MHz<<8
         .equ HB_VEN,     32               @ ... the 4 veneers (64 bytes each)
         .equ HB_RING,    1024             @ ... 4096 entries: return pc, then PSR(low 8) | type<<8 | tick<<16
         .equ HB_SIZE,    1024+32768
@@ -770,6 +773,12 @@ mod_cmds:
         .word   0x00010000
         .word   syn_db - mod_base
         .word   help_db - mod_base
+        .asciz  "MWCClockHold"
+        .balign 4
+        .word   cmd_ch - mod_base
+        .word   0x00010000
+        .word   syn_ch - mod_base
+        .word   help_ch - mod_base
         .word   0
 help_hist:
         .asciz  "*MWCHist shows the newest entries of core 0's interrupt history: for every centisecond timer interrupt and every MWC doorbell, the address core 0 returns to, the mode it came from, and MWC's 2 cs tick. *MWCHist freeze stops recording until *MWCHist on (for a program's fault handler to keep the moments before a fault) and sets MWC$HistFrozen to the tick, so the handler can check it arrived; *MWCHist on records again and sets it to 0; *MWCHist find <address> lists entries within 16 bytes of an address; *MWCHist <n> shows n entries.\r"
@@ -785,6 +794,11 @@ help_db:
         .asciz  "*MWCDoorbell off stops core 0 taking the worker cores' doorbell interrupt: threads' SWIs for core 0 are then served from the centisecond ticker instead (slower). For tests of the interrupt path. *MWCDoorbell on puts it back (the default).\r"
 syn_db:
         .asciz  "Syntax: *MWCDoorbell [on | off]"
+        .balign 4
+help_ch:
+        .asciz  "*MWCClockHold off stops MWC changing the CPU speed: on the ARMX6 MWC normally holds the 'slow' speed at 'fast' while its worker cores have work (Portable_Speed2 8), and puts the user's 'slow' back 1 s after they have none. Off puts the user's 'slow' back now and leaves the speeds alone after. *MWCClockHold on is the default. *MWCHist shows MWC's last speed changes with their ticks.\r"
+syn_ch:
+        .asciz  "Syntax: *MWCClockHold [on | off]"
         .balign 4
 help_desktop:
         .asciz  "*Desktop_MWC starts MWC's own small Wimp task. The desktop starts it; don't use it yourself.\r"
@@ -5121,6 +5135,10 @@ boost_tick:
         ldr     r0, [r12, #MW_BOOSTOK]
         cmp     r0, #0
         beq     .Lbt9
+        ldr     r2, [r12, #MW_NOHOLD]     @ (b100) off: want the user's back
+        cmp     r2, #0
+        movne   r2, #0
+        bne     .Lbt1
         ldr     r1, [r12, #MW_SC]
         ldr     r2, [r1, #SC_BUSY+4]
         ldr     r3, [r1, #SC_BUSY+8]
@@ -5187,6 +5205,8 @@ boost_cb:
         mov     r0, #8
         swi     0x62FCE
         bvs     .Lbc8
+        mov     r0, #1                    @ (b100) logged: up
+        bl      speed_log
 .Lbc7:  mov     r0, #1
         str     r0, [r4, #MW_BOOSTED]
         ldr     r0, [r4, #MW_BOOSTN]
@@ -5235,7 +5255,37 @@ boost_put:
         mov     r1, r0
         mov     r0, #8
         swi     0x62FCE
+        movvc   r0, #2                    @ (b100) logged: back
+        blvc    speed_log
 1:      pop     {pc}
+
+@ (b100) Log a CPU speed change MWC made into the history block (it goes on
+@ while the history is frozen: compare its ticks with the freeze's).
+@ r0 = 1 'slow' held at 'fast', 2 the user's 'slow' put back; r4 = MW.
+@ Keeps every register.
+speed_log:
+        push    {r0-r5, lr}
+        mrs     r5, cpsr
+        ldr     r3, [r4, #MW_HIST]
+        cmp     r3, #0
+        beq     9f
+        mov     r2, r0
+        mov     r0, #0                    @ the speed now (MHz)
+        swi     0x62FCE
+        movvs   r0, #0
+        orr     r2, r2, r0, lsl #8
+        cpsid   i
+        ldr     r1, [r3, #HB_SPIDX]
+        add     r0, r1, #1
+        str     r0, [r3, #HB_SPIDX]
+        and     r1, r1, #15
+        add     r1, r3, r1, lsl #3
+        ldr     r0, [r4, #MW_SMPTK]
+        str     r0, [r1, #HB_SPLOG]
+        str     r2, [r1, #HB_SPLOG+4]
+        msr     cpsr_c, r5
+9:      CLRV
+        pop     {r0-r5, pc}
 
 @ (b73) TickerV, every centisecond: if serving is paused and this 10 ms
 @ window is (all but a quarter) over, resume it. Passes the call on; keeps
@@ -7799,6 +7849,35 @@ cmd_db:
         CLRV
         pop     {r7-r11, pc}
 
+@ (b100) *MWCClockHold [on | off]
+cmd_ch:
+        push    {r7-r11, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        adrleq  r0, e_noinit
+        beq     cmd_err
+        cmp     r1, #0
+        beq     5f
+        ldrb    r1, [r0, #1]
+        orr     r1, r1, #0x20
+        cmp     r1, #'n'                  @ "on"
+        moveq   r1, #0
+        movne   r1, #1
+        str     r1, [r11, #MW_NOHOLD]     @ (the ticker puts 'slow' back)
+5:      PS      "MWC CPU clock hold: "
+        ldr     r0, [r11, #MW_NOHOLD]
+        cmp     r0, #0
+        bne     1f
+        PS      "on"
+        b       2f
+1:      PS      "off (MWC leaves the CPU speeds alone)"
+2:      PS      "; held now: "
+        ldr     r0, [r11, #MW_BOOSTED]
+        bl      pdec
+        bl      pnl
+        CLRV
+        pop     {r7-r11, pc}
+
 @ (b96) *MWCWatch [<address> <length> | off | save <file>]
 cmd_watch:
         push    {r7-r11, lr}
@@ -8211,7 +8290,42 @@ cmd_hist:
         PS      "; tick now "
         ldr     r0, [r11, #MW_SMPTK]
         bl      pdec
-        PS      " (2 cs); newest first:"
+        PS      " (2 cs)"
+        bl      pnl
+        PS      "  CPU speed changes by MWC: "    @ (b100)
+        ldr     r0, [r4, #HB_SPIDX]
+        bl      pdec
+        ldr     r0, [r11, #MW_NOHOLD]
+        cmp     r0, #0
+        beq     27f
+        PS      " (clock hold off)"
+27:     ldr     r5, [r4, #HB_SPIDX]
+        mov     r6, #0
+28:     cmp     r6, #4                    @ the newest 4
+        bhs     29f
+        cmp     r6, r5
+        bhs     29f
+        sub     r0, r5, r6
+        sub     r0, r0, #1
+        and     r0, r0, #15
+        add     r9, r4, r0, lsl #3
+        PS      "; tick "
+        ldr     r0, [r9, #HB_SPLOG]
+        bl      pdec
+        ldr     r10, [r9, #HB_SPLOG+4]
+        and     r0, r10, #0xFF
+        cmp     r0, #1
+        bne     30f
+        PS      " held 'fast' "
+        b       31f
+30:     PS      " 'slow' back "
+31:     lsr     r0, r10, #8
+        bl      pdec
+        PS      " MHz"
+        add     r6, r6, #1
+        b       28b
+29:     bl      pnl
+        PS      "  newest first:"
         bl      pnl
         ldr     r5, [r4, #HB_IDX]         @ newest
         mov     r6, #0                    @ shown/looked
