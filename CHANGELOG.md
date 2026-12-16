@@ -3,6 +3,13 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 0.47 (work in progress)
+- **The interrupt history without vector claims** (build 98; replaces build 97's).
+  - **What went wrong in 97:** build 97 put veneers on core 0's IRQ, data abort, prefetch abort and undefined-instruction vectors with OS_ClaimProcessorVector. The kernel lets a claimant release a vector only while it's still the current one. A module that claims and releases those vectors itself can't release under a later claimant, so on the ARMX6 the abort chain behind MWC broke: 0 A.D. died committing a stack page ("ARMEABISupport could not handle an abort"), and the Filer went wrong. Build 97's own release code also passed its two registers the wrong way round. My checks of 97 took no aborts that needed the handlers behind the veneers.
+  - **How 98 records:** it claims no processor vector. MWC's own interrupt hooks record: the centisecond ticker (TickerV, in every timer interrupt) and MWC's doorbell interrupt. Each takes where core 0 will return to, from the kernel's frame at the top of the IRQ stack, plus the mode it came from and MWC's tick. They go into the same 4,096-entry ring, with the same `*MWCHist` commands. It no longer sees other devices' interrupts or aborts.
+  - **ARMX6, freshly restarted, build 98:**
+    - MWCTest39 (1.7 million first-touch aborts on core 0, the case 97 broke) passes, 0 wrong;
+    - MWCTest37 passes;
+    - MWCTest40: 63.2 million counter reads, 0 wrong.
 - **Core 0's exception history, `*MWCHist`** (build 97). It's for 0 A.D.'s ARMX6 crashes, where one instruction executed as if bit 19 of its encoding were set while the code in memory was intact.
   - **How it works:** a small veneer, in an RMA block, sits on each of core 0's IRQ, data abort, prefetch abort and undefined instruction vectors (OS_ClaimProcessorVector). Each records where core 0 will return to, the mode it came from and MWC's 2 cs tick in a 4,096-entry ring, then goes on to the handler before it. It keeps every register and the flags. The vectors are released at MWC's exit; if another claimant came after, the block is kept, frozen.
   - **Commands:**

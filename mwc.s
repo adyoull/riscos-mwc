@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      97                @ test build number (worker image)
+        .equ BUILD,      98                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -768,7 +768,7 @@ mod_cmds:
         .word   help_db - mod_base
         .word   0
 help_hist:
-        .asciz  "*MWCHist shows the newest entries of core 0's exception history: for every IRQ, data abort, prefetch abort and undefined instruction core 0 takes, the address it returns to, the mode it came from, and MWC's 2 cs tick. *MWCHist freeze stops recording (for a program's fault handler to keep the moments before a fault); *MWCHist on records again; *MWCHist find <address> lists entries within 16 bytes of an address; *MWCHist <n> shows n entries.\r"
+        .asciz  "*MWCHist shows the newest entries of core 0's interrupt history: for every centisecond timer interrupt and every MWC doorbell, the address core 0 returns to, the mode it came from, and MWC's 2 cs tick. *MWCHist freeze stops recording (for a program's fault handler to keep the moments before a fault); *MWCHist on records again; *MWCHist find <address> lists entries within 16 bytes of an address; *MWCHist <n> shows n entries.\r"
 syn_hist:
         .asciz  "Syntax: *MWCHist [<n> | freeze | on | find <address>]"
         .balign 4
@@ -3643,6 +3643,8 @@ pfind:  cmp     r9, #0
 @ Device vector handler for core 0's doorbell (IRQ mode).
 hub_irq:
         push    {r0-r4, r9, r11, lr}
+        mov     r0, #5                    @ (b98) the interrupt history
+        bl      hist_rec
         mov     r11, r12
         ldr     r0, [r11, #MW_IRQS]
         add     r0, r0, #1
@@ -5216,6 +5218,8 @@ boost_put:
 @ window is (all but a quarter) over, resume it. Passes the call on; keeps
 @ every register. r12 = MW.
 tick_h: push    {r0, r1, lr}
+        mov     r0, #1                    @ (b98) the interrupt history
+        bl      hist_rec
         ldr     r0, [r12, #MW_NODB]       @ (b93) no doorbell: serve from here
         cmp     r0, #0
         beq     1f
@@ -7993,63 +7997,60 @@ watch_free:
         swi     XOS_Module
 9:      pop     {r0-r3, pc}
 
-@ (b97) Core 0's exception history. A veneer on each of the IRQ, data
-@ abort, prefetch abort and undefined instruction vectors (in an RMA block,
-@ chained to the handler before it) records where core 0 will return to,
-@ the mode it came from and MWC's tick, in a 4096-entry ring, then goes on
-@ to the old handler. Keeps every register and the flags. For seeing
-@ whether a program's wrong instruction was the first after a return.
-@ The template ends in 4 words: the block, the lr offset, type << 8, the
-@ handler before (HV_LB.. below). Each veneer has 128 bytes.
-hv_tmpl:
-        push    {r0-r3, r12}
-        mrs     r3, cpsr
-        ldr     r0, hv_lb
-        ldr     r1, [r0, #HB_FROZEN]
+@ (b98) Core 0's interrupt history. Build 97 put veneers on the processor
+@ vectors (OS_ClaimProcessorVector), and the abort chain broke behind them
+@ (0 A.D. died committing a stack page, then the Filer went wrong): a
+@ module that claims and releases a vector itself can't release under a
+@ later claimant. Now no vector is claimed: the centisecond ticker
+@ (TickerV, in the timer interrupt) and MWC's doorbell interrupt each
+@ record where core 0 will return to (the kernel's frame at the top of the
+@ IRQ stack), the mode it came from and MWC's tick, in the 4096-entry ring.
+
+@ (b98) Record the interrupted pc and PSR from the IRQ stack's top frame.
+@ r0 = type (1 timer, 5 doorbell), r12 = MW. IRQ mode, IRQs off. Keeps
+@ every register and the flags.
+hist_rec:
+        push    {r0-r5, lr}
+        mrs     r5, apsr
+        ldr     r4, [r12, #MW_HIST]
+        cmp     r4, #0
+        beq     9f
+        ldr     r1, [r4, #HB_FROZEN]
         cmp     r1, #0
-        bne     1f
-        ldr     r1, [r0, #HB_IDX]
+        bne     9f
+        ldr     r3, [r12, #MW_IRQTOP]
+        cmp     r3, #0
+        beq     9f
+        ldr     r1, [r4, #HB_IDX]
         add     r1, r1, #1
         ubfx    r1, r1, #0, #12
-        str     r1, [r0, #HB_IDX]
-        add     r2, r0, #HB_RING
+        str     r1, [r4, #HB_IDX]
+        add     r2, r4, #HB_RING
         add     r2, r2, r1, lsl #3
-        ldr     r1, hv_loff
-        sub     r1, lr, r1
+        ldr     r1, [r3, #-4]             @ the return pc
         str     r1, [r2]
-        mrs     r1, spsr
+        ldr     r1, [r3, #-12]            @ the interrupted PSR
         and     r1, r1, #0xFF
-        ldr     r12, hv_ltype
-        orr     r1, r1, r12
-        ldr     r12, [r0, #HB_TICK]
-        orr     r1, r1, r12, lsl #16
+        orr     r1, r1, r0, lsl #8
+        ldr     r0, [r12, #MW_SMPTK]
+        orr     r1, r1, r0, lsl #16
         str     r1, [r2, #4]
-        ldr     r1, [r0, #HB_TOTAL]
+        ldr     r1, [r4, #HB_TOTAL]
         add     r1, r1, #1
-        str     r1, [r0, #HB_TOTAL]
-1:      msr     cpsr_f, r3
-        pop     {r0-r3, r12}
-        ldr     pc, hv_lprev
-hv_lb:  .word   0
-hv_loff: .word  0
-hv_ltype: .word 0
-hv_lprev: .word 0
-hv_end:
-        .equ    HV_LB, hv_lb - hv_tmpl
-        .equ    HV_SIZE, hv_end - hv_tmpl
-@ vector, lr offset, type: IRQ, data abort, prefetch abort, undefined
-hv_tab: .word   6, 4, 1, 4, 8, 2, 3, 4, 3, 1, 4, 4
+        str     r1, [r4, #HB_TOTAL]
+9:      msr     apsr_nzcvq, r5
+        pop     {r0-r5, pc}
 
-@ (b97) Claim the vectors. r11 = MW. Keeps every register; no error.
+@ (b98) The ring. r11 = MW. Keeps every register; no error.
 hist_on:
-        push    {r0-r10, lr}
+        push    {r0-r4, lr}
         mov     r0, #6
         movw    r3, #(HB_SIZE & 0xFFFF)
         movt    r3, #(HB_SIZE >> 16)
         swi     XOS_Module
         bvs     9f
         mov     r4, r2
-        mov     r0, #0                    @ zero it
+        mov     r0, #0
         mov     r1, #0
 1:      str     r0, [r4, r1]
         add     r1, r1, #4
@@ -8058,88 +8059,22 @@ hist_on:
         movw    r0, #0x4948               @ "HIST"
         movt    r0, #0x5453
         str     r0, [r4, #HB_MAGIC]
-        mov     r5, #0                    @ the veneers
-        adrl    r6, hv_tab
-2:      add     r7, r4, #HB_VEN
-        add     r7, r7, r5, lsl #7
-        adrl    r1, hv_tmpl
-        mov     r3, #0
-3:      ldr     r0, [r1, r3]
-        str     r0, [r7, r3]
-        add     r3, r3, #4
-        cmp     r3, #HV_SIZE
-        blo     3b
-        str     r4, [r7, #HV_LB]
-        add     r2, r6, r5, lsl #3
-        add     r2, r2, r5, lsl #2        @ 12 bytes an entry
-        ldr     r0, [r2, #4]
-        str     r0, [r7, #HV_LB+4]
-        ldr     r0, [r2, #8]
-        lsl     r0, r0, #8
-        str     r0, [r7, #HV_LB+8]
-        add     r5, r5, #1
-        cmp     r5, #4
-        blo     2b
-        mov     r0, #1
-        add     r1, r4, #HB_VEN
-        add     r2, r4, #HB_VEN + 512
-        swi     XOS_SynchroniseCodeAreas
-        mrs     r8, cpsr                  @ claim each (IRQs off: the old
-        cpsid   i                         @ handler's address must be in
-        mov     r5, #0                    @ place before an exception comes)
-4:      add     r7, r4, #HB_VEN
-        add     r7, r7, r5, lsl #7
-        add     r2, r6, r5, lsl #3
-        add     r2, r2, r5, lsl #2
-        ldr     r0, [r2]
-        orr     r0, r0, #0x100            @ claim
-        mov     r1, r7
-        swi     0x20069                   @ XOS_ClaimProcessorVector
-        movvs   r1, #0
-        str     r1, [r7, #HV_LB+12]
-        add     r5, r5, #1
-        cmp     r5, #4
-        blo     4b
-        msr     cpsr_c, r8
         str     r4, [r11, #MW_HIST]
 9:      CLRV
-        pop     {r0-r10, pc}
+        pop     {r0-r4, pc}
 
-@ (b97) Release the vectors and free the block (kept, frozen, if a vector
-@ can't be released: someone claimed after us). r11 = MW. Keeps every
-@ register.
+@ (b98) Free the ring. r11 = MW. Keeps every register.
 hist_off:
-        push    {r0-r8, lr}
-        ldr     r4, [r11, #MW_HIST]
-        cmp     r4, #0
+        push    {r0-r3, lr}
+        ldr     r2, [r11, #MW_HIST]
+        cmp     r2, #0
         beq     9f
         mov     r0, #0
         str     r0, [r11, #MW_HIST]
-        mov     r0, #1
-        str     r0, [r4, #HB_FROZEN]
-        adrl    r6, hv_tab
-        mov     r8, #0                    @ failures
-        mov     r5, #3
-1:      add     r7, r4, #HB_VEN
-        add     r7, r7, r5, lsl #7
-        ldr     r2, [r7, #HV_LB+12]
-        cmp     r2, #0
-        beq     2f
-        add     r3, r6, r5, lsl #3
-        add     r3, r3, r5, lsl #2
-        ldr     r0, [r3]                  @ release
-        mov     r1, r7
-        swi     0x20069
-        addvs   r8, r8, #1
-2:      subs    r5, r5, #1
-        bge     1b
-        cmp     r8, #0
-        bne     9f
         mov     r0, #7
-        mov     r2, r4
         swi     XOS_Module
 9:      CLRV
-        pop     {r0-r8, pc}
+        pop     {r0-r3, pc}
 
 @ (b97) *MWCHist [<n> | freeze | on | find <address>]
 cmd_hist:
@@ -8151,7 +8086,7 @@ cmd_hist:
         ldr     r4, [r11, #MW_HIST]
         cmp     r4, #0
         bne     1f
-        PS      "MWC exception history: not running"
+        PS      "MWC interrupt history: not running"
         bl      pnl
         b       90f
 1:      mov     r7, #32                   @ entries to show
@@ -8189,7 +8124,7 @@ cmd_hist:
         cmp     r2, #4096
         movhi   r2, #4096
         mov     r7, r2
-20:     PS      "MWC exception history (core 0): entries "
+20:     PS      "MWC interrupt history (core 0: timer and doorbell): entries "
         ldr     r0, [r4, #HB_TOTAL]
         bl      pdec
         ldr     r0, [r4, #HB_FROZEN]
@@ -8225,17 +8160,9 @@ cmd_hist:
         and     r0, r10, #0xF00
         cmp     r0, #0x100
         bne     24f
-        PS      " IRQ"
+        PS      " timer IRQ"
         b       26f
-24:     cmp     r0, #0x200
-        bne     27f
-        PS      " DAB"
-        b       26f
-27:     cmp     r0, #0x300
-        bne     28f
-        PS      " PAB"
-        b       26f
-28:     PS      " UND"
+24:     PS      " doorbell IRQ"
 26:     PS      " from mode &"
         and     r0, r10, #0x1F
         bl      phex
