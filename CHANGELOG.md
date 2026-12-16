@@ -3,6 +3,19 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 0.47 (work in progress)
+- **`*MWCWatch`, to catch writes into code** (build 96), and **MWCTest41**.
+
+  **Why.** riscos-mesa's decodes of 0 A.D.'s ARMX6 crashes, checked against libMesaGPU's code, show single-bit changes in how two instructions behaved:
+  - in five M5bs, `rsbs r2, r2, #31` (E272201F) in libgcc's `__umodsi3` acted as if its Rn were r10 (bit 19);
+  - in M8, a `bls` (9A000011) acted as `bhi` (bit 28).
+
+  **MWCTest41** asked whether core 0 simply computes wrongly under load. Core 0, single-tasking with no SWIs, calls the same `__umodsi3`/`__udivsi3` on a table of 4,096 inputs and checks every result, while MWC threads burn power: NEON multiply-accumulate, and 8 MB memset/memcpy streams like Mesa's uploads. On the ARMX6, 60 s each: 917 million calls with no threads, 562 million with 3 burning (core 0 slowed by memory contention), 0 wrong both times.
+
+  **What `*MWCWatch` does.** `*MWCWatch <address> <length>` (hex) keeps a checksum of each 4 KB page in a region and checks 16 pages every 2 cs from MWC's ticker (pages not mapped are skipped, through ATS). A page that changes is counted with its address and time, and the first 4 are copied as they are now. `*MWCWatch save <file>` writes the header and those 4 pages, to compare with the library file. `*MWCWatch off` stops, and `*MWCWatch` alone shows the counts.
+
+  **Tested on the ARMX6:** the ROM (4 MB, 11 sweeps) shows 0 changes. MWC's worker block (128 KB) shows 1,143 changes, with 4 pages captured and saved (16,448 bytes).
+
+  **Known gap:** on a reload over cores started by an earlier load, the errata line shows 0s, because the cores aren't started again. The bits set by build 95 stay.
 - **The Cortex-A9 errata workarounds on every core** (build 95, ARMX6). The i.MX6's Cortex-A9 (r2p10) has published errata that Linux works around on every core as it starts, by setting bits in the core's diagnostic register:
   - 743622, bit 6: "a faulty optimisation in the Cortex-A9 Store Buffer may lead to data corruption";
   - 751472, bit 11;

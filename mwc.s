@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      95                @ test build number (worker image)
+        .equ BUILD,      96                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -122,6 +122,7 @@
         .equ XOS_GetEnv,        0x20010
         .equ XOS_Module,        0x2001E
         .equ XOS_ReadUnsigned,  0x20021
+        .equ XOS_File,  0x20008
         .equ XOS_ReadVarVal,    0x20023
         .equ XOS_SetVarVal,     0x20024
         .equ XOS_SWINumberFromString, 0x20039
@@ -378,7 +379,22 @@
         .equ MW_RISKS,   4036             @ ... program, not the thread: count, last
         .equ MW_DIAG,    4044             @ (b95, A9) the diagnostic register: core n's before,
                                           @ after at +8n, +8n+4 (cores 0-3: 32 bytes)
+        .equ MW_WBLK,    4076             @ (b96) *MWCWatch: its RMA block (0: off)
         .equ MW_NODB,    4040             @ (b94) *MWCDoorbell off: core 0's doorbell IRQ disabled
+        .equ WB_BASE,    0                @ (b96) *MWCWatch block: first page watched
+        .equ WB_NP,      4                @ ... pages
+        .equ WB_NEXT,    8                @ ... the next page to check
+        .equ WB_BAD,     12               @ ... pages found changed
+        .equ WB_LADDR,   16               @ ... the last: its address
+        .equ WB_LTIME,   20               @ ... OS_ReadMonotonicTime
+        .equ WB_FADDR,   24               @ ... the first
+        .equ WB_FTIME,   28
+        .equ WB_NCAP,    32               @ ... pages captured (at most 4)
+        .equ WB_SWEEPS,  36               @ ... whole sweeps done
+        .equ WB_SKIP,    40               @ ... checks skipped (page not mapped)
+        .equ WB_CAPA,    44               @ ... the captured pages' addresses (4)
+        .equ WB_CAP,     64               @ ... the captured pages (4 x 4 KB)
+        .equ WB_SUMS,    0x4100           @ ... a sum a page
         .equ MW_LSWI,    4028             @ (b90) the SWI serve_body ran last
         .equ MW_SIZE,    5376             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
@@ -723,6 +739,12 @@ mod_cmds:
         .word   0x00010000
         .word   syn_prb - mod_base
         .word   help_prb - mod_base
+        .asciz  "MWCWatch"
+        .balign 4
+        .word   cmd_watch - mod_base
+        .word   0x00020000
+        .word   syn_watch - mod_base
+        .word   help_watch - mod_base
         .asciz  "MWCDoorbell"
         .balign 4
         .word   cmd_db - mod_base
@@ -730,6 +752,11 @@ mod_cmds:
         .word   syn_db - mod_base
         .word   help_db - mod_base
         .word   0
+help_watch:
+        .asciz  "*MWCWatch <address> <length> (hex) keeps a sum of each 4 KB page there and checks 16 pages every 2 cs; a page that changes is counted and the first 4 such are copied (as they are now) for *MWCWatch save. For finding writes into code (a shared library's text). *MWCWatch off stops; *MWCWatch alone shows the counts.\r"
+syn_watch:
+        .asciz  "Syntax: *MWCWatch [<address> <length> | off | save <file>]"
+        .balign 4
 help_db:
         .asciz  "*MWCDoorbell off stops core 0 taking the worker cores' doorbell interrupt: threads' SWIs for core 0 are then served from the centisecond ticker instead (slower). For tests of the interrupt path. *MWCDoorbell on puts it back (the default).\r"
 syn_db:
@@ -2466,6 +2493,7 @@ mod_final:
         ldr     r11, [r12]
         cmp     r11, #0
         beq     9f
+        bl      watch_free                @ (b96)
         ldr     r0, [r11, #MW_TASKS]      @ a task still has our exit handler
         cmp     r0, #0
         beq     1f
@@ -7412,6 +7440,7 @@ smp_tick:
         add     r0, r0, #1
         str     r0, [r12, #MW_SMPTK]
         bl      boost_tick                @ (b78)
+        bl      watch_tick                @ (b96)
         ldr     r0, [r12, #MW_WDON]       @ (0.25) the watchdog's record: where
         cmp     r0, #0                    @ core 0 was at each of its last ticks
         beq     29f
@@ -7710,6 +7739,233 @@ cmd_db:
 2:      bl      pnl
         CLRV
         pop     {r7-r11, pc}
+
+@ (b96) *MWCWatch [<address> <length> | off | save <file>]
+cmd_watch:
+        push    {r7-r11, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        adrleq  r0, e_noinit
+        beq     cmd_err
+        cmp     r1, #0
+        beq     50f
+        ldrb    r2, [r0]
+        orr     r2, r2, #0x20
+        cmp     r2, #'o'                  @ off
+        bne     10f
+        bl      watch_free
+        PS      "MWC watch off"
+        bl      pnl
+        b       90f
+10:     cmp     r2, #'s'                  @ save <file>
+        bne     20f
+11:     ldrb    r2, [r0], #1              @ skip the word and spaces
+        cmp     r2, #' '
+        bhi     11b
+12:     ldrb    r2, [r0]
+        cmp     r2, #' '
+        addeq   r0, r0, #1
+        beq     12b
+        mov     r1, r0
+        ldr     r4, [r11, #MW_WBLK]
+        cmp     r4, #0
+        beq     50f
+        mov     r0, #10
+        movw    r2, #0xFFD
+        add     r5, r4, #0x4000           @ the header and the 4 pages
+        add     r5, r5, #WB_CAP
+        swi     XOS_File
+        bvs     99f
+        b       90f
+20:     mov     r1, r0                    @ <address> <length>
+        mov     r0, #16
+        swi     XOS_ReadUnsigned
+        bvs     99f
+        mov     r7, r2
+        mov     r0, #16
+        swi     XOS_ReadUnsigned
+        bvs     99f
+        mov     r8, r2
+        bl      watch_free
+        bic     r7, r7, #0xFF0
+        bic     r7, r7, #0x00F
+        add     r8, r8, #0xFF0
+        add     r8, r8, #0x00F
+        lsr     r8, r8, #12               @ pages
+        cmp     r8, #0
+        beq     50f
+        mov     r0, #6
+        mov     r3, r8, lsl #2
+        add     r3, r3, #WB_SUMS
+        swi     XOS_Module
+        bvs     99f
+        mov     r4, r2
+        mov     r0, #0
+        mov     r1, #0
+13:     str     r0, [r4, r1]
+        add     r1, r1, #4
+        cmp     r1, #WB_SUMS
+        blo     13b
+        str     r7, [r4, #WB_BASE]
+        str     r8, [r4, #WB_NP]
+        mov     r6, #0                    @ the sums now
+14:     add     r0, r7, r6, lsl #12
+        bl      watch_sum
+        add     r1, r4, #WB_SUMS
+        str     r0, [r1, r6, lsl #2]
+        add     r6, r6, #1
+        cmp     r6, r8
+        blo     14b
+        str     r4, [r11, #MW_WBLK]
+50:     PS      "MWC watch: "             @ the counts
+        ldr     r4, [r11, #MW_WBLK]
+        cmp     r4, #0
+        bne     51f
+        PS      "off"
+        bl      pnl
+        b       90f
+51:     PS      "&"
+        ldr     r0, [r4, #WB_BASE]
+        bl      phex
+        PS      ", "
+        ldr     r0, [r4, #WB_NP]
+        bl      pdec
+        PS      " pages; sweeps "
+        ldr     r0, [r4, #WB_SWEEPS]
+        bl      pdec
+        PS      ", pages changed "
+        ldr     r0, [r4, #WB_BAD]
+        bl      pdec
+        PS      ", checks skipped (not mapped) "
+        ldr     r0, [r4, #WB_SKIP]
+        bl      pdec
+        ldr     r0, [r4, #WB_BAD]
+        cmp     r0, #0
+        beq     52f
+        PS      "; first &"
+        ldr     r0, [r4, #WB_FADDR]
+        bl      phex
+        PS      " at "
+        ldr     r0, [r4, #WB_FTIME]
+        bl      pdec
+        PS      " cs, last &"
+        ldr     r0, [r4, #WB_LADDR]
+        bl      phex
+        PS      " at "
+        ldr     r0, [r4, #WB_LTIME]
+        bl      pdec
+        PS      " cs (monotonic); captured "
+        ldr     r0, [r4, #WB_NCAP]
+        bl      pdec
+52:     bl      pnl
+90:     CLRV
+        pop     {r7-r11, pc}
+99:     SETV
+        pop     {r7-r11, pc}
+
+@ (b96) r0 = a page's address -> r0 its sum, or &FFFFFFFF if it isn't
+@ mapped (privileged read). IRQs off around the ATS/PAR. Keeps r1-r12.
+watch_sum:
+        push    {r1-r6, lr}
+        mov     r5, r0
+        mrs     r6, cpsr
+        cpsid   i
+        mcr     p15, 0, r5, c7, c8, 0     @ ATS1CPR
+        isb
+        mrc     p15, 0, r1, c7, c4, 0     @ PAR
+        msr     cpsr_c, r6
+        tst     r1, #1
+        mvnne   r0, #0
+        bne     9f
+        mov     r0, #0
+        add     r6, r5, #4096
+1:      ldmia   r5!, {r1-r4}
+        add     r0, r1, r0, ror #31
+        add     r0, r2, r0, ror #31
+        add     r0, r3, r0, ror #31
+        add     r0, r4, r0, ror #31
+        cmp     r5, r6
+        blo     1b
+        cmn     r0, #1                    @ (the 'not mapped' value)
+        moveq   r0, #0
+9:      pop     {r1-r6, pc}
+
+@ (b96) From smp_tick (SVC, IRQs off; r12 = MW): check the next 16 pages.
+@ Keeps every register and the flags.
+watch_tick:
+        push    {r0-r11, lr}
+        mrs     r11, apsr
+        ldr     r4, [r12, #MW_WBLK]
+        cmp     r4, #0
+        beq     9f
+        mov     r7, #16
+1:      ldr     r6, [r4, #WB_NEXT]
+        ldr     r8, [r4, #WB_NP]
+        cmp     r6, r8
+        blo     2f
+        mov     r6, #0
+        ldr     r0, [r4, #WB_SWEEPS]
+        add     r0, r0, #1
+        str     r0, [r4, #WB_SWEEPS]
+2:      add     r0, r6, #1
+        str     r0, [r4, #WB_NEXT]
+        ldr     r5, [r4, #WB_BASE]
+        add     r5, r5, r6, lsl #12       @ the page
+        mov     r0, r5
+        bl      watch_sum
+        cmn     r0, #1
+        ldreq   r1, [r4, #WB_SKIP]
+        addeq   r1, r1, #1
+        streq   r1, [r4, #WB_SKIP]
+        beq     8f
+        add     r2, r4, #WB_SUMS
+        ldr     r1, [r2, r6, lsl #2]
+        cmp     r1, r0
+        beq     8f
+        str     r0, [r2, r6, lsl #2]      @ changed (or newly mapped)
+        cmn     r1, #1
+        beq     8f
+        ldr     r1, [r4, #WB_BAD]
+        add     r1, r1, #1
+        str     r1, [r4, #WB_BAD]
+        str     r5, [r4, #WB_LADDR]
+        ldr     r0, [r12, #MW_SMPTK]      @ (2 cs ticks; *2 for cs)
+        lsl     r0, r0, #1
+        str     r0, [r4, #WB_LTIME]
+        cmp     r1, #1
+        streq   r5, [r4, #WB_FADDR]
+        streq   r0, [r4, #WB_FTIME]
+        ldr     r1, [r4, #WB_NCAP]
+        cmp     r1, #4
+        bhs     8f
+        add     r2, r4, #WB_CAPA
+        str     r5, [r2, r1, lsl #2]
+        add     r2, r4, #WB_CAP
+        add     r2, r2, r1, lsl #12
+        add     r1, r1, #1
+        str     r1, [r4, #WB_NCAP]
+        mov     r3, #0
+3:      ldr     r0, [r5, r3]
+        str     r0, [r2, r3]
+        add     r3, r3, #4
+        cmp     r3, #4096
+        blo     3b
+8:      subs    r7, r7, #1
+        bne     1b
+9:      msr     apsr_nzcvq, r11
+        pop     {r0-r11, pc}
+
+@ (b96) Stop watching: the block freed. r11 = MW. Keeps every register.
+watch_free:
+        push    {r0-r3, lr}
+        ldr     r2, [r11, #MW_WBLK]
+        cmp     r2, #0
+        beq     9f
+        mov     r0, #0
+        str     r0, [r11, #MW_WBLK]
+        mov     r0, #7
+        swi     XOS_Module
+9:      pop     {r0-r3, pc}
 
 cmd_prb:
         push    {r7-r11, lr}
