@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      91                @ test build number (worker image)
+        .equ BUILD,      92                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -374,6 +374,8 @@
         .equ ICB_PC,     180              @ ... the program's pc
         .equ ICB_SEEN,   184              @ ... callbacks with no capture to match
         .equ ICB_RN,     188              @ ... differences by register (13 words)
+        .equ MW_RISKN,   4032             @ (b92) forwarded SWIs that act on core 0's
+        .equ MW_RISKS,   4036             @ ... program, not the thread: count, last
         .equ MW_LSWI,    4028             @ (b90) the SWI serve_body ran last
         .equ MW_SIZE,    5376             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
@@ -4106,7 +4108,12 @@ hub_cb: push    {r0-r12, lr}
         add     r0, r0, #1
         str     r0, [r11, #MW_CBRUNS]
         bl      icb_check                 @ (b91)
-        add     r0, sp, #56               @ (b90) the frame guard: the kernel's
+        ldr     r0, [r11, #MW_INSRV]      @ (b92) inside a serve (a callback
+        cmp     r0, #0                    @ run by a served SWI): serve only
+        beq     1f                        @ notes it; the outer frame's copy
+        bl      serve                     @ stays as it is
+        pop     {r0-r12, pc}
+1:      add     r0, sp, #56               @ (b90) the frame guard: the kernel's
         add     r1, r11, #MW_CBF          @ frame above ours (process_callbacks'
         ldmia   r0!, {r2-r9}              @ r0-r6, r10, r11, r12, lr, then the
         stmia   r1!, {r2-r9}              @ program's pc, r10-r12) holds the
@@ -4188,6 +4195,30 @@ icb_bad:
         add     r0, r0, #1
         str     r0, [r3, #ICB_BAD-ICB]
         bx      lr
+
+@ (b92) Count a forwarded SWI that acts on the program core 0 runs rather
+@ than on the thread that asked: OS_Control, OS_Exit, OS_SetEnv, OS_CallBack,
+@ OS_SetCallBack, OS_ChangeEnvironment, OS_ExitAndDie, OS_LeaveOS. r12 =
+@ T_SWI. Keeps every register and the flags.
+riskchk:
+        push    {r0-r2, lr}
+        mrs     r2, apsr
+        bic     r0, r12, #0x20000
+        bic     r0, r0, #0xFF000000
+        adr     r1, risk_tab
+1:      ldrb    lr, [r1], #1
+        cmp     lr, #0
+        beq     9f
+        cmp     lr, r0
+        bne     1b
+        ldr     r1, [r11, #MW_RISKN]
+        add     r1, r1, #1
+        str     r1, [r11, #MW_RISKN]
+        str     r12, [r11, #MW_RISKS]
+9:      msr     apsr_nzcvq, r2
+        pop     {r0-r2, pc}
+risk_tab: .byte 0x0F, 0x11, 0x12, 0x15, 0x1B, 0x40, 0x50, 0x7C, 0
+        .balign 4
 
 cbf_check:
         push    {r0-r6, lr}
@@ -4507,6 +4538,7 @@ serve_body:
         str     r4, [r11, #MW_SERVING]
         ldr     r12, [r4, #T_SWI]
         str     r12, [r11, #MW_LSWI]      @ (b90) for the frame guard
+        bl      riskchk                   @ (b92)
         cmn     r12, #1                   @ (0.15) a translation fault: refresh only
         beq     20f
         mov     r0, #0
@@ -6931,7 +6963,17 @@ cmd_info:
         subs    r5, r5, #1
         bne     83b
 82:     pop     {r4, r5}
-        bl      pnl
+        bl      pnl                       @ (b92)
+        PS      "  forwarded SWIs that act on core 0's program (OS_Exit, OS_SetCallBack...): "
+        ldr     r0, [r11, #MW_RISKN]
+        bl      pdec
+        ldr     r0, [r11, #MW_RISKN]
+        cmp     r0, #0
+        beq     84f
+        PS      ", last &"
+        ldr     r0, [r11, #MW_RISKS]
+        bl      phex
+84:     bl      pnl
         PS      "  ; exit handler chained again "
         ldr     r0, [r11, #MW_RECHAINS]
         bl      pdec
@@ -10402,6 +10444,8 @@ a9_l2op:
         ldr     r9, [r9]
         cmp     r9, #0
         beq     9f
+        cmp     r0, #3                    @ (b92) op 3 (to the point of
+        bhs     9f                        @ unification): no outer-cache work
         ldr     r3, [r9, #0x100]          @ control: enabled?
         tst     r3, #1
         beq     9f
@@ -10414,11 +10458,14 @@ a9_l2op:
         movwlo  r8, #0x7F0                @ clean and invalidate line by PA
 1:      cmp     r4, r7
         bhs     8f
-        cmp     r0, #2                    @ this page as USR sees it
+        mrs     r2, cpsr                  @ (b92) IRQs off from the ATS to the
+        cpsid   i                         @ PAR read: an interrupt handler's own
+        cmp     r0, #2                    @ ATS would replace the PAR
         mcreq   p15, 0, r4, c7, c8, 3     @ ATS1CUW
         mcrne   p15, 0, r4, c7, c8, 2     @ ATS1CUR
         isb
         mrc     p15, 0, r5, c7, c4, 0     @ PAR
+        msr     cpsr_c, r2
         tst     r5, #1
         bne     6f                        @ not allowed: skip the page
         lsr     r5, r5, #12
