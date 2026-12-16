@@ -3,6 +3,17 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 0.47 (work in progress)
+- **Core 0's exception history, `*MWCHist`** (build 97). It's for 0 A.D.'s ARMX6 crashes, where one instruction executed as if bit 19 of its encoding were set while the code in memory was intact.
+  - **How it works:** a small veneer, in an RMA block, sits on each of core 0's IRQ, data abort, prefetch abort and undefined instruction vectors (OS_ClaimProcessorVector). Each records where core 0 will return to, the mode it came from and MWC's 2 cs tick in a 4,096-entry ring, then goes on to the handler before it. It keeps every register and the flags. The vectors are released at MWC's exit; if another claimant came after, the block is kept, frozen.
+  - **Commands:**
+    - `*MWCHist [<n>]` shows the newest entries;
+    - `*MWCHist freeze` stops recording, for a program's fault handler to keep the moments before a fault;
+    - `*MWCHist on` records again;
+    - `*MWCHist find <address>` lists entries within 16 bytes of an address.
+  - **ARMX6:**
+    - MWCTest37 passes;
+    - MWCTest40: 59.4 million counter reads, 0 wrong. Each read's trap is recorded too, which costs about 7% there.
+    - Idle, the desktop takes about 400 IRQs a second, almost all returning to the kernel's idle WFI.
 - **`*MWCWatch`, to catch writes into code** (build 96), and **MWCTest41**.
 
   **Why.** riscos-mesa's decodes of 0 A.D.'s ARMX6 crashes, checked against libMesaGPU's code, show single-bit changes in how two instructions behaved:

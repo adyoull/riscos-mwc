@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      96                @ test build number (worker image)
+        .equ BUILD,      97                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -379,6 +379,7 @@
         .equ MW_RISKS,   4036             @ ... program, not the thread: count, last
         .equ MW_DIAG,    4044             @ (b95, A9) the diagnostic register: core n's before,
                                           @ after at +8n, +8n+4 (cores 0-3: 32 bytes)
+        .equ MW_HIST,    4080             @ (b97) the exception history block (0: none)
         .equ MW_WBLK,    4076             @ (b96) *MWCWatch: its RMA block (0: off)
         .equ MW_NODB,    4040             @ (b94) *MWCDoorbell off: core 0's doorbell IRQ disabled
         .equ WB_BASE,    0                @ (b96) *MWCWatch block: first page watched
@@ -395,6 +396,14 @@
         .equ WB_CAPA,    44               @ ... the captured pages' addresses (4)
         .equ WB_CAP,     64               @ ... the captured pages (4 x 4 KB)
         .equ WB_SUMS,    0x4100           @ ... a sum a page
+        .equ HB_IDX,     0                @ (b97) exception history: the last entry written
+        .equ HB_TOTAL,   4                @ ... entries written in all
+        .equ HB_TICK,    8                @ ... MWC's 2 cs tick (kept by smp_tick)
+        .equ HB_FROZEN,  12               @ ... non-zero: not recording
+        .equ HB_MAGIC,   16               @ ... "HIST"
+        .equ HB_VEN,     32               @ ... the 4 veneers (64 bytes each)
+        .equ HB_RING,    1024             @ ... 4096 entries: return pc, then PSR(low 8) | type<<8 | tick<<16
+        .equ HB_SIZE,    1024+32768
         .equ MW_LSWI,    4028             @ (b90) the SWI serve_body ran last
         .equ MW_SIZE,    5376             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
@@ -739,6 +748,12 @@ mod_cmds:
         .word   0x00010000
         .word   syn_prb - mod_base
         .word   help_prb - mod_base
+        .asciz  "MWCHist"
+        .balign 4
+        .word   cmd_hist - mod_base
+        .word   0x00020000
+        .word   syn_hist - mod_base
+        .word   help_hist - mod_base
         .asciz  "MWCWatch"
         .balign 4
         .word   cmd_watch - mod_base
@@ -752,6 +767,11 @@ mod_cmds:
         .word   syn_db - mod_base
         .word   help_db - mod_base
         .word   0
+help_hist:
+        .asciz  "*MWCHist shows the newest entries of core 0's exception history: for every IRQ, data abort, prefetch abort and undefined instruction core 0 takes, the address it returns to, the mode it came from, and MWC's 2 cs tick. *MWCHist freeze stops recording (for a program's fault handler to keep the moments before a fault); *MWCHist on records again; *MWCHist find <address> lists entries within 16 bytes of an address; *MWCHist <n> shows n entries.\r"
+syn_hist:
+        .asciz  "Syntax: *MWCHist [<n> | freeze | on | find <address>]"
+        .balign 4
 help_watch:
         .asciz  "*MWCWatch <address> <length> (hex) keeps a sum of each 4 KB page there and checks 16 pages every 2 cs; a page that changes is counted and the first 4 such are copied (as they are now) for *MWCWatch save. For finding writes into code (a shared library's text). *MWCWatch off stops; *MWCWatch alone shows the counts.\r"
 syn_watch:
@@ -1088,6 +1108,7 @@ mod_init:
         movvc   r0, #1
         movvs   r0, #0
         str     r0, [r11, #MW_TICKV]
+        bl      hist_on                   @ (b97) core 0's exception history
         mov     r0, #0                    @ (0.32) *MWCProbe off by default again:
         str     r0, [r11, #MW_ANYPRB]     @ auto broke test16's unsignalled waits
         mov     r0, #1                    @ (0.47) MWC$Version, $Level, $Cores
@@ -2494,6 +2515,7 @@ mod_final:
         cmp     r11, #0
         beq     9f
         bl      watch_free                @ (b96)
+        bl      hist_off                  @ (b97)
         ldr     r0, [r11, #MW_TASKS]      @ a task still has our exit handler
         cmp     r0, #0
         beq     1f
@@ -7441,6 +7463,10 @@ smp_tick:
         str     r0, [r12, #MW_SMPTK]
         bl      boost_tick                @ (b78)
         bl      watch_tick                @ (b96)
+        ldr     r0, [r12, #MW_HIST]       @ (b97) the history's clock
+        cmp     r0, #0
+        ldrne   r1, [r12, #MW_SMPTK]
+        strne   r1, [r0, #HB_TICK]
         ldr     r0, [r12, #MW_WDON]       @ (0.25) the watchdog's record: where
         cmp     r0, #0                    @ core 0 was at each of its last ticks
         beq     29f
@@ -7966,6 +7992,269 @@ watch_free:
         mov     r0, #7
         swi     XOS_Module
 9:      pop     {r0-r3, pc}
+
+@ (b97) Core 0's exception history. A veneer on each of the IRQ, data
+@ abort, prefetch abort and undefined instruction vectors (in an RMA block,
+@ chained to the handler before it) records where core 0 will return to,
+@ the mode it came from and MWC's tick, in a 4096-entry ring, then goes on
+@ to the old handler. Keeps every register and the flags. For seeing
+@ whether a program's wrong instruction was the first after a return.
+@ The template ends in 4 words: the block, the lr offset, type << 8, the
+@ handler before (HV_LB.. below). Each veneer has 128 bytes.
+hv_tmpl:
+        push    {r0-r3, r12}
+        mrs     r3, cpsr
+        ldr     r0, hv_lb
+        ldr     r1, [r0, #HB_FROZEN]
+        cmp     r1, #0
+        bne     1f
+        ldr     r1, [r0, #HB_IDX]
+        add     r1, r1, #1
+        ubfx    r1, r1, #0, #12
+        str     r1, [r0, #HB_IDX]
+        add     r2, r0, #HB_RING
+        add     r2, r2, r1, lsl #3
+        ldr     r1, hv_loff
+        sub     r1, lr, r1
+        str     r1, [r2]
+        mrs     r1, spsr
+        and     r1, r1, #0xFF
+        ldr     r12, hv_ltype
+        orr     r1, r1, r12
+        ldr     r12, [r0, #HB_TICK]
+        orr     r1, r1, r12, lsl #16
+        str     r1, [r2, #4]
+        ldr     r1, [r0, #HB_TOTAL]
+        add     r1, r1, #1
+        str     r1, [r0, #HB_TOTAL]
+1:      msr     cpsr_f, r3
+        pop     {r0-r3, r12}
+        ldr     pc, hv_lprev
+hv_lb:  .word   0
+hv_loff: .word  0
+hv_ltype: .word 0
+hv_lprev: .word 0
+hv_end:
+        .equ    HV_LB, hv_lb - hv_tmpl
+        .equ    HV_SIZE, hv_end - hv_tmpl
+@ vector, lr offset, type: IRQ, data abort, prefetch abort, undefined
+hv_tab: .word   6, 4, 1, 4, 8, 2, 3, 4, 3, 1, 4, 4
+
+@ (b97) Claim the vectors. r11 = MW. Keeps every register; no error.
+hist_on:
+        push    {r0-r10, lr}
+        mov     r0, #6
+        movw    r3, #(HB_SIZE & 0xFFFF)
+        movt    r3, #(HB_SIZE >> 16)
+        swi     XOS_Module
+        bvs     9f
+        mov     r4, r2
+        mov     r0, #0                    @ zero it
+        mov     r1, #0
+1:      str     r0, [r4, r1]
+        add     r1, r1, #4
+        cmp     r1, #HB_RING
+        blo     1b
+        movw    r0, #0x4948               @ "HIST"
+        movt    r0, #0x5453
+        str     r0, [r4, #HB_MAGIC]
+        mov     r5, #0                    @ the veneers
+        adrl    r6, hv_tab
+2:      add     r7, r4, #HB_VEN
+        add     r7, r7, r5, lsl #7
+        adrl    r1, hv_tmpl
+        mov     r3, #0
+3:      ldr     r0, [r1, r3]
+        str     r0, [r7, r3]
+        add     r3, r3, #4
+        cmp     r3, #HV_SIZE
+        blo     3b
+        str     r4, [r7, #HV_LB]
+        add     r2, r6, r5, lsl #3
+        add     r2, r2, r5, lsl #2        @ 12 bytes an entry
+        ldr     r0, [r2, #4]
+        str     r0, [r7, #HV_LB+4]
+        ldr     r0, [r2, #8]
+        lsl     r0, r0, #8
+        str     r0, [r7, #HV_LB+8]
+        add     r5, r5, #1
+        cmp     r5, #4
+        blo     2b
+        mov     r0, #1
+        add     r1, r4, #HB_VEN
+        add     r2, r4, #HB_VEN + 512
+        swi     XOS_SynchroniseCodeAreas
+        mrs     r8, cpsr                  @ claim each (IRQs off: the old
+        cpsid   i                         @ handler's address must be in
+        mov     r5, #0                    @ place before an exception comes)
+4:      add     r7, r4, #HB_VEN
+        add     r7, r7, r5, lsl #7
+        add     r2, r6, r5, lsl #3
+        add     r2, r2, r5, lsl #2
+        ldr     r0, [r2]
+        orr     r0, r0, #0x100            @ claim
+        mov     r1, r7
+        swi     0x20069                   @ XOS_ClaimProcessorVector
+        movvs   r1, #0
+        str     r1, [r7, #HV_LB+12]
+        add     r5, r5, #1
+        cmp     r5, #4
+        blo     4b
+        msr     cpsr_c, r8
+        str     r4, [r11, #MW_HIST]
+9:      CLRV
+        pop     {r0-r10, pc}
+
+@ (b97) Release the vectors and free the block (kept, frozen, if a vector
+@ can't be released: someone claimed after us). r11 = MW. Keeps every
+@ register.
+hist_off:
+        push    {r0-r8, lr}
+        ldr     r4, [r11, #MW_HIST]
+        cmp     r4, #0
+        beq     9f
+        mov     r0, #0
+        str     r0, [r11, #MW_HIST]
+        mov     r0, #1
+        str     r0, [r4, #HB_FROZEN]
+        adrl    r6, hv_tab
+        mov     r8, #0                    @ failures
+        mov     r5, #3
+1:      add     r7, r4, #HB_VEN
+        add     r7, r7, r5, lsl #7
+        ldr     r2, [r7, #HV_LB+12]
+        cmp     r2, #0
+        beq     2f
+        add     r3, r6, r5, lsl #3
+        add     r3, r3, r5, lsl #2
+        ldr     r0, [r3]                  @ release
+        mov     r1, r7
+        swi     0x20069
+        addvs   r8, r8, #1
+2:      subs    r5, r5, #1
+        bge     1b
+        cmp     r8, #0
+        bne     9f
+        mov     r0, #7
+        mov     r2, r4
+        swi     XOS_Module
+9:      CLRV
+        pop     {r0-r8, pc}
+
+@ (b97) *MWCHist [<n> | freeze | on | find <address>]
+cmd_hist:
+        push    {r7-r11, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        adrleq  r0, e_noinit
+        beq     cmd_err
+        ldr     r4, [r11, #MW_HIST]
+        cmp     r4, #0
+        bne     1f
+        PS      "MWC exception history: not running"
+        bl      pnl
+        b       90f
+1:      mov     r7, #32                   @ entries to show
+        mvn     r8, #0                    @ find: none
+        cmp     r1, #0
+        beq     20f
+        ldrb    r2, [r0]
+        orr     r2, r2, #0x20
+        cmp     r2, #'f'
+        bne     10f
+        ldrb    r3, [r0, #1]
+        orr     r3, r3, #0x20
+        cmp     r3, #'r'                  @ freeze
+        moveq   r3, #1
+        streq   r3, [r4, #HB_FROZEN]
+        beq     20f
+11:     ldrb    r2, [r0], #1              @ find <address>
+        cmp     r2, #' '
+        bhi     11b
+        mov     r1, r0
+        mov     r0, #16
+        swi     XOS_ReadUnsigned
+        bvs     99f
+        mov     r8, r2
+        movw    r7, #4096
+        b       20f
+10:     cmp     r2, #'o'                  @ on
+        moveq   r3, #0
+        streq   r3, [r4, #HB_FROZEN]
+        beq     20f
+        mov     r1, r0                    @ <n>
+        mov     r0, #10
+        swi     XOS_ReadUnsigned
+        bvs     99f
+        cmp     r2, #4096
+        movhi   r2, #4096
+        mov     r7, r2
+20:     PS      "MWC exception history (core 0): entries "
+        ldr     r0, [r4, #HB_TOTAL]
+        bl      pdec
+        ldr     r0, [r4, #HB_FROZEN]
+        cmp     r0, #0
+        beq     21f
+        PS      " (frozen)"
+21:     PS      "; tick now "
+        ldr     r0, [r11, #MW_SMPTK]
+        bl      pdec
+        PS      " (2 cs); newest first:"
+        bl      pnl
+        ldr     r5, [r4, #HB_IDX]         @ newest
+        mov     r6, #0                    @ shown/looked
+        ldr     r9, [r4, #HB_TOTAL]
+        cmp     r9, #4096
+        movhi   r9, #4096
+22:     cmp     r6, r7
+        bhs     90f
+        cmp     r6, r9
+        bhs     90f
+        add     r2, r4, #HB_RING
+        add     r2, r2, r5, lsl #3
+        ldr     r0, [r2]
+        ldr     r10, [r2, #4]
+        cmn     r8, #1                    @ find: only near the address
+        beq     23f
+        sub     r3, r0, r8
+        add     r3, r3, #16
+        cmp     r3, #32
+        bhi     25f
+23:     PS      "  &"
+        bl      phex
+        and     r0, r10, #0xF00
+        cmp     r0, #0x100
+        bne     24f
+        PS      " IRQ"
+        b       26f
+24:     cmp     r0, #0x200
+        bne     27f
+        PS      " DAB"
+        b       26f
+27:     cmp     r0, #0x300
+        bne     28f
+        PS      " PAB"
+        b       26f
+28:     PS      " UND"
+26:     PS      " from mode &"
+        and     r0, r10, #0x1F
+        bl      phex
+        PS      " tick "
+        lsr     r0, r10, #16
+        bl      pdec
+        PS      " (#"
+        mov     r0, r6
+        bl      pdec
+        PS      " back)"
+        bl      pnl
+25:     add     r6, r6, #1
+        sub     r5, r5, #1
+        ubfx    r5, r5, #0, #12
+        b       22b
+90:     CLRV
+        pop     {r7-r11, pc}
+99:     SETV
+        pop     {r7-r11, pc}
 
 cmd_prb:
         push    {r7-r11, lr}
