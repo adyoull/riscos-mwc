@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      90                @ test build number (worker image)
+        .equ BUILD,      91                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -363,6 +363,17 @@
         .equ CBF_NEW,    76               @ ... the value it had been changed to
         .equ CBF_SWI,    80               @ ... the last SWI served before the check
         .equ CBF_PSR,    84               @ ... the last frame's word 9 (process_callbacks' r12: a PSR)
+        .equ ICB,        96               @ (b91, from MW_CBF) the user registers as
+                                          @ hub_irq found them (r0-r12, pc, psr)
+        .equ ICB_OK,     156              @ ... 1: taken, not yet compared
+        .equ ICB_N,      160              @ ... compared at the callback
+        .equ ICB_BAD,    164              @ ... found different
+        .equ ICB_REG,    168              @ ... last: register
+        .equ ICB_CAP,    172              @ ... its value at the interrupt
+        .equ ICB_FND,    176              @ ... its value at the callback
+        .equ ICB_PC,     180              @ ... the program's pc
+        .equ ICB_SEEN,   184              @ ... callbacks with no capture to match
+        .equ ICB_RN,     188              @ ... differences by register (13 words)
         .equ MW_LSWI,    4028             @ (b90) the SWI serve_body ran last
         .equ MW_SIZE,    5376             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
@@ -3540,11 +3551,50 @@ hub_irq:
         ldrne   r0, [r11, #MW_DBOTH]
         addne   r0, r0, #1
         strne   r0, [r11, #MW_DBOTH]
-        beq     1f                        @ (0.47b) core 0 not in user mode, so
+        beq     3f                        @ (0.47b) core 0 not in user mode, so
         ldr     r0, [r11, #MW_TASK]       @ the callback would wait for some
         cmp     r0, #0                    @ task's next turn: wake MWC's own
         movgt   r0, #1                    @ task, so the Wimp returns to user
         strgt   r0, [r11, #MW_PWORD]      @ mode at its next pass
+        b       1f
+@ (b91) Core 0 was in user mode and a thread waits for it, so MWC's callback
+@ runs as this interrupt returns. Keep the program's registers as found
+@ here: r0-r3, r11, r12, pc and PSR from the kernel's frame at the top of
+@ the IRQ stack, r4 and r9 from our push, r5-r8 and r10 as they are (IRQ
+@ handlers keep them). hub_cb compares them with what the kernel hands on.
+3:      ldr     r0, [r11, #MW_SC]
+        ldr     r0, [r0, #SC_FWDHEAD]
+        cmp     r0, #0
+        beq     1f
+        add     r0, r11, #MW_CBF
+        add     r0, r0, #ICB
+        ldr     r1, [r4, #-8]
+        str     r1, [r0, #0]
+        ldr     r1, [r4, #-32]
+        str     r1, [r0, #4]
+        ldr     r1, [r4, #-28]
+        str     r1, [r0, #8]
+        ldr     r1, [r4, #-24]
+        str     r1, [r0, #12]
+        ldr     r1, [sp, #16]
+        str     r1, [r0, #16]
+        str     r5, [r0, #20]
+        str     r6, [r0, #24]
+        str     r7, [r0, #28]
+        str     r8, [r0, #32]
+        ldr     r1, [sp, #20]
+        str     r1, [r0, #36]
+        str     r10, [r0, #40]
+        ldr     r1, [r4, #-20]
+        str     r1, [r0, #44]
+        ldr     r1, [r4, #-16]
+        str     r1, [r0, #48]
+        ldr     r1, [r4, #-4]
+        str     r1, [r0, #52]
+        ldr     r1, [r4, #-12]
+        str     r1, [r0, #56]
+        mov     r1, #1
+        str     r1, [r0, #ICB_OK-ICB]
 1:      bl      addcb
         pop     {r0-r4, r9, r11, pc}
 
@@ -4055,6 +4105,7 @@ hub_cb: push    {r0-r12, lr}
         ldr     r0, [r11, #MW_CBRUNS]
         add     r0, r0, #1
         str     r0, [r11, #MW_CBRUNS]
+        bl      icb_check                 @ (b91)
         add     r0, sp, #56               @ (b90) the frame guard: the kernel's
         add     r1, r11, #MW_CBF          @ frame above ours (process_callbacks'
         ldmia   r0!, {r2-r9}              @ r0-r6, r10, r11, r12, lr, then the
@@ -4070,6 +4121,74 @@ hub_cb: push    {r0-r12, lr}
 @ something we served (or anything that ran meanwhile): count it, keep the
 @ word, both values and the last SWI served, and put the word back.
 @ r11 = MW; sp = hub_cb's frame (r0-r12, lr) less our lr. Keeps r0-r12.
+@ (b91) If hub_irq took the program's registers at the interrupt this
+@ callback returns from (same pc and PSR), compare them with what the
+@ kernel now holds for it: r0-r6 and r10-r12 in its frame above ours, r7-r9
+@ in our own push (the kernel and earlier callbacks keep them). Count, and
+@ keep the last difference. r11 = MW, sp = hub_cb's frame less our lr.
+@ Keeps r0-r12.
+        .macro  ICBR n, src
+        ldr     r0, [r3, #(\n * 4)]
+        ldr     r1, \src
+        cmp     r0, r1
+        movne   r4, #\n
+        blne    icb_bad
+        .endm
+icb_check:
+        push    {r0-r6, lr}
+        add     r3, r11, #MW_CBF
+        add     r3, r3, #ICB
+        ldr     r0, [r3, #ICB_OK-ICB]
+        cmp     r0, #0
+        ldreq   r0, [r3, #ICB_SEEN-ICB]
+        addeq   r0, r0, #1
+        streq   r0, [r3, #ICB_SEEN-ICB]
+        beq     9f
+        mov     r0, #0
+        str     r0, [r3, #ICB_OK-ICB]
+        add     r2, sp, #32+56            @ the kernel's frame
+        add     r5, sp, #32               @ hub_cb's push (r0-r12)
+        ldr     r0, [r2, #44]             @ its pc
+        ldr     r1, [r3, #52]
+        cmp     r0, r1
+        bne     9f
+        ldr     r0, [r2, #36]             @ its PSR
+        ldr     r1, [r3, #56]
+        cmp     r0, r1
+        bne     9f
+        ldr     r0, [r3, #ICB_N-ICB]
+        add     r0, r0, #1
+        str     r0, [r3, #ICB_N-ICB]
+        ICBR    0, "[r2, #0]"
+        ICBR    1, "[r2, #4]"
+        ICBR    2, "[r2, #8]"
+        ICBR    3, "[r2, #12]"
+        ICBR    4, "[r2, #16]"
+        ICBR    5, "[r2, #20]"
+        ICBR    6, "[r2, #24]"
+        ICBR    7, "[r5, #28]"
+        ICBR    8, "[r5, #32]"
+        ICBR    9, "[r5, #36]"
+        ICBR    10, "[r2, #48]"
+        ICBR    11, "[r2, #52]"
+        ICBR    12, "[r2, #56]"
+9:      pop     {r0-r6, pc}
+@ r4 register, r0 value at the interrupt, r1 now, r3 the capture
+icb_bad:
+        str     r4, [r3, #ICB_REG-ICB]
+        str     r0, [r3, #ICB_CAP-ICB]
+        str     r1, [r3, #ICB_FND-ICB]
+        add     r0, r3, #ICB_RN-ICB
+        ldr     r1, [r0, r4, lsl #2]
+        add     r1, r1, #1
+        str     r1, [r0, r4, lsl #2]
+        ldr     r0, [r3, #52]
+        str     r0, [r3, #ICB_PC-ICB]
+        ldr     r0, [r3, #ICB_BAD-ICB]
+        add     r0, r0, #1
+        str     r0, [r3, #ICB_BAD-ICB]
+        bx      lr
+
 cbf_check:
         push    {r0-r6, lr}
         add     r0, sp, #32+56            @ (our 8 words, then hub_cb's 14)
@@ -6775,8 +6894,45 @@ cmd_info:
         PS      " (put back), after SWI &"
         ldr     r0, [r4, #CBF_SWI]
         bl      phex
-81:
-        PS      "; exit handler chained again "
+81:     bl      pnl                       @ (b91)
+        push    {r4, r5}
+        PS      "  interrupt-to-callback check (b91): compared "
+        add     r4, r11, #MW_CBF
+        add     r4, r4, #ICB
+        ldr     r0, [r4, #ICB_N-ICB]
+        bl      pdec
+        PS      ", different "
+        ldr     r0, [r4, #ICB_BAD-ICB]
+        bl      pdec
+        PS      ", callbacks with nothing to compare "
+        ldr     r0, [r4, #ICB_SEEN-ICB]
+        bl      pdec
+        ldr     r0, [r4, #ICB_BAD-ICB]
+        cmp     r0, #0
+        beq     82f
+        PS      "; last: r"
+        ldr     r0, [r4, #ICB_REG-ICB]
+        bl      pdec
+        PS      " &"
+        ldr     r0, [r4, #ICB_CAP-ICB]
+        bl      phex
+        PS      " at the interrupt, &"
+        ldr     r0, [r4, #ICB_FND-ICB]
+        bl      phex
+        PS      " at the callback, pc &"
+        ldr     r0, [r4, #ICB_PC-ICB]
+        bl      phex
+        PS      "; by register r0-r12:"
+        add     r4, r4, #ICB_RN-ICB
+        mov     r5, #13
+83:     PS      " "
+        ldr     r0, [r4], #4
+        bl      pdec
+        subs    r5, r5, #1
+        bne     83b
+82:     pop     {r4, r5}
+        bl      pnl
+        PS      "  ; exit handler chained again "
         ldr     r0, [r11, #MW_RECHAINS]
         bl      pdec
         PS      "; tables captured "
