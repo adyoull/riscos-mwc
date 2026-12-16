@@ -278,12 +278,15 @@ helper_cmd (struct mhelper *h, uint32_t type, uint32_t arg)
   return h->cmd_result;
 }
 
+static void unchain_exit (struct mhelper *h);
 static void
 end_task (uint32_t task)
 {
   struct mhelper *h = helper_of_task (task);
   if (!h)
     return;
+  if (h->exitset && task == cur_task ())	/* (b88) as native's free_task */
+    unchain_exit (h);
   kill_reap (h->pid);
   h->pid = 0;
   for (unsigned i = 0; i < MAXTHREADS; i++)
@@ -999,6 +1002,44 @@ mod_final (int fatal)
   return 0;
 }
 
+/* (b88) MWC's exit handler on the task paged in (h's), as native's
+   chain_exit: its threads end at OS_Exit even if it isn't a Wimp task, and
+   a Wimp task's threads can outlive its Wimp_CloseDown, as on one core. */
+extern void exit_v (void);
+
+static int
+exit_is_ours (struct mhelper *h)
+{
+  regs r = {{ 11, 0, 0, 0 }};
+  if (swix_regs (0x40 /* OS_ChangeEnvironment */, &r))
+    return 0;
+  return r.r[1] == (unsigned) exit_v && r.r[2] == (unsigned) &h->oldexit;
+}
+
+static void
+chain_exit (struct mhelper *h)
+{
+  if (exit_is_ours (h))
+    return;
+  regs r = {{ 11, (unsigned) exit_v, (unsigned) &h->oldexit, 0 }};
+  if (swix_regs (0x40, &r))
+    return;
+  h->oldexit = r.r[1];
+  h->oldr12 = r.r[2];
+  h->exitset = 1;
+}
+
+/* put the replaced handler back, if ours is still the current one */
+static void
+unchain_exit (struct mhelper *h)
+{
+  if (!h || !h->exitset || !exit_is_ours (h))
+    return;
+  regs r = {{ 11, h->oldexit, h->oldr12, 0 }};
+  swix_regs (0x40, &r);
+  h->exitset = 0;
+}
+
 void
 mod_service (regs *r)
 {
@@ -1013,7 +1054,15 @@ mod_service (regs *r)
 	 isn't ending (native MWC ignores it too). The task ending is the
 	 one paged in; the Wimp handle only if its slot can't be found. */
       uint32_t task = cur_task ();
-      if (helper_of_task (task))
+      struct mhelper *ch = helper_of_task (task);
+      if (ch && ch->exitset && exit_is_ours (ch))
+	{
+	  /* (b88) it goes on running: keep its threads till it exits */
+	  ch->wimp = 0;
+	  ch->wimp_sure = 0;
+	  sh->kept_cd++;
+	}
+      else if (ch)
 	end_task (task);
       else
 	for (unsigned i = 0; i < MAXHELPERS; i++)
@@ -1077,6 +1126,7 @@ mod_swi (unsigned n, regs *r)
 	  h = start_helper (task);
 	if (!h)
 	  return ERR (e_helper);
+	chain_exit (h);
 	t = 0;
 	for (unsigned i = 0; i < MAXTHREADS; i++)
 	  if (!sh->threads[i].inuse)
@@ -1194,7 +1244,11 @@ mod_swi (unsigned n, regs *r)
       }
 
     case 11:				/* TaskExit */
-      end_task (cur_task ());
+      {
+	uint32_t task = cur_task ();
+	unchain_exit (helper_of_task (task));
+	end_task (task);
+      }
       return 0;
 
     case 12:				/* Refresh: nothing (the slot is shared) */
@@ -1545,7 +1599,8 @@ mod_command (int index, const char *tail, int argc)
   write_dec (sh->faulted);
   write0 (" (handed to the thread ");
   write_dec (sh->fdeliv);
-  write0 (")");
+  write0 ("); kept past Wimp_CloseDown till exit ");
+  write_dec (sh->kept_cd);
   write0 ("; futex sleeps ");
   write_dec (sh->futex_sleeps);
   write0 (", wakes ");

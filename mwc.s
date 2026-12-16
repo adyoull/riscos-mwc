@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      87                @ test build number (worker image)
+        .equ BUILD,      88                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -348,6 +348,7 @@
         .equ MW_BLAST,   3984             @ ... MW_SMPTK when a worker last had work
         .equ MW_BOOSTN,  3988             @ ... times held (for *MWCInfo)
         .equ MW_FHNEED,  3996             @ (b82) serves left that check handles (another task's file SWI asked)
+        .equ MW_KEPTCD,  4008             @ (b88) tasks kept past Wimp_CloseDown till their exit
         .equ MW_MOVEDP,  4004             @ (b85) Service_MemoryMoved seen: serve_body checks the slot
         .equ MW_NOMAP,   4000             @ (b85) cur_id found &8000 unmapped (lazy swapping) and touched it
         .equ MW_C0WID,   3992             @ (b81) the task paged in at the last MWC_Core0Wait
@@ -6028,6 +6029,31 @@ s_closedown:
         ldreq   r1, [r0, #TK_WIMP]
         cmpeq   r1, #0
         beq     22b
+        ldr     r1, [r0, #TK_EXITSET]     @ (b88) the task calls Wimp_CloseDown
+        cmp     r1, #0                    @ itself (r0 = 0) and goes on running:
+        beq     23f                       @ on one core its threads would too,
+        ldr     r1, [r0, #TK_ID]          @ till it exits (UnixLib's P125: a
+        cmp     r1, r5                    @ thread ended holding its lock hung
+        bne     23f                       @ core 0). So if MWC's exit handler is
+        push    {r0}                      @ still the current one (it ends them
+        mov     r0, #11                   @ at OS_Exit), keep the threads; it is
+        mov     r1, #0                    @ a plain program from now on. Else
+        mov     r2, #0                    @ (handler replaced) end them now, as
+        mov     r3, #0                    @ before
+        swi     XOS_ChangeEnvironment
+        pop     {r0}
+        bvs     23f
+        adrl    r3, exit_h
+        cmp     r1, r3
+        cmpeq   r2, r0
+        bne     23f
+        mov     r1, #0
+        str     r1, [r0, #TK_WIMP]
+        ldr     r1, [r11, #MW_KEPTCD]
+        add     r1, r1, #1
+        str     r1, [r11, #MW_KEPTCD]
+        b       22b
+23:
         ldr     r1, [r11, #MW_SERVING]    @ core 0 running one of its SWIs?
         cmp     r1, #0
         beq     3f
@@ -6623,6 +6649,9 @@ cmd_info:
         bl      pdec
         PS      "; tasks ended by the OS "
         ldr     r0, [r11, #MW_FREED]
+        bl      pdec
+        PS      "; kept past Wimp_CloseDown till exit "
+        ldr     r0, [r11, #MW_KEPTCD]
         bl      pdec
         PS      "; exit handler chained again "
         ldr     r0, [r11, #MW_RECHAINS]

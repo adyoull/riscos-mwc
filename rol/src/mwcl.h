@@ -138,6 +138,9 @@ struct mhelper {
   uint32_t sync_buf;		/* sync_all's scratch memory */
   volatile uint32_t sync_lock;	/* futex lock: one sync_all at a time */
   uint32_t fdc_ino[16], fdc_fd[16];	/* RISC OS fd of a memory file, by inode */
+  /* (b88) the task's exit handler MWC chained onto (exit_v reads these
+     two in user mode, r12 = &oldexit) */
+  uint32_t oldexit, oldr12, exitset;
 };
 
 #define CMD_CREATE	1
@@ -153,6 +156,7 @@ struct mshared {
 				   statics: the helpers may not share the RMA) */
   uint32_t created, finished, killed, faulted;
   uint32_t fdeliv;		/* (level 14) faults handed to the thread's own routine */
+  uint32_t kept_cd;		/* (b88) tasks kept past Wimp_CloseDown till their exit */
   uint32_t futex_sleeps, futex_wakes, futex_timeouts;
   uint32_t fwd_sent, fwd_served;
   uint32_t trace;

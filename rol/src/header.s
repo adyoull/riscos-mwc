@@ -289,6 +289,18 @@ filt_pre_v:
 	msr	cpsr_cxsf, r4
 	ldmfd	sp!, {r0-r4, r12, pc}
 
+@ (b88) The exit handler MWC chains onto a task that has MWC threads (as
+@ native's exit_h): user mode, r12 = &helper->oldexit. Ends the task's
+@ threads (XMWC_TaskExit, which puts the old handler back), then goes on to
+@ the handler it replaced.
+	.global	exit_v
+exit_v:
+	ldr	r4, [r12, #0]
+	ldr	r5, [r12, #4]
+	swi	0x5E700 + 0x20000 + 11
+	mov	r12, r5
+	mov	pc, r4
+
 mwcl_halclear:	.word	0
 mwcl_halclear_sb: .word	0
 mwcl_cb_pending: .word	0
