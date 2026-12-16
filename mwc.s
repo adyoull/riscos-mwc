@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      94                @ test build number (worker image)
+        .equ BUILD,      95                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -376,6 +376,8 @@
         .equ ICB_RN,     188              @ ... differences by register (13 words)
         .equ MW_RISKN,   4032             @ (b92) forwarded SWIs that act on core 0's
         .equ MW_RISKS,   4036             @ ... program, not the thread: count, last
+        .equ MW_DIAG,    4044             @ (b95, A9) the diagnostic register: core n's before,
+                                          @ after at +8n, +8n+4 (cores 0-3: 32 bytes)
         .equ MW_NODB,    4040             @ (b94) *MWCDoorbell off: core 0's doorbell IRQ disabled
         .equ MW_LSWI,    4028             @ (b90) the SWI serve_body ran last
         .equ MW_SIZE,    5376             @ (an ARM immediate)
@@ -617,6 +619,9 @@
         .equ D1_STEP,   56
         .equ D1_D2,     60
         .equ D1_OSTTBR2,64
+        .equ D1_DIAGSET,68                @ (b95, A9) diagnostic register bits to set (errata)
+        .equ D1_DIAGB,  72                @ ... as the core came up
+        .equ D1_DIAGA,  76                @ ... after
 
 @ Call a routine in the worker image (shared by core 0 and the workers).
 @ Uses r12 and lr; r11 = MW.
@@ -1532,6 +1537,39 @@ a9e_end:
         .equ    A9E_H, a9e_h - a9e_start
         .equ    A9E_ROOM, 512             @ (b70) the block's size: later code fits
 
+@ (b95) The Cortex-A9 errata workarounds Linux sets in the diagnostic
+@ register on every core (r2p* parts, as the i.MX6's r2p10): 743622 (bit 6,
+@ store buffer data corruption), 751472 (bit 11), 761320 (bit 21, full-line
+@ writes from two cores: SCU deadlock), 794072 (bit 4), 845369 (bit 22).
+@ The ARMX6's boot loader set only bits 11 and 22, and on core 0 only.
+@ Sets them on core 0 now (IRQs off) and returns them in r0 for the workers'
+@ stage 1. Not an r2 Cortex-A9: r0 = 0, nothing changed. Keeps r1-r12.
+a9_errata:
+        push    {r1-r3, lr}
+        mov     r0, #0
+        mrc     p15, 0, r1, c0, c0, 0     @ MIDR: ARM, Cortex-A9, variant 2
+        movw    r2, #0xFFF0
+        movt    r2, #0xFFF0
+        and     r1, r1, r2
+        movw    r2, #0xC090
+        movt    r2, #0x4120
+        cmp     r1, r2
+        bne     9f
+        mrs     r3, cpsr
+        cpsid   i
+        mrc     p15, 0, r1, c15, c0, 1
+        str     r1, [r11, #MW_DIAG]
+        movw    r0, #0x0850               @ bits 4, 6, 11
+        movt    r0, #0x0060               @ bits 21, 22
+        orr     r1, r1, r0
+        dsb
+        mcr     p15, 0, r1, c15, c0, 1
+        isb
+        mrc     p15, 0, r1, c15, c0, 1
+        str     r1, [r11, #MW_DIAG+4]
+        msr     cpsr_c, r3
+9:      pop     {r1-r3, pc}
+
 str_a9e: .asciz "MWC$A9Emu"
         .balign 4
 
@@ -2088,6 +2126,10 @@ start_cores:
         str     r6, [r6, #D1_LOGDATA]
         ldr     r0, [r11, #MW_OSTTBR]
         str     r0, [r6, #D1_OSTTBR2]
+        .ifdef  PLAT_A9
+        bl      a9_errata                 @ (b95) -> r0 the bits (core 0's done)
+        str     r0, [r6, #D1_DIAGSET]
+        .endif
         @ start each core
         mov     r7, #1
 6:      mov     r0, #0
@@ -2122,6 +2164,15 @@ start_cores:
         cmp     r0, r1
         adrlne  r0, e_start
         bne     84f
+        .ifdef  PLAT_A9
+        ldr     r0, [r6, #D1_DIAGB]       @ (b95) for *MWCInfo
+        add     r1, r11, #4032
+        add     r1, r1, #MW_DIAG-4032
+        str     r0, [r1, r7, lsl #3]
+        add     r1, r1, #4
+        ldr     r0, [r6, #D1_DIAGA]
+        str     r0, [r1, r7, lsl #3]
+        .endif
         add     r7, r7, #1
         ldr     r0, [r11, #MW_NW]
         cmp     r7, r0
@@ -6624,7 +6675,25 @@ cmd_info:
         PS      "; core 0's TPIDRURO was &"
         bl      phex
         PS      " (cleared)"
-2:
+2:      bl      pnl                       @ (b95)
+        PS      "  Cortex-A9 errata bits (diagnostic register), before -> after:"
+        push    {r4, r5}
+        add     r4, r11, #4032
+        add     r4, r4, #MW_DIAG-4032
+        mov     r5, #0
+3:      PS      " core "
+        mov     r0, r5
+        bl      pdec
+        PS      " &"
+        ldr     r0, [r4], #4
+        bl      phex
+        PS      " -> &"
+        ldr     r0, [r4], #4
+        bl      phex
+        add     r5, r5, #1
+        cmp     r5, #4
+        blo     3b
+        pop     {r4, r5}
         .endif
         bl      pnl
         bl      info_flog
@@ -10747,6 +10816,14 @@ s1_start:
         orr     r0, r0, #0x41
         mcr     p15, 0, r0, c1, c0, 1
         isb
+        mrc     p15, 0, r0, c15, c0, 1    @ (b95) the Cortex-A9 errata bits in
+        str     r0, [r12, #D1_DIAGB]      @ the diagnostic register, as Linux
+        ldr     r1, [r12, #D1_DIAGSET]    @ sets them on every core (the boot
+        orr     r0, r0, r1                @ loader sets core 0's only)
+        mcr     p15, 0, r0, c15, c0, 1
+        isb
+        mrc     p15, 0, r0, c15, c0, 1
+        str     r0, [r12, #D1_DIAGA]
         .endif
         mrc     p15, 0, r0, c9, c12, 0    @ (0.39) PMU: the cycle counter
         orr     r0, r0, #1                @ running (PMCR.E), and user mode

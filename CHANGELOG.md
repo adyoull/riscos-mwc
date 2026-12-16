@@ -3,6 +3,23 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 0.47 (work in progress)
+- **The Cortex-A9 errata workarounds on every core** (build 95, ARMX6). The i.MX6's Cortex-A9 (r2p10) has published errata that Linux works around on every core as it starts, by setting bits in the core's diagnostic register:
+  - 743622, bit 6: "a faulty optimisation in the Cortex-A9 Store Buffer may lead to data corruption";
+  - 751472, bit 11;
+  - 761320, bit 21: full cache-line writes from two cores can deadlock the SCU;
+  - 794072, bit 4;
+  - 845369, bit 22.
+
+  On the ARMX6, core 0's diagnostic register read &00400800: the boot loader had set only 751472 and 845369. Cores 1–3 came up the same.
+
+  Build 95 sets all five when MWC starts the cores. It does core 0 at load, with IRQs off, and each worker in stage 1, but only on an r2 Cortex-A9. `*MWCInfo` shows each core's register before and after: &00400800 → &00600850 on all four. Changing core 0 changes it for all of RISC OS until the next restart. That's what Linux does, and the owner agreed.
+
+  This is aimed at 0 A.D.'s ARMX6-only crashes: a register or the flags changed between two instructions (data that a store buffer fault could explain), and a hard lock-up after one (what the SCU deadlock looks like). Neither is proven yet.
+
+  ARMX6, freshly restarted, build 95:
+  - MWCTest37 passes;
+  - MWCTest40: 63.8 million counter reads, 0 wrong (64.2 million without the bits);
+  - MWCTest36 (30 s): 0 wrong, 24 frames a second.
 - **`*MWCDoorbell off`, a test switch** (build 94; for 0 A.D.'s crash, which is clean on the Pi 4 with the same MWC and happens only on the ARMX6). It stops the worker cores ringing core 0's doorbell. Their SWIs for core 0 are then served from MWC's callback on the centisecond ticker (TickerV) and at core 0's next SWI exits, so the doorbell interrupt (SGI 0 through the i.MX6 HAL and GIC) is never taken on core 0. `*MWCDoorbell on` (the default) puts it back. Build 93 tried disabling the doorbell's interrupt with HAL_IRQDisable instead, but the GIC can't disable an SGI, and core 0 still took 60,000 doorbells. So build 94's workers check a flag in the scheduler block before ringing core 0 (worker-to-worker doorbells are unchanged). ARMX6: MWCTest37 with doorbells off passes, and `*MWCInfo` shows 0 doorbells to core 0.
 - **Fixes from a peer-checked review of the A9 code, and MWCTest40** (build 92). Four reviewers each read one area (core 0's counter emulation, core 0's interrupt and callback paths, serving, the worker cores), and a second reviewer checked each report against the code, the kernel source and the architecture. None found a way for MWC to change a user register on core 0. Fixed:
   - the build-90 frame guard no longer copies or puts back the frame when MWC's callback runs inside one of its own serves (a served SWI that runs callbacks, such as OS_ReadC): it could have put the inner frame's words over the outer one;
