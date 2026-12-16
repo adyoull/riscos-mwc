@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      89                @ test build number (worker image)
+        .equ BUILD,      90                @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
         .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
@@ -355,7 +355,16 @@
         .equ MW_TICKV,   3948             @ (b73) TickerV claimed: it resumes paused serving
         .equ MW_TBLK,    4096             @ ... its Wimp_Poll block (256 bytes; add, not ldr)
         .equ MW_TSTK,    5120             @ ... its user stack top (MW_TBLK+256 up)
-        .equ MW_SIZE,    5120             @ (an ARM immediate)
+        .equ MW_CBF,     5120             @ (b90) the 15 words above hub_cb's frame, as found
+        .equ CBF_N,      60               @ (from MW_CBF) callbacks checked
+        .equ CBF_BAD,    64               @ ... found changed (and put back)
+        .equ CBF_W,      68               @ ... last: word index
+        .equ CBF_OLD,    72               @ ... its value as found
+        .equ CBF_NEW,    76               @ ... the value it had been changed to
+        .equ CBF_SWI,    80               @ ... the last SWI served before the check
+        .equ CBF_PSR,    84               @ ... the last frame's word 9 (process_callbacks' r12: a PSR)
+        .equ MW_LSWI,    4028             @ (b90) the SWI serve_body ran last
+        .equ MW_SIZE,    5376             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -1732,8 +1741,7 @@ upgrade:
         ldr     r1, [r11, #MW_FREQ]
         cmp     r0, r1
         blo     1b
-        adrl    r0, e_start               @ didn't move (the old block stays)
-        b       9f
+        b       5f                        @ (b90) didn't move: undo, or refuse later loads
 2:      add     r7, r7, #1
         ldr     r0, [r11, #MW_NW]
         cmp     r7, r0
@@ -1762,6 +1770,49 @@ upgrade:
         sev
         adrl    r0, e_old
 9:      SETV
+        pop     {r4-r10, pc}
+@ (b90) Core r7 didn't move within a second. Before b90 the old block
+@ kept SC_MOVETO and SC_HOLD set, so a later load reused it with every
+@ idle core leaving for the abandoned block: no threads ran. Now: take
+@ the move back; if no core had moved (and none has by now), the old
+@ block works as before and the new one is freed; if some had, the
+@ cores are split, so mark the old block unusable (a later load then
+@ says "restart the machine") and leave the new block alone.
+5:      mov     r0, #0
+        str     r0, [r10, #SC_MOVETO]
+        dsb
+        mov     r6, #1                    @ any core on the new block now?
+        ldr     r5, [r11, #MW_NW]
+51:     add     r1, r8, #WH_D2
+        ldr     r1, [r1, r6, lsl #2]
+        dmb
+        ldr     r0, [r1, #D2_READY]
+        movw    r1, #(MAGIC & 0xFFFF)
+        movt    r1, #(MAGIC >> 16)
+        cmp     r0, r1
+        beq     52f
+        add     r6, r6, #1
+        cmp     r6, r5
+        bls     51b
+        ldr     r0, [r10, #SC_HOLD]       @ none: the old block as it was
+        sub     r0, r0, #1
+        str     r0, [r10, #SC_HOLD]
+        dsb
+        sev
+        mov     r0, #7
+        ldr     r2, [r8, #WH_RAW]
+        swi     XOS_Module
+        b       53f
+52:     mov     r0, #0                    @ split: no load may use the old block
+        str     r0, [r9, #WH_MAGIC]
+        dsb
+53:     ldr     r0, [r9, #WH_SC]          @ MW_WB/MW_SC back to the old block
+        str     r9, [r11, #MW_WB]
+        str     r0, [r11, #MW_SC]
+        ldr     r0, [r9, #WH_IMG]
+        str     r0, [r11, #MW_IMG]
+        adrl    r0, e_start
+        SETV
         pop     {r4-r10, pc}
 
 @ Make a new worker block (header, image, scheduler, per-core data, stacks):
@@ -4004,8 +4055,48 @@ hub_cb: push    {r0-r12, lr}
         ldr     r0, [r11, #MW_CBRUNS]
         add     r0, r0, #1
         str     r0, [r11, #MW_CBRUNS]
+        add     r0, sp, #56               @ (b90) the frame guard: the kernel's
+        add     r1, r11, #MW_CBF          @ frame above ours (process_callbacks'
+        ldmia   r0!, {r2-r9}              @ r0-r6, r10, r11, r12, lr, then the
+        stmia   r1!, {r2-r9}              @ program's pc, r10-r12) holds the
+        ldmia   r0, {r2-r8}               @ interrupted program's r0-r6 and PSR
+        stmia   r1, {r2-r8}               @ while we serve with IRQs on
         bl      serve
+        bl      cbf_check
         pop     {r0-r12, pc}
+
+@ (b90) After serving: compare the 15 words above hub_cb's frame with the
+@ copy taken before. A difference is a write into the kernel's frame by
+@ something we served (or anything that ran meanwhile): count it, keep the
+@ word, both values and the last SWI served, and put the word back.
+@ r11 = MW; sp = hub_cb's frame (r0-r12, lr) less our lr. Keeps r0-r12.
+cbf_check:
+        push    {r0-r6, lr}
+        add     r0, sp, #32+56            @ (our 8 words, then hub_cb's 14)
+        add     r1, r11, #MW_CBF
+        ldr     r2, [r0, #36]
+        str     r2, [r1, #CBF_PSR]
+        ldr     r2, [r1, #CBF_N]
+        add     r2, r2, #1
+        str     r2, [r1, #CBF_N]
+        mov     r2, #0
+1:      ldr     r3, [r0, r2, lsl #2]
+        ldr     r4, [r1, r2, lsl #2]
+        cmp     r3, r4
+        beq     2f
+        str     r2, [r1, #CBF_W]
+        str     r4, [r1, #CBF_OLD]
+        str     r3, [r1, #CBF_NEW]
+        ldr     r5, [r11, #MW_LSWI]
+        str     r5, [r1, #CBF_SWI]
+        ldr     r5, [r1, #CBF_BAD]
+        add     r5, r5, #1
+        str     r5, [r1, #CBF_BAD]
+        str     r4, [r0, r2, lsl #2]      @ put it back
+2:      add     r2, r2, #1
+        cmp     r2, #15
+        blo     1b
+        pop     {r0-r6, pc}
 
 @ (0.35) serve's state is in MW, so it must not run inside itself (a
 @ callback while a served SWI drops to user mode, say): note it and ask
@@ -4296,6 +4387,7 @@ serve_body:
         bl      latrec
         str     r4, [r11, #MW_SERVING]
         ldr     r12, [r4, #T_SWI]
+        str     r12, [r11, #MW_LSWI]      @ (b90) for the frame guard
         cmn     r12, #1                   @ (0.15) a translation fault: refresh only
         beq     20f
         mov     r0, #0
@@ -6657,6 +6749,33 @@ cmd_info:
         PS      "; kept past Wimp_CloseDown till exit "
         ldr     r0, [r11, #MW_KEPTCD]
         bl      pdec
+        bl      pnl
+        PS      "  callback frame guard (b90): checked "
+        add     r4, r11, #MW_CBF
+        ldr     r0, [r4, #CBF_N]
+        bl      pdec
+        PS      ", changed "
+        ldr     r0, [r4, #CBF_BAD]
+        bl      pdec
+        PS      "; the frame's PSR word last &"
+        ldr     r0, [r4, #CBF_PSR]
+        bl      phex
+        ldr     r0, [r4, #CBF_BAD]
+        cmp     r0, #0
+        beq     81f
+        PS      "; last change: word "
+        ldr     r0, [r4, #CBF_W]
+        bl      pdec
+        PS      " &"
+        ldr     r0, [r4, #CBF_OLD]
+        bl      phex
+        PS      " -> &"
+        ldr     r0, [r4, #CBF_NEW]
+        bl      phex
+        PS      " (put back), after SWI &"
+        ldr     r0, [r4, #CBF_SWI]
+        bl      phex
+81:
         PS      "; exit handler chained again "
         ldr     r0, [r11, #MW_RECHAINS]
         bl      pdec
