@@ -3,6 +3,18 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 0.47 (work in progress)
+- **`*MWCVoltage [+<mV> | off]`** (build 102; i.MX6 A9 build only). A test aid for the ARMX6's faults.
+  - **With no argument** it shows:
+    - the CPU clock (PLL_ARM);
+    - the ARM and SoC regulator targets the HAL has set (PMU_REG_CORE, 725 mV + 25 mV per step);
+    - the regulators' brownout flags (MISC2), sampled every 2 cs from then on.
+  - **`+25`, `+50` or `+75`** keeps both targets that much above whatever the HAL sets. It's put back within 2 cs after each HAL speed change, and never goes above 1300 mV.
+  - **`off`** gives the HAL's value back.
+  - **Safety checks:** it refuses on chips other than the i.MX6 Quad/DualLite (DIGPROG) and on regulators that are off or bypassed.
+  - **ARMX6, loaded over 100:**
+    - at 660 MHz the HAL's targets were 1175 mV;
+    - `+25` gave 1200 mV, and it held through 100 s of MWCTest45 on all four cores (6.0 billion words, 0 wrong; 0 brownout flags in 6,285 ticks);
+    - `off` put 1175 mV back.
 - **ROOL's allocations are in** (build 101, native and RISC OS on Linux).
   - **SWI chunk &5B140** (prefix MWC; was the placeholder &5E700). **Error block &824400** (was &81A500); each error keeps its offset, e.g. "bad context block" is now &82441A.
   - **Reserved names:** module MWC, app Cores, commands MWCInfo, MWCKill, MWCProbe and MWCWatchdog. Still to ask for: MWCHist, MWCWatch, MWCDoorbell, MWCClockHold and Desktop_MWC.

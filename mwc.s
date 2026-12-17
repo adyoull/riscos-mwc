@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      101               @ test build number (worker image)
+        .equ BUILD,      102               @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
         .equ ERRBASE,    0x824400         @ allocated by ROOL, 17 Dec 2026 (was the placeholder &81A500)
@@ -408,6 +408,15 @@
         .equ HB_FRZN,    28               @ (b99) freezes asked for
         .equ HB_SPIDX,   36               @ (b100) CPU speed changes MWC made: count
         .equ HB_SPLOG,   64               @ ... the last 16: tick, then 1 up/2 back | MHz<<8
+        .equ HB_VANA,    256              @ (b102, A9) ANATOP mapped (0: not yet)
+        .equ HB_VSTEP,   260              @ ... *MWCVoltage: 25 mV steps over the HAL's (0: off)
+        .equ HB_VBASE,   264              @ ... PMU_REG_CORE as the HAL last set it
+        .equ HB_VMINE,   268              @ ... what MWC wrote
+        .equ HB_VFIX,    272              @ ... times MWC put its raise back
+        .equ HB_VBO,     276              @ ... ticks with a brownout status bit set
+        .equ HB_VTK,     280              @ ... ticks looked at
+        .equ HB_VBOOR,   284              @ ... brownout status bits seen (OR)
+        .equ ANA_PHYS,   0x020C8000       @ i.MX6 CCM_ANALOG/PMU
         .equ HB_VEN,     32               @ ... the 4 veneers (64 bytes each)
         .equ HB_RING,    1024             @ ... 4096 entries: return pc, then PSR(low 8) | type<<8 | tick<<16
         .equ HB_SIZE,    1024+32768
@@ -779,6 +788,12 @@ mod_cmds:
         .word   0x00010000
         .word   syn_ch - mod_base
         .word   help_ch - mod_base
+        .asciz  "MWCVoltage"
+        .balign 4
+        .word   cmd_volt - mod_base
+        .word   0x00010000
+        .word   syn_volt - mod_base
+        .word   help_volt - mod_base
         .word   0
 help_hist:
         .asciz  "*MWCHist shows the newest entries of core 0's interrupt history: for every centisecond timer interrupt and every MWC doorbell, the address core 0 returns to, the mode it came from, and MWC's 2 cs tick. *MWCHist freeze stops recording until *MWCHist on (for a program's fault handler to keep the moments before a fault) and sets MWC$HistFrozen to the tick, so the handler can check it arrived; *MWCHist on records again and sets it to 0; *MWCHist find <address> lists entries within 16 bytes of an address; *MWCHist <n> shows n entries.\r"
@@ -794,6 +809,11 @@ help_db:
         .asciz  "*MWCDoorbell off stops core 0 taking the worker cores' doorbell interrupt: threads' SWIs for core 0 are then served from the centisecond ticker instead (slower). For tests of the interrupt path. *MWCDoorbell on puts it back (the default).\r"
 syn_db:
         .asciz  "Syntax: *MWCDoorbell [on | off]"
+        .balign 4
+help_volt:
+        .asciz  "*MWCVoltage shows the i.MX6's CPU clock (PLL_ARM), the ARM and SoC regulator targets the HAL has set (PMU_REG_CORE) and the regulators' brownout flags (MISC2), sampled every 2 cs from then on. *MWCVoltage +<mV> (25, 50 or 75) keeps both targets that much above whatever the HAL sets, put back within 2 cs of each HAL speed change, never above 1300 mV; *MWCVoltage off gives the HAL's own value back. A test aid for the ARMX6's faults: the HAL's voltage table is the proper fix. i.MX6 (A9 build) only.\r"
+syn_volt:
+        .asciz  "Syntax: *MWCVoltage [+<mV> | off]"
         .balign 4
 help_ch:
         .asciz  "*MWCClockHold off stops MWC changing the CPU speed: on the ARMX6 MWC normally holds the 'slow' speed at 'fast' while its worker cores have work (Portable_Speed2 8), and puts the user's 'slow' back 1 s after they have none. Off puts the user's 'slow' back now and leaves the speeds alone after. *MWCClockHold on is the default. *MWCHist shows MWC's last speed changes with their ticks.\r"
@@ -856,6 +876,8 @@ syn_kill:
         ERR e_ended, 23, "MWC: that thread has ended"
         ERR e_self, 24, "MWC: a thread can't suspend itself"
         ERR e_fwdw, 25, "MWC: the forward word must be in the RMA (a word the OS can write in any task)"
+        ERR e_notimx, 30, "MWC: *MWCVoltage is only for the i.MX6 Quad/DualLite (A9 build)"
+        ERR e_vbypass, 31, "MWC: the i.MX6's ARM or SoC regulator is off or bypassed: MWC won't set it"
 
 str_smp:     .asciz "SMP"
 str_var:     .asciz "MWC$Workers"
@@ -7546,6 +7568,9 @@ smp_tick:
         str     r0, [r12, #MW_SMPTK]
         bl      boost_tick                @ (b78)
         bl      watch_tick                @ (b96)
+        .ifdef  PLAT_A9
+        bl      volt_tick                 @ (b102)
+        .endif
         ldr     r0, [r12, #MW_HIST]       @ (b97) the history's clock
         cmp     r0, #0
         ldrne   r1, [r12, #MW_SMPTK]
@@ -7877,6 +7902,274 @@ cmd_ch:
         bl      pnl
         CLRV
         pop     {r7-r11, pc}
+
+        .ifdef  PLAT_A9
+@ (b102) r0 = PMU_REG_CORE, r1 = steps: the ARM (bits 4:0) and SoC (22:18)
+@ targets raised by r1 x 25 mV, not past 1300 mV (24); fields that are off
+@ (0) or bypassed (31) left alone. Result in r0; keeps r1-r12.
+volt_raise:
+        push    {r2-r4, lr}
+        mov     r4, #0                    @ field shift: 0, then 18
+1:      lsr     r2, r0, r4
+        and     r2, r2, #31
+        cmp     r2, #1
+        blo     2f
+        cmp     r2, #30
+        bhi     2f
+        cmp     r2, #24
+        bhs     2f                        @ already at or past the cap
+        add     r2, r2, r1
+        cmp     r2, #24
+        movhi   r2, #24
+        mov     r3, #31
+        bic     r0, r0, r3, lsl r4
+        orr     r0, r0, r2, lsl r4
+2:      cmp     r4, #18
+        moveq   r4, #99
+        movne   r4, #18
+        cmp     r4, #18
+        beq     1b
+        pop     {r2-r4, pc}
+
+@ (b102) Every 2 cs on core 0 (r12 = MW): the brownout flags, and MWC's raise
+@ put back if the HAL has set the targets again. Keeps every register.
+volt_tick:
+        push    {r0-r6, lr}
+        mrs     r6, apsr
+        ldr     r4, [r12, #MW_HIST]
+        cmp     r4, #0
+        beq     9f
+        ldr     r5, [r4, #HB_VANA]
+        cmp     r5, #0
+        beq     9f
+        ldr     r0, [r4, #HB_VTK]
+        add     r0, r0, #1
+        str     r0, [r4, #HB_VTK]
+        ldr     r0, [r5, #0x170]          @ MISC2: brownout status bits 3, 11, 19
+        movw    r1, #0x0808
+        movt    r1, #0x0008
+        ands    r0, r0, r1
+        beq     1f
+        ldr     r1, [r4, #HB_VBOOR]
+        orr     r1, r1, r0
+        str     r1, [r4, #HB_VBOOR]
+        ldr     r1, [r4, #HB_VBO]
+        add     r1, r1, #1
+        str     r1, [r4, #HB_VBO]
+1:      ldr     r1, [r4, #HB_VSTEP]
+        cmp     r1, #0
+        beq     9f
+        ldr     r0, [r5, #0x140]          @ PMU_REG_CORE
+        ldr     r2, [r4, #HB_VMINE]
+        cmp     r0, r2
+        beq     9f                        @ still MWC's
+        str     r0, [r4, #HB_VBASE]       @ the HAL set it again: raise it again
+        bl      volt_raise
+        dsb
+        str     r0, [r5, #0x140]
+        dsb
+        str     r0, [r4, #HB_VMINE]
+        ldr     r0, [r4, #HB_VFIX]
+        add     r0, r0, #1
+        str     r0, [r4, #HB_VFIX]
+9:      msr     apsr_nzcvq, r6
+        pop     {r0-r6, pc}
+
+@ r0 = a regulator target (0-31) -> printed as mV
+volt_pmv:
+        push    {r0, lr}
+        cmp     r0, #0
+        bne     1f
+        PS      "off"
+        pop     {r0, pc}
+1:      cmp     r0, #31
+        bne     2f
+        PS      "bypassed"
+        pop     {r0, pc}
+2:      sub     r0, r0, #1
+        mov     lr, #25
+        mul     r0, r0, lr
+        add     r0, r0, #700
+        add     r0, r0, #25
+        bl      pdec
+        PS      " mV"
+        pop     {r0, pc}
+        .endif
+
+@ (b102) *MWCVoltage [+<mV> | off]
+cmd_volt:
+        push    {r7-r11, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        adrleq  r0, e_noinit
+        beq     cmd_err
+        .ifndef PLAT_A9
+        adrl    r0, e_notimx
+        b       cmd_err
+        .else
+        mov     r7, r0                    @ the argument
+        mov     r8, r1                    @ its count
+        ldr     r9, [r11, #MW_HIST]
+        cmp     r9, #0
+        adrleq  r0, e_noinit
+        beq     cmd_err
+        ldr     r10, [r9, #HB_VANA]
+        cmp     r10, #0
+        bne     2f
+        mov     r0, #13                   @ map CCM_ANALOG/PMU
+        movw    r1, #(ANA_PHYS & 0xFFFF)
+        movt    r1, #(ANA_PHYS >> 16)
+        mov     r2, #0x1000
+        swi     0x20068                   @ XOS_Memory 13
+        bvs     cmd_err
+        ldr     r0, [r3, #0x260]          @ DIGPROG: &0063xxxx 6Q, &0061xxxx 6DL/S
+        lsr     r0, r0, #16
+        cmp     r0, #0x63
+        cmpne   r0, #0x61
+        adrlne  r0, e_notimx
+        bne     cmd_err
+        mov     r10, r3
+        str     r10, [r9, #HB_VANA]
+2:      cmp     r8, #0
+        beq     50f
+        ldrb    r0, [r7]
+        orr     r0, r0, #0x20
+        cmp     r0, #'o'                  @ off
+        bne     20f
+        mrs     r3, cpsr
+        cpsid   i
+        ldr     r0, [r9, #HB_VSTEP]
+        cmp     r0, #0
+        beq     11f
+        mov     r0, #0
+        str     r0, [r9, #HB_VSTEP]
+        ldr     r0, [r10, #0x140]
+        ldr     r1, [r9, #HB_VMINE]
+        cmp     r0, r1                    @ still MWC's: give the HAL's back
+        ldreq   r0, [r9, #HB_VBASE]
+        dsb
+        streq   r0, [r10, #0x140]
+        dsb
+11:     msr     cpsr_c, r3
+        b       50f
+20:     ldrb    r0, [r7]
+        cmp     r0, #'+'
+        addeq   r7, r7, #1
+        mov     r0, #10
+        mov     r1, r7
+        swi     XOS_ReadUnsigned
+        bvs     cmd_err
+        add     r2, r2, #12               @ to 25 mV steps, 1 to 3
+        mov     r0, #25
+        DIVU    r1, r2, r0
+        cmp     r1, #1
+        movlo   r1, #1
+        cmp     r1, #3
+        movhi   r1, #3
+        ldr     r0, [r10, #0x140]
+        and     r2, r0, #31               @ refuse off or bypassed regulators
+        cmp     r2, #0
+        cmpne   r2, #31
+        beq     21f
+        lsr     r2, r0, #18
+        and     r2, r2, #31
+        cmp     r2, #0
+        cmpne   r2, #31
+        beq     21f
+        mrs     r3, cpsr
+        cpsid   i
+        ldr     r2, [r9, #HB_VSTEP]       @ already raising: start from the HAL's
+        cmp     r2, #0
+        beq     22f
+        ldr     r2, [r9, #HB_VMINE]
+        cmp     r0, r2
+        ldreq   r0, [r9, #HB_VBASE]
+22:     str     r0, [r9, #HB_VBASE]
+        str     r1, [r9, #HB_VSTEP]
+        bl      volt_raise
+        dsb
+        str     r0, [r10, #0x140]
+        dsb
+        str     r0, [r9, #HB_VMINE]
+        msr     cpsr_c, r3
+        b       50f
+21:     adrl    r0, e_vbypass
+        b       cmd_err
+50:     PS      "i.MX6 CPU clock: PLL_ARM &"
+        ldr     r0, [r10, #0]
+        bl      phex
+        PS      " = "
+        and     r0, r0, #0x7F
+        mov     r1, #12
+        mul     r0, r0, r1
+        bl      pdec
+        PS      " MHz (before ARM_PODF)"
+        bl      pnl
+        PS      "Regulator targets (PMU_REG_CORE &"
+        ldr     r7, [r10, #0x140]
+        mov     r0, r7
+        bl      phex
+        PS      "): ARM "
+        and     r0, r7, #31
+        bl      volt_pmv
+        PS      ", SoC "
+        lsr     r0, r7, #18
+        and     r0, r0, #31
+        bl      volt_pmv
+        bl      pnl
+        PS      "MWC's raise: "
+        ldr     r0, [r9, #HB_VSTEP]
+        cmp     r0, #0
+        bne     51f
+        PS      "off (the HAL's values)"
+        b       52f
+51:     mov     r1, #25
+        mul     r0, r0, r1
+        PS      "+"
+        bl      pdec
+        PS      " mV over the HAL's (&"
+        ldr     r0, [r9, #HB_VBASE]
+        bl      phex
+        PS      ": ARM "
+        ldr     r0, [r9, #HB_VBASE]
+        and     r0, r0, #31
+        bl      volt_pmv
+        PS      "), put back after a HAL change "
+        ldr     r0, [r9, #HB_VFIX]
+        bl      pdec
+        PS      " times"
+52:     bl      pnl
+        PS      "Brownout (MISC2 &"
+        ldr     r7, [r10, #0x170]
+        mov     r0, r7
+        bl      phex
+        PS      "; detection on: ARM "
+        tst     r7, #0x20
+        bl      volt_yn
+        PS      ", SoC "
+        tst     r7, #0x200000
+        bl      volt_yn
+        PS      "): ticks with a status bit set "
+        ldr     r0, [r9, #HB_VBO]
+        bl      pdec
+        PS      " of "
+        ldr     r0, [r9, #HB_VTK]
+        bl      pdec
+        PS      " (bits seen &"
+        ldr     r0, [r9, #HB_VBOOR]
+        bl      phex
+        PS      ")"
+        bl      pnl
+        CLRV
+        pop     {r7-r11, pc}
+volt_yn:
+        push    {lr}
+        bne     1f
+        PS      "no"
+        pop     {pc}
+1:      PS      "yes"
+        pop     {pc}
+        .endif
 
 @ (b96) *MWCWatch [<address> <length> | off | save <file>]
 cmd_watch:
