@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      102               @ test build number (worker image)
+        .equ BUILD,      103               @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
         .equ ERRBASE,    0x824400         @ allocated by ROOL, 17 Dec 2026 (was the placeholder &81A500)
@@ -417,6 +417,22 @@
         .equ HB_VTK,     280              @ ... ticks looked at
         .equ HB_VBOOR,   284              @ ... brownout status bits seen (OR)
         .equ ANA_PHYS,   0x020C8000       @ i.MX6 CCM_ANALOG/PMU
+        .equ CCM_PHYS,   0x020C4000       @ i.MX6 CCM
+        .equ HB_CCM,     288              @ (b103, A9) CCM mapped (0: not yet)
+        .equ HB_CAPMHZ,  292              @ ... *MWCClockCap: the cap (0: off)
+        .equ HB_CAPDIV,  296              @ ... its PLL_ARM DIV_SELECT (MHz / 12)
+        .equ HB_CAPSEL,  300              @ ... its regulator step (lowered to, never raised)
+        .equ HB_HIPLL,   304              @ ... PLL_ARM before the cap went on
+        .equ HB_HIREG,   308              @ ... PMU_REG_CORE before the cap went on
+        .equ HB_CAPN,    312              @ ... times capped
+        .equ HB_UNCAPN,  316              @ ... times given back
+        .equ HB_CAPIDLE, 320              @ ... ticks the workers have been idle while capped
+        .equ HB_CAPFAIL, 324              @ ... PLL didn't lock (the cap then turns itself off)
+        .equ HB_SAVSLOW, 328              @ ... Portable's slow and fast indices before
+        .equ HB_SAVFAST, 332
+        .equ HB_CAPLONG, 336              @ ... longest switch (counter ticks)
+        .equ HB_CAPRE,   340              @ ... re-capped after something else changed the PLL
+        .equ HB_CAPBUSY, 344              @ ... uncaps put off: the scheduler lock was held
         .equ HB_VEN,     32               @ ... the 4 veneers (64 bytes each)
         .equ HB_RING,    1024             @ ... 4096 entries: return pc, then PSR(low 8) | type<<8 | tick<<16
         .equ HB_SIZE,    1024+32768
@@ -495,6 +511,9 @@
         .equ SC_QW,      1440             @ (b74) +16*core: starts while a core was idle: count,
                                           @ wait sum (64-bit counter ticks), longest
         .equ SC_NODB,    1520             @ (b94) *MWCDoorbell off: workers don't ring core 0
+        .equ SC_CAPMODE, 1524             @ (b103, A9) *MWCClockCap on: workers run only while capped
+        .equ SC_CAPPED,  1528             @ ... 1 while core 0 has the clock at the cap
+        .equ SC_CAPREQ,  1532             @ ... a worker has work and asks core 0 for the cap
         .equ SC_SIZE,    1536
 
 @ ---- Per-core data (D2); TPIDRPRW points at it on each worker
@@ -794,6 +813,12 @@ mod_cmds:
         .word   0x00010000
         .word   syn_volt - mod_base
         .word   help_volt - mod_base
+        .asciz  "MWCClockCap"
+        .balign 4
+        .word   cmd_cap - mod_base
+        .word   0x00010000
+        .word   syn_cap - mod_base
+        .word   help_cap - mod_base
         .word   0
 help_hist:
         .asciz  "*MWCHist shows the newest entries of core 0's interrupt history: for every centisecond timer interrupt and every MWC doorbell, the address core 0 returns to, the mode it came from, and MWC's 2 cs tick. *MWCHist freeze stops recording until *MWCHist on (for a program's fault handler to keep the moments before a fault) and sets MWC$HistFrozen to the tick, so the handler can check it arrived; *MWCHist on records again and sets it to 0; *MWCHist find <address> lists entries within 16 bytes of an address; *MWCHist <n> shows n entries.\r"
@@ -809,6 +834,11 @@ help_db:
         .asciz  "*MWCDoorbell off stops core 0 taking the worker cores' doorbell interrupt: threads' SWIs for core 0 are then served from the centisecond ticker instead (slower). For tests of the interrupt path. *MWCDoorbell on puts it back (the default).\r"
 syn_db:
         .asciz  "Syntax: *MWCDoorbell [on | off]"
+        .balign 4
+help_cap:
+        .asciz  "*MWCClockCap <MHz> (648-996, in 12 MHz steps) caps the i.MX6's CPU clock while MWC's worker cores have work: core 0 lowers the clock (then the regulator, to the HAL's level for that speed) before any worker starts a thread, and gives the full speed back (regulator first) once the workers have been idle for 1 s. Single-core work keeps the full speed. While it's on, Portable's slow speed is held at its fast speed, so only MWC changes the clock. *MWCClockCap off puts it all back (with no MWC threads live). With no argument it shows the state. i.MX6 (A9 build) only.\r"
+syn_cap:
+        .asciz  "Syntax: *MWCClockCap [<MHz> | off]"
         .balign 4
 help_volt:
         .asciz  "*MWCVoltage shows the i.MX6's CPU clock (PLL_ARM), the ARM and SoC regulator targets the HAL has set (PMU_REG_CORE) and the regulators' brownout flags (MISC2), sampled every 2 cs from then on. *MWCVoltage +<mV> (25, 50 or 75) keeps both targets that much above whatever the HAL sets, put back within 2 cs of each HAL speed change, never above 1300 mV; *MWCVoltage off gives the HAL's own value back. A test aid for the ARMX6's faults: the HAL's voltage table is the proper fix. i.MX6 (A9 build) only.\r"
@@ -878,6 +908,9 @@ syn_kill:
         ERR e_fwdw, 25, "MWC: the forward word must be in the RMA (a word the OS can write in any task)"
         ERR e_notimx, 30, "MWC: *MWCVoltage is only for the i.MX6 Quad/DualLite (A9 build)"
         ERR e_vbypass, 31, "MWC: the i.MX6's ARM or SoC regulator is off or bypassed: MWC won't set it"
+        ERR e_capbad, 32, "MWC: the cap must be 648 to 996 MHz, and the clock must come straight from the ARM PLL"
+        ERR e_caplive, 33, "MWC: MWC threads are live: end the program using them, then turn the cap off"
+        ERR e_caplock, 34, "MWC: the ARM PLL didn't lock at the cap: the cap is off"
 
 str_smp:     .asciz "SMP"
 str_var:     .asciz "MWC$Workers"
@@ -2574,6 +2607,9 @@ mod_final:
         cmp     r11, #0
         beq     9f
         bl      watch_free                @ (b96)
+        .ifdef  PLAT_A9
+        bl      cap_final                 @ (b103) clock and Portable back first
+        .endif
         bl      hist_off                  @ (b97)
         ldr     r0, [r11, #MW_TASKS]      @ a task still has our exit handler
         cmp     r0, #0
@@ -3704,6 +3740,9 @@ hub_irq:
         push    {r0-r4, r9, r11, lr}
         mov     r0, #5                    @ (b98) the interrupt history
         bl      hist_rec
+        .ifdef  PLAT_A9
+        bl      cap_check                 @ (b103) a worker asking for the cap
+        .endif
         mov     r11, r12
         ldr     r0, [r11, #MW_IRQS]
         add     r0, r0, #1
@@ -7570,6 +7609,8 @@ smp_tick:
         bl      watch_tick                @ (b96)
         .ifdef  PLAT_A9
         bl      volt_tick                 @ (b102)
+        bl      cap_check                 @ (b103)
+        bl      cap_tick
         .endif
         ldr     r0, [r12, #MW_HIST]       @ (b97) the history's clock
         cmp     r0, #0
@@ -8171,6 +8212,525 @@ volt_yn:
         pop     {pc}
         .endif
 
+        .ifdef  PLAT_A9
+@ (b103) Switch the ARM PLL to DIV_SELECT r0 the safe way: the cores onto
+@ the step clock, the PLL reprogrammed and locked, the cores back. r5 = the
+@ ANATOP mapping, r6 = the CCM's. IRQs must be off. Returns C clear if it
+@ locked; C set if not (the PLL is then set back as it was). Keeps r0-r12.
+cap_pll:
+        push    {r0-r4, lr}
+        ldr     r4, [r5, #0]              @ PLL_ARM as it is
+        and     r1, r4, #0x7F
+        cmp     r1, r0
+        beq     8f                        @ already there
+        ldr     r1, [r6, #0x0C]           @ CCSR: pll1_sw_clk_sel (bit 2) = the
+        orr     r1, r1, #4                @ step clock (as Linux and U-Boot do)
+        dsb
+        str     r1, [r6, #0x0C]
+        dsb
+        ldr     r1, [r6, #0x0C]
+        bic     r2, r4, #0x7F
+        orr     r2, r2, r0
+        str     r2, [r5, #0]
+        dsb
+        movw    r3, #(400000 & 0xFFFF)    @ wait for LOCK (bit 31): tens of us
+        movt    r3, #(400000 >> 16)
+1:      ldr     r2, [r5, #0]
+        tst     r2, #0x80000000
+        bne     2f
+        subs    r3, r3, #1
+        bne     1b
+        str     r4, [r5, #0]              @ no lock: as it was
+        dsb
+        movw    r3, #(400000 & 0xFFFF)
+        movt    r3, #(400000 >> 16)
+3:      ldr     r2, [r5, #0]
+        tst     r2, #0x80000000
+        bne     4f
+        subs    r3, r3, #1
+        bne     3b
+4:      bl      5f
+        msr     cpsr_f, #0x20000000       @ C set: failed
+        pop     {r0-r4, pc}
+2:      bl      5f
+8:      msr     cpsr_f, #0                @ C clear
+        pop     {r0-r4, pc}
+5:      ldr     r1, [r6, #0x0C]           @ the cores back onto the PLL
+        bic     r1, r1, #4
+        dsb
+        str     r1, [r6, #0x0C]
+        dsb
+        ldr     r1, [r6, #0x0C]
+        isb
+        bx      lr
+
+@ (b103) Wait about r0 counter ticks (EPIT2 / CNTVCT rate). Keeps r1-r12.
+cap_wait:
+        push    {r1-r5, lr}
+        mov     r5, r0
+        RDCNT   r3, r4
+1:      RDCNT   r1, r2
+        sub     r1, r1, r3
+        cmp     r1, r5
+        blo     1b
+        pop     {r1-r5, pc}
+
+@ (b103) Put the cap on: the clock down, then the regulators down to the
+@ cap's step (never up). r4 = the history block, r12 = MW. IRQs off.
+@ Returns C clear done, C set failed. Keeps r0-r12.
+cap_on:
+        push    {r0-r8, lr}
+        ldr     r5, [r4, #HB_VANA]
+        ldr     r6, [r4, #HB_CCM]
+        RDCNT   r7, r8
+        ldr     r0, [r5, #0]
+        str     r0, [r4, #HB_HIPLL]
+        ldr     r0, [r5, #0x140]
+        str     r0, [r4, #HB_HIREG]
+        ldr     r0, [r4, #HB_HIPLL]
+        and     r0, r0, #0x7F
+        ldr     r1, [r4, #HB_CAPDIV]
+        cmp     r0, r1
+        bls     6f                        @ already at or under the cap
+        mov     r0, r1
+        bl      cap_pll
+        bcs     9f
+        ldr     r0, [r5, #0x140]          @ then the regulators down to the
+        ldr     r1, [r4, #HB_CAPSEL]      @ cap's step, field by field
+        and     r2, r0, #31
+        cmp     r2, #1
+        blo     1f
+        cmp     r2, #30
+        bhi     1f
+        cmp     r2, r1
+        bichi   r0, r0, #31
+        orrhi   r0, r0, r1
+1:      lsr     r2, r0, #18
+        and     r2, r2, #31
+        cmp     r2, #1
+        blo     2f
+        cmp     r2, #30
+        bhi     2f
+        cmp     r2, r1
+        bichi   r0, r0, #(31 << 18)
+        orrhi   r0, r0, r1, lsl #18
+2:      dsb
+        str     r0, [r5, #0x140]
+        dsb
+        ldr     r1, [r4, #HB_VSTEP]       @ (*MWCVoltage: its tick sees a new
+        cmp     r1, #0                    @ value and raises from this one)
+6:      ldr     r0, [r4, #HB_CAPN]
+        add     r0, r0, #1
+        str     r0, [r4, #HB_CAPN]
+        RDCNT   r0, r1
+        sub     r0, r0, r7
+        ldr     r1, [r4, #HB_CAPLONG]
+        cmp     r0, r1
+        strhi   r0, [r4, #HB_CAPLONG]
+        msr     cpsr_f, #0
+        pop     {r0-r8, pc}
+9:      ldr     r0, [r4, #HB_CAPFAIL]
+        add     r0, r0, #1
+        str     r0, [r4, #HB_CAPFAIL]
+        msr     cpsr_f, #0x20000000
+        pop     {r0-r8, pc}
+
+@ (b103) Take the cap off: the regulators back up first, a wait for them to
+@ ramp, then the clock back up. r4 = the history block. IRQs off.
+@ Keeps r0-r12.
+cap_off:
+        push    {r0-r8, lr}
+        ldr     r5, [r4, #HB_VANA]
+        ldr     r6, [r4, #HB_CCM]
+        RDCNT   r7, r8
+        ldr     r0, [r4, #HB_HIREG]
+        ldr     r1, [r4, #HB_VSTEP]       @ *MWCVoltage on: its raise on top,
+        cmp     r1, #0                    @ straight away
+        blne    volt_raise
+        dsb
+        str     r0, [r5, #0x140]
+        dsb
+        cmp     r1, #0
+        strne   r0, [r4, #HB_VMINE]
+        ldrne   r1, [r4, #HB_HIREG]
+        strne   r1, [r4, #HB_VBASE]
+        ldr     r0, [r12, #MW_FREQ]       @ ~100 us for the regulators (25 mV
+        movw    r1, #10000                @ per 2.7 us at the slowest step)
+        DIVU    r0, r0, r1
+        bl      cap_wait
+        ldr     r0, [r4, #HB_HIPLL]
+        and     r0, r0, #0x7F
+        bl      cap_pll                   @ (a failed lock leaves the cap's
+        ldr     r0, [r4, #HB_UNCAPN]      @ clock: safe)
+        add     r0, r0, #1
+        str     r0, [r4, #HB_UNCAPN]
+        RDCNT   r0, r1
+        sub     r0, r0, r7
+        ldr     r1, [r4, #HB_CAPLONG]
+        cmp     r0, r1
+        strhi   r0, [r4, #HB_CAPLONG]
+        pop     {r0-r8, pc}
+
+@ (b103) Core 0, from the doorbell IRQ and the ticker (r12 = MW): a worker
+@ has work and the clock isn't capped yet: cap it and let the workers go.
+@ A failed lock turns the cap off (the workers then run as before MWC 103).
+@ Keeps every register.
+cap_check:
+        push    {r0-r4, lr}
+        mrs     r3, cpsr
+        ldr     r2, [r12, #MW_SC]
+        cmp     r2, #0
+        beq     9f
+        ldr     r0, [r2, #SC_CAPMODE]
+        cmp     r0, #0
+        beq     9f
+        ldr     r0, [r2, #SC_CAPPED]
+        cmp     r0, #0
+        bne     9f
+        ldr     r0, [r2, #SC_CAPREQ]
+        cmp     r0, #0
+        bne     1f
+        ldr     r0, [r2, #SC_HEAD]
+        ldr     r1, [r2, #SC_TAIL]
+        cmp     r0, r1
+        beq     9f
+1:      ldr     r4, [r12, #MW_HIST]
+        cmp     r4, #0
+        beq     9f
+        cpsid   i
+        bl      cap_on
+        mov     r0, #0
+        movcs   r1, #0                    @ failed: cap mode off
+        strcs   r1, [r2, #SC_CAPMODE]
+        movcc   r1, #1
+        strcc   r1, [r2, #SC_CAPPED]
+        str     r0, [r4, #HB_CAPIDLE]
+        str     r0, [r2, #SC_CAPREQ]
+        ldr     r0, [r2, #SC_REL]         @ the workers look again
+        add     r0, r0, #1
+        str     r0, [r2, #SC_REL]
+        dsb
+        sev
+9:      msr     cpsr_c, r3
+        msr     cpsr_f, r3
+        pop     {r0-r4, pc}
+
+@ (b103) Core 0's ticker (r12 = MW): capped, and the workers idle with an
+@ empty queue for 1 s: stop them starting anything (CAPPED = 0, checked in
+@ pop under the lock), make sure no pop is in the middle, then full speed
+@ back. Keeps every register.
+cap_tick:
+        push    {r0-r5, lr}
+        mrs     r5, cpsr
+        ldr     r2, [r12, #MW_SC]
+        cmp     r2, #0
+        beq     9f
+        ldr     r4, [r12, #MW_HIST]
+        cmp     r4, #0
+        beq     9f
+        ldr     r0, [r2, #SC_CAPMODE]
+        cmp     r0, #0
+        beq     9f
+        ldr     r0, [r2, #SC_CAPPED]
+        cmp     r0, #0
+        beq     9f
+        ldr     r0, [r4, #HB_VANA]        @ something else moved the PLL above
+        ldr     r0, [r0, #0]              @ the cap (Portable, the HAL): back
+        and     r0, r0, #0x7F             @ down at once
+        ldr     r1, [r4, #HB_CAPDIV]
+        cmp     r0, r1
+        bls     3f
+        cpsid   i
+        bl      cap_on
+        ldr     r0, [r4, #HB_CAPRE]
+        add     r0, r0, #1
+        str     r0, [r4, #HB_CAPRE]
+        msr     cpsr_c, r5
+3:      bl      cap_idle                  @ r0 = 1 if every worker is idle
+        cmp     r0, #0                    @ and the queue empty
+        moveq   r0, #0
+        streq   r0, [r4, #HB_CAPIDLE]
+        beq     9f
+        ldr     r0, [r4, #HB_CAPIDLE]
+        add     r0, r0, #1
+        str     r0, [r4, #HB_CAPIDLE]
+        cmp     r0, #50                   @ 1 s
+        blo     9f
+        cpsid   i
+        mov     r0, #0
+        str     r0, [r2, #SC_CAPPED]
+        dsb
+        ldr     r0, [r2, #0]              @ the scheduler lock held? a pop may be
+        cmp     r0, #0                    @ in the middle: try again next tick
+        bne     7f
+        dmb
+        bl      cap_idle
+        cmp     r0, #0
+        beq     7f
+        bl      cap_off
+        mov     r0, #0
+        str     r0, [r4, #HB_CAPIDLE]
+        b       8f
+7:      mov     r0, #1                    @ not now: still capped
+        str     r0, [r2, #SC_CAPPED]
+        ldr     r0, [r4, #HB_CAPBUSY]
+        add     r0, r0, #1
+        str     r0, [r4, #HB_CAPBUSY]
+        dsb
+        sev
+8:      msr     cpsr_c, r5
+9:      msr     cpsr_f, r5
+        pop     {r0-r5, pc}
+
+@ r2 = SC -> r0 = 1 if no worker runs a thread and the queue is empty.
+@ Keeps r1-r12.
+cap_idle:
+        push    {r1, lr}
+        mov     r0, #0
+        ldr     r1, [r2, #SC_BUSY+4]
+        cmp     r1, #0
+        ldreq   r1, [r2, #SC_BUSY+8]
+        cmpeq   r1, #0
+        ldreq   r1, [r2, #SC_BUSY+12]
+        cmpeq   r1, #0
+        bne     1f
+        ldr     r0, [r2, #SC_HEAD]
+        ldr     r1, [r2, #SC_TAIL]
+        cmp     r0, r1
+        moveq   r0, #1
+        movne   r0, #0
+1:      pop     {r1, pc}
+
+@ (b103) At MWC's exit (r11 = MW): cap off, full speed and Portable back.
+cap_final:
+        push    {r0-r5, r12, lr}
+        mov     r12, r11
+        ldr     r2, [r11, #MW_SC]
+        ldr     r4, [r11, #MW_HIST]
+        cmp     r2, #0
+        cmpne   r4, #0
+        beq     9f
+        ldr     r0, [r4, #HB_CAPMHZ]
+        cmp     r0, #0
+        beq     9f
+        bl      cap_stop
+9:      pop     {r0-r5, r12, pc}
+
+@ r2 = SC, r4 = history block, r12 = MW: cap mode off, the clock back if
+@ capped, Portable's indices back. SVC, IRQs on at entry. Keeps r0-r12.
+cap_stop:
+        push    {r0-r5, lr}
+        mrs     r5, cpsr
+        cpsid   i
+        mov     r0, #0
+        str     r0, [r2, #SC_CAPMODE]
+        ldr     r0, [r2, #SC_CAPPED]
+        cmp     r0, #0
+        blne    cap_off
+        mov     r0, #0
+        str     r0, [r2, #SC_CAPPED]
+        str     r0, [r2, #SC_CAPREQ]
+        str     r0, [r4, #HB_CAPMHZ]
+        dsb
+        sev
+        msr     cpsr_c, r5
+        mov     r0, #8                    @ Portable's slow/fast indices back
+        ldr     r1, [r4, #HB_SAVSLOW]
+        ldr     r2, [r4, #HB_SAVFAST]
+        swi     0x62FCE                   @ XPortable_Speed2
+        CLRV
+        pop     {r0-r5, pc}
+        .endif
+
+@ (b103) *MWCClockCap [<MHz> | off]
+cmd_cap:
+        push    {r7-r11, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        adrleq  r0, e_noinit
+        beq     cmd_err
+        .ifndef PLAT_A9
+        adrl    r0, e_notimx
+        b       cmd_err
+        .else
+        mov     r7, r0
+        mov     r8, r1
+        ldr     r9, [r11, #MW_HIST]
+        cmp     r9, #0
+        adrleq  r0, e_noinit
+        beq     cmd_err
+        mov     r12, r11                  @ (the cap routines want r12 = MW)
+        ldr     r10, [r9, #HB_VANA]       @ map ANATOP (as *MWCVoltage) and the CCM
+        cmp     r10, #0
+        bne     1f
+        mov     r0, #13
+        movw    r1, #(ANA_PHYS & 0xFFFF)
+        movt    r1, #(ANA_PHYS >> 16)
+        mov     r2, #0x1000
+        swi     0x20068
+        bvs     cmd_err
+        ldr     r0, [r3, #0x260]
+        lsr     r0, r0, #16
+        cmp     r0, #0x63
+        cmpne   r0, #0x61
+        adrlne  r0, e_notimx
+        bne     cmd_err
+        str     r3, [r9, #HB_VANA]
+1:      ldr     r0, [r9, #HB_CCM]
+        cmp     r0, #0
+        bne     2f
+        mov     r0, #13
+        movw    r1, #(CCM_PHYS & 0xFFFF)
+        movt    r1, #(CCM_PHYS >> 16)
+        mov     r2, #0x1000
+        swi     0x20068
+        bvs     cmd_err
+        str     r3, [r9, #HB_CCM]
+2:      cmp     r8, #0
+        beq     50f
+        ldr     r2, [r11, #MW_SC]
+        ldrb    r0, [r7]
+        orr     r0, r0, #0x20
+        cmp     r0, #'o'
+        bne     20f
+        ldr     r0, [r9, #HB_CAPMHZ]      @ off
+        cmp     r0, #0
+        beq     50f
+        ldr     r0, [r2, #SC_LIVE]
+        cmp     r0, #0
+        adrlne  r0, e_caplive
+        bne     cmd_err
+        mov     r4, r9
+        bl      cap_stop
+        b       50f
+20:     mov     r0, #10                   @ <MHz>
+        mov     r1, r7
+        swi     XOS_ReadUnsigned
+        bvs     cmd_err
+        cmp     r2, #648
+        blo     29f
+        movw    r0, #996
+        cmp     r2, r0
+        bhi     29f
+        ldr     r0, [r9, #HB_CCM]         @ the clock straight from the PLL?
+        ldr     r1, [r0, #0x10]           @ CACRR ARM_PODF = /1
+        tst     r1, #7
+        bne     29f
+        ldr     r1, [r0, #0x0C]           @ CCSR: on pll1_main now
+        tst     r1, #4
+        bne     29f
+        mov     r0, #12                   @ DIV_SELECT = MHz / 12 (24 MHz x DIV / 2)
+        DIVU    r1, r2, r0
+        cmp     r1, #54
+        blo     29f
+        mul     r0, r1, r0
+        str     r0, [r9, #HB_CAPMHZ]
+        str     r1, [r9, #HB_CAPDIV]
+        movw    r3, #852                  @ the regulator step the HAL uses
+        cmp     r0, r3                    @ there: 1175 mV (19) to 852 MHz,
+        movls   r1, #19                   @ 1225 mV (21) to 948, else 1250 (22)
+        bls     21f
+        movw    r3, #948
+        cmp     r0, r3
+        movls   r1, #21
+        movhi   r1, #22
+21:     str     r1, [r9, #HB_CAPSEL]
+        ldr     r2, [r11, #MW_SC]
+        ldr     r0, [r2, #SC_CAPMODE]
+        cmp     r0, #0
+        bne     22f                       @ already on: a new cap from the next switch
+        mov     r0, #9                    @ hold Portable's slow at its fast, so
+        swi     0x62FCE                   @ only MWC moves the clock
+        bvs     cmd_err
+        str     r1, [r9, #HB_SAVSLOW]
+        str     r2, [r9, #HB_SAVFAST]
+        mov     r1, r2
+        mov     r0, #8
+        swi     0x62FCE
+        ldr     r2, [r11, #MW_SC]
+        mov     r0, #0
+        str     r0, [r2, #SC_CAPPED]
+        str     r0, [r2, #SC_CAPREQ]
+        str     r0, [r9, #HB_CAPIDLE]
+        dsb
+        mov     r0, #1
+        str     r0, [r2, #SC_CAPMODE]
+        dsb
+22:     b       50f
+29:     adrl    r0, e_capbad
+        b       cmd_err
+50:     PS      "MWC clock cap: "
+        ldr     r0, [r9, #HB_CAPMHZ]
+        cmp     r0, #0
+        bne     51f
+        PS      "off"
+        b       52f
+51:     bl      pdec
+        PS      " MHz while the workers have work ("
+        ldr     r2, [r11, #MW_SC]
+        ldr     r0, [r2, #SC_CAPPED]
+        cmp     r0, #0
+        bne     53f
+        PS      "not capped now"
+        b       54f
+53:     PS      "capped now"
+54:     PS      "); capped "
+        ldr     r0, [r9, #HB_CAPN]
+        bl      pdec
+        PS      " times, given back "
+        ldr     r0, [r9, #HB_UNCAPN]
+        bl      pdec
+        PS      ", re-capped after another change "
+        ldr     r0, [r9, #HB_CAPRE]
+        bl      pdec
+        PS      ", give-backs put off (lock held) "
+        ldr     r0, [r9, #HB_CAPBUSY]
+        bl      pdec
+        PS      ", PLL lock failures "
+        ldr     r0, [r9, #HB_CAPFAIL]
+        bl      pdec
+        PS      "; longest switch "
+        ldr     r0, [r9, #HB_CAPLONG]
+        movw    r1, #1000                 @ ticks -> us (counter MHz)
+        ldr     r2, [r11, #MW_FREQ]
+        DIVU    r2, r2, r1
+        DIVU    r2, r2, r1
+        cmp     r2, #0
+        moveq   r2, #1
+        DIVU    r0, r0, r2
+        bl      pdec
+        PS      " us; Portable's slow/fast indices to restore "
+        ldr     r0, [r9, #HB_SAVSLOW]
+        bl      pdec
+        PS      "/"
+        ldr     r0, [r9, #HB_SAVFAST]
+        bl      pdec
+52:     bl      pnl
+        ldr     r10, [r9, #HB_VANA]
+        PS      "Clock now: PLL_ARM &"
+        ldr     r0, [r10, #0]
+        bl      phex
+        PS      " = "
+        and     r0, r0, #0x7F
+        mov     r1, #12
+        mul     r0, r0, r1
+        bl      pdec
+        PS      " MHz; regulators (PMU_REG_CORE &"
+        ldr     r7, [r10, #0x140]
+        mov     r0, r7
+        bl      phex
+        PS      "): ARM "
+        and     r0, r7, #31
+        bl      volt_pmv
+        PS      ", SoC "
+        lsr     r0, r7, #18
+        and     r0, r0, #31
+        bl      volt_pmv
+        bl      pnl
+        CLRV
+        pop     {r7-r11, pc}
+        .endif
+
 @ (b96) *MWCWatch [<address> <length> | off | save <file>]
 cmd_watch:
         push    {r7-r11, lr}
@@ -8461,6 +9021,12 @@ hist_on:
         movt    r0, #0x5453
         str     r0, [r4, #HB_MAGIC]
         str     r4, [r11, #MW_HIST]
+        ldr     r1, [r11, #MW_SC]         @ (b103) no cap from an earlier load:
+        cmp     r1, #0                    @ the workers run freely
+        movne   r0, #0
+        strne   r0, [r1, #SC_CAPMODE]
+        strne   r0, [r1, #SC_CAPPED]
+        strne   r0, [r1, #SC_CAPREQ]
 9:      CLRV
         pop     {r0-r4, pc}
 
@@ -8940,6 +9506,28 @@ sched_idle:
         ldr     r2, [r10, #SC_TAIL]
         cmp     r1, r2
         beq     3f
+        ldr     r1, [r10, #SC_CAPMODE]    @ (b103) work, but the clock isn't
+        cmp     r1, #0                    @ at the cap yet: ask core 0 for it
+        beq     23f                       @ and wait (it sevs when it's done)
+        ldr     r1, [r10, #SC_CAPPED]
+        cmp     r1, #0
+        bne     23f
+        ldr     r1, [r10, #SC_CAPREQ]
+        cmp     r1, #0
+        bne     3f
+        mov     r1, #1
+        str     r1, [r10, #SC_CAPREQ]
+        dsb
+        ldr     r1, [r10, #SC_NODB]       @ (doorbell off: core 0's ticker sees it)
+        cmp     r1, #0
+        bne     3f
+        ldr     r0, [r12, #D2_DBELL]      @ ring core 0
+        mov     r1, #1
+        ldr     r2, [r0, #68]
+        blx     r2
+        mrc     p15, 0, r12, c13, c0, 4
+        b       3f
+23:
         ldr     r1, [r10, #SC_PUSHES]     @ anything new since our last look?
         ldr     r2, [r10, #SC_REL]
         ldr     r3, [r12, #D2_SEENP]
@@ -9189,6 +9777,13 @@ pop:    push    {r4-r9, lr}
         ldr     r0, [r10, #SC_HOLD]
         cmp     r0, #0
         bne     9f
+        ldr     r0, [r10, #SC_CAPMODE]    @ (b103) under the lock: no thread
+        cmp     r0, #0                    @ starts while the clock may be
+        beq     92f
+        ldr     r0, [r10, #SC_CAPPED]     @ above the cap
+        cmp     r0, #0
+        beq     9f
+92:
         ldr     r2, [r10, #SC_HEAD]
         ldr     r3, [r10, #SC_TAIL]
         ldr     r6, [r10, #SC_MASK]

@@ -3,6 +3,15 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 0.47 (work in progress)
+- **`*MWCClockCap <MHz> | off`** (build 103; i.MX6 A9 build only; **not yet tested on hardware**). It caps the CPU clock while MWC's workers have work, at the owner's request after 0 A.D.'s speed series (clean at 852 MHz and 660 MHz; faults at 948 and 1020).
+  - **Gate:** no worker starts a thread while the clock may be above the cap.
+    - An idle worker that finds work asks core 0 for the cap (doorbell, or the ticker within 2 cs) and waits.
+    - `pop` refuses under the scheduler lock until core 0 says it's capped.
+  - **Down:** core 0 moves the cores onto the step clock, relocks the ARM PLL at the cap (DIV_SELECT = MHz / 12), moves them back, and then lowers the regulators to the HAL's level for that speed. That's Linux's order.
+  - **Up:** after the workers have been idle with an empty queue for 1 s, core 0 stops them starting anything, makes sure no `pop` is in the middle, raises the regulators first (about 100 us), and then relocks at the old speed.
+  - **Holding the clock:** while the cap mode is on, Portable's slow speed is held at its fast speed, so only MWC moves the clock. If something else moves it above the cap while capped, MWC puts the cap back.
+  - **Safety:** a PLL that doesn't lock is set back, and the cap mode turns itself off (the workers then run as before).
+  - **Off,** or MWC's exit, puts the clock, the regulators and Portable's indices back.
 - **`*MWCVoltage [+<mV> | off]`** (build 102; i.MX6 A9 build only). A test aid for the ARMX6's faults.
   - **With no argument** it shows:
     - the CPU clock (PLL_ARM);
