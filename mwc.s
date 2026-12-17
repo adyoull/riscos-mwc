@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      103               @ test build number (worker image)
+        .equ BUILD,      104               @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
         .equ ERRBASE,    0x824400         @ allocated by ROOL, 17 Dec 2026 (was the placeholder &81A500)
@@ -5201,6 +5201,10 @@ boost_tick:
         movne   r2, #0
         bne     .Lbt1
         ldr     r1, [r12, #MW_SC]
+        ldr     r2, [r1, #SC_CAPMODE]     @ (b104) *MWCClockCap owns the clock:
+        cmp     r2, #0                    @ the hold stands aside
+        movne   r2, #0
+        bne     .Lbt1
         ldr     r2, [r1, #SC_BUSY+4]
         ldr     r3, [r1, #SC_BUSY+8]
         orr     r2, r2, r3
@@ -8487,6 +8491,9 @@ cap_tick:
 cap_idle:
         push    {r1, lr}
         mov     r0, #0
+        ldr     r1, [r2, #SC_FWDHEAD]     @ (b104) threads waiting for core 0 to
+        cmp     r1, #0                    @ run a SWI for them count as work
+        bne     1f
         ldr     r1, [r2, #SC_BUSY+4]
         cmp     r1, #0
         ldreq   r1, [r2, #SC_BUSY+8]
@@ -8612,13 +8619,6 @@ cmd_cap:
         movw    r0, #996
         cmp     r2, r0
         bhi     29f
-        ldr     r0, [r9, #HB_CCM]         @ the clock straight from the PLL?
-        ldr     r1, [r0, #0x10]           @ CACRR ARM_PODF = /1
-        tst     r1, #7
-        bne     29f
-        ldr     r1, [r0, #0x0C]           @ CCSR: on pll1_main now
-        tst     r1, #4
-        bne     29f
         mov     r0, #12                   @ DIV_SELECT = MHz / 12 (24 MHz x DIV / 2)
         DIVU    r1, r2, r0
         cmp     r1, #54
@@ -8647,7 +8647,20 @@ cmd_cap:
         mov     r1, r2
         mov     r0, #8
         swi     0x62FCE
-        ldr     r2, [r11, #MW_SC]
+        ldr     r0, [r9, #HB_CCM]         @ (b104, after the hold: the HAL's slow
+        ldr     r1, [r0, #0x10]           @ setting may differ) the clock must
+        tst     r1, #7                    @ come straight from the PLL: CACRR
+        ldreq   r1, [r0, #0x0C]           @ ARM_PODF /1, CCSR on pll1_main
+        tsteq   r1, #4
+        beq     23f
+        mov     r0, #8                    @ no: Portable back, refuse
+        ldr     r1, [r9, #HB_SAVSLOW]
+        ldr     r2, [r9, #HB_SAVFAST]
+        swi     0x62FCE
+        mov     r0, #0
+        str     r0, [r9, #HB_CAPMHZ]
+        b       29f
+23:     ldr     r2, [r11, #MW_SC]
         mov     r0, #0
         str     r0, [r2, #SC_CAPPED]
         str     r0, [r2, #SC_CAPREQ]

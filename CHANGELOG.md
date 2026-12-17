@@ -3,7 +3,17 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 0.47 (work in progress)
-- **`*MWCClockCap <MHz> | off`** (build 103; i.MX6 A9 build only; **not yet tested on hardware**). It caps the CPU clock while MWC's workers have work, at the owner's request after 0 A.D.'s speed series (clean at 852 MHz and 660 MHz; faults at 948 and 1020).
+- **`*MWCClockCap` tested; build 104's fixes.**
+  - **ARMX6, build 103, cap at 852 MHz:**
+    - the PLL read 852 MHz / 1175 mV while the workers ran and 1020 MHz / 1250 mV after;
+    - switches took up to 198 us, with 0 lock failures and 0 brownout flags;
+    - MWCTest40, 45, 44 (JIT and refetch) and 37 all passed;
+    - `off` put Portable's 0/29 back.
+  - **Build 104:**
+    - threads waiting for core 0 to run a SWI count as work, so the cap no longer flaps during SWI-heavy runs: MWCTest40 now gives 1 switch each way instead of 22, and 2.7 M worker SWIs instead of 1.4 M;
+    - MWC's clock hold stands aside while the cap is on;
+    - enabling no longer fails when Portable happens to be at its slow setting (the clock source is checked after the hold).
+- **`*MWCClockCap <MHz> | off`** (build 103, fixed in 104; i.MX6 A9 build only; tested on the ARMX6 17 Dec). It caps the CPU clock while MWC's workers have work, at the owner's request after 0 A.D.'s speed series (clean at 852 MHz and 660 MHz; faults at 948 and 1020).
   - **Gate:** no worker starts a thread while the clock may be above the cap.
     - An idle worker that finds work asks core 0 for the cap (doorbell, or the ticker within 2 cs) and waits.
     - `pop` refuses under the scheduler lock until core 0 says it's capped.
