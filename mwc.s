@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      104               @ test build number (worker image)
+        .equ BUILD,      105               @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
         .equ ERRBASE,    0x824400         @ allocated by ROOL, 17 Dec 2026 (was the placeholder &81A500)
@@ -836,7 +836,7 @@ syn_db:
         .asciz  "Syntax: *MWCDoorbell [on | off]"
         .balign 4
 help_cap:
-        .asciz  "*MWCClockCap <MHz> (648-996, in 12 MHz steps) caps the i.MX6's CPU clock while MWC's worker cores have work: core 0 lowers the clock (then the regulator, to the HAL's level for that speed) before any worker starts a thread, and gives the full speed back (regulator first) once the workers have been idle for 1 s. Single-core work keeps the full speed. While it's on, Portable's slow speed is held at its fast speed, so only MWC changes the clock. *MWCClockCap off puts it all back (with no MWC threads live). With no argument it shows the state. i.MX6 (A9 build) only.\r"
+        .asciz  "*MWCClockCap <MHz> (648-996, in 12 MHz steps) caps the i.MX6's CPU clock while MWC's worker cores have work: core 0 lowers the clock (then the regulator, to the HAL's level for that speed) before any worker starts a thread, and gives the full speed back (regulator first) once no MWC thread has been alive for 1 s. Single-core work keeps the full speed. While it's on, Portable's slow speed is held at its fast speed, so only MWC changes the clock. *MWCClockCap off puts it all back (with no MWC threads live). With no argument it shows the state. i.MX6 (A9 build) only.\r"
 syn_cap:
         .asciz  "Syntax: *MWCClockCap [<MHz> | off]"
         .balign 4
@@ -8318,7 +8318,16 @@ cap_on:
         cmp     r2, r1
         bichi   r0, r0, #(31 << 18)
         orrhi   r0, r0, r1, lsl #18
-2:      dsb
+2:      lsr     r2, r0, #9                @ (b105) and the PU's (GPU/VPU, bits
+        and     r2, r2, #31               @ 13:9) as the HAL does at that speed
+        cmp     r2, #1
+        blo     3f
+        cmp     r2, #30
+        bhi     3f
+        cmp     r2, r1
+        bichi   r0, r0, #(31 << 9)
+        orrhi   r0, r0, r1, lsl #9
+3:      dsb
         str     r0, [r5, #0x140]
         dsb
         ldr     r1, [r4, #HB_VSTEP]       @ (*MWCVoltage: its tick sees a new
@@ -8494,6 +8503,9 @@ cap_idle:
         ldr     r1, [r2, #SC_FWDHEAD]     @ (b104) threads waiting for core 0 to
         cmp     r1, #0                    @ run a SWI for them count as work
         bne     1f
+        ldr     r1, [r2, #SC_LIVE]        @ (b105) and so does any live MWC
+        cmp     r1, #0                    @ thread: a program using threads
+        bne     1f                        @ stays capped till they've all ended
         ldr     r1, [r2, #SC_BUSY+4]
         cmp     r1, #0
         ldreq   r1, [r2, #SC_BUSY+8]

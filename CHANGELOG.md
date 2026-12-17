@@ -3,6 +3,11 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 0.47 (work in progress)
+- **`*MWCClockCap` holds while any MWC thread is alive** (build 105).
+  - **Why:** 0 A.D. on 104 (r37) switched about 40 times a minute, as its pool went idle for over 1 s between bursts. Core 0's draw calls and the GPU then ran at 1020 MHz. One of two fights crashed, with about 100 brownout flags a minute; fixed 852 MHz had 0.
+  - **Now:** a program using MWC threads stays capped until its last thread has ended, plus 1 s. Single-threaded programs keep the full speed.
+  - **The cap also lowers the PU regulator (GPU/VPU)** to the cap's level, as the HAL does at that speed. 104 left it at 1250 mV. That's where the flags were (PU and SoC).
+  - **ARMX6:** MWCTest40 PASS, with 1 switch each way for the whole run and PMU_REG_CORE &004C2613 (all three at 1175 mV) while capped.
 - **`*MWCClockCap` tested; build 104's fixes.**
   - **ARMX6, build 103, cap at 852 MHz:**
     - the PLL read 852 MHz / 1175 mV while the workers ran and 1020 MHz / 1250 mV after;
