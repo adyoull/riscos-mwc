@@ -12,7 +12,7 @@ One relocatable module (`mwc.s`, GNU assembler), built from the PiMWC gate
 prototypes. 0.01 has the native platform layer for the Raspberry Pi 4 only
 (generic timer; timer PPIs numbered as the BCM2711 HAL numbers them).
 
-**SWI chunk &5E700 and errors &81A500 were requested from ROOL on 12 Dec 2026; until they are allocated, treat them as provisional.**
+**SWI chunk &5B140 (prefix MWC) and error block &824400 were allocated by ROOL on 17 Dec 2026** (builds up to 100 used the placeholders &5E700 and &81A500). ROOL also reserved the module name MWC, the app name Cores and the commands MWCInfo, MWCKill, MWCProbe and MWCWatchdog.
 
 ## Build
     arm-none-eabi-as -o mwc.o mwc.s

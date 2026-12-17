@@ -111,7 +111,7 @@ main (int argc, char **argv)
       volatile unsigned *word = 0;
       _swix (OS_Module, _IN (0) | _IN (3) | _OUT (2), 6, 16, &word);
       *word = 0;
-      int fe = _swix (0x5E718 /* MWC_SetForwardWord */, _IN (0), word) != NULL;
+      int fe = _swix (0x5B158 /* MWC_SetForwardWord */, _IN (0), word) != NULL;
       int e = pthread_create (&t, NULL, thrf, NULL);
       int blk[64], polls = 0, wakes = 0;
       while (!f_done)
@@ -127,7 +127,7 @@ main (int argc, char **argv)
 	    }
 	}
       pthread_join (t, NULL);
-      _swix (0x5E718, _IN (0), 0);
+      _swix (0x5B158, _IN (0), 0);
       printf ("f: thread %d (forward word %s), %d SWIs in 10 s, %d polls, %d poll-word wakes\n",
 	      e, fe ? "refused" : "set", f_iters, polls, wakes);
       fflush (stdout);

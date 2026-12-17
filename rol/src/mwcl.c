@@ -4,21 +4,21 @@
    Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 #include "mwcl.h"
 
-ERROR_BLOCK (e_notrol, 0x81A500, "MWC: this build is for RISC OS on Linux");
-ERROR_BLOCK (e_nothread, 0x81A508, "MWC: no such thread");
-ERROR_BLOCK (e_notfinished, 0x81A509, "MWC: thread hasn't finished");
-ERROR_BLOCK (e_toomany, 0x81A50A, "MWC: too many threads");
-ERROR_BLOCK (e_auxonly, 0x81A50B, "MWC: aux threads only");
-ERROR_BLOCK (e_unknown, 0x81A50F, "MWC: unknown SWI");
+ERROR_BLOCK (e_notrol, 0x824400, "MWC: this build is for RISC OS on Linux");
+ERROR_BLOCK (e_nothread, 0x824408, "MWC: no such thread");
+ERROR_BLOCK (e_notfinished, 0x824409, "MWC: thread hasn't finished");
+ERROR_BLOCK (e_toomany, 0x82440A, "MWC: too many threads");
+ERROR_BLOCK (e_auxonly, 0x82440B, "MWC: aux threads only");
+ERROR_BLOCK (e_unknown, 0x82440F, "MWC: unknown SWI");
 static int no_waitv;
-ERROR_BLOCK (e_helper, 0x81A510, "MWC: couldn't start a helper process");
-ERROR_BLOCK (e_notshared, 0x81A519, "MWC: the thread's stack is in memory RISC OS on Linux can't share with threads");
-ERROR_BLOCK (e_inuse, 0x81A512, "MWC: in use");
-ERROR_BLOCK (e_mem, 0x81A513, "MWC: no memory for the shared block");
-ERROR_BLOCK (e_badop, 0x81A514, "MWC: bad cache operation");
-ERROR_BLOCK (e_ended, 0x81A517, "MWC: thread has ended");
-ERROR_BLOCK (e_self, 0x81A518, "MWC: a thread can't suspend itself");
-ERROR_BLOCK (e_notaux, 0x81A50B, "MWC: this SWI is only for threads on worker cores");
+ERROR_BLOCK (e_helper, 0x824410, "MWC: couldn't start a helper process");
+ERROR_BLOCK (e_notshared, 0x824419, "MWC: the thread's stack is in memory RISC OS on Linux can't share with threads");
+ERROR_BLOCK (e_inuse, 0x824412, "MWC: in use");
+ERROR_BLOCK (e_mem, 0x824413, "MWC: no memory for the shared block");
+ERROR_BLOCK (e_badop, 0x824414, "MWC: bad cache operation");
+ERROR_BLOCK (e_ended, 0x824417, "MWC: thread has ended");
+ERROR_BLOCK (e_self, 0x824418, "MWC: a thread can't suspend itself");
+ERROR_BLOCK (e_notaux, 0x82440B, "MWC: this SWI is only for threads on worker cores");
 
 struct mshared *sh;
 struct mthread *volatile mwcl_new_thread;

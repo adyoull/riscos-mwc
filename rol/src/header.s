@@ -19,7 +19,7 @@ module_start:
 	.word	title - module_start
 	.word	help - module_start
 	.word	commands - module_start
-	.word	0x5E700				@ SWI chunk (native MWC's placeholder)
+	.word	0x5B140				@ SWI chunk (ROOL allocation, 17 Dec 2026)
 	.word	cm_swi - module_start
 	.word	swi_names - module_start
 	.word	0
@@ -297,7 +297,7 @@ filt_pre_v:
 exit_v:
 	ldr	r4, [r12, #0]
 	ldr	r5, [r12, #4]
-	swi	0x5E700 + 0x20000 + 11
+	swi	0x5B140 + 0x20000 + 11
 	mov	r12, r5
 	mov	pc, r4
 

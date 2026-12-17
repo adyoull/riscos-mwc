@@ -3,6 +3,11 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 0.47 (work in progress)
+- **ROOL's allocations are in** (build 101, native and RISC OS on Linux).
+  - **SWI chunk &5B140** (prefix MWC; was the placeholder &5E700). **Error block &824400** (was &81A500); each error keeps its offset, e.g. "bad context block" is now &82441A.
+  - **Reserved names:** module MWC, app Cores, commands MWCInfo, MWCKill, MWCProbe and MWCWatchdog. Still to ask for: MWCHist, MWCWatch, MWCDoorbell, MWCClockHold and Desktop_MWC.
+  - **Compatibility:** programs that find MWC by name (`MWC_Info` with OS_SWINumberFromString, then MWC_Info's r7, as UnixLib does, or `SYS "MWC_..."` in BASIC) work unchanged. Anything that hard-coded &5E7xx or tested for &81A5xx errors must be rebuilt. In this repository, that was only two RISC OS on Linux tests (`rol/test/fres.c`, `exitt.c`), now updated.
+  - The native code is unchanged apart from the two numbers. The A9 build was built and checked for the new header word and error numbers.
 - **`*MWCClockHold [on|off]` and a log of MWC's CPU speed changes** (build 100).
   - **Off:** MWC no longer holds the ARMX6's 'slow' speed at 'fast' while its workers have work (Portable_Speed2 8). It puts the user's 'slow' back at once and leaves the speeds alone after. On is the default.
   - **The log:** each speed change MWC makes is recorded with MWC's tick and the MHz reported after it, 16 kept. The `*MWCHist` header shows the count and the newest 4, so after a fault they can be compared with the freeze's tick. The log goes on while the history is frozen.

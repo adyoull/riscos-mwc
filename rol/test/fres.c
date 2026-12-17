@@ -12,9 +12,9 @@
 #include <kernel.h>
 #include <swis.h>
 extern int pthread_attr_setmwc_np (pthread_attr_t *, int);
-#define MWC_SetFaultEntry 0x5E71A
-#define MWC_ResumeContext 0x5E71B
-#define MWC_CurrentCore   0x5E719
+#define MWC_SetFaultEntry 0x5B15A
+#define MWC_ResumeContext 0x5B15B
+#define MWC_CurrentCore   0x5B159
 
 static volatile unsigned seen, bad, kinds[8], lastfsr, lastfar;
 static volatile unsigned onworker;

@@ -3,7 +3,7 @@
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
 
-- the same SWI chunk (&5E700) and names;
+- the same SWI chunk (&5B140, ROOL's allocation; &5E700 before build 101) and names;
 - the same interface level (15);
 - the same version number (0.47, as native 0.47).
 
@@ -68,7 +68,7 @@ From ROM 5.31-34, every dynamic area that isn't a PMP or sparse is a `MAP_SHARED
   - On 5.31-34 there's no word, so a page moved on core 0 is seen only at the next sync point.
 - **Protection follows RISC OS's:** PMP pages marked unavailable (PROT_NONE) are PROT_NONE in the helper too.
 - **Memory RISC OS keeps private can't be shared:** the system heap, sparse areas, and every area on ROMs before 5.31-34.
-  - If a thread's stack or thread block is there, `MWC_ThreadCreate` fails with &81A519 and UnixLib uses its own threads.
+  - If a thread's stack or thread block is there, `MWC_ThreadCreate` fails with &824419 and UnixLib uses its own threads.
   - If a thread touches such memory later, it faults, as it would on native if the memory weren't there.
 
 ## Forwarded SWIs

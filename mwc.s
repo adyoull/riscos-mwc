@@ -108,10 +108,10 @@
         .endif
         .endm
 
-        .equ BUILD,      100               @ test build number (worker image)
+        .equ BUILD,      101               @ test build number (worker image)
         .equ VERSION,    47               @ 0.47 (keep str_vval in step)
-        .equ SWIBASE,    0x5E700          @ NOT ALLOCATED: placeholder chunk
-        .equ ERRBASE,    0x81A500         @ NOT ALLOCATED: placeholder errors
+        .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
+        .equ ERRBASE,    0x824400         @ allocated by ROOL, 17 Dec 2026 (was the placeholder &81A500)
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
 
 @ ---- SWI numbers used (X forms)

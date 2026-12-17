@@ -11,7 +11,7 @@
 
 #define MWC_VERSION	47		/* aligned with native MWC (0.47) */
 #define MWC_LEVEL	15
-#define MWC_CHUNK	0x5E700u
+#define MWC_CHUNK	0x5B140u
 
 #define MAXTHREADS	255
 #define MAXHELPERS	32

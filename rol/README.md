@@ -33,6 +33,6 @@ A separate MWC module for RISC OS on Linux, with the same name, SWIs and **versi
   - kill (state 4) and a fault (kind 4, address &FFFFFFF0).
 - **sysbench (UnixLib rc46, `UnixLib$MWC 1`) runs, but on one core for now.**
   - UnixLib's thread stacks are in dynamic areas (for example &78C08000), which RISC OS on Linux doesn't share with the helper yet.
-  - The module checks for this and refuses `MWC_ThreadCreate` with error &81A519, so UnixLib falls back to its own threads and the results are correct.
+  - The module checks for this and refuses `MWC_ThreadCreate` with error &824419, so UnixLib falls back to its own threads and the results are correct.
   - An earlier build ran sysbench by falling back after a 2 s timeout for each thread. It never really ran on two cores.
 - **Next:** ROM 5.31-34 gives every dynamic area a memfd, and the helper then maps them. After that, remap the Wimp slot when it grows, and test with a busy second task.
