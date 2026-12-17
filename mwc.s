@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      105               @ test build number (worker image)
+        .equ BUILD,      106               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -1187,6 +1187,11 @@ mod_init:
         str     r0, [r11, #MW_ANYPRB]     @ auto broke test16's unsignalled waits
         mov     r0, #1                    @ (0.47) MWC$Version, $Level, $Cores
         bl      mwc_vars
+        .ifdef  PLAT_A9
+        adrl    r0, cap_auto              @ (1.06) the i.MX6 clock cap, once
+        mov     r1, r11                   @ the module is in (a callback: its
+        swi     XOS_AddCallBack           @ own command isn't there yet)
+        .endif
         CLRV
         ldr     r12, [sp, #20]
         str     r11, [r12]
@@ -2609,6 +2614,9 @@ mod_final:
         beq     9f
         bl      watch_free                @ (b96)
         .ifdef  PLAT_A9
+        adrl    r0, cap_auto              @ (1.06) not yet run: drop it
+        mov     r1, r11
+        swi     XOS_RemoveCallBack
         bl      cap_final                 @ (b103) clock and Portable back first
         .endif
         bl      hist_off                  @ (b97)
@@ -8560,6 +8568,60 @@ cap_stop:
         swi     0x62FCE                   @ XPortable_Speed2
         CLRV
         pop     {r0-r5, pc}
+        .endif
+
+        .ifdef  PLAT_A9
+@ (1.06) Callback after MWC's init (r12 = MW): turn the clock cap on, as
+@ "*MWCClockCap <MHz>", on an i.MX6 Quad/DualLite. MWC$ClockCap sets the
+@ speed ("852" when unset) or "off" (or 0) leaves it off. On anything else
+@ the command's own check refuses quietly. No errors reach anyone.
+cap_auto:
+        push    {r0-r6, lr}
+        sub     sp, sp, #64
+        adrl    r0, str_capvar
+        add     r1, sp, #12               @ the value after "MWCClockCap "
+        mov     r2, #30
+        mov     r3, #0
+        mov     r4, #3                    @ expanded to a string
+        swi     XOS_ReadVarVal
+        movvs   r2, #0
+        add     r1, sp, #12
+        cmp     r2, #0
+        bne     1f
+        mov     r0, #'8'                  @ unset: 852
+        strb    r0, [r1]
+        mov     r0, #'5'
+        strb    r0, [r1, #1]
+        mov     r0, #'2'
+        strb    r0, [r1, #2]
+        mov     r2, #3
+1:      add     r5, r1, r2                @ " { > null: }" after it: no output
+        adrl    r6, str_capnull
+3:      ldrb    r0, [r6], #1
+        strb    r0, [r5], #1
+        cmp     r0, #0
+        bne     3b
+        ldrb    r0, [r1]
+        orr     r0, r0, #0x20
+        cmp     r0, #'o'                  @ off
+        cmpne   r0, #'0'
+        beq     9f
+        adrl    r0, str_capcmd            @ "MWCClockCap " in front
+        mov     r1, sp
+        mov     r2, #12
+2:      ldrb    r3, [r0], #1
+        strb    r3, [r1], #1
+        subs    r2, r2, #1
+        bne     2b
+        mov     r0, sp
+        swi     0x20005                   @ XOS_CLI
+9:      add     sp, sp, #64
+        CLRV
+        pop     {r0-r6, pc}
+str_capnull: .asciz " { > null: }"
+str_capvar: .asciz "MWC$ClockCap"
+str_capcmd: .ascii "MWCClockCap "
+        .balign 4
         .endif
 
 @ (b103) *MWCClockCap [<MHz> | off]

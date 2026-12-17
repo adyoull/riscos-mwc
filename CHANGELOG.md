@@ -2,6 +2,18 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## 1.06 (build 106, 17 Dec 2026)
+- **The clock cap is on by default on the i.MX6** (A9 build).
+  - **How:** at load, a callback runs `*MWCClockCap 852` quietly. The cap holds the CPU at 852 MHz, with all three regulators at 1175 mV, while any MWC thread is alive.
+  - **`MWC$ClockCap`** set before loading overrides it: a speed (648–996), or `off` / `0` for no cap.
+  - **On other chips** the command refuses quietly. The Pi build doesn't have it.
+- **Why:** 0 A.D. ran 10 fights out of 10 clean with the cap (r38-1 to r38-10). That's 0 brownout flags in 520,401 ticks, at the same median 4.1 fps as at 1020 MHz. Without the cap, the ARMX6 board's supply sags under four cores plus the GPU at 1020 MHz, and programs crash within minutes.
+- **ARMX6:**
+  - loaded with the variable unset → 852;
+  - `off` → no cap;
+  - `900` → 900;
+  - MWCTest40 PASS, one switch each way.
+
 ## 1.05 (build 105, 17 Dec 2026)
 - **The version is now the build number.** Build 105 is version 1.05: `*Help MWC` and `*Modules` show "1.05 (17 Dec 2026)", `MWC$Version` is "1.05", and `MWC_Info` r0 is 105.
   - Every later build bumps it (build 106 = 1.06).
