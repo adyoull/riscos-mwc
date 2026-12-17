@@ -4,6 +4,22 @@
 #   dist/MWC-A9,ffa  Cortex-A9 (i.MX6, e.g. ARMX6): global/private timers
 set -e
 mkdir -p build dist
+# The version is the build number: BUILD 105 -> "1.05", dated today.
+B=$(sed -n 's/^ *\.equ BUILD, *\([0-9]*\).*/\1/p' mwc.s)
+V="$((B / 100)).$(printf %02d $((B % 100)))"
+D=$(LC_ALL=C date +"%d %b %Y")
+cat > build/version.inc <<EOV
+        .macro VER_HELP
+        .asciz "MWC\\t\\t$V ($D)"
+        .endm
+        .macro VER_VAL
+        .asciz "$V"
+        .endm
+        .macro VER_INFO
+        PS "MWC $V: "
+        .endm
+EOV
+echo "MWC version $V ($D), build $B"
 arm-none-eabi-as mwc.s -o build/pi.o
 arm-none-eabi-ld -T mwc.ld build/pi.o -o build/pi.elf
 arm-none-eabi-objcopy -O binary build/pi.elf dist/MWC,ffa

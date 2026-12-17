@@ -109,7 +109,8 @@
         .endm
 
         .equ BUILD,      105               @ test build number (worker image)
-        .equ VERSION,    47               @ 0.47 (keep str_vval in step)
+        .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
+        .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
         .equ ERRBASE,    0x824400         @ allocated by ROOL, 17 Dec 2026 (was the placeholder &81A500)
         .equ MAXLIVE,    255              @ (0.33; 63 before) live threads in all, all tasks
@@ -725,7 +726,7 @@ mod_flags:
 mod_title:
         .asciz  "MWC"
 mod_help:
-        .asciz  "MWC\t\t0.47 (12 Dec 2026)"
+        VER_HELP
 mod_swinames:
         .asciz  "MWC"
         .asciz  "Info"
@@ -915,7 +916,7 @@ syn_kill:
 str_smp:     .asciz "SMP"
 str_var:     .asciz "MWC$Workers"
 str_vver:    .asciz "MWC$Version"         @ (0.47) for !Run files, launchers, BASIC
-str_vval:    .asciz "0.47"
+str_vval:    VER_VAL
 str_vlev:    .asciz "MWC$Level"
 str_vlevv:   .asciz "15"            @ (keep in step with MWC_Info r8)
 str_vcor:    .asciz "MWC$Cores"
@@ -6706,7 +6707,7 @@ cmd_info:
         bl      pnl
         CLRV
         pop     {r7-r11, pc}
-1:      PS      "MWC 0.47: "
+1:      VER_INFO
         ldr     r0, [r11, #MW_NW]
         bl      pdec
         .ifdef  PLAT_A9

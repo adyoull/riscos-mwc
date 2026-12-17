@@ -58,7 +58,7 @@ Every MWC SWI keeps every register it doesn't return (r1–r3 included), as
 RISC OS SWIs do. (0.01 changed r1–r3 in some core-0 SWIs: fixed in 0.02.)
 
 ## The SWIs
-**MWC_Info** → r0 module version (1 = 0.01, 2 = 0.02, 3 = 0.03, 4 = 0.04, 5 = 0.05), r1 worker cores, r2 counter
+**MWC_Info** → r0 module version × 100 (1 = 0.01 ... 47 = 0.47; from build 105 the version is the build, so 105 = 1.05), r1 worker cores, r2 counter
 frequency (Hz), r3/r4 the counter at MWC's start (low, high), r5
 `OS_ReadMonotonicTime` at the same moment (cs), r6 the thread-pointer
 register (0 = TPIDRURO; 1 = TPIDRURW, reserved for RISC OS on Linux), r7 SWI

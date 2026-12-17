@@ -2,6 +2,14 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## 1.05 (build 105, 17 Dec 2026)
+- **The version is now the build number.** Build 105 is version 1.05: `*Help MWC` and `*Modules` show "1.05 (17 Dec 2026)", `MWC$Version` is "1.05", and `MWC_Info` r0 is 105.
+  - Every later build bumps it (build 106 = 1.06).
+  - `build.sh` makes the strings from `BUILD` and the build date (`build/version.inc`), so they can't fall behind again.
+  - `RMEnsure MWC 0.47` still passes.
+  - The interface is unchanged: clients go by `MWC_Info` r8 (level 15), as before.
+- Builds 47 to 104 all called themselves 0.47 (12 Dec 2026); their entries follow.
+
 ## 0.47 (work in progress)
 - **`*MWCClockCap` holds while any MWC thread is alive** (build 105).
   - **Why:** 0 A.D. on 104 (r37) switched about 40 times a minute, as its pool went idle for over 1 s between bursts. Core 0's draw calls and the GPU then ran at 1020 MHz. One of two fights crashed, with about 100 brownout flags a minute; fixed 852 MHz had 0.
