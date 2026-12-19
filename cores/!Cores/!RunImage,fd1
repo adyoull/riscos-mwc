@@ -581,7 +581,7 @@
 581 
 582 DEF FNver
 583 IF ver%<=0 THEN ="?"
-584 IF ver%<10 THEN ="0.0"+STR$ver% ELSE ="0."+STR$ver%
+584 =STR$(ver% DIV 100)+"."+RIGHT$("0"+STR$(ver% MOD 100),2)
 585 
 586 REM the Resources tab
 587 DEF PROCresources(ox%,oy%)

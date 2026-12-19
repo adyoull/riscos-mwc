@@ -581,7 +581,8 @@ ENDPROC
 
 DEF FNver
 IF ver%<=0 THEN ="?"
-="0.0"+STR$ver%
+REM MWC_Info r0 is the version x 100: 47 = 0.47, 107 = 1.07 (build 107)
+=STR$(ver% DIV 100)+"."+RIGHT$("0"+STR$(ver% MOD 100),2)
 
 REM the Resources tab
 DEF PROCresources(ox%,oy%)
