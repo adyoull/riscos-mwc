@@ -2,6 +2,57 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## 1.09 (build 109, 19 Dec 2026)
+- **Page-move holds are 4–45x shorter, and narrowed holds are on by default.**
+
+  | MWCTest46, narrowed hold per move | 1.08 | 1.09 |
+  |---|---|---|
+  | Pi 4 | 893 µs | **20 µs** |
+  | ARMX6 | 390 µs | **99 µs** |
+
+  - **Doorbells stop threads at once.** A held thread used to keep running until its next 1 ms slice tick, and that wait was 92% of a Pi hold.
+    - `wait_idle` now rings HALDevice_DBellRing for the cores running a thread it waits for. That covers narrowed holds and a task's own threads (kills, exits), not full holds of every worker.
+    - The worker takes its doorbell on both platforms. On the Pi it calls HALDevice_ClearIRQ first, because the Pi's doorbell device is the BCM2836 mailbox type, which is level-triggered. Its number comes from GetIRQ(core), with bit 31 stripped.
+    - If a hold, park, table drop, new table generation, kill or suspend applies to the running thread, the worker preempts it as its tick would. Other doorbells (new work) leave it running.
+    - Full holds don't ring. Ringing every core for every move starved unrelated threads: on the ARMX6, thread work fell 10x in MWCTest46's default mode.
+  - **Narrowed moves patch only the private-table entries that map the pages.** `pmv_class` records them (up to 16; more means a full walk). Safe checks each entry still maps the old page, and that the after block's address is its page's (OS_Memory). It then rewrites them and invalidates the TLBs by broadcast.
+    - The full table walk and `bump_gen` are gone from those moves, so threads of other tasks aren't preempted any more. pages_safe went from 49–125 µs to ~0.
+    - If a task's table is freed mid-move (`free_task`), the list is dropped, so Safe walks the tables that remain.
+  - **The cache clean (1.08) skips pages no private table maps.** In narrow mode that halves it; for free-pool pages, `pmv_class`'s found mask is used.
+  - **Narrowed holds are on by default.** 1.08 fixed the stale data that kept them off. `MWC$PageHold all` (anything not "narrow...") holds every worker for every move, as 1.07 did.
+- **`*MWCInfo` timers** for page moves:
+  - the clean at Unsafe and again at Safe;
+  - narrowed holds in total and the longest;
+  - `pmv_class`, waiting for threads, and pages_safe;
+  - moves patched from the list;
+  - doorbells rung, and the doorbell device ID;
+  - the task-exit clean.
+- **Results with system lazy task swapping on (all PASS):**
+
+  | Test | Pi 4 | ARMX6 |
+  |---|---|---|
+  | MWCTest46, every 1.09 build (narrowed and full holds) | 18 of 18 runs | 17 of 17 runs |
+  | MWCTest46, final build, default settings (now narrowed) | Core-0 move cycles in 30 s: 14,050 (1.07 default) → 152,300. Thread sweeps: 2.39 M → 2.22 M. | Core-0 move cycles: 25,400 → 91,400. Thread sweeps: 539 k → 527 k. |
+  | MWCTest40 | PASS | PASS |
+  | MWCTest44 (60 s) | 28.3 M JIT blocks, 0 wrong | 3.3 M JIT blocks, 0 wrong |
+
+  - filet2 on the Pi: 1.07 13,090 reads in 10 s (mean of 4), 1.09 13,700 (mean of 5). The runs spread from 11,800 to 18,100, so there's no measurable difference.
+- **Measured, and left out:**
+  - dropping the Safe re-clean (it costs 1–13 µs a page);
+  - a whole-cache exit clean (the per-page one is 3.9 ms on the Pi and 37 ms on the ARMX6 per 16 MB).
+- **Next:** `pmv_class` (it searches every private table on core 0 before each narrowed move) is now the largest cost: 32 µs on the Pi and 165 µs on the ARMX6.
+- **Reviews:** Opus, three passes. Their fixes are in:
+  - bit 31 on GetIRQ;
+  - kills and suspends preempted;
+  - stack alignment;
+  - ClearIRQ for the mailbox doorbell;
+  - free_task invalidating the patch list;
+  - the OS_Memory cross-check.
+- **Layout:**
+  - `MW_SIZE` is 6144.
+  - `EX_*` fields 76–327.
+  - The worker code changed: the doorbell path in `v_irq`, and doorbell IRQEN on the Pi. So loading over 1.07 or 1.08 moves the workers to a new block.
+
 ## 1.08 (build 108, 19 Dec 2026)
 - **Page moves no longer lose or mix up the threads' data.** This was a pre-existing bug, also in 1.06 and in 1.07's default hold.
   - **Cause, from the kernel source:**

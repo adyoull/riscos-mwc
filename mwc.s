@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      108               @ test build number (worker image)
+        .equ BUILD,      109               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -465,8 +465,25 @@
         .equ EX_CLFAIL,  64               @ ... not cleaned: no scratch page, or it isn't a 4K page entry
         .equ EX_CLSAFE,  68               @ ... cleaned again at Service_PagesSafe (lines a held worker may have fetched)
         .equ EX_CLEXIT,  72               @ ... pages of a threaded task's slot cleaned as its threads went (free_task)
+        .equ EX_FMASK,   76               @ (b109) this move's pages a private table maps (pmv_class), bit each; -1 all
+        .equ EX_CLSKIP,  80               @ ... moving pages not cleaned: no private table maps them (narrowed)
+        .equ EX_TCLU,    84               @ ... µs cleaning at Service_PagesUnsafe
+        .equ EX_TCLS,    88               @ ... µs cleaning again at Service_PagesSafe
+        .equ EX_TNH0,    92               @ ... counter (low) when this narrowed hold began
+        .equ EX_TNH,     96               @ ... µs in narrowed holds (Unsafe to Safe), in all
+        .equ EX_TNHMAX,  100              @ ... the longest one
+        .equ EX_TEXIT,   104              @ ... µs cleaning slots as threads ended
+        .equ EX_NEXIT,   108              @ ... times
+        .equ EX_TCLASS,  112              @ ... µs in pmv_class (Unsafe: which tasks map the pages)
+        .equ EX_TWAIT,   116              @ ... µs waiting for the marked tasks' threads to stop (narrowed)
+        .equ EX_TPSAFE,  120              @ ... µs in pages_safe (patching the private tables)
+        .equ EX_DBHOLD,  124              @ ... doorbells rung to stop threads at once for a hold (wait_idle)
+        .equ EX_PLN,     128              @ ... private-table entries pmv_class found mapping this move's pages (> PLMAX: too many)
+        .equ EX_PFAST,   132              @ ... narrowed moves patched from that list (no table walk, no bump_gen)
+        .equ EX_PL,      136              @ ... the list: {entry address, page index, task} x PLMAX
+        .equ PLMAX,      16
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
-        .equ MW_SIZE,    5632             @ (an ARM immediate)
+        .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -1129,22 +1146,21 @@ mod_init:
 .Lph_var: .asciz "MWC$PageHold"
         .balign 4
 .Lph_go:
-        sub     sp, sp, #16               @ (b107) MWC$PageHold "narrow": hold
-        adr     r0, .Lph_var              @ only the workers that could touch
-        mov     r1, sp                    @ the pages being moved. Unset (or
-        mov     r2, #12                   @ anything else): every worker, as
-        mov     r3, #0                    @ before. (Off by default: MWCTest46
-        mov     r4, #3                    @ found pages moved under narrowed
-        swi     XOS_ReadVarVal            @ holds coming back with stale data)
+        sub     sp, sp, #16               @ (b107) MWC$PageHold: narrowed holds
+        adr     r0, .Lph_var              @ (only the workers that could touch
+        mov     r1, sp                    @ the pages being moved) unless it's
+        mov     r2, #12                   @ set to something other than
+        mov     r3, #0                    @ "narrow..." ("all"). b109: on by
+        mov     r4, #3                    @ default (b108 fixed the stale data
+        swi     XOS_ReadVarVal            @ that kept it off; a value too long
+                                          @ to read counts as unset)
         movvs   r2, #0
-        mov     r0, #0
-        cmp     r2, #0
-        ldrbne  r1, [sp]
-        orrne   r1, r1, #0x20
-        cmpne   r1, #'n'
-        moveq   r0, #1
-        cmp     r2, #0
-        moveq   r0, #0
+        mov     r0, #1                    @ (b109) narrowed by default (1.08
+        cmp     r2, #0                    @ fixed what kept it off): unset or
+        ldrbne  r1, [sp]                  @ "narrow" -> narrowed; anything
+        orrne   r1, r1, #0x20             @ else ("all") -> every worker, as
+        cmpne   r1, #'n'                  @ 1.07 did by default
+        movne   r0, #0
         add     sp, sp, #16
         add     r3, r11, #MW_EXT
         str     r0, [r3, #EX_PHMODE]
@@ -2294,6 +2310,17 @@ build_block:
         .ifdef  PLAT_A9
         sub     r1, r1, #29               @ (b65) SGI 0 on this core: the
         str     r1, [r8, #D2_DBDEV]       @ doorbell new work rings
+        .else
+        push    {r0-r3, r12, lr}          @ (b109) this core's doorbell, as
+        ldr     r0, [r11, #MW_DB]         @ the HAL numbers it (GetIRQ): a
+        mov     r1, r6                    @ hold rings it to stop a thread now
+        ldr     r3, [r0, #64]             @ (8-byte aligned stack: 6 words)
+        blx     r3
+        cmn     r0, #1                    @ (review) none: 0; else without
+        moveq   r0, #0                    @ the flag in bit 31, as MW_DEV0
+        bicne   r0, r0, #0x80000000
+        str     r0, [r8, #D2_DBDEV]
+        pop     {r0-r3, r12, lr}
         .endif
         add     r6, r6, #1
         cmp     r6, r7
@@ -3084,6 +3111,47 @@ wait_idle:
         WCALL   IMG_LOCK                  @ from an older MWC at load.)
         WCALL   IMG_UNLOCK
         msr     cpsr_c, r8
+        cmp     r4, #0                    @ (b109) every worker (a full hold):
+        beq     1f                        @ no doorbells, threads stop at their
+                                          @ ticks (ringing every core for every
+                                          @ move starved unrelated threads)
+        mov     r8, #0                    @ (b109) the cores running a thread
+        mov     r1, #1                    @ we wait for: their doorbells, so
+61:     ldr     r2, [r11, #MW_NW]         @ it stops now, not at its next
+        cmp     r1, r2                    @ tick (up to 1 ms)
+        bhi     64f
+        add     r3, r10, r1, lsl #2
+        ldr     r3, [r3, #SC_CUR]
+        cmp     r3, #0
+        beq     63f
+        cmp     r4, #0
+        beq     62f
+        ldr     r0, [r3, #T_TASK]
+        cmn     r4, #1
+        bne     65f
+        ldr     r0, [r0, #TK_HOLD]
+        tst     r0, #4
+        bne     62f
+        b       63f
+65:     cmp     r0, r4
+        bne     63f
+62:     mov     r0, #1
+        orr     r8, r8, r0, lsl r1
+63:     add     r1, r1, #1
+        b       61b
+64:     cmp     r8, #0
+        beq     1f
+        ldr     r0, [r11, #MW_DB]
+        cmp     r0, #0
+        beq     1f
+        dsb                               @ the hold is out before the ring
+        mov     r1, r8
+        ldr     r2, [r0, #68]             @ HALDevice_DBellRing (cores mask)
+        blx     r2
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_DBHOLD]
+        add     r0, r0, #1
+        str     r0, [r1, #EX_DBHOLD]
 1:      dmb
         mov     r1, #1
 2:      ldr     r2, [r11, #MW_NW]
@@ -3240,7 +3308,12 @@ free_task:
         mov     r2, r6
         swi     XOS_Module
         b       2b
-4:      add     r5, r11, #MW_TASKS        @ unlink the record
+4:      ldr     r0, [r11, #MW_HDEPTH]     @ (b109, review) a move under way:
+        cmp     r0, #0                    @ its patch list may name this task's
+        addne   r1, r11, #MW_EXT          @ table, freed below, so Safe walks
+        movne   r0, #PLMAX+1              @ the tables that remain instead
+        strne   r0, [r1, #EX_PLN]
+        add     r5, r11, #MW_TASKS        @ unlink the record
 5:      ldr     r6, [r5]
         cmp     r6, #0
         beq     6f
@@ -3853,6 +3926,112 @@ pages_safe:
 99:     bl      bump_gen
         pop     {r4-r10, pc}
 
+@ (b109) Service_PagesSafe: a narrowed move (the outermost) patches just
+@ the private-table entries pmv_class found (EX_PL), else pages_safe walks
+@ every table. r2 = count, r3 = before, r4 = after. Keeps r4-r12.
+pages_safe_n:
+        push    {r4, lr}
+        ldr     r0, [r11, #MW_HDEPTH]
+        cmp     r0, #1
+        ldreq   r0, [r11, #MW_HKIND]
+        cmpeq   r0, #1
+        bne     9f
+        bl      pmv_patch
+        popeq   {r4, pc}
+9:      pop     {r4, lr}
+        b       pages_safe
+
+@ (b109) Patch the entries in EX_PL: each must still map its page's old
+@ physical address (else NE: pages_safe walks everything). Then the TLBs,
+@ broadcast; no bump_gen (no table moved, no thread of another task need
+@ stop). A task's identity page (TK_ID) follows its page. EQ done. r2 =
+@ count, r3 = before, r4 = after. Keeps r2-r12.
+pmv_patch:
+        push    {r2-r10, lr}
+        add     r10, r11, #MW_EXT
+        ldr     r5, [r10, #EX_PLN]
+        cmp     r5, #PLMAX
+        bhi     8f
+        mov     r9, r4                    @ after
+        mov     r6, #0
+1:      cmp     r6, r5                    @ first, check them all
+        bhs     3f
+        add     r7, r6, r6, lsl #1
+        add     r7, r10, r7, lsl #2
+        add     r7, r7, #EX_PL
+        ldr     r0, [r7, #4]              @ page index
+        cmp     r0, r2
+        bhs     8f
+        add     r1, r0, r0, lsl #1        @ (review) the after block's address
+        add     r8, r9, r1, lsl #2        @ must be its page's (OS_Memory), as
+        push    {r2, r3}                  @ pages_safe would look it up
+        ldr     r0, [r8]
+        bl      pagephys
+        pop     {r2, r3}
+        ldr     r1, [r8, #8]
+        eor     r0, r0, r1
+        movs    r0, r0, lsr #12
+        bne     8f
+        ldr     r0, [r7, #4]
+        add     r1, r0, r0, lsl #1
+        add     r1, r3, r1, lsl #2
+        ldr     r1, [r1, #8]              @ its old physical address
+        ldr     r8, [r7]
+        ldr     r8, [r8]                  @ the entry now
+        eor     r8, r8, r1
+        movs    r8, r8, lsr #12
+        bne     8f
+        add     r6, r6, #1
+        b       1b
+3:      mov     r6, #0
+4:      cmp     r6, r5
+        bhs     6f
+        add     r7, r6, r6, lsl #1
+        add     r7, r10, r7, lsl #2
+        add     r7, r7, #EX_PL
+        ldr     r0, [r7, #4]
+        add     r0, r0, r0, lsl #1
+        add     r1, r3, r0, lsl #2
+        ldr     r1, [r1, #8]              @ old
+        add     r8, r9, r0, lsl #2
+        ldr     r8, [r8, #8]              @ new
+        lsr     r8, r8, #12
+        ldr     r4, [r7]
+        ldr     r0, [r4]
+        ubfx    r0, r0, #0, #12           @ its attributes as they were
+        orr     r0, r0, r8, lsl #12
+        str     r0, [r4]
+        ldr     r4, [r7, #8]              @ the task's identity page?
+        ldr     r0, [r4, #TK_ID]
+        lsr     r1, r1, #12
+        cmp     r1, r0, lsr #12
+        bne     5f
+        ubfx    r0, r0, #0, #12
+        orr     r0, r0, r8, lsl #12
+        str     r0, [r4, #TK_ID]
+5:      ldr     r0, [r11, #MW_PATCHED]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_PATCHED]
+        add     r6, r6, #1
+        b       4b
+6:      mov     r0, #0
+        dsb
+        mcr     p15, 0, r0, c8, c3, 0     @ TLBIALLIS
+        mcr     p15, 0, r0, c7, c1, 0     @ ICIALLUIS
+        mcr     p15, 0, r0, c7, c1, 6     @ BPIALLIS
+        dsb
+        isb
+        ldr     r0, [r11, #MW_SAFE]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_SAFE]
+        ldr     r0, [r10, #EX_PFAST]
+        add     r0, r0, #1
+        str     r0, [r10, #EX_PFAST]
+        cmp     r0, r0
+        pop     {r2-r10, pc}
+8:      cmp     r10, #0                   @ NE (r10 = MW_EXT, not 0)
+        pop     {r2-r10, pc}
+
 @ (b108) Service_PagesUnsafe, the threads held: each moving page a worker
 @ may have in its data cache is written back and dropped from every
 @ cache. The kernel copies a page whose CAM address is 'Nowhere' (with
@@ -3879,6 +4058,8 @@ pmv_clean:
         add     r5, r2, r5, lsl #2
         ldr     r6, [r5, #4]              @ logical address
         ldr     r7, [r5, #8]              @ physical address
+        bl      pmv_found                 @ (b109) no private table maps it
+        bne     71f
         bl      pmv_wants
         bhi     8f                        @ the kernel's own
         mov     r9, r0                    @ 1: at 'Nowhere'
@@ -3896,9 +4077,28 @@ pmv_clean:
 7:      ldr     r0, [r10, #EX_CLFAIL]
         add     r0, r0, #1
         str     r0, [r10, #EX_CLFAIL]
+        b       8f
+71:     ldr     r0, [r10, #EX_CLSKIP]
+        add     r0, r0, #1
+        str     r0, [r10, #EX_CLSKIP]
 8:      add     r4, r4, #1
         b       1b
 99:     pop     {r4-r10, pc}
+
+@ (b109) Does a private table map moving page r4 (pmv_class's mask)? EQ
+@ yes (or not known: all), NE no. Corrupts r0, r1.
+pmv_found:
+        cmp     r4, #32
+        bhs     1f
+        add     r1, r11, #MW_EXT
+        ldr     r1, [r1, #EX_FMASK]
+        mov     r0, #1
+        tst     r1, r0, lsl r4
+        beq     2f
+1:      cmp     r0, r0
+        bx      lr
+2:      cmp     r4, #-1                   @ NE
+        bx      lr
 
 @ (b108) Service_PagesSafe, before the workers go on: the old pages out of
 @ the caches again (a held worker's speculative fetches through its table
@@ -3914,6 +4114,8 @@ pmv_reclean:
         add     r5, r3, r5, lsl #2
         ldr     r6, [r5, #4]
         ldr     r7, [r5, #8]
+        bl      pmv_found                 @ (b109)
+        bne     8f
         bl      pmv_wants
         bhi     8f
         mov     r0, r7
@@ -4043,6 +4245,10 @@ task_clean:
         push    {r0-r10, lr}
         mov     r9, r4
         add     r10, r11, #MW_EXT
+        RDCNT   r8, r0                    @ (b109) timed
+        ldr     r0, [r10, #EX_NEXIT]
+        add     r0, r0, #1
+        str     r0, [r10, #EX_NEXIT]
         mov     r5, #0                    @ megabyte
 1:      ldr     r0, [r9, #TK_NMB]
         cmp     r5, r0
@@ -4072,7 +4278,13 @@ task_clean:
         blo     2b
 5:      add     r5, r5, #1
         b       1b
-9:      pop     {r0-r10, pc}
+9:      RDCNT   r0, r1
+        sub     r0, r0, r8
+        T2US    r0, r0, r1, r11
+        ldr     r1, [r10, #EX_TEXIT]
+        add     r1, r1, r0
+        str     r1, [r10, #EX_TEXIT]
+        pop     {r0-r10, pc}
 
 @ (b107) Service_PagesUnsafe: which workers must stop while these pages
 @ move? r2 = block (page number, logical, physical; 3 words each), r3 =
@@ -4146,7 +4358,10 @@ pmv_class:
         bne     83f                       @ mapped (not the kernel's Nowhere)
 2:      add     r4, r4, #1
         b       1b
-3:      mov     r10, #2                   @ none so far
+3:      add     r1, r11, #MW_EXT          @ (b109) Safe's patch list: empty
+        mov     r0, #0
+        str     r0, [r1, #EX_PLN]
+        mov     r10, #2                   @ none so far
         mov     r12, #0                   @ pages found in a private table (a
                                           @ bit each; not lr: bl l2loc)
         ldr     r9, [r11, #MW_TASKS]
@@ -4194,6 +4409,21 @@ pmv_class:
         mov     r10, #1
         mov     r0, #1
         orr     r12, r12, r0, lsl r4
+        add     r1, r11, #MW_EXT          @ (b109) and where, for Safe's patch
+        ldr     r0, [r1, #EX_PLN]
+        cmp     r0, #PLMAX
+        movhs   r0, #PLMAX+1              @ too many: Safe walks the tables
+        strhs   r0, [r1, #EX_PLN]
+        bhs     65b
+        add     r8, r0, #1
+        str     r8, [r1, #EX_PLN]
+        add     r8, r0, r0, lsl #1
+        add     r1, r1, #EX_PL
+        add     r1, r1, r8, lsl #2
+        add     r8, r6, r7, lsl #2
+        str     r8, [r1]
+        str     r4, [r1, #4]
+        str     r9, [r1, #8]
         b       65b
 8:      ldr     r9, [r9, #TK_NEXT]
         b       4b
@@ -4243,6 +4473,11 @@ pmv_class:
 80:     bl      pmv_unmark                @ every worker after all
         mov     r10, #0
 90:     dsb
+        add     r1, r11, #MW_EXT          @ (b109) which pages a private table
+        cmp     r10, #0                   @ maps (r12; all if every worker)
+        mvneq   r0, #0
+        movne   r0, r12
+        str     r0, [r1, #EX_FMASK]
         mov     r0, r10
         pop     {r1-r12, pc}
 
@@ -7280,7 +7515,10 @@ s_unsafe:
         strlo   r6, [r11, #MW_HLOW]
 2:      add     r4, r4, #1
         b       1b
-3:      ldr     r0, [r11, #MW_HDEPTH]     @ (b107) hold only what has to be:
+3:      add     r1, r11, #MW_EXT          @ (b109) every page cleaned unless
+        mvn     r0, #0                    @ pmv_class finds which a private
+        str     r0, [r1, #EX_FMASK]       @ table maps
+        ldr     r0, [r11, #MW_HDEPTH]     @ (b107) hold only what has to be:
         add     r1, r0, #1                @ the outermost move of up to 4
         str     r1, [r11, #MW_HDEPTH]     @ pages, classified (pmv_class);
         cmp     r0, #0                    @ a nested one holds every worker
@@ -7297,16 +7535,39 @@ s_unsafe:
         ldr     r0, [r1, #EX_PHMODE]      @ worker, as before
         cmp     r0, #0
         beq     4f
+        RDCNT   r4, r5                    @ (b109) timed
         bl      pmv_class
         str     r0, [r11, #MW_HKIND]
+        push    {r0, r2, r3}
+        RDCNT   r0, r1
+        sub     r0, r0, r4
+        T2US    r0, r0, r1, r11
+        add     r1, r11, #MW_EXT
+        ldr     r2, [r1, #EX_TCLASS]
+        add     r2, r2, r0
+        str     r2, [r1, #EX_TCLASS]
+        pop     {r0, r2, r3}
         cmp     r0, #1
         blo     4f                        @ 0: every worker, as before
         bhi     5f                        @ 2: no worker can reach the pages
         ldr     r0, [r11, #MW_HNARR]      @ 1: the tasks marked (TK_HOLD bit 2)
         add     r0, r0, #1
         str     r0, [r11, #MW_HNARR]
+        RDCNT   r0, r1                    @ (b109) timed to Safe
+        add     r1, r11, #MW_EXT
+        str     r0, [r1, #EX_TNH0]
+        mov     r4, r0
         mvn     r0, #0                    @ (review) one wait for them all
         bl      wait_idle
+        push    {r0, r2, r3}              @ (b109) the wait, timed
+        RDCNT   r0, r1
+        sub     r0, r0, r4
+        T2US    r0, r0, r1, r11
+        add     r1, r11, #MW_EXT
+        ldr     r2, [r1, #EX_TWAIT]
+        add     r2, r2, r0
+        str     r2, [r1, #EX_TWAIT]
+        pop     {r0, r2, r3}
         cmp     r0, #0
         ldrne   r0, [r11, #MW_UNSTO]
         addne   r0, r0, #1
@@ -7319,12 +7580,31 @@ s_unsafe:
 4:      bl      hold_all
 6:      ldr     r2, [sp, #8]              @ (b108) the threads are off the
         ldr     r3, [sp, #12]             @ cores: the pages out of every cache
+        RDCNT   r4, r5                    @ (b109) timed
         bl      pmv_clean
+        RDCNT   r0, r1
+        sub     r0, r0, r4
+        T2US    r0, r0, r1, r11
+        add     r1, r11, #MW_EXT
+        ldr     r2, [r1, #EX_TCLU]
+        add     r2, r2, r0
+        str     r2, [r1, #EX_TCLU]
         b       9b
 s_safe: ldr     r2, [sp, #8]
         ldr     r3, [sp, #12]
         ldr     r4, [sp, #16]
+        RDCNT   r5, r6                    @ (b109) timed
         bl      pmv_reclean               @ (b108) keeps r1-r12
+        RDCNT   r0, r1
+        sub     r0, r0, r5
+        T2US    r0, r0, r1, r11
+        add     r1, r11, #MW_EXT
+        ldr     r5, [r1, #EX_TCLS]
+        add     r5, r5, r0
+        str     r5, [r1, #EX_TCLS]
+        ldr     r2, [sp, #8]              @ (r2-r4 as given)
+        ldr     r3, [sp, #12]
+        ldr     r4, [sp, #16]
         ldr     r0, [r11, #MW_HDEPTH]     @ (b107) the outermost move, and no
         cmp     r0, #1                    @ private table held its pages (nor
         ldreq   r0, [r11, #MW_HKIND]      @ could gain them: a new one made it
@@ -7341,7 +7621,15 @@ s_safe: ldr     r2, [sp, #8]
         dsb
         isb
         b       2f
-1:      bl      pages_safe
+1:      RDCNT   r5, r6                    @ (b109) timed
+        bl      pages_safe_n
+        RDCNT   r0, r1
+        sub     r0, r0, r5
+        T2US    r0, r0, r1, r11
+        add     r1, r11, #MW_EXT
+        ldr     r5, [r1, #EX_TPSAFE]
+        add     r5, r5, r0
+        str     r5, [r1, #EX_TPSAFE]
 2:      ldr     r10, [r11, #MW_SC]
         ldr     r0, [r11, #MW_HDEPTH]     @ (b107) the outermost move ends:
         subs    r0, r0, #1                @ let go of what it held. (A Safe
@@ -7356,6 +7644,17 @@ s_safe: ldr     r2, [sp, #8]
         cmp     r1, #1
         bne     5f
         bl      pmv_unmark
+        RDCNT   r0, r1                    @ (b109) the narrowed hold's time
+        add     r2, r11, #MW_EXT
+        ldr     r3, [r2, #EX_TNH0]
+        sub     r0, r0, r3
+        T2US    r0, r0, r1, r11
+        ldr     r1, [r2, #EX_TNH]
+        add     r1, r1, r0
+        str     r1, [r2, #EX_TNH]
+        ldr     r1, [r2, #EX_TNHMAX]
+        cmp     r0, r1
+        strhi   r0, [r2, #EX_TNHMAX]
         b       5f
 .Lsf_all:
         ldr     r0, [r10, #SC_HOLD]
@@ -7844,9 +8143,9 @@ cmd_info:
         ldr     r0, [r1, #EX_PHMODE]
         cmp     r0, #0
         bne     44f
-        PS      "off, MWC$PageHold narrow at load turns it on): only the tasks that map them held "
+        PS      "off, MWC$PageHold all at load: every worker held for every move): only the tasks that map them held "
         b       45f
-44:     PS      "on): only the tasks that map them held "
+44:     PS      "on, the default; MWC$PageHold all turns it off): only the tasks that map them held "
 45:
         ldr     r0, [r11, #MW_HNARR]
         bl      pdec
@@ -7876,6 +8175,60 @@ cmd_info:
         add     r1, r11, #MW_EXT
         ldr     r0, [r1, #EX_CLEXIT]
         bl      pdec
+        PS      "; (b109) skipped (no private table maps them) "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_CLSKIP]
+        bl      pdec
+        PS      "; time cleaning at Unsafe "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_TCLU]
+        bl      pdec
+        PS      " us, at Safe "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_TCLS]
+        bl      pdec
+        PS      " us; narrowed holds "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_TNH]
+        bl      pdec
+        PS      " us in all, longest "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_TNHMAX]
+        bl      pdec
+        PS      " us (pmv_class "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_TCLASS]
+        bl      pdec
+        PS      " us, waiting for threads "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_TWAIT]
+        bl      pdec
+        PS      " us, pages_safe "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_TPSAFE]
+        bl      pdec
+        PS      " us; narrowed moves patched straight from the list "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_PFAST]
+        bl      pdec
+        PS      "; doorbells rung "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_DBHOLD]
+        bl      pdec
+        PS      ", doorbell device ID "    @ (0 BCM2836 mailbox, 1 GIC)
+        ldr     r0, [r11, #MW_DB]
+        cmp     r0, #0
+        ldrhne  r0, [r0, #2]
+        bl      pdec
+        PS      "); slots cleaned as threads ended "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_NEXIT]
+        bl      pdec
+        PS      " times, "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_TEXIT]
+        bl      pdec
+        PS      " us"
         PS      "; core 0 ACTLR &"
         mrc     p15, 0, r0, c1, c0, 1
         bl      phex
@@ -10337,13 +10690,14 @@ wk_common:
         blx     r3
         mrc     p15, 0, r12, c13, c0, 4
         str     r0, [r12, #D2_ENRES]
-        .ifdef  PLAT_A9
-        ldr     r0, [r12, #D2_DBDEV]      @ (b65) and its doorbell (SGI 0)
+        ldr     r0, [r12, #D2_DBDEV]      @ (b65) and its doorbell (SGI 0;
+        cmp     r0, #0                    @ b109 the Pi's too, for holds)
+        ble     1f
         ldr     r9, [r12, #D2_HALSB]
         ldr     r3, [r12, #D2_IRQEN]
         blx     r3
         mrc     p15, 0, r12, c13, c0, 4
-        .endif
+1:
         mov     r0, #6
         cmp     r5, #0
         strne   r0, [r5, #D1_PROG]
@@ -12189,25 +12543,58 @@ v_irq:  cpsid   f                         @ (0.45)
         ldr     r1, [r12, #D2_TIMERDEV]
         cmp     r0, r1
         beq     tick
-        .ifdef  PLAT_A9
         ldr     r1, [r12, #D2_DBDEV]      @ (b65) the doorbell: new work.
-        cmp     r0, r1                    @ EOI it; the idle loop sees
-        bne     .Lnotdb                   @ D2_DBW move and looks again
+        cmp     r1, #0                    @ EOI it; the idle loop sees
+        ble     .Lnotdb                   @ D2_DBW move and looks again
+        cmp     r0, r1                    @ (b109: the Pi's too)
+        bne     .Lnotdb
         ldr     r1, [r12, #D2_DBW]
         add     r1, r1, #1
         str     r1, [r12, #D2_DBW]
+        .ifndef PLAT_A9
+        push    {r0, r1}                  @ (b109) the device's own clear
+        ldr     r0, [r12, #D2_DBELL]      @ first, as core 0's hub_irq (the
+        ldr     r2, [r0, #56]             @ BCM2836 kind is a mailbox, level:
+        blx     r2                        @ this core's, HALDevice_ClearIRQ)
+        mrc     p15, 0, r12, c13, c0, 4
+        pop     {r0, r1}                  @ (8 bytes: the stack stays aligned)
+        .endif
         ldr     r9, [r12, #D2_HALSB]
         ldr     r2, [r12, #D2_IRQCLR]
         blx     r2
         mrc     p15, 0, r12, c13, c0, 4
+        .ifdef  PLAT_A9
         ldr     r1, [r12, #D2_SCHED]      @ (b72) the restart's doorbell?
         ldr     r1, [r1, #SC_RSTPARK]
         cmp     r1, #0
         bne     a9_resetpark
-        pop     {r0-r12, lr}
+        .endif
+        ldr     r3, [r12, #D2_CUR]        @ (b109) a hold (pages moving, a
+        cmp     r3, #0                    @ park, a table drop or a new table)
+        beq     .Ldb9                     @ wants this thread off now: as its
+        ldr     r10, [r12, #D2_SCHED]     @ tick would, without waiting for
+        ldr     r0, [r10, #SC_HOLD]       @ it. Other doorbells (new work)
+        ldr     r1, [r3, #T_TASK]         @ leave it running, as before
+        ldr     r1, [r1, #TK_HOLD]
+        orr     r0, r0, r1
+        ldr     r1, [r12, #D2_TTBDROP]
+        orr     r0, r0, r1
+        ldr     r1, [r3, #T_FLAGS]        @ (review) killed, suspended
+        orr     r0, r0, r1
+        ldr     r1, [r3, #T_SUSP]
+        orr     r0, r0, r1
+        ldr     r1, [r10, #SC_GEN]
+        ldr     r2, [r12, #D2_GEN]
+        eor     r1, r1, r2
+        orrs    r0, r0, r1
+        beq     .Ldb9
+        mov     r1, #0
+        TMRCTL  r1                        @ its slice timer off, as a tick's
+        isb
+        b       .Ltick_pre
+.Ldb9:  pop     {r0-r12, lr}
         movs    pc, lr
 .Lnotdb:
-        .endif
         str     r0, [r12, #D2_OTHERDEV]   @ not ours: just EOI it
         ldr     r1, [r12, #D2_OTHER]
         add     r1, r1, #1
@@ -12287,7 +12674,9 @@ tick:   mov     r1, #0
         isb
         pop     {r0-r12, lr}
         movs    pc, lr
-2:      bl      savectx                   @ from the IRQ stack
+2:
+.Ltick_pre:                               @ (b109) a hold's doorbell too
+        bl      savectx                   @ from the IRQ stack
         cpsid   if, #0x13                 @ (0.45: FIQ too)
         ldr     sp, [r12, #D2_STK_SVC]
         ldr     r10, [r12, #D2_SCHED]
