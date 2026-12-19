@@ -351,6 +351,27 @@ note_wait (uint32_t swi, uint32_t why)
       }
 }
 
+/* Stop threads: sel = a thread's handle, 0 the task's own, -1 all. -> how
+   many. (MWC_Kill, and *MWCKill from 1.09) */
+static uint32_t
+kill_sel (uint32_t sel, uint32_t task)
+{
+  uint32_t k = 0;
+  for (unsigned i = 0; i < MAXTHREADS; i++)
+    {
+      struct mthread *t = &sh->threads[i];
+      if (!live (t))
+	continue;
+      if (sel == 0xFFFFFFFFu || (sel == 0 && t->task == task)
+	  || sel == (uint32_t) t)
+	{
+	  kill_thread (t);
+	  k++;
+	}
+    }
+  return k;
+}
+
 /* --- (0.47) what the cores and threads are doing, from Linux -------------
    Native MWC measures each worker core and thread itself. Here the workers
    are Linux CPUs and the threads Linux threads, so the kernel's own figures
@@ -869,9 +890,9 @@ static void
 mwc_vars (int on)
 {
   char ver[8], lev[4], cores[4];
-  ver[0] = '0';
+  ver[0] = '0' + MWC_VERSION / 100;	/* (1.09) "1.09", as native */
   ver[1] = '.';
-  ver[2] = '0' + MWC_VERSION / 10;
+  ver[2] = '0' + (MWC_VERSION / 10) % 10;
   ver[3] = '0' + MWC_VERSION % 10;
   ver[4] = 0;
   lev[0] = '0' + MWC_LEVEL / 10;
@@ -1214,23 +1235,8 @@ mod_swi (unsigned n, regs *r)
       return 0;
 
     case 8:				/* Kill: handle, 0 this task's, -1 all */
-      {
-	uint32_t k = 0, task = cur_task ();
-	for (unsigned i = 0; i < MAXTHREADS; i++)
-	  {
-	    t = &sh->threads[i];
-	    if (!live (t))
-	      continue;
-	    if (r->r[0] == 0xFFFFFFFFu || (r->r[0] == 0 && t->task == task)
-		|| r->r[0] == (uint32_t) t)
-	      {
-		kill_thread (t);
-		k++;
-	      }
-	  }
-	r->r[0] = k;
-	return 0;
-      }
+      r->r[0] = kill_sel (r->r[0], cur_task ());
+      return 0;
 
     case 9:				/* Park */
     case 10:				/* Resume */
@@ -1562,10 +1568,66 @@ mod_swi (unsigned n, regs *r)
   return ERR (e_unknown);
 }
 
+/* (1.09) *MWCKill <handle> | all, as native */
+static oserror *
+cmd_kill (const char *tail)
+{
+  uint32_t sel = 0;
+  int digits = 0;
+  while (*tail == ' ')
+    tail++;
+  if ((tail[0] | 0x20) == 'a' && (tail[1] | 0x20) == 'l'
+      && (tail[2] | 0x20) == 'l')
+    sel = 0xFFFFFFFFu;
+  else
+    {
+      if (*tail == '&')
+	tail++;
+      for (;; tail++, digits++)
+	{
+	  char c = *tail | 0x20;
+	  if (*tail >= '0' && *tail <= '9')
+	    sel = sel * 16 + (*tail - '0');
+	  else if (c >= 'a' && c <= 'f')
+	    sel = sel * 16 + (c - 'a' + 10);
+	  else
+	    break;
+	}
+      if (!digits || sel == 0)
+	{
+	  write0 ("Syntax: *MWCKill <handle> | all");
+	  newline ();
+	  return 0;
+	}
+    }
+  uint32_t k = kill_sel (sel, 0);
+  write0 ("MWC: ");
+  write_dec (k);
+  write0 (k == 1 ? " thread stopped" : " threads stopped");
+  newline ();
+  return 0;
+}
+
+static const char *const na_cmd[] = {
+  "", "", "MWCWatchdog", "MWCProbe", "MWCHist", "MWCWatch", "MWCDoorbell",
+  "MWCClockHold", "MWCVoltage", "MWCClockCap"
+};
+
 oserror *
 mod_command (int index, const char *tail, int argc)
 {
-  (void) index;
+  if (index == 1)
+    return cmd_kill (tail ? tail : "");
+  if (index >= 2 && index <= 9)
+    {
+      /* (1.09) native MWC's hardware commands: accepted, and say why
+	 they aren't needed here (Linux runs the cores and their speed) */
+      write0 ("MWC: *");
+      write0 (na_cmd[index]);
+      write0 (" is for native MWC's hardware; on RISC OS on Linux, Linux runs the cores, so it does nothing here");
+      newline ();
+      return 0;
+    }
   if (argc >= 1 && tail && (tail[0] | 0x20) == 'r')
     {
       /* (0.47) *MWCInfo reset, as native: the forward timings and the
@@ -1583,7 +1645,7 @@ mod_command (int index, const char *tail, int argc)
       newline ();
       return 0;
     }
-  write0 ("MWC 0.47 (RISC OS on Linux): ");
+  write0 ("MWC 1.09 (RISC OS on Linux): ");
   write_dec (sh->workers);
   write0 (" worker cores (Linux threads in a helper process per task), counter ");
   write_dec (sh->freq);

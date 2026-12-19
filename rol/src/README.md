@@ -1,11 +1,11 @@
-# MWC 0.47 for RISC OS on Linux (module source), interface level 15
+# MWC 1.09 for RISC OS on Linux (module source), interface level 15
 
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
 
 - the same SWI chunk (&5B140, ROOL's allocation; &5E700 before build 101) and names;
 - the same interface level (15);
-- the same version number (0.47, as native 0.47).
+- the same version number (1.09, as native 1.09; since native 1.05 the version is the build number).
 
 The aim is that programs behave the same on both.
 
@@ -26,6 +26,19 @@ The aim is that programs behave the same on both.
 - **Kill / suspend / faults** use tgkill SIGUSR1 / SIGUSR2 and SEGV/BUS/ILL handlers.
   - The suspended context is saved like native: r0–r15, CPSR, FPSCR and D0–D31.
   - Fault records use native's kinds.
+
+## 1.09 (19 Dec 2026): brought level with native 1.09
+
+- **Version 1.09:** `*Help MWC`, `MWC_Info` r0 (109), `MWC$Version` ("1.09") and `*MWCInfo` all say 1.09, as native. The interface is unchanged: level 15, the same 28 SWIs.
+- **Native's other commands are here too,** so launchers and scripts written for native MWC behave the same:
+  - `*MWCKill <handle> | all` works as native's: it stops one thread (handle in hex) or all of them, through the same code as `MWC_Kill`.
+  - `*MWCWatchdog`, `*MWCProbe`, `*MWCHist`, `*MWCWatch`, `*MWCDoorbell`, `*MWCClockHold`, `*MWCVoltage` and `*MWCClockCap` are accepted with native's syntax and say they aren't needed here.
+- **Native work from build 88 to 1.09 that doesn't apply here, and why:**
+  - page moves: the narrowed holds and `MWC$PageHold` (1.07, 1.09), the cache clean before a move (1.08), the doorbells that stop held threads at once and the patch list (1.09). Threads share the slot through a memfd, and Linux moves pages and keeps the caches coherent itself;
+  - the clock hold and cap, `*MWCVoltage`, the Cortex-A9 errata and SCU bits (builds 95–106): Linux runs the cores and sets their speed;
+  - core 0's interrupt and exception history, the callback frame guard and the interrupt-to-callback check (builds 90–99): diagnostics for the ARMX6's 0 A.D. crashes, on native hardware;
+  - OS_ReadMonotonicTime on the workers (1.07): the helper has always answered it here, from the counter.
+- **Left as it was:** build 89 keeps SPSR_svc across the OS_AddCallBack that MWC's doorbell interrupt and ticker make. Here the IRQ 524 handler and the ticker make the same call. But the port emulates the processor modes (its HAL PSR device), and native measured that MWC wasn't a source of such changes, so it isn't copied without testing on the port.
 
 ## 0.47 (15 Dec 2026): brought level with native 0.47 build 87
 

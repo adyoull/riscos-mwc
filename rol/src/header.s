@@ -27,7 +27,7 @@ module_start:
 	.word	flags - module_start
 
 title:	.asciz	"MWC"
-help:	.asciz	"MWC\t\t0.47 (15 Dec 2026) RISC OS on Linux"
+help:	.asciz	"MWC\t\t1.09 (19 Dec 2026) RISC OS on Linux"
 	.align	2
 swi_names:
 	.ascii	"MWC\0"
@@ -38,18 +38,56 @@ swi_names:
 	.ascii	"ThreadResume\0SetForwardWord\0CurrentCore\0SetFaultEntry\0ResumeContext\0"
 	.byte	0
 	.align	2
-commands:
-	.asciz	"MWCInfo"
+@ (1.09) native's other commands: *MWCKill works here; the rest are for
+@ native hardware (the i.MX6's clock and regulators, core 0's interrupts,
+@ the doorbells, V3D waits) and only say so here, so launchers and scripts
+@ written for native MWC behave the same
+	.macro	ROLCMD	name, index, info, syn, help
+	.asciz	"\name"
 	.align	2
-	.word	cm_command_0 - module_start
-	.word	0x00010000			@ 0-1 parameters
-	.word	syn_info - module_start
-	.word	help_info - module_start
+	.word	cm_command_\index - module_start
+	.word	\info
+	.word	\syn - module_start
+	.word	\help - module_start
+	.endm
+commands:
+	ROLCMD	MWCInfo, 0, 0x00010000, syn_info, help_info
+	ROLCMD	MWCKill, 1, 0x00010001, syn_kill, help_kill
+	ROLCMD	MWCWatchdog, 2, 0x00020000, syn_wdog, help_na
+	ROLCMD	MWCProbe, 3, 0x00010000, syn_prb, help_na
+	ROLCMD	MWCHist, 4, 0x00020000, syn_hist, help_na
+	ROLCMD	MWCWatch, 5, 0x00020000, syn_watch, help_na
+	ROLCMD	MWCDoorbell, 6, 0x00010000, syn_db, help_na
+	ROLCMD	MWCClockHold, 7, 0x00010000, syn_ch, help_na
+	ROLCMD	MWCVoltage, 8, 0x00010000, syn_volt, help_na
+	ROLCMD	MWCClockCap, 9, 0x00010000, syn_cap, help_na
 	.word	0
 help_info:
-	.asciz	"*MWCInfo shows MWC's helper processes and threads (RISC OS on Linux build).\r"
+	.asciz	"*MWCInfo shows MWC's helper processes and threads (RISC OS on Linux build). *MWCInfo reset clears the forward timings.\r"
 syn_info:
-	.asciz	"Syntax: *MWCInfo"
+	.asciz	"Syntax: *MWCInfo [reset]"
+help_kill:
+	.asciz	"*MWCKill stops an MWC thread (by its handle, in hex) or all of them.\r"
+syn_kill:
+	.asciz	"Syntax: *MWCKill <handle> | all"
+help_na:
+	.asciz	"This command is for native MWC's hardware (the CPU clock and regulators, core 0's interrupts, the doorbells, GPU waits). On RISC OS on Linux, Linux runs the cores and sets their speed, so here it does nothing and says so.\r"
+syn_wdog:
+	.asciz	"Syntax: *MWCWatchdog [on [<seconds>] | off | test]"
+syn_prb:
+	.asciz	"Syntax: *MWCProbe [on | off | auto]"
+syn_hist:
+	.asciz	"Syntax: *MWCHist [<n> | freeze | on | find <address>]"
+syn_watch:
+	.asciz	"Syntax: *MWCWatch [<address> <length> | off | save <file>]"
+syn_db:
+	.asciz	"Syntax: *MWCDoorbell [on | off]"
+syn_ch:
+	.asciz	"Syntax: *MWCClockHold [on | off]"
+syn_volt:
+	.asciz	"Syntax: *MWCVoltage [+<mV> | off]"
+syn_cap:
+	.asciz	"Syntax: *MWCClockCap [<MHz> | off]"
 	.align	2
 flags:	.word	1				@ 32-bit compatible
 
@@ -76,6 +114,15 @@ service_table:
 
 	.include "cmodule.inc"
 	CM_COMMAND 0
+	CM_COMMAND 1
+	CM_COMMAND 2
+	CM_COMMAND 3
+	CM_COMMAND 4
+	CM_COMMAND 5
+	CM_COMMAND 6
+	CM_COMMAND 7
+	CM_COMMAND 8
+	CM_COMMAND 9
 
 @ =========================================================================
 @ Linux system calls, through the HAL's gateway (&20800038: SVC 0; BX lr),
