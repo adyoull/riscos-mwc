@@ -1,0 +1,34 @@
+!Cores: what the cores are doing
+================================
+
+!Cores shows each core's load and every thread MWC is running on the
+worker cores: its name, task, core and time.
+
+MWC (MultiWorkerCores) runs programs' threads on a multicore machine's
+other cores, with the stock ROM. Core 0 keeps running RISC OS and the
+desktop as before.
+
+The module
+----------
+MWC 1.09 (build 109, 19 Dec 2026), interface level 15. Keep MWC beside
+!Cores in Utilities and load it early in the boot sequence, for example
+from !Boot.Choices.Boot.PreDesk:
+
+  RMEnsure MWC 1.09 RMLoad <path>.!Cores.MWC
+
+  Raspberry Pi 4:              MWC
+  i.MX6 boards (the ARMX6):    MWC-A9 (renamed MWC)
+  RISC OS on Linux:            the RISC OS on Linux build of MWC
+
+Commands
+--------
+  *MWCInfo [reset]       cores, threads, faults, waits for core 0,
+                         page moves
+  *MWCKill <handle>|all  stop a thread, or all of them
+  *MWCWatchdog [on|off]  record a core-0 hang on screen
+  *MWCClockCap [<MHz>|off]  (i.MX6) cap the clock while threads live
+
+Programs use the worker cores only when they ask to (UnixLib 5.0.3.13
+and later, or MWC's SWIs). Without MWC they run on core 0, as before.
+
+Licence: MIT. Andrew Youll, 2026.

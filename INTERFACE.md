@@ -1,14 +1,26 @@
-# MWC interface, level 11 (level 1 frozen 2026-12-01, exit-handler rule tightened the same day at UnixLib's request; levels 2 (MWC 0.03), 3 (0.04), 4 (0.05), 5 (0.06), 6 (0.08) and 7 (0.09, 2 Dec) added since)
+# MWC interface, level 15 (MWC 1.09, 19 Dec 2026)
 
-The contract between MWC and its clients (UnixLib first). Level 1 was
-implemented by MWC 0.02 (worker build 7). Level 2 adds `MWC_ReadStats` and
-`MWC_EnumThreads` for monitors such as !Cores; it's implemented by MWC 0.03
-(worker build 8). Level 3 adds thread names, parents and per-core time
-(`MWC_ThreadCreate` flags, `MWC_SetThreadName`, `MWC_ReadThread`); it's
-implemented by MWC 0.04 (worker build 10). Level 4 adds core 0's time per Wimp task
-(`MWC_ReadCore0`); it's implemented by MWC 0.05 (worker build 13). Level 5 adds cache maintenance on the calling core (`MWC_CacheOp`) and a core-0 wait (`MWC_Core0Wait`); it's implemented by MWC 0.06 (worker build 15). Level 6 adds suspending an aux thread (`MWC_ThreadSuspend`, `MWC_ThreadResume`); it's implemented by MWC 0.08 (worker build 16). Level 7 adds a forward word for the task's Wimp_Poll (`MWC_SetForwardWord`); it's implemented by MWC 0.09 (worker build 17). All are tested on a Pi 4. Additions get a higher interface
-level (`MWC_Info` r8); nothing in level 1 changes meaning, and a level-1 client
-needs no change for level 2.
+The contract between MWC and its clients (UnixLib first). It is the same for every build: the Pi 4 (`MWC`), Cortex-A9 / i.MX6 (`MWC-A9`) and RISC OS on Linux. Level 1 was frozen on 1 Dec 2026. Every addition since raised the interface level (`MWC_Info` r8), and nothing in a lower level has changed meaning, so a client written for level 1 needs no change on level 15. Check r8 before using anything a level added.
+
+| Level | Since | Adds |
+|---|---|---|
+| 1 | 0.02 | threads, futexes, kill, park, task exit, fault word, the counter |
+| 2 | 0.03 | `MWC_ReadStats`, `MWC_EnumThreads` (for monitors such as !Cores) |
+| 3 | 0.04 | thread names and parents, time per core (`MWC_SetThreadName`, `MWC_ReadThread`) |
+| 4 | 0.05 | core 0's time per Wimp task (`MWC_ReadCore0`) |
+| 5 | 0.06 | `MWC_CacheOp`, `MWC_Core0Wait` |
+| 6 | 0.08 | `MWC_ThreadSuspend`, `MWC_ThreadResume` |
+| 7 | 0.09 | a forward word for the task's Wimp_Poll (`MWC_SetForwardWord`) |
+| 8 | 0.12 | forwarded SWIs served within a budget |
+| 9 | 0.15 | slot growth seen at once; `MWC_CurrentCore` |
+| 10 | 0.18 | the "serving" word (`MWC_Info` r9) |
+| 11 | 0.33 | up to 255 live threads; idle workers sleep |
+| 12 | 0.41 | user mode on core 0 may read the counter |
+| 13 | 0.44 | SWIs that need no Wimp context served in any task's turn |
+| 14 | 0.45 | faults handed to the faulting thread (`MWC_SetFaultEntry`, `MWC_ResumeContext`) |
+| 15 | 0.47 | `MWC_ReadCounter` gives the rate in r2 and is answered on the worker |
+
+Builds 1.05 to 1.09 changed no interface: see "Behaviour since 1.05" at the end.
 
 ## SWI numbers
 SWIs are fixed by **offset** in MWC's chunk. The chunk is
@@ -32,7 +44,7 @@ code that runs on an aux thread, use the X form (chunk + offset + &20000).
 | 11 | MWC_TaskExit | core 0 only (an error from one of the task's own threads) |
 | 12 | MWC_Refresh | core 0 |
 | 13 | MWC_SetFaultWord | core 0 |
-| 14 | MWC_ReadCounter | core 0 (aux threads read CNTVCT themselves) |
+| 14 | MWC_ReadCounter | anywhere (aux: on the worker itself, level 15) |
 | 15 | MWC_ReadStats (level 2) | core 0 |
 | 16 | MWC_EnumThreads (level 2) | core 0 |
 | 17 | MWC_SetThreadName (level 3) | core 0; aux (goes through core 0) |
@@ -44,6 +56,8 @@ code that runs on an aux thread, use the X form (chunk + offset + &20000).
 | 23 | MWC_ThreadResume (level 6) | core 0; aux (goes through core 0) |
 | 24 | MWC_SetForwardWord (level 7) | core 0 |
 | 25 | MWC_CurrentCore (level 9) | core 0; aux (on the worker itself) |
+| 26 | MWC_SetFaultEntry (level 14) | core 0 |
+| 27 | MWC_ResumeContext (level 14) | aux only (on the worker itself) |
 
 "Aux" means a thread made by `MWC_ThreadCreate`, running on a worker core.
 "Core 0" means the task's own (main or UnixLib-scheduled) threads.
@@ -62,7 +76,8 @@ RISC OS SWIs do. (0.01 changed r1–r3 in some core-0 SWIs: fixed in 0.02.)
 frequency (Hz), r3/r4 the counter at MWC's start (low, high), r5
 `OS_ReadMonotonicTime` at the same moment (cs), r6 the thread-pointer
 register (0 = TPIDRURO; 1 = TPIDRURW, reserved for RISC OS on Linux), r7 SWI
-chunk base, r8 interface level (1 in 0.02; 2 in 0.03; 3 in 0.04; 4 from 0.05).
+chunk base, r8 interface level (15 from 0.47; the table above says which version brought each), r9 the serving word's address (level 10).
+r2 is the rate the counter runs at on every build (54 MHz on a Pi 4; the A9 build's EPIT2 rate, whose CNTVCT reads MWC answers itself from build 69). Level 15 reserves r2 = 0 to mean "user mode can't read the counter: use `MWC_ReadCounter`"; no current build returns 0.
 
 **MWC_ThreadCreate**
 - **In:**
@@ -72,7 +87,7 @@ chunk base, r8 interface level (1 in 0.02; 2 in 0.03; 3 in 0.04; 4 from 0.05).
   - r3 flags: 0 in level 1. From level 3: bit 0, r5 is the parent tag; bit 1, r6 points to the thread's name (see Level 3). Other bits must be 0;
   - r4 the thread's thread-pointer value.
 - **Out:** r0 handle.
-- **The new thread:** starts in USR mode, IRQs on, FPSCR 0. Its lr returns into `MWC_ThreadExit`. At most 63 live threads system-wide.
+- **The new thread:** starts in USR mode, IRQs on, FPSCR 0. Its lr returns into `MWC_ThreadExit`. At most 255 live threads system-wide (level 11; 63 before).
 - **The task:** this belongs to the task paged in at the call. MWC captures its application space and chains onto its exit handler (see Task end).
 
 **MWC_ThreadExit** (r0 result): ends the calling aux thread. Returning from
@@ -130,7 +145,7 @@ The write is made on the worker, as the thread. Read it from core 0 (for
 example in the ticker), clear it, and look at `MWC_ThreadInfo` for every
 thread in state 5 (more than one may have faulted).
 
-**MWC_ReadCounter** → r0/r1 the counter (CNTVCT) as the aux threads read it.
+**MWC_ReadCounter** → r0/r1 the counter (CNTVCT) as the aux threads read it; from level 15, r2 its rate (Hz). From level 15 an aux thread's call is answered on its own worker, without core 0.
 Pair it with your own clock to map counter ticks to your monotonic time.
 
 ## Level 2: statistics (MWC 0.03)
@@ -395,16 +410,18 @@ Fault kinds:
 
 ## Rules for aux threads
 - **Memory:** every page an aux thread touches must already be mapped: commit stacks and lazily mapped areas on core 0 first. A fault stops the thread (state 5, fault word), never the core or the task. The exception (level 9): memory the task's slot has gained since its tables were captured, which is picked up on the first fault.
-- **SWIs:** any SWI other than offsets 2–5 runs on core 0, in the task's turn, while the thread waits off its core.
+- **SWIs:** most SWIs run on core 0 while the thread waits off its core: in the task's turn, or in any task's turn when the SWI needs no Wimp context (level 13).
+  - **Answered on the worker itself:** MWC's offsets 2 (ThreadExit), 3–5 (futexes, Yield), 14 (ReadCounter, level 15), 20 (CacheOp), 25 (CurrentCore) and 27 (ResumeContext); `OS_SynchroniseCodeAreas` (0.38, by address for a range from 0.39); `OS_ReadMonotonicTime` (1.07, from the kernel's own word when the kernel gives its address).
+  - **Refused on a worker:** `MWC_Core0Wait` (error 22) and `Wimp_Poll`/`Wimp_PollIdle` (error 27, from 0.47): a Wimp task polls from core 0.
   - A SWI called through `OS_CallASWIR12` (number in r12) or `OS_CallASWI` (number in r10) is treated as that SWI, so MWC's offsets 2–5 called that way also run on the worker. 0.01 forwarded `OS_CallASWIR12` itself, which made core 0 call itself for ever: fixed in 0.02.
   - Use X SWIs: a non-X error comes back with V set and isn't raised.
-  - SWIs that need the caller's mode, a callback, or user-mode code of the task (Wimp_Poll, OS_Exit, OS_CallBack handlers) mustn't be called from aux threads.
+  - SWIs that need the caller's mode, a callback, or user-mode code of the task (OS_Exit, OS_CallBack handlers) mustn't be called from aux threads.
 - **Thumb:** SVC from Thumb code faults the thread (kind 6). Call SWIs from ARM code.
 - **Thread pointer:** in the register `MWC_Info` r6 names, set from `MWC_ThreadCreate` r4 before the thread's first instruction.
   - MWC never writes TPIDRURO or TPIDRURW on core 0, so both read 0 there.
   - On the workers both are per thread: TPIDRURO is the thread pointer, and TPIDRURW (user-writable) is saved and restored with the thread's context. It starts at 0.
 - **VFP:** each aux thread has its own VFP/NEON context. Aux threads never move to core 0, nor core-0 threads to workers.
-- **The counter:** user mode on the worker cores may read the counter (CNTVCT, CNTPCT). Core 0 and the workers see the same count.
+- **The counter:** user mode may read the counter with `MRRC p15, 1, Rt, Rt2, c14` (CNTVCT) on the worker cores, and on core 0 from level 12. Core 0 and the workers see the same count. On the A9 build (no generic timer) the read is an undefined instruction that MWC answers from EPIT2 (build 69); it costs a trap, so code that reads it in a hot loop is better off with `MWC_ReadCounter` on a worker or a coarser clock.
 - **Preemption:** a 1 ms slice per core. Threads prefer the core they last ran on.
 
 ## Faults after the task has gone (MWC 0.10)
@@ -433,23 +450,28 @@ Fault kinds:
 - **RISC OS on Linux's MWC 0.44** does the same (level 13).
 
 ## Errors
-The error block is &824400 + (allocated by ROOL on 17 Dec 2026; builds up to 100 used the placeholder &81A500 +):
-- 7 no application
-- 8 no such thread
-- 9 hasn't finished
-- 10 too many threads
-- 11 aux only
-- 15 unknown SWI
-- 16 a core didn't stop
-- 17 not from one of the task's own threads
-- 18 in use
-- 19 not initialised
-- 20 bad cache operation or range (level 5)
-- 21 memory the program can't read (or write) (level 5)
-- 22 only for core 0 (level 5)
-- 23 the thread has ended (level 6)
-- 24 a thread can't suspend itself (level 6)
-- 25 the forward word must be in the RMA (level 7)
+The error block is &824400 + n (allocated by ROOL on 17 Dec 2026; builds up to 100 used the placeholder &81A500 + n):
+
+| n | Meaning | n | Meaning |
+|---|---|---|---|
+| 0 | can't run beside the SMP module | 18 | in use: a task that used MWC is still running |
+| 1 | needs more than one core | 19 | not initialised |
+| 2 | no generic timer (use the A9 build on a Cortex-A9) | 20 | bad cache operation or range (level 5) |
+| 3 | needs short-descriptor page tables | 21 | memory the program can't read or write (level 5) |
+| 4 | the worker cores run a different MWC | 22 | only for core 0 (level 5) |
+| 5 | a worker core didn't start | 23 | the thread has ended (level 6) |
+| 6 | unlucky memory layout: try again | 24 | a thread can't suspend itself (level 6) |
+| 7 | no application | 25 | the forward word must be in the RMA (level 7) |
+| 8 | no such thread | 26 | bad context block for ResumeContext (level 14) |
+| 9 | that thread hasn't finished | 27 | Wimp_Poll from a worker thread (0.47) |
+| 10 | too many threads | 28 | the A9 build on a CPU that isn't a Cortex-A9 |
+| 11 | only for threads on worker cores | 29 | couldn't measure the timers |
+| 12 | no doorbell device | 30 | `*MWCVoltage` is only for the i.MX6 |
+| 13 | the application space is too big | 31 | an i.MX6 regulator is off or bypassed |
+| 14 | the PiMWC gate programs used the cores | 32 | clock cap out of range (648–996 MHz) |
+| 15 | unknown SWI | 33 | cap can't be turned off while threads live |
+| 16 | a worker core didn't stop its threads | 34 | the ARM PLL didn't lock at the cap |
+| 17 | a thread can't end its own task | | |
 
 Test on V set, not on these numbers.
 
@@ -457,7 +479,7 @@ Test on V set, not on these numbers.
 
 A task can ask for its threads' faults on worker cores to be handed to the thread itself, instead of ending the thread. This lets a JIT or GC resume after a fault (OpenJDK's null checks, guard pages).
 
-- **MWC_SetFaultEntry (&5B15A):** r0 = a user-mode routine in this task (bit 0 set: Thumb), or 0 for none (the default: the thread ends, as before). Per task.
+- **MWC_SetFaultEntry (chunk + 26):** r0 = a user-mode routine in this task (bit 0 set: Thumb), or 0 for none (the default: the thread ends, as before). Per task.
 - **A fault** (undefined instruction, prefetch abort or data abort) in a thread of that task on a worker:
   1. MWC writes a **fault block** on the thread's own stack, below its sp, 8-aligned, 344 bytes:
      - +0 kind (1 undefined, 3 prefetch abort, 4 data abort), +4 FSR, +8 FAR (the pc for an undefined instruction), +12 pc of the faulting instruction;
@@ -465,7 +487,24 @@ A task can ask for its threads' faults on worker cores to be handed to the threa
   2. The thread carries on at the routine, in USR mode: r0 = the block, r1 = the thread's handle, sp = the block, lr = 0. The other registers are undefined.
   - If the block can't be written (a bad sp), or the fault was a SWI from Thumb code, the thread ends as before.
   - A fault in the routine itself is handed to it again (nested), with a new block below the first.
-- **MWC_ResumeContext (&5B15B), worker threads only:** r0 = a fault block (changed or not). The thread goes on with its r0-r15, CPSR (flags, GE, IT and T only; always USR mode), FPSCR and D0-D31. Doesn't return. A block that can't be read: V set, error &82441A. From core 0: error &82440B.
+- **MWC_ResumeContext (chunk + 27), worker threads only:** r0 = a fault block (changed or not). The thread goes on with its r0-r15, CPSR (flags, GE, IT and T only; always USR mode), FPSCR and D0-D31. Doesn't return. A block that can't be read: V set, error &82441A. From core 0: error &82440B.
 - **`*MWCInfo`:** each core's "thread faults N (handed to the thread N)".
 - **Faults on core 0** are RISC OS's, as before (UnixLib handles them).
 - **RISC OS on Linux (ROL MWC 0.45)** does the same, from the helper's signal handler. One difference: ResumeContext can't restore the IT bits.
+
+## Level 12 (MWC 0.41): user mode on core 0 may read the counter
+Core 0 lets user mode read CNTVCT as the workers do, so one routine can read the time on any core. On the A9 build this works through MWC's emulation (build 69 on).
+
+## Level 15 (MWC 0.47): the counter's rate, on the worker
+- **`MWC_ReadCounter`** returns the counter in r0/r1 and its rate (Hz) in r2. On a worker it is answered there, with no trip to core 0 (build 61).
+- **`MWC_Info` r2 = 0** is reserved to mean user mode can't read the counter. Every current build gives the rate.
+- **RISC OS on Linux (ROL MWC 0.47 on)** does the same.
+
+## Behaviour since 1.05 (no interface change)
+These change what a client sees, not what it calls.
+- **Version numbers (1.05):** the version is the build number. `MWC_Info` r0 = 109 for 1.09; `MWC$Version` is `1.09`.
+- **On the worker (1.07):** `OS_ReadMonotonicTime` is read on the worker from the kernel's own word.
+- **Page moves (1.08, 1.09):** when the OS moves a page (Service_PagesUnsafe/Safe), MWC cleans it out of every cache before the kernel copies it, so a thread's last writes move with it (1.08). From 1.09 only the threads of tasks whose tables map a moving page are held, and only for the move (about 20 µs on a Pi 4, 99 µs on the i.MX6); other tasks' threads never stop. A client needs no change. `*Set MWC$PageHold all` before loading MWC gives the old hold of every thread.
+- **Clock (i.MX6, 1.05):** the CPU clock is capped (852 MHz unless `MWC$ClockCap` says otherwise) while any MWC thread lives.
+- **Commands:** `*MWCKill <handle> | all` (all builds, ROL from 1.09); the rest are in the README.
+- **RISC OS on Linux 1.09:** the same version and level as native.

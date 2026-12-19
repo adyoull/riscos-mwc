@@ -1,6 +1,8 @@
-# Why programs can run slower with MWC than on one core, and the design changes (9 Dec 2026, updated 12 Dec)
+# Why programs can run slower with MWC than on one core, and the design changes (9 Dec 2026, updated 19 Dec)
 
-**Where it stands now (12 Dec):** the main causes found on 9 Dec have been fixed in MWC 0.44–0.46c and UnixLib rc47–rc68. Strada, the program that showed the problem, is now **faster** with its main thread on a worker than without MWC: Octane 5,123, against 4,431–4,508 without MWC and 4,947 for a normal start. The section **"What happened next (10–12 Dec)"** at the end has the measurements and what is left. The rest of this document is the original review, kept as it was.
+**Where it stands now (19 Dec, MWC 1.09):** all four items are done. Item 1, page moves holding every worker, was the last. MWC 1.08 found and fixed the page-move corruption behind it: the kernel copied a page core 0 didn't map without cleaning the workers' caches first. MWC 1.09 then holds only the tasks a move concerns, for 20 µs on a Pi 4 (893 µs before) and 99 µs on the ARMX6 (390 µs). In a Strada stage-2 run, page-move holds fell from 805 ms to 0. The section **"1.07 to 1.09 (17–19 Dec)"** at the end has the details.
+
+**Where it stood on 12 Dec:** the main causes found on 9 Dec have been fixed in MWC 0.44–0.46c and UnixLib rc47–rc68. Strada, the program that showed the problem, is now **faster** with its main thread on a worker than without MWC: Octane 5,123, against 4,431–4,508 without MWC and 4,947 for a normal start. The section **"What happened next (10–12 Dec)"** at the end has the measurements and what is left. The rest of this document is the original review, kept as it was.
 
 **Status on 9 Dec: a code review.** The Pi wasn't booting, so nothing here was measured on native; the ROL figures were measured under QEMU. Three separate reviews fed into it (native mwc.s, ROL MWC, UnixLib rc46's MWC runtime), plus ROL timings from a new benchmark, `mwcb` (`Multicore/mwc/rol/test/mwcb.c`).
 
@@ -174,3 +176,23 @@
 
 ### ROL
 Unchanged since 0.44, apart from following native's SWI lists (0.46, 0.46c) and the filing-system name fix (0.47).
+
+## 1.07 to 1.09 (17–19 Dec): item 1 finished
+- **1.07:** `OS_ReadMonotonicTime` is answered on the worker from the kernel's own word, and page-move holds can be narrowed to the tasks that map a moving page (`MWC$PageHold narrow`, off by default then).
+- **1.08: the page-move bug.** When a page core 0 didn't have mapped (the kernel's 'Nowhere') moved, the kernel copied it through uncached mappings and skipped the cache clean, so a worker's last writes still in its cache were lost or later landed in the old page. MWC now cleans each such page out of every cache at Service_PagesUnsafe, cacheably mapped at a scratch page of its own (and from the PL310 L2 on the A9). It does this again at Safe, and for a whole slot when a task's threads end.
+- **1.09: cheaper and narrower.**
+  - Narrowed holds are the default (`MWC$PageHold all` gives the old ones).
+  - The held cores are stopped at once by a doorbell, not at their next tick.
+  - At Safe, only the table entries found at Unsafe are patched.
+  - Pages no private table maps aren't cleaned.
+- **Measured:**
+
+| | 1.07 | 1.09 |
+|---|---|---|
+| Threads held per move, Pi 4 | 893 µs | 20 µs |
+| Threads held per move, ARMX6 | 390 µs | 99 µs |
+| Unrelated JIT threads' loss per move (mix test) | — | about 5× less on the Pi, 2× on the ARMX6 |
+| Strada stage 2 (Pi 4): time held for page moves in a run | 805 ms | 0 |
+
+  Octane and frame rates didn't change, so page moves were no longer Strada's limit by then. MWCTest46 (page moves under load) passes 18/18 on the Pi and 17/17 on the ARMX6.
+- **Still slow, not MWC:** start-up stalls while a helper task loads, and OS_GBPB time in the SD driver (above). The ARMX6 Octane EarleyBoyer hang is YarrJIT's unaligned loads, the same on 1.07.

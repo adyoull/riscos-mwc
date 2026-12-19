@@ -1,4 +1,5 @@
 # MWC developer-guide diagrams, in the style of RISC3D's art/diagram.py.
+# Brought up to MWC 1.09 (19 Dec 2026).
 # python3 art/diagram.py  ->  docs/images/mwc-*.png
 import math, os
 from PIL import Image, ImageDraw, ImageFont
@@ -64,18 +65,18 @@ class Pic:
 
 
 # 1. How MWC works -------------------------------------------------------
-p = Pic(1400, 1030, 'How MWC works')
+p = Pic(1400, 1060, 'How MWC works (1.09)')
 p.box(400, 75, 600, 105, 'A program', ['Reel, FFmpeg, Strada ... written with pthreads,',
                                         'as on Linux'], GREY)
-p.box(400, 215, 600, 130, 'UnixLib 5.0.3.13', ['pthread_create: on a worker if MWC is loaded',
+p.box(400, 215, 600, 130, 'UnixLib 5.0.3.13 and later', ['pthread_create: on a worker if MWC is loaded',
                                                 'and the program asked; else on core 0;',
                                                 'the same binary either way'], LBLUE)
 p.arrow(700, 180, 700, 213)
 p.box(1060, 215, 300, 130, 'No MWC?', ['every thread runs on', 'core 0, time-sliced by', 'UnixLib, as before'], GREY, edge=DGREY)
 p.arrow(1000, 280, 1058, 280, col=DGREY)
-p.box(400, 380, 600, 130, 'MWC module', ['starts cores 1-3 on the stock ROM; one run',
-                                          'queue, 1 ms slices; each thread sees its',
-                                          "task's memory; faults stop only that thread"], CYAN)
+p.box(400, 380, 600, 130, 'MWC module', ['starts cores 1-3 on the stock ROM (Pi 4, or the',
+                                          'i.MX6 build); one run queue, 1 ms slices; each',
+                                          "thread sees its task's memory; a fault stops it alone"], CYAN)
 p.arrow(700, 345, 700, 378)
 p.line([(700, 510), (700, 545)]); p.line([(330, 545), (1070, 545)])
 p.arrow(330, 545, 330, 598); p.arrow(1070, 545, 1070, 598)
@@ -84,24 +85,24 @@ p.label(1085, 556, 'Cores 1, 2, 3')
 p.box(60, 600, 540, 130, 'The desktop and every task', ['Wimp_Poll, redraws, filing systems, sound;',
                                                           "the program's own core-0 threads",
                                                           '(its Wimp task and pump)'], GREEN)
-p.box(60, 765, 540, 130, "Worker threads' SWIs", ["run here, in the task's turn, in a",
-                                                   'callback; at most 40% of each 10 ms',
-                                                   "(the rest for core 0's own work)"], GREEN)
+p.box(60, 765, 540, 130, "Worker threads' SWIs", ["run here in a callback: in the task's turn,",
+                                                   'or any turn if no Wimp context is needed;',
+                                                   "at most 40% of each 10 ms while core 0 is busy"], GREEN)
 p.box(800, 600, 540, 130, 'Worker threads ("aux")', ['user mode: decoding, converting, JIT, ...',
                                                        'each with its own registers, VFP/NEON,',
                                                        'stack and thread pointer'], AMB)
-p.box(1010, 765, 330, 150, 'On the worker', ['FutexWait, FutexWake,', 'Yield, ThreadExit,',
-                                             'CacheOp: no trip', 'to core 0'], AMB)
+p.box(990, 765, 370, 180, 'On the worker', ['futexes, Yield, ThreadExit,', 'CacheOp, CurrentCore,',
+                                             'ReadCounter, ResumeContext,', 'OS_ReadMonotonicTime,', 'OS_SynchroniseCodeAreas'], AMB)
 p.arrow(800, 690, 604, 785, 'any other SWI', lx=-232, ly=1)
 p.arrow(604, 860, 900, 734, 'the result: back on the queue', lx=-40, ly=22)
 p.arrow(1175, 730, 1175, 763)
-p.center('A program changes two calls (or none, with UnixLib$MWC=1); MWC and UnixLib do the rest.', 950, p.fr, SOFT)
-p.center('Without MWC loaded, the same program runs exactly as it did before.', 980, p.fr, SOFT)
+p.center('A program changes two calls (or none, with UnixLib$MWC=1); MWC and UnixLib do the rest.', 980, p.fr, SOFT)
+p.center('Without MWC loaded, the same program runs exactly as it did before.', 1010, p.fr, SOFT)
 p.save('mwc-how-it-works.png')
 
 # 2. Where does a thread run? ---------------------------------------------
 p = Pic(1400, 1000, 'Where does a new thread run?')
-p.box(450, 75, 500, 90, 'pthread_create (...)', ['in a program linked with UnixLib 5.0.3.13'], GREY)
+p.box(450, 75, 500, 90, 'pthread_create (...)', ['in a program linked with UnixLib 5.0.3.13+'], GREY)
 p.diamond(700, 255, 420, 120, ['Is MWC loaded?', '(XMWC_Info works)'])
 p.arrow(700, 165, 700, 193)
 p.box(1020, 210, 330, 90, 'On core 0', ['UnixLib time-slices it, as before'], GREEN)
@@ -132,8 +133,8 @@ steps_w = [(120, 'The thread calls a SWI', ['(say OS_File, or malloc growing the
            (270, 'MWC takes it off the core', ['state 6: "waiting for core 0";', 'the core runs another thread meanwhile']),
            (620, 'Back on the run queue', ['with the SWI\'s results in its registers;', 'it carries on where it was'])]
 steps_c = [(270, 'The doorbell rings', ['a callback is asked for (and the', 'forward word set, for a pump)']),
-           (420, 'In the task\'s turn', ['the callback runs the SWI (X form) with', 'the task paged in: state 7']),
-           (570, 'Within the budget', ['at most 40% of each 10 ms; more waits', 'for the next tick (level 8)'])]
+           (420, 'In the task\'s turn', ['the callback runs the SWI (X form) with the', 'task paged in (any turn if no Wimp context)']),
+           (570, 'Within the budget', ['40% of each 10 ms (level 8), lifted while', 'the task only waits for its threads'])]
 for y, t, l in steps_w:
     p.box(80, y, 520, 115, t, l, AMB)
 for y, t, l in steps_c:
@@ -144,6 +145,28 @@ p.arrow(1060, 385, 1060, 418); p.arrow(1060, 535, 1060, 568)
 p.arrow(798, 650, 602, 670, 'done', lx=-30, ly=-34)
 p.center('A forwarded SWI costs about 3 µs of core 0 on a Pi 4. Fine for a few thousand a second;', 760, p.fr, SOFT)
 p.center('batch I/O into bigger reads, and keep SWI-heavy threads on core 0.', 790, p.fr, SOFT)
-p.center('Futex waits and wakes, Yield, ThreadExit and CacheOp never leave the worker.', 820, p.fr, SOFT)
+p.center('Futexes, Yield, ThreadExit, CacheOp, ReadCounter and OS_ReadMonotonicTime never leave the worker.', 820, p.fr, SOFT)
 p.save('mwc-forwarded-swi.png')
+
+# 4. A page move with threads running (1.08, 1.09) ------------------------
+p = Pic(1400, 1060, 'A page move with threads running (1.09)')
+p.label(110, 80, 'RISC OS (core 0)', p.fb, NAVY); p.label(830, 80, 'MWC', p.fb, NAVY)
+p.line([(700, 70), (700, 890)], col=DGREY, width=2)
+p.box(60, 120, 580, 115, 'A page is to move', ['a PMP claim by page number, a dynamic area', 'needing a specific page, the GPU or VPU'], GREY)
+p.box(60, 420, 580, 115, 'The kernel copies the page', ['to its replacement; if the old page is "not', 'mapped" here, through an uncached mapping'], GREY)
+p.box(60, 720, 580, 115, 'Service_PagesSafe', ['the move is done: new physical', 'addresses for the same pages'], GREY)
+p.box(760, 120, 580, 130, 'Service_PagesUnsafe', ['which tasks map these pages? (pmv_class,', 'remembering each table entry); only their', 'threads are held: narrowed, the default'], CYAN)
+p.box(760, 270, 580, 115, 'Their cores\' doorbells ring', ['a held thread stops at once (1.09),', 'not at its next 1 ms tick'], AMB)
+p.box(760, 420, 580, 115, 'Out of every cache (1.08)', ['each moving page a thread may have cached', 'is written back first, so the copy is right'], AMB)
+p.box(760, 720, 580, 130, 'Patch and go on', ['just the entries found are rewritten (1.09);', 'TLBs invalidated on every core; the held', 'threads go on. Other tasks never stopped.'], GREEN)
+p.arrow(640, 177, 758, 177, 'Unsafe', lx=-30, ly=-30)
+p.arrow(1050, 250, 1050, 268); p.arrow(1050, 385, 1050, 418)
+p.arrow(758, 477, 642, 477, 'go ahead', lx=-40, ly=-30)
+p.arrow(350, 535, 350, 718)
+p.arrow(640, 777, 758, 777, 'Safe', lx=-20, ly=-30)
+p.center('Threads stopped per move (MWCTest46): Pi 4 893 \u00b5s \u2192 20 \u00b5s; ARMx6 390 \u00b5s \u2192 99 \u00b5s.', 905, p.fr, SOFT)
+p.center('Strada stage 2 on the Pi: 805 ms of page-move holds a run with 1.07, none with 1.09.', 935, p.fr, SOFT)
+p.center('*Set MWC$PageHold all (before loading) holds every thread for every move, as 1.07 did.', 965, p.fr, SOFT)
+p.center('RISC OS on Linux needs none of this: Linux moves the pages and keeps the caches coherent.', 995, p.fr, SOFT)
+p.save('mwc-page-move.png')
 print('ok')

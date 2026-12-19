@@ -1,7 +1,8 @@
 # Using MWC: a guide for developers
 
-MWC lets a RISC OS program run threads on the Raspberry Pi 4's other three
-cores, on the stock ROM. RISC OS itself, the desktop and every task stay on
+MWC lets a RISC OS program run threads on a multicore machine's other
+cores, on the stock ROM: the Raspberry Pi 4, i.MX6 Quad boards such as the
+ARMX6 (MWC's A9 build), and RISC OS on Linux. RISC OS itself, the desktop and every task stay on
 core 0, as they always have. Only the threads a program sends out run on
 cores 1–3.
 
@@ -9,7 +10,8 @@ This guide is for anyone who wants their program to use those cores. It
 says how much work that is, how MWC decides where a thread runs, and what a
 thread on another core may and may not do.
 
-It covers MWC 0.46c/0.47 (interface level 14) and UnixLib 5.0.3.13. The
+It covers MWC 1.09 (interface level 15) and UnixLib 5.0.3.13 and later
+(5.0.3.14, released 17 Dec 2026, is current). The
 contract itself, every SWI and register, is in [`../INTERFACE.md`](../INTERFACE.md).
 How to keep worker threads fast (which SWIs never wait for core 0) is in
 [`APP-GUIDE.md`](APP-GUIDE.md).
@@ -93,14 +95,19 @@ BLAS results were verified independently.
   last ran on.
 - **RISC OS isn't re-entrant,** so a worker never runs RISC OS code. When a
   thread calls a SWI, MWC takes it off its core and core 0 runs the SWI for
-  it, in that task's turn (see section 5). Mutexes, condition variables and
-  thread exit don't need RISC OS, so they run on the worker itself.
+  it, in that task's turn (see section 5). Mutexes, condition variables,
+  thread exit and the clock don't need RISC OS, so they run on the worker
+  itself.
 - **A fault** (a data abort, an undefined instruction) stops only that
   thread. The core, the task and the machine carry on, and UnixLib turns it
   into a signal on core 0. From level 14 a program can instead have its
   own SIGSEGV/SIGILL handler run on the faulting thread and carry on
   (section 4).
 - **When the task ends,** however it ends, MWC stops its threads first.
+- **When RISC OS moves a page** a thread may be using (a PMP claim, the GPU
+  or VPU taking memory), MWC holds that task's threads for the move, about
+  20 µs on a Pi 4, and cleans the page out of every cache first. Other
+  tasks' threads carry on (1.08, 1.09).
 
 ## 2. Where does a thread run?
 
@@ -252,9 +259,12 @@ before. Underneath are `MWC_SetFaultEntry` and `MWC_ResumeContext`.
   costs the same as a 1-byte one.
 - **SWIs that never leave the worker:** `MWC_FutexWait`, `MWC_FutexWake`,
   `MWC_Yield`, `MWC_ThreadExit`, `MWC_CacheOp`, `MWC_CurrentCore`,
-  `MWC_ResumeContext` and `OS_SynchroniseCodeAreas` (a range). UnixLib's mutexes,
-  condition variables, joins and sleeps are built on these, and its clock
-  reads the core's counter directly.
+  `MWC_ReadCounter`, `MWC_ResumeContext`, `OS_SynchroniseCodeAreas` (a range)
+  and `OS_ReadMonotonicTime` (1.07). UnixLib's mutexes, condition variables,
+  joins and sleeps are built on these, and its clock reads the core's
+  counter directly (on the A9 build MWC answers that read itself).
+- **Refused:** `Wimp_Poll` and `Wimp_PollIdle` from a worker return an
+  error (&82441B). Poll from a core-0 thread.
 
 ## 6. Wimp programs whose main work is on workers
 
@@ -279,9 +289,9 @@ enough without it.
 From BASIC or assembler, a thread is a function that MWC runs on a worker:
 
 1. `XMWC_Info`: if V is set, there's no MWC. r1 is the number of worker
-   cores, and r8 the interface level. (From 0.47, an Obey file or BASIC
-   program can also read `MWC$Version`, `MWC$Level` and `MWC$Cores`,
-   which MWC sets while it is loaded.)
+   cores, and r8 the interface level (15). An Obey file or BASIC program
+   can also read `MWC$Version` (`1.09`), `MWC$Level` and `MWC$Cores`,
+   which MWC sets while it is loaded.
 2. Claim and map the thread's stack on core 0 (a `DIM` in BASIC is fine).
 3. `MWC_ThreadCreate` with r0 = entry, r1 = its argument, r2 = the top of
    its stack (8-byte aligned), r3 = 0, r4 = a thread pointer. You get a
@@ -309,6 +319,8 @@ SWI, flag and error is in [`INTERFACE.md`](../INTERFACE.md).
     has stopped polling.
   - **"serving paused at the limit N"** counts when a SWI stream hit the
     budget.
+  - **"page moves"** counts the OS's page moves, how many held only the
+    tasks concerned, and how long threads were held (1.09).
   - **"waits for core 0"** gives how long forwarded SWIs waited, and the
     table below it lists the most costly SWIs, each with its longest wait
     and the pc and lr that called it. That points at the code to batch or
@@ -320,22 +332,30 @@ SWI, flag and error is in [`INTERFACE.md`](../INTERFACE.md).
   on the workers.
 - **Updating MWC:** quit every program that has used it first. `*RMKill MWC`
   and an `*RMLoad` over it are refused ("MWC is in use") while one is
-  running. The safest way is to replace the module and restart.
+  running. Then `*RMLoad` the new build: the worker cores move to it with no
+  restart. If the load is refused with "The worker cores run a different
+  MWC", MWC still counts a thread from a killed program: load the running
+  build again to clear the count, then the new one.
+- **A stuck thread:** `*MWCKill <handle>` (from `*MWCInfo`) or
+  `*MWCKill all`.
 - **Testing in a TaskWindow:** start the TaskWindow from an Obey file
   (double-click it, or `Filer_Run`), not with `*TaskWindow` typed from a
   context that has another task paged in: that ends the other task.
 
 ## 9. Limits and status
 
-- **Pi 4 (and RISC OS on Linux) only so far.** The native platform layer is
-  for the BCM2711 (generic timer, its HAL's interrupt numbers). Other
-  multicore boards need their own layer.
-- **Provisional numbers:** the SWI chunk (&5E700) and error block (&81A500)
-  were requested from RISC OS Open on 12 Dec 2026 and aren't allocated yet.
-  Use SWI names, or `MWC_Info` r7 plus the offset, never &5E700 itself.
-- **UnixLib 5.0.3.13 was released on 11 Dec 2026.**
+- **Machines:** the Raspberry Pi 4 (`MWC`), i.MX6 Quad/DualLite boards
+  (`MWC-A9`; on the ARMX6 the clock is capped at 852 MHz while MWC threads
+  live, because its supply can't hold four busy cores at 1020 MHz) and
+  RISC OS on Linux. Other multicore boards need their own platform layer.
+- **Numbers:** ROOL allocated the SWI chunk &5B140 and the error block
+  &824400 on 17 Dec 2026 (builds up to 100 used the placeholders &5E700 and
+  &81A500). Use SWI names, or `MWC_Info` r7 plus the offset, so a program
+  doesn't depend on either.
+- **UnixLib:** 5.0.3.13 (11 Dec 2026) was the first release with MWC
+  support; 5.0.3.14 (17 Dec 2026) is current.
 - **255 worker threads** at once, system-wide.
-- **Not packaged yet:** load MWC by hand, or from your boot sequence
-  (`RMEnsure MWC 0.46 RMLoad <path>.MWC`). The !Cores application shows
-  each core's load and every worker thread.
+- **Loading:** from your boot sequence, `!Cores` in Utilities with MWC
+  inside it (`RMEnsure MWC 1.09 RMLoad <path>.MWC`). The !Cores application
+  shows each core's load and every worker thread.
 - **What changed in each version:** [`../CHANGELOG.md`](../CHANGELOG.md).

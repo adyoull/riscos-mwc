@@ -1,2 +1,2 @@
 | MWC: start the worker cores (multicore) at start-up; !Cores in Utilities shows them
-RMEnsure MWC 0.36 RMLoad SDFS::ePic.$.Utilities.!Cores.MWC
+RMEnsure MWC 1.09 RMLoad SDFS::ePic.$.Utilities.!Cores.MWC

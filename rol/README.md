@@ -1,5 +1,9 @@
 # MWC for RISC OS on Linux: prototypes and the module
 
+**Now (19 Dec 2026): ROL MWC 1.09, interface level 15**, the same version and level as native. The module is `MWC,ffa` here, and [`src/README.md`](src/README.md) says how it works and how it differs from native. Under QEMU with 2 cores (`../results/rol-1.09-qemu-2cores-19dec.txt`) these pass: MWCTest21a, 30 and 31, filet2, fres (20,000 faults handed to the thread), MWCTest109k (`*MWCKill`), and the help, variables and commands. MWCTest19a fails only on QEMU's thread-start time (1.9 ms), as on 15 Dec. 0.47 also passed on a real ROL Pi 4 (`../results/rol-0.47-pi4-15dec.txt`); 1.09 hasn't been run on real hardware yet. Native's page-move and clock work doesn't apply: Linux moves the pages and sets the clock.
+
+The rest of this file is the history of how it got here.
+
 A separate MWC module for RISC OS on Linux, with the same name, SWIs and **version numbers** as native MWC (owner, 8 Dec 2026: "keep versions numbers aligned"). The design is in `../handoffs/2026-12-07-multicore-rol-testbed-mwc-for-riscos-on-linux-design.md`.
 
 ## Step 1: MWCL1 (8 Dec 2026). Passes in QEMU

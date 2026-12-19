@@ -1,13 +1,13 @@
-# Getting the most from MWC (0.47)
+# Getting the most from MWC (1.09)
 
 **First rule:** an MWC program must still work single-cored, without MWC loaded. See "The rule" in [`DEVELOPER-GUIDE.md`](DEVELOPER-GUIDE.md). Everything below is about going faster when MWC *is* there.
 
 Worker threads run user code at full speed. Every SWI they make that isn't answered on the worker goes to core 0, so the aim is to keep them away from core 0.
 
-## Is MWC there? (0.47)
+## Is MWC there?
 - **Obey, !Run files, launchers and BASIC:** while MWC is loaded it sets three variables, removed when it goes:
-  - `MWC$Version`, e.g. `0.47`;
-  - `MWC$Level`, e.g. `14`;
+  - `MWC$Version`, e.g. `1.09`;
+  - `MWC$Level`, e.g. `15`;
   - `MWC$Cores`, worker cores + 1, e.g. `4`.
 
   For example: `If "<MWC$Level>" <> "" Then If <MWC$Level> >= 13 Then …`. The ROL MWC sets the same variables.
@@ -20,29 +20,39 @@ MWC's own SWIs:
 - Yield;
 - CurrentCore;
 - CacheOp;
-- ResumeContext (level 14).
+- ReadCounter (level 15: the counter and its rate);
+- ThreadExit and ResumeContext (level 14).
 
-Plus `OS_SynchroniseCodeAreas`: a range (r0 bit 0 set, up to 1 MB) is done by address and broadcast.
+Plus two of RISC OS's:
+- `OS_SynchroniseCodeAreas`: a range (r0 bit 0 set, up to 1 MB) is done by address and broadcast;
+- `OS_ReadMonotonicTime` (1.07): read from the kernel's own word.
 
-Read the clock yourself with CNTVCT, in user mode, on the workers, and on core 0 from level 12. The PMU cycle counter can be read from user mode on the workers.
+Read the clock yourself with CNTVCT, in user mode, on the workers, and on core 0 from level 12. On a Pi 4 that's one instruction. On the A9 build it's emulated by MWC (a trap each), so prefer `MWC_ReadCounter` or `OS_ReadMonotonicTime` there if you read it very often. The PMU cycle counter can be read from user mode on the workers.
+
+`Wimp_Poll` and `Wimp_PollIdle` from a worker are refused (error &82441B): poll from core 0.
 
 ## Answered in any task's turn (level 13)
 These SWIs are served without waiting for your task's turn, but only if none of the registers they take point into application space (&8000 to &20000000):
-- OS_ReadMonotonicTime, OS_ReadMemMapInfo;
+- OS_ReadMemMapInfo;
 - OS_Word 14;
 - OS_ReadSysInfo;
 - OS_ReadVarVal, OS_SetVarVal;
 - OS_FSControl 37;
 - Territory SWIs;
 - OS_ChangeDynamicArea, for areas 256 and up;
-- OS_DynamicArea 21 and 22.
+- OS_DynamicArea 21 and 22;
+- OS_PlatformFeatures 0 and 34;
+- file SWIs on a handle that FileSwitch says is on a local disc (0.46): OS_GBPB 1–4, OS_BGet, OS_BPut, OS_Args 0–3, 5 and 6.
 
-UnixLib's heap, mmap memory and thread stacks are all above &20000000. Since 0.45f / 0.44a, file SWIs (OS_GBPB, OS_File, OS_Find, OS_Args, OS_BGet, OS_BPut) wait for your task's turn again.
+UnixLib's heap, mmap memory and thread stacks are all above &20000000. Other file SWIs (OS_File, OS_Find, and any on a network or image filing system) wait for your task's turn.
 
 ## Everything else waits for your task's turn
 - **Batch the calls:** core 0 spends at most about 40% of its time serving, which is about 61,000 trivial SWIs a second, so use fewer, bigger calls.
 - **Wimp tasks:** set `MWC_SetForwardWord` and use the word as Wimp_Poll's poll word, so your task gets its turn as soon as a worker forwards a SWI.
 - **Single-tasking (outside the desktop or a TaskWindow):** the desktop is frozen while you run. Use a TaskWindow for long jobs.
+
+## Page moves (1.08, 1.09)
+When the OS moves physical pages (a PMP claiming a specific page, the GPU or VPU taking memory), MWC stops only the threads of tasks whose memory includes a moving page, for about 20 µs on a Pi 4 and 99 µs on the i.MX6. Other programs' threads carry on. Nothing for a program to do; `*MWCInfo` shows the count and timings under "page moves".
 
 ## Threads and memory
 - **Size thread pools to the worker count + 1** (`MWC_Info` r1) and block in futexes or condition variables, not spin loops.
@@ -54,6 +64,7 @@ UnixLib's heap, mmap memory and thread stacks are all above &20000000. Since 0.4
   - the forwarded SWIs that cost most;
   - waits for core 0, in latency buckets;
   - how often serving was paused at the limit;
-  - holds for page moves, and code syncs.
+  - page moves: how many, how many held only some threads, and the hold and cache-clean timings (1.09);
+  - code syncs.
 - **`UnixLib$LockStats=<file>`** shows the callers that wait longest for UnixLib's big lock, and the malloc cache.
 - **`UnixLib$Profile=<prefix>`** samples core 0 while workers wait.
