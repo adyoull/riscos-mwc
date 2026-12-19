@@ -2,6 +2,13 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## 1.10 (build 110, 19 Dec 2026)
+- **i.MX6: RISC OS's clock keeps counting while the machine idles.** ROOL's HAL_iMx6 uses the GPT as timer 0 (the centisecond tick, OS_ReadMonotonicTime, the time of day and the HAL counter). It never sets GPT_CR's WAITEN (bit 3), and it leaves CCM_CLPCR's low-power mode at its reset value, WAIT. So whenever every core was in WFI the SoC entered WAIT mode and the GPT stopped, and the clock lost the time the machine was idle. This is ROOL ticket #526, "iMx6 counter slow"; the ARMX6 was 46 s behind the Mac on 19 Dec.
+  - **What changes:** the A9 build sets GPT_CR WAITEN at load, with IRQs off because the HAL's tick handler rewrites GPT_CR too. Linux's GPT driver sets the same bit. It is kept at unload.
+  - **`*MWCInfo`** shows GPT_CR before and after. On the ARMX6: `&1C0001C1 -> &1C0001C9`. The `&1C000000` output-mode bits come from a typo in the HAL's Timer_Init (`bic v2, v1, #1` should be `v2`), which builds GPT_CR from a stale register.
+  - **Not fixed by MWC** (reported for the ROOL ticket): that typo; the GPT period being OCR1 + 1 counts; CLKSRC 7, which the manual lists as reserved.
+  - **Pi 4 and RISC OS on Linux:** no change apart from the version.
+
 ## 1.09 (build 109, 19 Dec 2026)
 - **Page-move holds are 4–45x shorter, and narrowed holds are on by default.**
 

@@ -10,7 +10,7 @@ desktop as before.
 
 The module
 ----------
-MWC 1.09 (build 109, 19 Dec 2026), interface level 15. Keep MWC beside
+MWC 1.10 (build 110, 19 Dec 2026), interface level 15. Keep MWC beside
 !Cores in Utilities and load it early in the boot sequence, for example
 from !Boot.Choices.Boot.PreDesk:
 

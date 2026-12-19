@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      109               @ test build number (worker image)
+        .equ BUILD,      110               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -482,6 +482,7 @@
         .equ EX_PFAST,   132              @ ... narrowed moves patched from that list (no table walk, no bump_gen)
         .equ EX_PL,      136              @ ... the list: {entry address, page index, task} x PLMAX
         .equ PLMAX,      16
+        .equ EX_GPTCR,   336              @ (b110, A9) the GPT's GPT_CR at load: before, after (WAITEN set)
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
@@ -1617,6 +1618,32 @@ a9_tminit:
         orr     r0, r0, #1                @ EN
         str     r0, [r3, #0]
 1:      bl      a9_cntupd                 @ (the block keeps its words over a reload)
+        @ (b110) The GPT (HAL timer 0: the centisecond tick, the monotonic
+        @ time and the clock) keeps counting in WAIT mode. The HAL leaves
+        @ GPT_CR's WAITEN (bit 3) clear and CCM_CLPCR's LPM at its reset
+        @ value, WAIT, so whenever every core is in WFI the SoC enters WAIT
+        @ and the GPT stops: RISC OS's clock loses the time the machine was
+        @ idle (ROOL ticket #526). Linux sets WAITEN for this. Done with
+        @ IRQs off, as the HAL's tick handler rewrites GPT_CR too. Kept at
+        @ unload (it's a fix). A failed mapping leaves the GPT alone.
+        mov     r0, #13
+        movw    r1, #0x8000               @ GPT: &02098000
+        movt    r1, #0x0209
+        mov     r2, #0x1000
+        swi     0x20068                   @ XOS_Memory 13: map in IO
+        bvs     4f
+        mrs     r4, cpsr
+        orr     r0, r4, #0x80             @ IRQs off
+        msr     cpsr_c, r0
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r3, #0]              @ GPT_CR
+        str     r0, [r1, #EX_GPTCR]
+        orr     r0, r0, #8                @ WAITEN
+        str     r0, [r3, #0]
+        ldr     r0, [r3, #0]
+        str     r0, [r1, #EX_GPTCR+4]
+        msr     cpsr_c, r4
+4:      CLRV
         @ core 0's private timer, briefly, for the private timers' rate
         adrl    r7, a9_gtva
         ldr     r7, [r7]
@@ -7914,6 +7941,14 @@ cmd_info:
         bl      phex
         PS      " -> &"
         ldr     r0, [r11, #MW_SCUD+4]
+        bl      phex
+        PS      "; GPT_CR &"              @ (b110) WAITEN (bit 3): the clock counts in WAIT
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_GPTCR]
+        bl      phex
+        PS      " -> &"
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_GPTCR+4]
         bl      phex
         .endif
         bl      pnl
