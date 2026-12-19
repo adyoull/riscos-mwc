@@ -28,9 +28,9 @@ __asm__ (
 "	mov	r4, r0\n"
 "	bl	fhandler\n"
 "	mov	r0, r4\n"
-"	swi	0x7E71B\n"			/* XMWC_ResumeContext */
+"	swi	0x7B15B\n"			/* XMWC_ResumeContext (ROOL chunk &5B140) */
 "	mov	r0, #0\n"
-"	swi	0x7E702\n"			/* (it failed) XMWC_ThreadExit */
+"	swi	0x7B142\n"			/* (it failed) XMWC_ThreadExit */
 );
 
 void

@@ -1,0 +1,36 @@
+10 REM MWCTest109k: *MWCKill on RISC OS on Linux (ROL MWC 1.09). A thread
+20 REM spins on a worker; *MWCKill <handle> stops it. Then two threads and
+30 REM *MWCKill all. Then *MWCKill with a bad handle (syntax message, no error).
+40 REM -out <file>
+50 ON ERROR ON ERROR OFF:PROCres("FAIL: error "+REPORT$+" at line "+STR$ERL):END
+60 o$=FNenv:o$=MID$(o$,INSTR(o$," -out ")+6):IF INSTR(o$," ") THEN o$=LEFT$(o$,INSTR(o$," ")-1)
+70 Q%=OPENOUT(o$)
+80 DIM code% 64, stk% 3*16384
+90 P%=code%:[OPT 0:.spin:ADD R0,R0,#1:B spin:]
+100 ok%=TRUE
+110 SYS "MWC_ThreadCreate",code%,0,(stk%+16000) AND NOT 7,0,0 TO h%
+120 T%=TIME:REPEAT:UNTIL TIME>T%+30
+130 SYS "MWC_ThreadInfo",h% TO s1%
+140 PROCres("one thread: handle &"+STR$~h%+", state before "+STR$s1%)
+150 OSCLI "MWCKill "+STR$~h%
+160 T%=TIME:REPEAT:SYS "MWC_ThreadInfo",h% TO s2%:UNTIL s2%>=3 OR TIME>T%+300
+170 PROCres("after *MWCKill &"+STR$~h%+": state "+STR$s2%+" in "+STR$(TIME-T%)+" cs")
+180 IF s1%>=3 OR s2%<3 THEN ok%=FALSE
+190 SYS "MWC_ThreadFree",h%
+200 SYS "MWC_ThreadCreate",code%,0,(stk%+32000) AND NOT 7,0,0 TO a%
+210 SYS "MWC_ThreadCreate",code%,0,(stk%+48000) AND NOT 7,0,0 TO b%
+220 T%=TIME:REPEAT:UNTIL TIME>T%+30
+230 SYS "MWC_ThreadInfo",a% TO sa%:SYS "MWC_ThreadInfo",b% TO sb%
+240 PROCres("two threads: states before "+STR$sa%+", "+STR$sb%)
+250 OSCLI "MWCKill all"
+260 T%=TIME:REPEAT:SYS "MWC_ThreadInfo",a% TO sa%:SYS "MWC_ThreadInfo",b% TO sb%:UNTIL (sa%>=3 AND sb%>=3) OR TIME>T%+300
+270 PROCres("after *MWCKill all: states "+STR$sa%+", "+STR$sb%+" in "+STR$(TIME-T%)+" cs")
+280 IF sa%<3 OR sb%<3 THEN ok%=FALSE
+290 SYS "MWC_ThreadFree",a%:SYS "MWC_ThreadFree",b%
+300 OSCLI "MWCKill zz"
+310 PROCres("*MWCKill zz: no error (syntax message shown)")
+320 IF ok% THEN PROCres("PASS: *MWCKill stops one thread by handle, and all") ELSE PROCres("FAIL")
+330 CLOSE#Q%:END
+340 DEF PROCres(a$):PRINT a$:IF Q% THEN BPUT#Q%,a$
+350 ENDPROC
+360 DEF FNenv:LOCAL a$:SYS "OS_GetEnv" TO a$:=a$

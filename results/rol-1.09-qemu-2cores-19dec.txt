@@ -1,0 +1,85 @@
+ROL MWC 1.09 under QEMU (qemu-system-aarch64 virt, Cortex-A76 TCG, -smp 2: core 0 + 1 worker), 19 Dec 2026
+
+== oHelp
+
+==> Help on keyword MWC
+Module is: MWC             1.09 (19 Dec 2026) RISC OS on Linux
+Commands provided:
+MWCInfo MWCKill MWCWatchdog     MWCProbe        MWCHist MWCWatch        MWCDoorbell     MWCClockHold    MWCVoltage      MWCClockCap
+
+
+== oVars
+MWC$Cores : 2
+MWC$Level : 15
+MWC$Version : 1.09
+
+
+== pNA1
+MWC: *MWCClockCap is for native MWC's hardware; on RISC OS on Linux, Linux runs the cores, so it does nothing here
+
+== pNA2
+MWC: *MWCHist is for native MWC's hardware; on RISC OS on Linux, Linux runs the cores, so it does nothing here
+
+== pNA3
+MWC: *MWCWatchdog is for native MWC's hardware; on RISC OS on Linux, Linux runs the cores, so it does nothing here
+
+== pNA4
+MWC: *MWCDoorbell is for native MWC's hardware; on RISC OS on Linux, Linux runs the cores, so it does nothing here
+
+== pHelpNA
+
+==> Help on keyword MWCVoltage
+This command is for native MWC's hardware (the CPU clock and regulators, core 0's interrupts, the doorbells, GPU waits). On RISC OS on Linux, Linux runs the
+cores and sets their speed, so here it does nothing and says so.
+
+
+== o21a
+MWC version 109, interface level 15; MWC_Info r2 62500000; MWC_ReadCounter rate 62500000 Hz
+  MWC_Info r2 = the rate: user mode may read the counter
+since MWC's anchor: counter 3 cs, OS clock 3 cs
+a worker thread's MWC_ReadCounter, 20 times: between core 0's 20, outside or a wrong rate 0
+pass: the counter and its rate, on core 0 and a worker
+
+== o19a
+MWC version 109, interface level 15, 1 workers, MWC_Info r2 62500000, counter 62500000 Hz
+thread start on an idle worker: average 1920 us, longest 5881 us, over 500 us 20 of 20
+futex wait, deadline 100 ms: 20 runs, all on time (result 4)
+FAIL: see above
+
+== o30
+thread state 5, code at &9314
+done
+
+== o31
+workers 1, 6 threads x 20000 rounds
+thread 1: state 3, rounds 20000, woken 11023, deadline 8853, bad 0
+thread 2: state 3, rounds 20000, woken 11054, deadline 8833, bad 0
+thread 3: state 3, rounds 20000, woken 10929, deadline 8950, bad 0
+thread 4: state 3, rounds 20000, woken 11060, deadline 8802, bad 0
+thread 5: state 3, rounds 20000, woken 11049, deadline 8821, bad 0
+thread 6: state 3, rounds 20000, woken 11124, deadline 8762, bad 0
+time 1645 cs; core 0 wakes 40433; shared word 30000
+PASS: registers kept through every futex wait and wake
+
+== o109k
+one thread: handle &F7C6E5E8, state before 1
+after *MWCKill &F7C6E5E8: state 4 in 0 cs
+two threads: states before 1, 1
+after *MWCKill all: states 4, 4 in 0 cs
+*MWCKill zz: no error (syntax message shown)
+PASS: *MWCKill stops one thread by handle, and all
+
+== of2
+filet: 6111 reads of 4 KB in 10 s, 0 wrong, 0 polls: PASS
+
+== sfres
+fres: 10000 rounds on core 1, 20000 faults handled (data 10000, undefined 10000), last FSR &0 FAR &8468, 82 cs; wrong 0, bad blocks 0: PASS
+
+== *MWCInfo after the run (sInfo)
+MWC 1.09 (RISC OS on Linux): 1 worker cores (Linux threads in a helper process per task), counter 62500000 Hz
+  threads made 1, finished 1, killed 0, faulted 0 (handed to the thread 20000); kept past Wimp_CloseDown till exit 0; futex sleeps 0, wakes 2, timeouts 0; SWIs sent to core 0 1, served 1
+  forward round trip 819 us average (to served: 496 us, longest 496 us); callbacks 2, finding the task 19 us each; served in another task's turn (no Wimp context needed) 0
+  mapping syncs: full 11, by range 41; 572 us each on average
+  core 0: a call waits 0, callback queued 0, ticker on, ticks 46, IRQ 524 claimed, callbacks while busy 0
+  dynamic areas mapped into helpers 4, dropped 9; private memory refused 0; resyncs on map generation 19
+  Linux calls (IXSupport_LinuxSyscall) made in helpers 0, sent to core 0 0

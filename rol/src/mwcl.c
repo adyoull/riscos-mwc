@@ -1608,7 +1608,9 @@ cmd_kill (const char *tail)
   return 0;
 }
 
-static const char *const na_cmd[] = {
+/* (names inline, not pointers: the module framework only relocates the
+   GOT, so a table of string pointers would hold link-time addresses) */
+static const char na_cmd[10][14] = {
   "", "", "MWCWatchdog", "MWCProbe", "MWCHist", "MWCWatch", "MWCDoorbell",
   "MWCClockHold", "MWCVoltage", "MWCClockCap"
 };

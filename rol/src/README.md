@@ -38,6 +38,7 @@ The aim is that programs behave the same on both.
   - the clock hold and cap, `*MWCVoltage`, the Cortex-A9 errata and SCU bits (builds 95–106): Linux runs the cores and sets their speed;
   - core 0's interrupt and exception history, the callback frame guard and the interrupt-to-callback check (builds 90–99): diagnostics for the ARMX6's 0 A.D. crashes, on native hardware;
   - OS_ReadMonotonicTime on the workers (1.07): the helper has always answered it here, from the counter.
+- **Tested under QEMU, 2 cores (core 0 + 1 worker), 19 Dec:** `*Help MWC`, the MWC$ variables, MWCTest21a, 30, 31, filet2 (6,111 reads), fres (20,000 faults, after fixing the test's own stale SWI number), and the new MWCTest109k (`*MWCKill` by handle and `all`) pass. Each hardware command answers with its name. MWCTest19a's thread starts take about 1.9 ms under QEMU's emulation, as before (its deadlines are on time). Results: `results/rol-1.09-qemu-2cores-19dec.txt`.
 - **Left as it was:** build 89 keeps SPSR_svc across the OS_AddCallBack that MWC's doorbell interrupt and ticker make. Here the IRQ 524 handler and the ticker make the same call. But the port emulates the processor modes (its HAL PSR device), and native measured that MWC wasn't a source of such changes, so it isn't copied without testing on the port.
 
 ## 0.47 (15 Dec 2026): brought level with native 0.47 build 87
