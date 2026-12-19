@@ -35,9 +35,15 @@ static void out (const char *fmt, ...)
 static volatile int stop;
 static volatile unsigned long long sweeps[NT], bad[NT], back[NT];
 static volatile unsigned maxmono[NT];
-static unsigned firstbad[NT][8];
+static unsigned firstbad[NT][10];
 static volatile unsigned phase, cyc;      /* core 0: which step of which cycle */
 
+static unsigned long long cnt (void)        /* MWC_ReadCounter: the worker's own */
+{
+  _kernel_swi_regs r;
+  _kernel_swi (0x5B14E, &r, &r);
+  return ((unsigned long long) (unsigned) r.r[1] << 32) | (unsigned) r.r[0];
+}
 static unsigned mono (void)
 {
   _kernel_swi_regs r;
@@ -52,9 +58,11 @@ static void *worker (void *p)
   unsigned last = mono ();
   while (!stop)
     {
+      unsigned long long c0 = (sweeps[t] & 255) ? 0 : cnt ();
       for (int pg = 0; pg < PAGES; pg++)
         for (int i = 0; i < WPP; i++)
           buf[t][pg][i] = gen ^ (uint32_t) (pg * WPP + i);
+      unsigned long long c1 = c0 ? cnt () : 0;
       for (int pg = 0; pg < PAGES; pg++)
         for (int i = 0; i < WPP; i++)
           if (buf[t][pg][i] != (gen ^ (uint32_t) (pg * WPP + i)))
@@ -69,10 +77,13 @@ static void *worker (void *p)
                   q.r[0] = (1 << 9) | (1 << 11) | (1 << 13); q.r[1] = (int) blk; q.r[2] = 1;
                   firstbad[t][6] = _kernel_swi (OS_Memory, &q, &q) ? 0xFFFFFFFF : blk[0];
                   firstbad[t][7] = blk[2];
+                  firstbad[t][8] = (unsigned) (c1 - c0);          /* write pass, counter ticks */
+                  firstbad[t][9] = (unsigned) (cnt () - c1);      /* write end to now */
                 }
               bad[t]++;
             }
       gen++;
+      if (sweeps[t] & 255) { sweeps[t]++; continue; }   /* time read 1 in 256: fair to forwarding builds */
       unsigned now = mono ();
       if ((int) (now - last) < 0) back[t]++;
       last = now;
@@ -112,6 +123,7 @@ int main (int argc, char **argv)
   if (nt < 1 || nt > NT) nt = NT;
   if (argc > 3) res = fopen (argv[3], "w");
   out ("MWCTest46: %d s, %d threads moving their own pages\n", secs, nt);
+  { _kernel_swi_regs q; _kernel_swi (0x5B14E, &q, &q); out ("  counter %u Hz\n", (unsigned) q.r[2]); }
 
   _kernel_swi_regs r;
   r.r[0] = 0; r.r[1] = -1; r.r[2] = 0; r.r[3] = -1;
@@ -160,9 +172,9 @@ int main (int argc, char **argv)
       out ("  thread %d: sweeps %llu, words wrong %llu, time backwards %llu, last time %u\n",
            t, sweeps[t], bad[t], back[t], maxmono[t]);
       if (bad[t])
-        out ("    first: page %u word %u, xor %08X, value %08X, at cycle %u step %u; core 0 sees page %u phys %08X\n",
+        out ("    first: page %u word %u, xor %08X, value %08X, at cycle %u step %u; core 0 sees page %u phys %08X; write pass %u ticks, then %u ticks to here\n",
              firstbad[t][0], firstbad[t][1], firstbad[t][2], firstbad[t][5], firstbad[t][3], firstbad[t][4],
-             firstbad[t][6], firstbad[t][7]);
+             firstbad[t][6], firstbad[t][7], firstbad[t][8], firstbad[t][9]);
       tb += bad[t]; tbk += back[t]; ts += sweeps[t];
       if ((int) (maxmono[t] - c0) > 0) ahead++;
     }

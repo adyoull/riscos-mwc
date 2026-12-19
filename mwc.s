@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      107               @ test build number (worker image)
+        .equ BUILD,      108               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -458,6 +458,13 @@
         .equ EX_K0MOVED, 32               @ ... a slot change not checked yet (MW_MOVEDP),
         .equ EX_K0NOFP,  36               @ ... the free pool not found at load,
         .equ EX_K0BIG,   40               @ ... more than 4 pages, or inside another move
+        .equ EX_SCR,     48               @ (b108) a 4K page of ours (RMA) to map a moving page at, cacheable
+        .equ EX_SCRRAW,  52               @ ... its RMA block
+        .equ EX_CLN,     56               @ ... moving pages cleaned out of the caches
+        .equ EX_CLNOW,   60               @ ... of which at 'Nowhere' (not mapped on core 0: the kernel copies those uncached, no clean)
+        .equ EX_CLFAIL,  64               @ ... not cleaned: no scratch page, or it isn't a 4K page entry
+        .equ EX_CLSAFE,  68               @ ... cleaned again at Service_PagesSafe (lines a held worker may have fetched)
+        .equ EX_CLEXIT,  72               @ ... pages of a threaded task's slot cleaned as its threads went (free_task)
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    5632             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
@@ -1141,6 +1148,17 @@ mod_init:
         add     sp, sp, #16
         add     r3, r11, #MW_EXT
         str     r0, [r3, #EX_PHMODE]
+        mov     r0, #6                    @ (b108) the scratch page: 8K of RMA
+        mov     r3, #8192                 @ holds a whole 4K page (claimed here:
+        swi     XOS_Module                @ a claim in Service_PagesUnsafe could
+        movvs   r2, #0                    @ grow the RMA inside a page move)
+        add     r3, r11, #MW_EXT
+        str     r2, [r3, #EX_SCRRAW]
+        cmp     r2, #0
+        addne   r2, r2, #4096
+        bicne   r2, r2, #0xFF0
+        bicne   r2, r2, #0x00F
+        str     r2, [r3, #EX_SCR]
         @ the doorbell device and HAL routines
         movw    r0, #0x406
         mov     r1, #0
@@ -1311,6 +1329,11 @@ mod_init:
         mov     pc, lr
 init_err_free:
         push    {r0}
+        add     r3, r11, #MW_EXT          @ (b108) the scratch page
+        ldr     r2, [r3, #EX_SCRRAW]
+        cmp     r2, #0
+        movne   r0, #7
+        swine   XOS_Module
         mov     r0, #7
         mov     r2, r11
         swi     XOS_Module
@@ -2834,6 +2857,14 @@ mod_final:
         mov     r0, #5
         ldr     r1, [r11, #MW_LAZY]
         swi     XOS_AMBControl
+        add     r3, r11, #MW_EXT          @ (b108) the scratch page
+        mov     r0, #0
+        str     r0, [r3, #EX_SCR]
+        ldr     r2, [r3, #EX_SCRRAW]
+        str     r0, [r3, #EX_SCRRAW]
+        cmp     r2, #0
+        movne   r0, #7
+        swine   XOS_Module
         mov     r0, #7
         mov     r2, r11
         swi     XOS_Module
@@ -3194,7 +3225,8 @@ free_task:
         ldr     r0, [r0, #T_TASK]
         cmp     r0, r4
         beq     8f                        @ core 0 is running one of its SWIs: leave it
-1:      add     r5, r11, #MW_THREADS      @ free its threads
+1:      bl      task_clean                @ (b108) its pages out of the caches
+        add     r5, r11, #MW_THREADS      @ free its threads
 2:      ldr     r6, [r5]
         cmp     r6, #0
         beq     4f
@@ -3820,6 +3852,227 @@ pages_safe:
         swine   XOS_Module
 99:     bl      bump_gen
         pop     {r4-r10, pc}
+
+@ (b108) Service_PagesUnsafe, the threads held: each moving page a worker
+@ may have in its data cache is written back and dropped from every
+@ cache. The kernel copies a page whose CAM address is 'Nowhere' (with
+@ lazy task swapping: a slot page core 0 hasn't touched since the task
+@ was paged in, which private tables still map cacheably) through
+@ uncacheable mappings, and skips the cache clean ("no need to clean if
+@ the page isn't mapped in", ChangeDyn). So a thread's last writes, still
+@ in a worker's cache, were lost (the copy is older), or written back
+@ later over the page's next owner; and stale lines of a page freed that
+@ way were read through its next mapping (MWCTest46). Core 0 maps each
+@ such page cacheably at our scratch page, IRQs off, and cleans and
+@ invalidates it by address to the point of coherency (every core's L1
+@ and, on the Pi, the L2; on the ARMX6 then the L2C-310 by physical
+@ address). Pages the kernel maps from 512 MB up are its own (it cleans
+@ them, and no private table maps them). r2 = block (page, logical,
+@ physical), r3 = entries. Keeps r4-r12.
+pmv_clean:
+        push    {r4-r10, lr}
+        add     r10, r11, #MW_EXT         @ (review) no early out when no task
+        mov     r4, #0                    @ is threaded: a gone task's lines
+1:      cmp     r4, r3                    @ may still be in a worker's cache
+        bhs     99f
+        add     r5, r4, r4, lsl #1
+        add     r5, r2, r5, lsl #2
+        ldr     r6, [r5, #4]              @ logical address
+        ldr     r7, [r5, #8]              @ physical address
+        bl      pmv_wants
+        bhi     8f                        @ the kernel's own
+        mov     r9, r0                    @ 1: at 'Nowhere'
+        mov     r0, r7
+        bl      pa_clean
+        bne     7f
+        ldr     r0, [r10, #EX_CLN]
+        add     r0, r0, #1
+        str     r0, [r10, #EX_CLN]
+        cmp     r9, #0
+        ldrne   r0, [r10, #EX_CLNOW]
+        addne   r0, r0, #1
+        strne   r0, [r10, #EX_CLNOW]
+        b       8f
+7:      ldr     r0, [r10, #EX_CLFAIL]
+        add     r0, r0, #1
+        str     r0, [r10, #EX_CLFAIL]
+8:      add     r4, r4, #1
+        b       1b
+99:     pop     {r4-r10, pc}
+
+@ (b108) Service_PagesSafe, before the workers go on: the old pages out of
+@ the caches again (a held worker's speculative fetches through its table
+@ during the move: clean lines of a page that is now someone else's).
+@ r2 = count, r3 = block before (page, logical, physical). Keeps r1-r12.
+pmv_reclean:
+        push    {r1-r10, lr}
+        add     r10, r11, #MW_EXT
+        mov     r4, #0
+1:      cmp     r4, r2
+        bhs     99f
+        add     r5, r4, r4, lsl #1
+        add     r5, r3, r5, lsl #2
+        ldr     r6, [r5, #4]
+        ldr     r7, [r5, #8]
+        bl      pmv_wants
+        bhi     8f
+        mov     r0, r7
+        bl      pa_clean
+        ldreq   r0, [r10, #EX_CLSAFE]
+        addeq   r0, r0, #1
+        streq   r0, [r10, #EX_CLSAFE]
+8:      add     r4, r4, #1
+        b       1b
+99:     pop     {r1-r10, pc}
+
+@ (b108) Should moving page r6 (logical) be cleaned? HI: no (the kernel maps
+@ it from 512 MB up: its own, cleaned by it, in no private table). Else
+@ r0 = 1 at 'Nowhere' (&1000, DuffEntry: not mapped now), 0 below 512 MB.
+@ Corrupts r0, r1.
+pmv_wants:
+        cmp     r6, #0x1000               @ 'Nowhere' (KernelWS)
+        cmpne   r6, #-1
+        moveq   r0, #1
+        beq     2f
+        mov     r0, #0
+        cmp     r6, #0x20000000
+        blo     2f
+        ldr     r0, [r11, #MW_L1PT]       @ from 512 MB up: really mapped there?
+        lsr     r1, r6, #20
+        ldr     r0, [r0, r1, lsl #2]
+        and     r1, r0, #3
+        cmp     r1, #0
+        beq     1f
+        cmp     r1, #1
+        bne     3f                        @ a section: the kernel's own
+        ldr     r0, [r11, #MW_L2PT]
+        lsr     r1, r6, #12
+        ldr     r0, [r0, r1, lsl #2]
+        tst     r0, #3
+        bne     3f
+1:      mov     r0, #1
+2:      cmp     r0, r0                    @ LS (Z set)
+        bx      lr
+3:      mov     r0, #1
+        cmp     r0, #0                    @ HI
+        bx      lr
+
+@ (b108) Physical page r0 written back and dropped from every cache: mapped
+@ cacheably at our scratch page (IRQs off), DCCIMVAC over it (to the point
+@ of coherency, broadcast), then the L2C-310 by physical address on the
+@ ARMX6. EQ done, NE not (no scratch page, or not a 4K page entry). Keeps
+@ r1-r12.
+pa_clean:
+        push    {r1-r9, r12, lr}
+        mov     r7, r0
+        add     r9, r11, #MW_EXT
+        ldr     r8, [r9, #EX_SCR]
+        cmp     r8, #0
+        beq     7f
+        ldr     r0, [r11, #MW_L1PT]       @ the scratch page's L2 entry
+        lsr     r1, r8, #20
+        ldr     r0, [r0, r1, lsl #2]
+        and     r0, r0, #3
+        cmp     r0, #1
+        bne     7f
+        ldr     r0, [r11, #MW_L2PT]
+        lsr     r1, r8, #12
+        add     r5, r0, r1, lsl #2        @ r5 = &entry
+        ldr     r6, [r5]
+        and     r0, r6, #3
+        cmp     r0, #2                    @ a 4K page (bit 1; bit 0 is XN)
+        blo     7f
+        mrs     r12, cpsr
+        cpsid   i                         @ (review: FIQs may stay on)
+        lsr     r0, r7, #12
+        lsl     r0, r0, #12
+        ubfx    r1, r6, #0, #12           @ our page's attributes (normal,
+        orr     r0, r0, r1                @ cacheable, shareable: as RAM)
+        orr     r0, r0, #1                @ (review) XN
+        str     r0, [r5]                  @ (walks are coherent: no clean)
+        dsb
+        mcr     p15, 0, r8, c8, c7, 1     @ TLBIMVA (this core: it alone
+        dsb                               @ uses the address)
+        isb
+        mov     r0, r8
+        add     r1, r8, #4096
+4:      mcr     p15, 0, r0, c7, c14, 1    @ DCCIMVAC (to the point of
+        add     r0, r0, #32               @ coherency; broadcast, inner
+        cmp     r0, r1                    @ shareable)
+        blo     4b
+        dsb
+        str     r6, [r5]                  @ the scratch page back
+        dsb
+        mcr     p15, 0, r8, c8, c3, 3     @ (review) TLBIMVAAIS: a worker's
+        dsb                               @ speculative walk may have cached
+        isb                               @ the alias (TTBR1 is shared)
+        .ifdef  PLAT_A9
+        adrl    r0, a9_l2va               @ the L2C-310, by physical address
+        ldr     r0, [r0]
+        cmp     r0, #0
+        beq     6f
+        ldr     r1, [r0, #0x100]
+        tst     r1, #1
+        beq     6f
+        lsr     r1, r7, #12
+        lsl     r1, r1, #12
+        add     r2, r1, #4096
+5:      str     r1, [r0, #0x7F0]          @ clean and invalidate line by PA
+        add     r1, r1, #32
+        cmp     r1, r2
+        blo     5b
+        mov     r1, #0
+        str     r1, [r0, #0x730]          @ cache sync
+51:     ldr     r1, [r0, #0x730]
+        tst     r1, #1
+        bne     51b
+6:
+        .endif
+        msr     cpsr_c, r12
+        cmp     r0, r0                    @ EQ
+        pop     {r1-r9, r12, pc}
+7:      cmp     r8, #-1                   @ NE (r8 is 0 or a 4K-aligned address)
+        pop     {r1-r9, r12, pc}
+
+@ (b108) A threaded task's threads are gone (free_task): each page its
+@ private table maps out of the caches (pages freed while lazily unmapped,
+@ a slot shrinking, the task ending, get no Service_PagesUnsafe and no
+@ clean from the kernel; the next owner would meet their lines). r4 =
+@ the task record. Keeps every register.
+task_clean:
+        push    {r0-r10, lr}
+        mov     r9, r4
+        add     r10, r11, #MW_EXT
+        mov     r5, #0                    @ megabyte
+1:      ldr     r0, [r9, #TK_NMB]
+        cmp     r5, r0
+        bhs     9f
+        ldr     r1, [r9, #TK_L1]
+        cmp     r1, #0
+        beq     9f
+        ldr     r0, [r1, r5, lsl #2]
+        and     r0, r0, #3
+        cmp     r0, #1
+        bne     5f                        @ none, or a section (not ours to walk)
+        mov     r0, r5
+        bl      l2loc
+        mov     r6, r0
+        mov     r7, #0
+2:      ldr     r0, [r6, r7, lsl #2]
+        tst     r0, #2                    @ a 4K page
+        beq     3f
+        lsr     r0, r0, #12
+        lsl     r0, r0, #12
+        bl      pa_clean
+        ldreq   r1, [r10, #EX_CLEXIT]
+        addeq   r1, r1, #1
+        streq   r1, [r10, #EX_CLEXIT]
+3:      add     r7, r7, #1
+        cmp     r7, #256
+        blo     2b
+5:      add     r5, r5, #1
+        b       1b
+9:      pop     {r0-r10, pc}
 
 @ (b107) Service_PagesUnsafe: which workers must stop while these pages
 @ move? r2 = block (page number, logical, physical; 3 words each), r3 =
@@ -6998,6 +7251,7 @@ s_unsafe:
         add     r5, r2, r5, lsl #2
         ldr     r5, [r5, #4]              @ logical address
         cmn     r5, #1
+        cmpne   r5, #0x1000               @ (b108, review) 'Nowhere' is &1000
         beq     11f
         cmp     r5, #0x20000000           @ (b87) or at 'Nowhere' (not
         bhs     12f                       @ really mapped there): counted as
@@ -7057,16 +7311,20 @@ s_unsafe:
         ldrne   r0, [r11, #MW_UNSTO]
         addne   r0, r0, #1
         strne   r0, [r11, #MW_UNSTO]
-        b       9b
+        b       6f
 5:      ldr     r0, [r11, #MW_HSKIP]
         add     r0, r0, #1
         str     r0, [r11, #MW_HSKIP]
-        b       9b
+        b       6f
 4:      bl      hold_all
+6:      ldr     r2, [sp, #8]              @ (b108) the threads are off the
+        ldr     r3, [sp, #12]             @ cores: the pages out of every cache
+        bl      pmv_clean
         b       9b
 s_safe: ldr     r2, [sp, #8]
         ldr     r3, [sp, #12]
         ldr     r4, [sp, #16]
+        bl      pmv_reclean               @ (b108) keeps r1-r12
         ldr     r0, [r11, #MW_HDEPTH]     @ (b107) the outermost move, and no
         cmp     r0, #1                    @ private table held its pages (nor
         ldreq   r0, [r11, #MW_HKIND]      @ could gain them: a new one made it
@@ -7598,6 +7856,38 @@ cmd_info:
         PS      ", made whole (new table meanwhile) "
         ldr     r0, [r11, #MW_HESC]
         bl      pdec
+        PS      "; cleaned out of the caches first (b108) "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_CLN]
+        bl      pdec
+        PS      " (at 'Nowhere' "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_CLNOW]
+        bl      pdec
+        PS      ", not cleaned "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_CLFAIL]
+        bl      pdec
+        PS      "), again at Safe "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_CLSAFE]
+        bl      pdec
+        PS      ", slot pages as threads ended "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_CLEXIT]
+        bl      pdec
+        PS      "; core 0 ACTLR &"
+        mrc     p15, 0, r0, c1, c0, 1
+        bl      phex
+        .ifdef  PLAT_A9
+        PS      ", SCU diagnostic &"      @ (erratum 764369: bit 0)
+        adrl    r0, a9_gtva
+        ldr     r0, [r0]
+        cmp     r0, #0
+        subne   r0, r0, #0x200            @ the SCU (CBAR+0)
+        ldrne   r0, [r0, #0x30]
+        bl      phex
+        .endif
         PS      "; every worker held because: table no task lists "
         add     r1, r11, #MW_EXT
         ldr     r0, [r1, #EX_K0ORPH]

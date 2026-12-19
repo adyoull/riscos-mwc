@@ -2,6 +2,46 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## 1.08 (build 108, 19 Dec 2026)
+- **Page moves no longer lose or mix up the threads' data.** This was a pre-existing bug, also in 1.06 and in 1.07's default hold.
+  - **Cause, from the kernel source:**
+    - With lazy task swapping on, a slot page core 0 has not touched since its task was paged in has the CAM address 'Nowhere' (&1000). The workers still map it cacheably through MWC's private tables.
+    - The kernel copies such a page through uncacheable temporary mappings (`ReplacePage_BothUnmapped`). It then skips the cache clean ("No need to clean if the page isn't mapped in", ChangeDyn).
+    - So a thread's last writes, still in a worker's cache, were missing from the copy, or written back later over the page's next owner. Stale lines of a page freed that way were read through its next mapping.
+    - MWCTest46 showed both: a moved page holding its own thread's data about one slice old, or another thread's data. 1.07 failed about 1 run in 8 with the default hold, and about 1 in 4 (Pi) or 1 in 2 (ARMX6) with `MWC$PageHold narrow`.
+  - **Fix:** once the threads are held at Service_PagesUnsafe, core 0 cleans and invalidates each moving page that isn't the kernel's own (from 512 MB up), to the point of coherency.
+    - It maps the physical page cacheably at a 4K scratch page of MWC's own, with IRQs off, marked XN.
+    - It runs DCCIMVAC over the page, which is broadcast to every core, and then TLBIMVAAIS.
+    - On the ARMX6 it also cleans and invalidates the L2C-310 by physical address.
+  - **It also cleans:**
+    - the old pages again at Service_PagesSafe, before the workers go on, for lines a held worker fetched speculatively;
+    - every 4K page a threaded task's private table maps, when its threads end (`free_task`), because frees raise no PagesUnsafe.
+  - Lazy task swapping stays on, so there's no core-0 cost on Wimp task switches.
+  - `*MWCInfo` shows the pages cleaned (and how many were at 'Nowhere'), cleaned again at Safe, and cleaned as threads ended. It also shows core 0's ACTLR, and on the ARMX6 the SCU diagnostic register.
+- **Results.** MWCTest46 in a TaskWindow, system lazy task swapping on:
+
+  | | ARMX6 | Pi 4 |
+  |---|---|---|
+  | Narrow | 8 of 8 pass | 7 of 7 pass |
+  | Default | 12 of 12 pass | 4 of 4 pass |
+  | MWCTest40 | PASS | PASS |
+
+  - In 4 ARMX6 narrow runs, 194,866 moved pages were at 'Nowhere', all cleaned.
+  - **Cost:**
+    - Pi default: thread sweeps -5% and moves -1.4% against 1.07.
+    - ARMX6 narrow: about 10 sweeps per move against 23, from the clean, including PL310 line operations, while threads are held.
+    - Ordinary thread and SWI paths are unchanged.
+    - At a threaded task's end: an estimated ~30 ms (Pi) / ~100 ms (ARMX6) per 16 MB of slot.
+- **Tried and dropped during the investigation:**
+  - suspending lazy task swapping while threads live (it closes only moves made while the owner is paged in, and it hung the Pi once);
+  - L1 set/way flushes, core-0 ARMop cleans and unmapping during the move.
+- **Review:** a Fable kernel-source review found the mechanism. Two Opus reviews of the code followed, and their fixes are in: no early out, broadcast TLB invalidate, Nowhere = &1000, XN, the Safe re-clean, the task-exit clean, FIQs left on.
+- **Workspace:** `MW_EXT` fields 48–75 (scratch page, counters). The worker code is unchanged.
+- **Known:**
+  - The ARMX6's SCU diagnostic bit (erratum 764369) reads 0 after b99's write. Held workers can't race the clean.
+  - `*MWCInfo reset` doesn't clear the new counters.
+  - 64K entries are skipped by the task-exit clean.
+
 ## 1.07 (build 107, 19 Dec 2026)
 - **OS_ReadMonotonicTime is answered on the worker cores.** The worker reads the kernel's own MetroGnome word (`OS_ReadSysInfo 6`, item 77) instead of forwarding the call to core 0. That word is all the kernel's SWI reads.
   - A worker can never see a later time than core 0, because core 0's timer interrupt is what adds to the word. There is no anchor and no drift.
