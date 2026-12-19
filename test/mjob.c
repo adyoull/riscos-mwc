@@ -1,7 +1,7 @@
 /* MWC 0.01 test job: a futex mutex and condition-variable barrier (as gate
    5a), plus a SWI made through core 0, the thread pointer and the counter.
    Freestanding (no library). Multicore project, 2026-11-30. */
-#define MWC 0x5E700                     /* placeholder chunk */
+#define MWC 0x5B140                     /* ROOL allocation (17 Dec 2026; was the placeholder &5E700) */
 #define X 0x20000
 struct shared {
     int mutex, counter, arrived, cond;  /* 0, 4, 8, 12 */
