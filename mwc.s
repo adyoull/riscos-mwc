@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      106               @ test build number (worker image)
+        .equ BUILD,      107               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -438,7 +438,28 @@
         .equ HB_RING,    1024             @ ... 4096 entries: return pc, then PSR(low 8) | type<<8 | tick<<16
         .equ HB_SIZE,    1024+32768
         .equ MW_LSWI,    4028             @ (b90) the SWI serve_body ran last
-        .equ MW_SIZE,    5376             @ (an ARM immediate)
+        .equ MW_MONO,    3912             @ (b107) OS_ReadSysInfo 6 item 77: the kernel's MetroGnome (0: none)
+        .equ MW_HDEPTH,  3916             @ (b107) Service_PagesUnsafe outstanding (nesting)
+        .equ MW_HKIND,   4012             @ ... the outermost one's hold: 0 all workers, 1 tasks, 2 none
+        .equ MW_HNARR,   3400             @ ... holds of only the tasks that map the pages (*MWCInfo reset clears)
+        .equ MW_HSKIP,   3404             @ ... holds not needed (no worker can reach the pages)
+        .equ MW_HESC,    3408             @ ... narrowed holds made whole (a new private table meanwhile)
+        .equ MW_ORPHAN,  4016             @ (b107) a table may be in use that no task lists (a refresh or
+                                          @ table drop timed out, or a refresh failed): hold every worker
+        .equ MW_EXT,     5376             @ (b107) more words (add first: past ldr's reach)
+        .equ EX_FPNODE,  0                @ ... the kernel's free pool area node (0: unknown)
+        .equ EX_CAMP,    4                @ ... where the CAM's address is kept (OS_ReadSysInfo 6 item 0)
+        .equ EX_CAMMAX,  8                @ ... where its last page number is kept (item 1)
+        .equ EX_K0ORPH,  12               @ ... page moves holding every worker: MW_ORPHAN,
+        .equ EX_K0TTB,   16               @ ... a worker on a table no task lists,
+        .equ EX_K0HIGH,  20               @ ... a page the kernel maps from 512 MB up,
+        .equ EX_K0ENT,   24               @ ... a section or 64K entry in a slot table,
+        .equ EX_K0CAM,   28               @ ... a page neither in a table nor the free pool,
+        .equ EX_K0MOVED, 32               @ ... a slot change not checked yet (MW_MOVEDP),
+        .equ EX_K0NOFP,  36               @ ... the free pool not found at load,
+        .equ EX_K0BIG,   40               @ ... more than 4 pages, or inside another move
+        .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
+        .equ MW_SIZE,    5632             @ (an ARM immediate)
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -580,6 +601,8 @@
         .equ D2_DBW,     236              @ (b65, A9) doorbells taken (woken from WFI by new work)
         .equ D2_CNTEMU,  240              @ (b69, A9) counter reads (MRRC CNTVCT) answered here
         .equ D2_PARKED,  244              @ (b72, A9) 1: stopped for the restart, caches written out
+        .equ D2_MONO,    248              @ (b107) address of the kernel's MetroGnome, or 0
+        .equ D2_MONON,   252              @ (b107) OS_ReadMonotonicTime answered here
         .equ D2_SIZE,    256
         .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
 
@@ -646,7 +669,8 @@
         .equ TK_FAULTW,  52     @ word in the task's memory: MWC writes a faulted thread's handle
         .equ TK_FWDW,    56     @ RMA word set non-zero when a thread forwards a SWI or faults (level 7)
         .equ TK_FENTRY,  60     @ (0.45, level 14) user-mode fault entry (0: threads end at a fault)
-        .equ TK_SIZE,    64
+        .equ TK_STALE,   64     @ (b107) a slot change seen while its &8000 wasn't mapped: unchecked
+        .equ TK_SIZE,    68
 
 @ ---- Worker image entry table (offsets of the words at its start)
         .equ IMG_ENTRY,  0
@@ -1030,6 +1054,93 @@ mod_init:
         swi     XOS_ReadSysInfo
         bvs     init_err_free
         str     r2, [r11, #MW_L2PT]
+        mov     r0, #6                    @ (b107) where OS_ReadMonotonicTime's
+        mov     r1, #0                    @ value lives (0 if the kernel doesn't
+        mov     r2, #77                   @ say): workers read it themselves
+        swi     XOS_ReadSysInfo
+        movvs   r2, #0
+        cmp     r2, #0x8000               @ (review) only a kernel address: from
+        bhs     .Lmono_hi                 @ 512 MB up (the shared tables), or in
+        cmp     r2, #0x100                @ zero page when it's at 0 (the ARMX6's
+        movlo   r2, #0                    @ ROM), whose page every private table
+        b       .Lmono_chk                @ copies with megabyte 0. And only if
+.Lmono_hi:                                @ it holds what OS_ReadMonotonicTime
+        cmp     r2, #0x20000000           @ says (or one tick on)
+        movlo   r2, #0
+.Lmono_chk:
+        cmp     r2, #0
+        beq     .Lmono_set
+        ldr     r1, [r2]
+        swi     0x20042                   @ XOS_ReadMonotonicTime
+        subs    r0, r0, r1
+        cmpne   r0, #1
+        movne   r2, #0
+.Lmono_set:
+        str     r2, [r11, #MW_MONO]
+        add     r3, r11, #MW_EXT          @ (b107) the CAM and the free pool's
+        mov     r0, #6                    @ node, so pmv_class can tell a page
+        mov     r1, #0                    @ in the free pool (0s: it can't, and
+        mov     r2, #0                    @ every move of a page no private
+        swi     XOS_ReadSysInfo           @ table maps holds every worker)
+        movvs   r2, #0
+        str     r2, [r3, #EX_CAMP]
+        mov     r0, #6
+        mov     r1, #0
+        mov     r2, #1
+        swi     XOS_ReadSysInfo
+        movvs   r2, #0
+        str     r2, [r3, #EX_CAMMAX]
+        mov     r0, #6
+        mov     r1, #0
+        mov     r2, #87                   @ CAM format: 1 = 16 bytes an entry
+        swi     XOS_ReadSysInfo
+        movvs   r2, #0
+        cmp     r2, #1
+        bne     .Lfp_none
+        mov     r0, #6
+        mov     r1, #0
+        mov     r2, #8                    @ the application space's node; the
+        swi     XOS_ReadSysInfo           @ free pool's follows it in the
+        bvs     .Lfp_none                 @ kernel's workspace (15 words each;
+        cmp     r2, #0                    @ zero page may be at 0 or high)
+        beq     .Lfp_none
+        add     r2, r2, #60
+        ldr     r0, [r2, #4]              @ DANode_Number: 6, the free pool
+        cmp     r0, #6
+        bne     .Lfp_none
+        ldr     r0, [r2, #12]             @ DANode_Flags: a PMP
+        tst     r0, #0x100000
+        beq     .Lfp_none
+        ldr     r0, [r2, #48]             @ DANode_PMP: its page list
+        cmp     r0, #0
+        bne     .Lfp_set
+.Lfp_none:
+        mov     r2, #0
+.Lfp_set:
+        str     r2, [r3, #EX_FPNODE]
+        b       .Lph_go
+.Lph_var: .asciz "MWC$PageHold"
+        .balign 4
+.Lph_go:
+        sub     sp, sp, #16               @ (b107) MWC$PageHold "narrow": hold
+        adr     r0, .Lph_var              @ only the workers that could touch
+        mov     r1, sp                    @ the pages being moved. Unset (or
+        mov     r2, #12                   @ anything else): every worker, as
+        mov     r3, #0                    @ before. (Off by default: MWCTest46
+        mov     r4, #3                    @ found pages moved under narrowed
+        swi     XOS_ReadVarVal            @ holds coming back with stale data)
+        movvs   r2, #0
+        mov     r0, #0
+        cmp     r2, #0
+        ldrbne  r1, [sp]
+        orrne   r1, r1, #0x20
+        cmpne   r1, #'n'
+        moveq   r0, #1
+        cmp     r2, #0
+        moveq   r0, #0
+        add     sp, sp, #16
+        add     r3, r11, #MW_EXT
+        str     r0, [r3, #EX_PHMODE]
         @ the doorbell device and HAL routines
         movw    r0, #0x406
         mov     r1, #0
@@ -1881,6 +1992,16 @@ find_workers:
         .endif                            @ on a reload too
         mov     r0, #1
         str     r0, [r11, #MW_REUSED]
+        ldr     r1, [r11, #MW_NW]         @ (b107, review) this load's view of
+        ldr     r2, [r11, #MW_MONO]       @ OS_ReadMonotonicTime's word, for
+        add     r3, r4, #WH_D2            @ the reused workers too
+61:     cmp     r1, #0
+        beq     62f
+        ldr     r0, [r3, r1, lsl #2]
+        str     r2, [r0, #D2_MONO]
+        sub     r1, r1, #1
+        b       61b
+62:     dsb
         ldr     r10, [r11, #MW_SC]        @ tidy what an earlier instance left
         ldr     r0, [r10, #SC_HOLD]
         add     r0, r0, #1
@@ -2124,6 +2245,8 @@ build_block:
         str     r1, [r8, #D2_SLICE]
         ldr     r1, [r11, #MW_FREQ]       @ (b61) for MWC_ReadCounter on a worker
         str     r1, [r8, #D2_FREQ]
+        ldr     r1, [r11, #MW_MONO]       @ (b107) OS_ReadMonotonicTime on a worker
+        str     r1, [r8, #D2_MONO]
         ldr     r1, [r11, #MW_DB]
         str     r1, [r8, #D2_DBELL]
         ldr     r1, [r11, #MW_HALSB]
@@ -2912,7 +3035,8 @@ app_limit:
         CLRV
         pop     {r1-r3, pc}
 
-@ Wait until no worker core runs a thread of task r0 (0: any thread).
+@ Wait until no worker core runs a thread of task r0 (0: any thread; -1:
+@ a thread of any task with TK_HOLD bit 2).
 @ r0 = 0 when they're off, 1 after about 125 ms. Keeps r9-r11.
 wait_idle:
         push    {r4-r8, r10, r12, lr}
@@ -2949,7 +3073,13 @@ wait_idle:
         cmp     r4, #0
         beq     5f
         ldr     r3, [r3, #T_TASK]
-        cmp     r3, r4
+        cmn     r4, #1                    @ (b107) -1: any task with TK_HOLD
+        bne     31f                       @ bit 2 (pages moving)
+        ldr     r3, [r3, #TK_HOLD]
+        tst     r3, #4
+        bne     5f
+        b       3f
+31:     cmp     r3, r4
         beq     5f
 3:      add     r1, r1, #1
         b       2b
@@ -3168,6 +3298,8 @@ ttb_drop:
         sub     r0, r0, r6
         cmp     r0, r2
         blo     3b
+        mov     r0, #1                    @ (b107) a worker may stay on it
+        str     r0, [r11, #MW_ORPHAN]
 9:      pop     {r0-r7, pc}
 
 @ Chain onto the current exit handler for task r0 (paged in now), unless
@@ -3277,6 +3409,7 @@ l2phys: ldr     r1, [r11, #MW_L2PT]
 @ r0 = block, r1 = L1 (logical), r2 = megabytes, r3 = TTBR0 value, r4 = limit.
 capture:
         push    {r5-r10, lr}
+        bl      pmv_whole                 @ (b107)
         ldr     r5, [r11, #MW_CAPTURES]
         add     r5, r5, #1
         str     r5, [r11, #MW_CAPTURES]
@@ -3392,6 +3525,7 @@ refresh:
         ldrne   r0, [r11, #MW_WITO]
         addne   r0, r0, #1
         strne   r0, [r11, #MW_WITO]
+        strne   r4, [r11, #MW_ORPHAN]     @ (b107)
         ldr     r1, [r11, #MW_THREADS]
 1:      cmp     r1, #0
         beq     2f
@@ -3424,6 +3558,10 @@ refresh:
         pop     {r4-r10, pc}
 9:      mov     r1, #0
         str     r1, [r11, #MW_INREF]
+        ldr     r1, [r9, #TK_BLOCK]       @ (b107) an old table stays: it may
+        cmp     r1, #0                    @ not match the slot now
+        movne   r1, #1
+        strne   r1, [r11, #MW_ORPHAN]
         SETV
         pop     {r4-r10, pc}
 
@@ -3440,6 +3578,8 @@ refresh_if_changed:
         cmp     r0, #0
         beq     9f
         mov     r4, r0
+        mov     r0, #0                    @ (b107) checked now
+        str     r0, [r4, #TK_STALE]
         bl      app_limit
         ldr     r1, [r4, #TK_LIMIT]
         cmp     r0, r1
@@ -3489,6 +3629,8 @@ get_task:
         CLRV
         pop     {r4-r6, pc}
 5:      mov     r5, r0
+        mov     r0, #0                    @ (b107) checked now
+        str     r0, [r5, #TK_STALE]
         bl      app_limit
         ldr     r1, [r5, #TK_LIMIT]
         cmp     r0, r1
@@ -3678,6 +3820,236 @@ pages_safe:
         swine   XOS_Module
 99:     bl      bump_gen
         pop     {r4-r10, pc}
+
+@ (b107) Service_PagesUnsafe: which workers must stop while these pages
+@ move? r2 = block (page number, logical, physical; 3 words each), r3 =
+@ entries (1-4). A thread on a worker reaches memory only through its
+@ task's private table (TTBR0, 0-512 MB) or the kernel's own tables from
+@ 512 MB up (TTBR1). So: a page the kernel maps from 512 MB up (or a
+@ table entry this can't follow) -> 0, hold every worker. Else each
+@ private table is searched for the pages' physical addresses, and each
+@ task with one gets TK_HOLD bit 2 -> 1. None -> 2: no worker can touch
+@ them. Keeps r1-r12.
+pmv_class:
+        push    {r1-r12, lr}
+        ldr     r0, [r11, #MW_ORPHAN]     @ (review) a table no task lists may
+        cmp     r0, #0                    @ be in use, or a slot changed and
+        bne     81f                       @ isn't checked yet (a private table
+        ldr     r1, [r11, #MW_TASKS]      @ may still map pages it gave up)
+15:     cmp     r1, #0
+        beq     16f
+        ldr     r0, [r1, #TK_STALE]
+        cmp     r0, #0
+        bne     86f
+        ldr     r1, [r1, #TK_NEXT]
+        b       15b
+16:
+        ldr     r6, [r11, #MW_WB]         @ every worker on no table, or on one
+        cmp     r6, #0                    @ a task lists
+        beq     82f
+        add     r6, r6, #WH_D2
+        ldr     r5, [r11, #MW_NW]
+        mov     r4, #1
+11:     cmp     r4, r5
+        bhi     14f
+        ldr     r0, [r6, r4, lsl #2]
+        ldr     r0, [r0, #D2_CURTTB]
+        cmp     r0, #0
+        beq     13f
+        ldr     r9, [r11, #MW_TASKS]
+12:     cmp     r9, #0
+        beq     82f
+        ldr     r1, [r9, #TK_TTB]
+        cmp     r1, r0
+        beq     13f
+        ldr     r9, [r9, #TK_NEXT]
+        b       12b
+13:     add     r4, r4, #1
+        b       11b
+14:     mov     r10, #2                   @ (review) no pages: nothing held
+        cmp     r3, #0
+        beq     90f
+        mov     r4, #0
+1:      cmp     r4, r3
+        bhs     3f
+        add     r5, r4, r4, lsl #1
+        add     r5, r2, r5, lsl #2
+        ldr     r5, [r5, #4]              @ logical address
+        cmn     r5, #1
+        beq     2f
+        cmp     r5, #0x20000000           @ below 512 MB: the slot paged in,
+        blo     2f                        @ reached only through private tables
+        ldr     r6, [r11, #MW_L1PT]
+        lsr     r7, r5, #20
+        ldr     r6, [r6, r7, lsl #2]
+        ands    r7, r6, #3
+        beq     2f                        @ not mapped
+        cmp     r7, #1
+        bne     83f                       @ a section: mapped
+        ldr     r6, [r11, #MW_L2PT]
+        lsr     r7, r5, #12
+        ldr     r6, [r6, r7, lsl #2]
+        tst     r6, #3
+        bne     83f                       @ mapped (not the kernel's Nowhere)
+2:      add     r4, r4, #1
+        b       1b
+3:      mov     r10, #2                   @ none so far
+        mov     r12, #0                   @ pages found in a private table (a
+                                          @ bit each; not lr: bl l2loc)
+        ldr     r9, [r11, #MW_TASKS]
+4:      cmp     r9, #0
+        beq     30f
+        mov     r5, #0                    @ megabyte
+5:      ldr     r0, [r9, #TK_NMB]
+        cmp     r5, r0
+        bhs     8f
+        ldr     r1, [r9, #TK_L1]
+        ldr     r0, [r1, r5, lsl #2]
+        ands    r0, r0, #3
+        beq     7f                        @ nothing in this megabyte
+        cmp     r0, #1
+        bne     84f                       @ a section in a slot: every worker
+        mov     r0, r5
+        bl      l2loc                     @ (r1 = L1) -> this megabyte's table
+        mov     r6, r0
+        mov     r7, #0
+6:      ldr     r0, [r6, r7, lsl #2]
+        ands    r1, r0, #3
+        beq     65f
+        cmp     r1, #1
+        beq     84f                       @ a 64K page: every worker
+        lsr     r0, r0, #12
+        lsl     r0, r0, #12
+        mov     r4, #0
+61:     add     r8, r4, r4, lsl #1
+        add     r8, r2, r8, lsl #2
+        ldr     r8, [r8, #8]              @ physical address
+        lsr     r8, r8, #12
+        cmp     r0, r8, lsl #12
+        beq     70f
+        add     r4, r4, #1
+        cmp     r4, r3
+        blo     61b
+65:     add     r7, r7, #1
+        cmp     r7, #256
+        blo     6b
+7:      add     r5, r5, #1
+        b       5b
+70:     ldr     r0, [r9, #TK_HOLD]        @ this task maps page r4: hold it
+        orr     r0, r0, #4
+        str     r0, [r9, #TK_HOLD]
+        mov     r10, #1
+        mov     r0, #1
+        orr     r12, r12, r0, lsl r4
+        b       65b
+8:      ldr     r9, [r9, #TK_NEXT]
+        b       4b
+30:     mov     r4, #0                    @ (review) every page no private
+31:     cmp     r4, r3                    @ table maps must be in the free
+        bhs     90f                       @ pool (by the CAM: its PMP is the
+        mov     r0, #1                    @ free pool's node). Anything else
+        tst     r12, r0, lsl r4           @ (some other pool's page, the slot
+        bne     35f                       @ paged in, ...) might be reached
+        add     r8, r4, r4, lsl #1        @ some other way: every worker
+        ldr     r8, [r2, r8, lsl #2]      @ page number
+        add     r7, r11, #MW_EXT
+        ldr     r6, [r7, #EX_FPNODE]
+        ldr     r5, [r7, #EX_CAMMAX]
+        ldr     r7, [r7, #EX_CAMP]
+        cmp     r6, #0
+        cmpne   r5, #0
+        cmpne   r7, #0
+        beq     87f
+        ldr     r5, [r5]
+        cmp     r8, r5
+        bhi     85f
+        ldr     r7, [r7]
+        add     r7, r7, r8, lsl #4
+        ldr     r0, [r7, #8]              @ CAM_PMP
+        cmp     r0, r6
+        bne     85f
+35:     add     r4, r4, #1
+        b       31b
+81:     mov     r0, #EX_K0ORPH            @ why every worker (*MWCInfo)
+        b       89f
+82:     mov     r0, #EX_K0TTB
+        b       89f
+83:     mov     r0, #EX_K0HIGH
+        b       89f
+84:     mov     r0, #EX_K0ENT
+        b       89f
+85:     mov     r0, #EX_K0CAM
+        b       89f
+86:     mov     r0, #EX_K0MOVED
+        b       89f
+87:     mov     r0, #EX_K0NOFP
+89:     add     r1, r11, #MW_EXT
+        ldr     r4, [r1, r0]
+        add     r4, r4, #1
+        str     r4, [r1, r0]
+80:     bl      pmv_unmark                @ every worker after all
+        mov     r10, #0
+90:     dsb
+        mov     r0, r10
+        pop     {r1-r12, pc}
+
+@ (b107) Clear TK_HOLD bit 2 (pages moving) on every task. Keeps r2-r12.
+pmv_unmark:
+        push    {r2, lr}
+        ldr     r2, [r11, #MW_TASKS]
+1:      cmp     r2, #0
+        beq     2f
+        ldr     r1, [r2, #TK_HOLD]
+        bic     r1, r1, #4
+        str     r1, [r2, #TK_HOLD]
+        ldr     r2, [r2, #TK_NEXT]
+        b       1b
+2:      dsb
+        pop     {r2, pc}
+
+@ Hold every worker for a page move (from 0.43; b107 made it a routine):
+@ SC_HOLD up (timed from the first), then wait for idle cores. Keeps r4-r12.
+hold_all:
+        push    {r4, r10, lr}
+        ldr     r10, [r11, #MW_SC]
+        ldr     r0, [r10, #SC_HOLD]
+        cmp     r0, #0
+        bne     4f
+        RDCNT    r1, r2       @ the hold starts (not nested)
+        str     r1, [r11, #MW_HOLDT0]
+        ldr     r1, [r11, #MW_HOLDN]
+        add     r1, r1, #1
+        str     r1, [r11, #MW_HOLDN]
+4:      ldr     r0, [r10, #SC_HOLD]
+        add     r0, r0, #1
+        str     r0, [r10, #SC_HOLD]
+        dsb
+        mov     r0, #0
+        bl      wait_idle
+        cmp     r0, #0                    @ (0.47) counted (the move can't be
+        ldrne   r0, [r11, #MW_UNSTO]      @ stopped; *MWCInfo shows it)
+        addne   r0, r0, #1
+        strne   r0, [r11, #MW_UNSTO]
+        pop     {r4, r10, pc}
+
+@ (b107) A new private table while a narrowed page move is outstanding: it
+@ could map a page being moved, so hold every worker for the rest of it.
+@ Keeps r4-r12.
+pmv_whole:
+        ldr     r0, [r11, #MW_HDEPTH]
+        cmp     r0, #0
+        ldrne   r0, [r11, #MW_HKIND]
+        cmpne   r0, #0
+        bxeq    lr
+        push    {lr}
+        mov     r0, #0
+        str     r0, [r11, #MW_HKIND]
+        ldr     r0, [r11, #MW_HESC]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_HESC]
+        bl      hold_all
+        bl      pmv_unmark
+        pop     {pc}
 
 @ Physical page number r0 -> its physical address (OS_Memory 0). Keeps r4-r11.
 pagephys:
@@ -6479,7 +6851,32 @@ s_prereset:
 s_moved:
         mov     r0, #1                    @ (b85) and again at the next serve
         str     r0, [r11, #MW_MOVEDP]
-        bl      refresh_if_changed
+        bl      cur_id                    @ (b107, review) &8000 not mapped
+        cmp     r0, #0                    @ (lazy swapping): if the Wimp task's
+        bne     2f                        @ slot changed, mark its record (if it
+        mov     r0, #5                    @ has threads) unchecked till refresh_if_changed
+        swi     XWimp_ReadSysInfo         @ looks at it (pmv_class holds every
+        movvs   r0, #0                    @ worker meanwhile). No Wimp: the
+        ldr     r1, [r11, #MW_TASKS]      @ records made outside it (0). (Its
+                                          @ slot's end changed, that is:
+1:      cmp     r1, #0                    @ a move of other memory, or of the
+        beq     2f                        @ slot's pages, changes nothing)
+        ldr     r2, [r1, #TK_WIMP]
+        cmp     r2, r0
+        bne     4f
+        ldr     r2, [r1, #TK_HOLD]        @ (review) not a parked parent (system,
+        tst     r2, #1                    @ vfork): its child shares the handle
+        bne     4f
+        push    {r0}
+        bl      app_limit                 @ (keeps r1-r3)
+        ldr     r2, [r1, #TK_LIMIT]
+        cmp     r0, r2
+        movne   r2, #1
+        strne   r2, [r1, #TK_STALE]
+        pop     {r0}
+4:      ldr     r1, [r1, #TK_NEXT]
+        b       1b
+2:      bl      refresh_if_changed
         b       9b
 s_newapp:                                 @ the application space is being reused
         bl      cur_id
@@ -6629,30 +7026,80 @@ s_unsafe:
         strlo   r6, [r11, #MW_HLOW]
 2:      add     r4, r4, #1
         b       1b
-3:      ldr     r0, [r10, #SC_HOLD]
-        cmp     r0, #0
-        bne     4f
-        RDCNT    r1, r2       @ the hold starts (not nested)
-        str     r1, [r11, #MW_HOLDT0]
-        ldr     r1, [r11, #MW_HOLDN]
-        add     r1, r1, #1
-        str     r1, [r11, #MW_HOLDN]
-4:      ldr     r0, [r10, #SC_HOLD]
+3:      ldr     r0, [r11, #MW_HDEPTH]     @ (b107) hold only what has to be:
+        add     r1, r0, #1                @ the outermost move of up to 4
+        str     r1, [r11, #MW_HDEPTH]     @ pages, classified (pmv_class);
+        cmp     r0, #0                    @ a nested one holds every worker
+        bne     3f
+        str     r0, [r11, #MW_HKIND]      @ (all workers unless shown otherwise)
+        cmp     r3, #4
+        bls     8f
+3:      add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_K0BIG]
         add     r0, r0, #1
-        str     r0, [r10, #SC_HOLD]
-        dsb
-        mov     r0, #0
+        str     r0, [r1, #EX_K0BIG]
+        b       4f
+8:      add     r1, r11, #MW_EXT          @ (b107) narrowing off: every
+        ldr     r0, [r1, #EX_PHMODE]      @ worker, as before
+        cmp     r0, #0
+        beq     4f
+        bl      pmv_class
+        str     r0, [r11, #MW_HKIND]
+        cmp     r0, #1
+        blo     4f                        @ 0: every worker, as before
+        bhi     5f                        @ 2: no worker can reach the pages
+        ldr     r0, [r11, #MW_HNARR]      @ 1: the tasks marked (TK_HOLD bit 2)
+        add     r0, r0, #1
+        str     r0, [r11, #MW_HNARR]
+        mvn     r0, #0                    @ (review) one wait for them all
         bl      wait_idle
-        cmp     r0, #0                    @ (0.47) counted (the move can't be
-        ldrne   r0, [r11, #MW_UNSTO]      @ stopped; *MWCInfo shows it)
+        cmp     r0, #0
+        ldrne   r0, [r11, #MW_UNSTO]
         addne   r0, r0, #1
         strne   r0, [r11, #MW_UNSTO]
+        b       9b
+5:      ldr     r0, [r11, #MW_HSKIP]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_HSKIP]
+        b       9b
+4:      bl      hold_all
         b       9b
 s_safe: ldr     r2, [sp, #8]
         ldr     r3, [sp, #12]
         ldr     r4, [sp, #16]
-        bl      pages_safe
-        ldr     r10, [r11, #MW_SC]
+        ldr     r0, [r11, #MW_HDEPTH]     @ (b107) the outermost move, and no
+        cmp     r0, #1                    @ private table held its pages (nor
+        ldreq   r0, [r11, #MW_HKIND]      @ could gain them: a new one made it
+        cmpeq   r0, #2                    @ kind 0): nothing to patch, so no
+        bne     1f                        @ table walk and no requeue of every
+        ldr     r0, [r11, #MW_SAFE]       @ running thread (bump_gen); drop
+        add     r0, r0, #1                @ translations as pages_safe's fast
+        str     r0, [r11, #MW_SAFE]
+        mov     r0, #0
+        dsb
+        mcr     p15, 0, r0, c8, c3, 0     @ TLBIALLIS   path does
+        mcr     p15, 0, r0, c7, c1, 0     @ ICIALLUIS
+        mcr     p15, 0, r0, c7, c1, 6     @ BPIALLIS
+        dsb
+        isb
+        b       2f
+1:      bl      pages_safe
+2:      ldr     r10, [r11, #MW_SC]
+        ldr     r0, [r11, #MW_HDEPTH]     @ (b107) the outermost move ends:
+        subs    r0, r0, #1                @ let go of what it held. (A Safe
+        movmi   r0, #0                    @ with none outstanding, e.g. MWC
+        str     r0, [r11, #MW_HDEPTH]     @ loaded mid-move, or an inner one:
+        bne     .Lsf_all                  @ every worker's hold, as before)
+        ldr     r1, [r11, #MW_HKIND]
+        mov     r0, #0
+        str     r0, [r11, #MW_HKIND]
+        cmp     r1, #0
+        beq     .Lsf_all
+        cmp     r1, #1
+        bne     5f
+        bl      pmv_unmark
+        b       5f
+.Lsf_all:
         ldr     r0, [r10, #SC_HOLD]
         subs    r0, r0, #1
         movmi   r0, #0
@@ -6709,6 +7156,12 @@ cmd_info:
         blo     4b                        @ with the table
         str     r0, [r11, #MW_LATMAXN]
         str     r0, [r11, #MW_SRVMAXN]
+        add     r1, r11, #MW_EXT          @ (b107, review) and why page moves
+        add     r2, r1, #EX_K0BIG+4       @ held every worker
+        add     r1, r1, #EX_K0ORPH
+5:      str     r0, [r1], #4
+        cmp     r1, r2
+        blo     5b
         str     r0, [r11, #MW_FREEN]      @ (b80) with "serving paused"
         str     r0, [r11, #MW_BOOSTN]     @ and the clock holds
         PS      "MWC: forwarded SWI table and page-move holds cleared"
@@ -6770,6 +7223,10 @@ cmd_info:
         PS      ", SWIs sent to core 0 "
         ldr     r0, [r8, #D2_FWDS]
         bl      pdec
+        PS      " (monotonic time read here "  @ (b107)
+        ldr     r0, [r8, #D2_MONON]
+        bl      pdec
+        PS      ")"
         PS      ", thread faults "
         ldr     r0, [r8, #D2_TFAULTS]
         bl      pdec
@@ -7124,6 +7581,56 @@ cmd_info:
         bl      pdec
         PS      ")"
         bl      pnl
+        PS      "  page moves (b107; narrowing "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_PHMODE]
+        cmp     r0, #0
+        bne     44f
+        PS      "off, MWC$PageHold narrow at load turns it on): only the tasks that map them held "
+        b       45f
+44:     PS      "on): only the tasks that map them held "
+45:
+        ldr     r0, [r11, #MW_HNARR]
+        bl      pdec
+        PS      ", no worker held (none can reach the pages) "
+        ldr     r0, [r11, #MW_HSKIP]
+        bl      pdec
+        PS      ", made whole (new table meanwhile) "
+        ldr     r0, [r11, #MW_HESC]
+        bl      pdec
+        PS      "; every worker held because: table no task lists "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_K0ORPH]
+        ldr     r1, [r1, #EX_K0TTB]
+        add     r0, r0, r1
+        bl      pdec
+        PS      ", kernel maps a page high "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_K0HIGH]
+        bl      pdec
+        PS      ", page not in a table or the free pool "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_K0CAM]
+        bl      pdec
+        PS      ", slot change unchecked "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_K0MOVED]
+        bl      pdec
+        PS      ", over 4 pages or nested "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_K0BIG]
+        bl      pdec
+        PS      ", other "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_K0ENT]
+        ldr     r1, [r1, #EX_K0NOFP]
+        add     r0, r0, r1
+        bl      pdec
+        ldr     r0, [r11, #MW_ORPHAN]
+        cmp     r0, #0
+        beq     43f
+        PS      "; every worker held from now (a table may be in use that no task lists)"
+43:     bl      pnl
         PS      "  page moves with no private table to patch "
         ldr     r0, [r11, #MW_PFAST]      @ (0.44)
         bl      pdec
@@ -10406,6 +10913,12 @@ v_svc:  cpsid   af                        @ (0.45) no SError or FIQ in MWC's cod
         bic     r11, r11, #0x20000
         cmp     r11, #0x6E                @ (0.38) OS_SynchroniseCodeAreas: done
         beq     f_sync                    @ here, for this core's caches
+        cmp     r11, #0x42                @ (b107) OS_ReadMonotonicTime: the
+        bne     .Lnomono                  @ kernel's own word, read here
+        ldr     r9, [r12, #D2_MONO]       @ (forwarded as before if the
+        cmp     r9, #0                    @ kernel didn't give its address)
+        bne     f_mono
+.Lnomono:
         sub     r9, r11, #0x40000         @ (0.47) Wimp_Poll and Wimp_PollIdle
         cmp     r9, #0xC7                 @ from a worker: refused. Served in a
         cmpne   r9, #0xE1                 @ callback they'd switch tasks there
@@ -10520,6 +11033,19 @@ f_curcore:
         stmia   sp, {r0, r1}
         mrs     r9, spsr
         bic     r9, r9, #0x10000000
+        msr     spsr_cxsf, r9
+        ldmfd   sp!, {r0-r12, pc}^
+
+@ (b107) OS_ReadMonotonicTime on a worker: the kernel's MetroGnome (r9 =
+@ its address), which is all the kernel's own SWI returns. Core 0's timer
+@ interrupt adds to it, so a worker never sees a later time than core 0.
+f_mono: ldr     r0, [r9]
+        str     r0, [sp]
+        ldr     r0, [r12, #D2_MONON]
+        add     r0, r0, #1
+        str     r0, [r12, #D2_MONON]
+        mrs     r9, spsr
+        bic     r9, r9, #0x10000000       @ V clear
         msr     spsr_cxsf, r9
         ldmfd   sp!, {r0-r12, pc}^
 

@@ -2,6 +2,42 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## 1.07 (build 107, 19 Dec 2026)
+- **OS_ReadMonotonicTime is answered on the worker cores.** The worker reads the kernel's own MetroGnome word (`OS_ReadSysInfo 6`, item 77) instead of forwarding the call to core 0. That word is all the kernel's SWI reads.
+  - A worker can never see a later time than core 0, because core 0's timer interrupt is what adds to the word. There is no anchor and no drift.
+  - The address is accepted only if it is in kernel space and holds what the SWI returns. Kernel space means from 512 MB up, or in zero page when that is at 0. The ARMX6 ROM has zero page at 0 (item 77 = &10C), and every private table copies that page with megabyte 0. Otherwise the call is forwarded, as before. A same-build reload refreshes it in the reused workers.
+  - `*MWCInfo` shows it per core ("monotonic time read here").
+  - **ARMX6:**
+    - MWCTest40 made 3.78 M worker SWIs in 30 s, with 1 forwarded (1.06: 2.7 M, all forwarded); PASS.
+    - MWCTest46's threads ran 8.5x the sweeps of 1.06.
+- **Narrowed page-move holds: in the code, off by default.** Set `MWC$PageHold` to `narrow` before loading to turn them on. Unset, every Service_PagesUnsafe holds every worker, exactly as 1.06 did.
+  - **What "narrow" does:**
+    - For the outermost move of up to 4 pages, it searches the private tables for the pages. Only the threads of a task whose table maps one are held (`TK_HOLD` bit 2).
+    - Pages that are all in the kernel's free pool (by the CAM) hold no worker. Safe then skips the table walk and `bump_gen`.
+    - It falls back to holding every worker for:
+      - a page the kernel maps from 512 MB up;
+      - any other page;
+      - a section or 64K entry;
+      - a worker on an unlisted table, a timed-out refresh or table drop, or a failed refresh (`MW_ORPHAN`);
+      - an unchecked slot change (`TK_STALE`);
+      - more than 4 pages, or a nested move;
+      - a new table made mid-move.
+  - **Why it is off:** the new MWCTest46 has 3 MWC threads rewriting and checking their own pages while core 0 moves them (a PMP claim by page number, then again from the free pool).
+    - With narrowing on, 3 of 6 30-second runs found words wrong in the page just moved, right after the move. The bad words held stale data of the same thread, or another thread's data from the replacement page's previous use.
+    - With narrowing off (the 1.06 hold), 6 of 6 runs were clean, up to 80,853 own-page and 80,853 free-pool moves and 1.78 M sweeps each.
+    - The cause is not found yet. The kernel writes the replacement page through an uncached temporary mapping, so a stale cache line is the likely mechanism; the workers' timing differs between the two kinds of hold.
+  - `*MWCInfo` shows the mode, the narrowed, skipped and made-whole counts, and why each move held every worker.
+- **Review:** six independent agent passes, on the design before the code and on the code after. Their fixes are in:
+  - the zero-page address check;
+  - the orphan and stale-slot guards;
+  - one wait for all held tasks;
+  - the CAM free-pool test;
+  - an `lr` clobber in `pmv_class`;
+  - the counters reset with `*MWCInfo reset`;
+  - parked parents excluded from the stale mark.
+- **Layout:** `TK_SIZE` is now 68 (`TK_STALE`), and the workspace grew to 5632 bytes (`MW_EXT`).
+- **ARMX6:** MWCTest44 PASS (640 M checks, 824,781 JIT blocks). MWCTest46 PASS ×3 with the default hold.
+
 ## 1.06 (build 106, 17 Dec 2026)
 - **The clock cap is on by default on the i.MX6** (A9 build).
   - **How:** at load, a callback runs `*MWCClockCap 852` quietly. The cap holds the CPU at 852 MHz, with all three regulators at 1175 mV, while any MWC thread is alive.
