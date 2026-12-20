@@ -1,0 +1,3 @@
+| MWC 1.12 (i.MX6 build): start the worker cores, and keep the clock counting
+| while the machine idles (GPT WAITEN). !Cores in Utilities shows the cores.
+RMEnsure MWC 1.12 RMLoad SCSI::HardDisc4.$.Utilities.!Cores.MWC

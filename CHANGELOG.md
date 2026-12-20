@@ -16,7 +16,10 @@ MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry P
 - **Tested on the ARMX6** with the mix test above. 1.11's changes were tested too:
   - each worker received about 4,000 doorbells written straight to the GIC;
   - the slice followed the clock: measured at load as 166,300 or 505,000 ticks a ms, 510,000 at 1,020 MHz.
-- **Not tested on a Pi 4:** TestAgent didn't answer, so the Pi build's pmv_class change hasn't run on a Pi yet.
+- **On the Pi 4** (the same mix, 20 Dec, both PASS): pmv_class takes 60 µs per narrowed move against 1.09's 94 µs. In the same 30 s: 48,546 page moves against 42,939, and 23.5 M JIT blocks against 20.2 M. The hold per move is 36 µs against 37 µs.
+- **Installed in both boot sequences (20 Dec, at the owner's request):**
+  - **ARMX6:** a new `$.Utilities.!Cores` holding the A9 build, and `!BOOT.Choices.Boot.PreDesk.MWC`. Before this the ARMX6 didn't load MWC at boot, so its clock stopped whenever it idled.
+  - **Pi 4:** `$.Utilities.!Cores.MWC` (1.06 kept as `MWC106`), and PreDesk's `RMEnsure MWC 1.12`.
 - **The i.MX6 clock (1.10), seen again:** after a restart without MWC, the ARMX6's clock stood at 22:30 from 19 Dec 22:30 until 20 Dec 07:34. Loading MWC set the GPT's WAITEN and it kept time again at once.
 
 ## 1.11 (build 111, 19 Dec 2026)
