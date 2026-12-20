@@ -3,6 +3,7 @@
 @ Native platform layer only in 0.01 (Raspberry Pi 4: generic timer, GIC PPIs
 @ numbered by the BCM2711 HAL). Built from the PiMWC gate prototypes.
 @ Multicore project, 2026-11-30. Assemble with GNU as; link at 0; binary.
+@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
         .syntax unified
 @ (b61) Two builds from this source: the default is the Raspberry Pi 4 one
 @ (Cortex-A72, the ARM generic timer). --defsym PLAT_A9=1 builds the
