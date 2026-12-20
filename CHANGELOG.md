@@ -2,6 +2,18 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## 1.16 (build 116, 20 Dec 2026)
+- **One install for every machine.** `!Cores` now carries all three modules in `!Cores.Modules` (`iMX6`, `Pi4`, `Linux`), and `!Cores.LoadMWC` loads the one that fits. A single PreDesk file (`cores/PreDesk-MWC`) runs it from `<Boot$Dir>.^.Utilities.!Cores`, so the same `!Cores` and the same boot line serve a Pi 4, an i.MX6 board and RISC OS on Linux.
+- **Each module checks the machine before touching any hardware,** and refuses with an error on one that isn't its own:
+  - **native builds:** refuse on RISC OS on Linux (its IXSupport module is there: error 35);
+  - **A9 build:** besides the Cortex-A9 check, it now needs the i.MX6's private memory region (CBAR `&00A00000`) and then the chip's own ID (CCM_ANALOG DIGPROG `&63` Quad/Dual or `&61` DualLite/Solo), before it writes the EPIT2, GPT or SRC. Another Cortex-A9 board gets error 36 instead of writes to unknown hardware;
+  - **RISC OS on Linux build:** looks for IXSupport first, so on native hardware it refuses without reading any fixed address.
+- **Tested:**
+  - **ARMX6:** the Linux and Pi 4 modules refused; `LoadMWC` loaded the A9 build; mix test PASS, 0 wrong JIT blocks.
+  - **Pi 4:** the Linux and A9 modules refused; `LoadMWC` loaded the Pi build; mix test PASS, 49,580 page moves, 0 wrong.
+  - **RISC OS on Linux (QEMU, 3 cores):** both native modules refused; `LoadMWC` loaded the ROL build; fres PASS (`results/b116`).
+- **No change to the interface** (level 15) or to the threads themselves.
+
 ## 1.15 (builds 113–115, 20 Dec 2026)
 - **i.MX6: the L2 cache's data prefetch is turned on at load.** ROOL's HAL leaves the L2C-310's Prefetch Control at 0, with no prefetch. So every L1 miss waited out the whole DRAM latency, about 200 ns per 32-byte line. Linux turns prefetch on for the i.MX6 (`imx_init_l2cache`).
   - **What MWC sets:** `&1000000F`, data prefetch with offset 15. Instruction prefetch stays off: it added nothing measurable, and it was on in the one unexplained JIT failure. Double linefill stays off too (erratum 752271 on the i.MX6Q's r3p1).

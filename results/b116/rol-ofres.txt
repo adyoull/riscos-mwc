@@ -1,0 +1,1 @@
+fres: 10000 rounds on core 1, 20000 faults handled (data 10000, undefined 10000), last FSR &0 FAR &8468, 149 cs; wrong 0, bad blocks 0: PASS

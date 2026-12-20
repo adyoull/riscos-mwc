@@ -4,7 +4,7 @@
    Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 #include "mwcl.h"
 
-ERROR_BLOCK (e_notrol, 0x824400, "MWC: this build is for RISC OS on Linux");
+ERROR_BLOCK (e_notrol, 0x824400, "MWC: this build is for RISC OS on Linux (on a Pi 4 or i.MX6, load the native MWC: !Cores does this itself)");
 ERROR_BLOCK (e_nothread, 0x824408, "MWC: no such thread");
 ERROR_BLOCK (e_notfinished, 0x824409, "MWC: thread hasn't finished");
 ERROR_BLOCK (e_toomany, 0x82440A, "MWC: too many threads");
@@ -914,6 +914,14 @@ mod_init (const char *tail, int instance, void *pwp)
   (void) tail;
   (void) instance;
   pw = pwp;
+  /* (1.16) RISC OS on Linux has the IXSupport module (IXFS and
+     IXSupport_LinuxSyscall). Without it this is native hardware: refuse
+     before reading the address below, which there may not be mapped. */
+  {
+    regs m = {{ 18 /* OS_Module: look up */, (unsigned) "IXSupport" }};
+    if (swix_regs (0x1E /* OS_Module */, &m))
+      return ERR (e_notrol);
+  }
   if (*(volatile uint32_t *) 0x20800038 != 0xEF000000u
       || *(volatile uint32_t *) 0x2080003C != 0xE12FFF1Eu)
     return ERR (e_notrol);
@@ -1647,7 +1655,7 @@ mod_command (int index, const char *tail, int argc)
       newline ();
       return 0;
     }
-  write0 ("MWC 1.15 (RISC OS on Linux): ");
+  write0 ("MWC 1.16 (RISC OS on Linux): ");
   write_dec (sh->workers);
   write0 (" worker cores (Linux threads in a helper process per task), counter ");
   write_dec (sh->freq);

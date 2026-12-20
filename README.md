@@ -1,8 +1,8 @@
-# MWC 1.15: user-mode threads on the worker cores
+# MWC 1.16: user-mode threads on the worker cores
 
 MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cores under the stock RISC OS 5 ROM, using modules only. Core 0 keeps running RISC OS, the desktop and every task, as it always has; only the threads a program sends out run on cores 1–3. UnixLib (5.0.3.13 and later) puts a program's pthreads on the workers when the program opts in.
 
-- **Version:** 1.15 (build 115, 20 Dec 2026). Since 1.05 the version is the build number: `MWC_Info` r0 = 115.
+- **Version:** 1.16 (build 116, 20 Dec 2026). Since 1.05 the version is the build number: `MWC_Info` r0 = 116.
 - **Interface:** level 15 ([`INTERFACE.md`](INTERFACE.md)), unchanged since 0.47.
 - **What changed in each version:** [`CHANGELOG.md`](CHANGELOG.md).
 - **For application writers:** [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) (how to use it) and [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) (how to keep worker threads fast).
@@ -25,11 +25,11 @@ All three have the same module name, SWIs, interface level and version number, s
 
 ## Installing
 
-- **!Cores** (`cores/!Cores`) is the desktop monitor and the module's usual home: copy it to `Utilities`, with `MWC` inside it, and load MWC early in the boot sequence. `cores/PreDesk-MWC` does that from `!Boot.Choices.Boot.PreDesk`:
-  `RMEnsure MWC 0.36 RMLoad SDFS::ePic.$.Utilities.!Cores.MWC`
+- **!Cores** (`cores/!Cores`) is the desktop monitor and the modules' home: copy it to `Utilities`. It holds all three builds in `!Cores.Modules` (`iMX6`, `Pi4`, `Linux`), and `!Cores.LoadMWC` loads the one that fits the machine (1.16). Each module checks the machine first and refuses on one that isn't its own, so the same copy works on a Pi 4, an i.MX6 board and RISC OS on Linux.
+- **At start-up:** copy `cores/PreDesk-MWC` to `!Boot.Choices.Boot.PreDesk`. It runs `<Boot$Dir>.^.Utilities.!Cores.LoadMWC`; change the path if `!Cores` is elsewhere.
 - **Loading by hand:** `*RMLoad <path>.MWC`. MWC refuses to load where it can't run (beside the SMP module, without the timer it needs, with long-descriptor page tables), so a loaded MWC always has at least one worker core.
 - **Updating:** a newer build loaded over a running MWC moves the worker cores to the new code with no restart, as long as no MWC thread is alive. While one is (or MWC still counts one, from a program that was killed), the load is refused with "The worker cores run a different MWC". Quit the programs that use MWC, or reload the running build once to clear its count, then load the new one.
-- **The ARMX6:** load the A9 build. Its clock cap (below) is on by default, because that board's supply can't hold four busy cores at 1020 MHz.
+- **The ARMX6:** `LoadMWC` picks the A9 build. Its clock cap (below) is on by default, because that board's supply can't hold four busy cores at 1020 MHz.
 
 ## How it works
 
@@ -115,7 +115,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 
 | Variable | Set by | Meaning |
 |---|---|---|
-| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | e.g. `1.15`, `15`, `4` (worker cores + 1), for Obey files, launchers and BASIC |
+| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | e.g. `1.16`, `15`, `4` (worker cores + 1), for Obey files, launchers and BASIC |
 | `MWC$Workers` | MWC | the worker block's address, so a reload finds the running cores |
 | `MWC$PageHold` | you, before loading | unset or `narrow`: narrowed page-move holds (the default from 1.09); anything else, e.g. `all`: every thread held for every move |
 | `MWC$ClockCap` | you, before loading (i.MX6) | the cap in MHz (852 when unset), or `off` |

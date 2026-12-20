@@ -10,15 +10,18 @@ desktop as before.
 
 The module
 ----------
-MWC 1.15 (build 115, 20 Dec 2026), interface level 15. Keep MWC beside
-!Cores in Utilities and load it early in the boot sequence, for example
-from !Boot.Choices.Boot.PreDesk:
+MWC 1.16 (build 116, 20 Dec 2026), interface level 15. !Cores holds the
+module for each kind of machine in !Cores.Modules:
 
-  RMEnsure MWC 1.09 RMLoad <path>.!Cores.MWC
+  iMX6    i.MX6 Quad/Dual/DualLite/Solo boards (the ARMX6)
+  Pi4     Raspberry Pi 4
+  Linux   RISC OS on Linux
 
-  Raspberry Pi 4:              MWC
-  i.MX6 boards (the ARMX6):    MWC-A9 (renamed MWC)
-  RISC OS on Linux:            the RISC OS on Linux build of MWC
+!Cores.LoadMWC loads the one that fits; the others refuse harmlessly.
+Load it early in the boot sequence: copy PreDesk-MWC (from MWC's
+release) to !Boot.Choices.Boot.PreDesk, or put this line there:
+
+  Run <Boot$Dir>.^.Utilities.!Cores.LoadMWC
 
 Commands
 --------

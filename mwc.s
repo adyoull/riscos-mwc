@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      115               @ test build number (worker image)
+        .equ BUILD,      116               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -1003,6 +1003,8 @@ syn_kill:
         ERR e_nota9, 28, "This is MWC's Cortex-A9 build: this CPU isn't a Cortex-A9 (use the standard build)"
         ERR e_gtrate, 29, "MWC couldn't measure its timers (are interrupts off?)"
         ERR e_ttbcr, 3, "MWC needs short-descriptor page tables"
+        ERR e_onrol, 35, "This is MWC's native build: on RISC OS on Linux, load MWC's ROL build (!Cores does this itself)"
+        ERR e_notimx6, 36, "MWC's Cortex-A9 build is only for the i.MX6 Quad, Dual, DualLite and Solo (e.g. the ARMX6): this machine isn't one"
         ERR e_old, 4, "The worker cores run a different MWC: restart the machine to load this one"
         ERR e_start, 5, "MWC: a worker core didn't start"
         ERR e_layout, 6, "MWC: unlucky memory layout: try again"
@@ -1029,6 +1031,7 @@ syn_kill:
         ERR e_caplock, 34, "MWC: the ARM PLL didn't lock at the cap: the cap is off"
 
 str_smp:     .asciz "SMP"
+str_ixs:     .asciz "IXSupport"           @ (b116) RISC OS on Linux
 str_var:     .asciz "MWC$Workers"
 str_vver:    .asciz "MWC$Version"         @ (0.47) for !Run files, launchers, BASIC
 str_vval:    VER_VAL
@@ -1055,6 +1058,13 @@ mod_init:
         adr     r1, str_smp
         swi     XOS_Module
         adrlvc  r0, e_smp
+        bvc     init_err
+        @ (b116) RISC OS on Linux (its IXSupport module is there)? That
+        @ has its own build; this one would read the CPU's registers.
+        mov     r0, #18
+        adrl    r1, str_ixs
+        swi     XOS_Module
+        adrlvc  r0, e_onrol
         bvc     init_err
         @ the gate programs left code on the cores?
         adrl    r0, str_gatevar
@@ -1087,6 +1097,30 @@ mod_init:
         movw    r2, #0xC09
         cmp     r1, r2
         adrlne  r0, e_nota9
+        bne     init_err
+        @ (b116) and an i.MX6 (Quad, Dual, DualLite, Solo), before any of
+        @ its registers is touched (a9_tminit writes the EPIT2, GPT and
+        @ SRC at the i.MX6's addresses). First the private memory region
+        @ (CBAR), from the CPU: &00A00000 on the i.MX6. Only then, at an
+        @ address that is the i.MX6's, the chip's own ID: CCM_ANALOG's
+        @ DIGPROG, &63xxxx i.MX6Q/D, &61xxxx i.MX6DL/S.
+        mrc     p15, 4, r0, c15, c0, 0    @ CBAR
+        lsr     r0, r0, #15
+        lsl     r0, r0, #15
+        cmp     r0, #0x00A00000
+        adrlne  r0, e_notimx6
+        bne     init_err
+        mov     r0, #13
+        movw    r1, #(ANA_PHYS & 0xFFFF)
+        movt    r1, #(ANA_PHYS >> 16)
+        mov     r2, #0x1000
+        swi     0x20068                   @ XOS_Memory 13: map in IO
+        bvs     init_err
+        ldr     r0, [r3, #0x260]          @ DIGPROG
+        lsr     r0, r0, #16
+        cmp     r0, #0x63
+        cmpne   r0, #0x61
+        adrlne  r0, e_notimx6
         bne     init_err
         .else
         mrc     p15, 0, r0, c0, c1, 1     @ ID_PFR1
