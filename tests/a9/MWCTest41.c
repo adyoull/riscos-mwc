@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* MWCTest41: is the ARMx6's core 0 computing wrongly under multi-core
    load, with no OS involvement? Core 0 (single-tasking, no SWIs in the
    loop) calls libgcc's __umodsi3 (the routine where 0 A.D.'s M5b showed

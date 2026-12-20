@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* fres: MWC level 14 (0.45): faults handed to the faulting thread and resumed.
    An aux thread on a worker core faults N times each way (a load from
    0xFFFFFFFC, as OpenJDK's null check; an undefined instruction); the

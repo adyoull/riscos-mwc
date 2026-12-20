@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* exitt: does a task with MWC loaded end when a thread calls _exit?
    exitt w : Wimp task, a pthread calls _exit
    exitt m : Wimp task, main calls exit after making a thread

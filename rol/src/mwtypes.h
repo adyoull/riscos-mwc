@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* freestanding fixed-width types (the toolchain's stdint.h is a C library one) */
 #ifndef MWTYPES_H
 #define MWTYPES_H

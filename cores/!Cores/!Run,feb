@@ -1,3 +1,4 @@
+| Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 | !Cores: what the cores are doing (MWC)
 Set Cores$Dir <Obey$Dir>
 IconSprites <Cores$Dir>.!Sprites

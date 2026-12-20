@@ -1,4 +1,5 @@
 REM MWCTest13: MWC 0.18 (level 10). MWC_Info r9 is the address of the
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM "serving" word: the handle of the aux thread whose SWI core 0 is running,
 REM else 0. A thread takes the word's CRC with a forwarded OS_CRC, served
 REM while the word = its own handle; core 0 compares. Output: out13.

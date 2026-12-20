@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 # soak.sh N [mix|46] : one soak round on the ARMx6 with whatever L2 prefetch is set; prints a result line
 N=$1; K=${2:-mix}
 cd $HOME/mnt/RiscOS/TestAgent2; export TA_USER=multicore TA_TASK="L2 data-prefetch soak (owner asked)"

@@ -1,4 +1,5 @@
 REM MWCTest6: MWC 0.10 keeps the last thread faults after their threads
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM (and tasks) have gone, and *MWCInfo shows them and core 0's task.
 REM Output: SDFS::ePic.$.Test.MWC.out6, MWC$Test6Res. Multicore, 2026-12-02.
 ON ERROR PROCerr : END

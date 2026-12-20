@@ -1,4 +1,5 @@
 REM MWCTest14: MWC 0.19. Core 0 makes V3DRender's marked OS_UpCall 6 (r2 =
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM "V3DR") while a worker thread forwards SWIs; MWC serves them inside it
 REM until the poll word is set (by the thread, after 300 more) or 2 cs pass.
 REM Unmarked, nothing is served inside. Not in a TaskWindow (it claims UpCall

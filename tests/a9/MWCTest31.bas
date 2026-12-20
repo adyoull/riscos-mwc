@@ -1,4 +1,5 @@
 10 REM MWCTest31: futex wait/wake stress, checking callee-saved registers.
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM 6 threads (2 a worker): each, N times (every 4th round: bumps a
 30 REM shared word and wakes one waiter), then waits on the word with a 200 us deadline. After
 40 REM every SWI it checks r4-r11 and sp hold what they did. Core 0 wakes

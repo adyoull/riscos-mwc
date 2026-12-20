@@ -1,4 +1,5 @@
 10 REM MWCTest21a (MWC 0.47b, interface level 15): the counter, on any MWC
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM build. MWC_ReadCounter gives the rate in r2; MWC_Info's r2 is the same
 30 REM rate when user mode can read the counter (Pi), or 0 when it can't
 40 REM (Cortex-A9 build). The counter matches MWC's anchor and the OS clock

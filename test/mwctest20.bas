@@ -1,4 +1,5 @@
 REM MWCTest20: MWC 0.38. OS_SynchroniseCodeAreas from an aux thread is done
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM on the worker: a thread rewrites one instruction (MOV R0,#n) in a buffer,
 REM syncs (range form, then whole form, alternately), calls it and checks n.
 REM V is set before each SWI and must come back clear (also XMWC_Yield).

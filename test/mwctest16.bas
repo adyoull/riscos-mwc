@@ -1,4 +1,5 @@
 REM MWCTest16: MWC 0.21. Inside V3DRender's marked UpCall 6, a forwarded
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM SYNCOBJ_WAIT with a timeout is first tried with timeout 0: if done it is
 REM served there; if not (-ETIME) it waits, as it was, for the callback.
 REM Uses a real V3DRender file and sync object (no GPU work). Not in a

@@ -1,4 +1,5 @@
 REM !Cores 0.5: a system monitor for multicore RISC OS with MWC. It looks
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM like RISC OS (grey window, bevelled groups, white wells, Homerton) and
 REM works like the Linux System Monitor and RISC3D's stats panel.
 REM  Resources: a 60 s CPU history (core 0 and each worker), a card per

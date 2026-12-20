@@ -1,4 +1,5 @@
 10 REM MWCTest26: MWC's clock hold (b83) with someone else holding too. A
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM worker spins 0.5 s; 'slow'/'fast' speed indices (Portable_Speed2 9)
 30 REM are read during and 2 s after. Cases: A nobody else; B 'slow' already
 40 REM 'fast' (as Reel holds it); C 'slow' changed while MWC holds it.

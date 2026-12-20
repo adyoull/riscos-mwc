@@ -1,4 +1,5 @@
 REM MWCL2: MWC 0.44 for RISC OS on Linux, first test of the module.
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM Threads run in a helper process; forwarded SWIs; futex; kill;
 REM suspend; a fault; TaskExit.
 ON ERROR PROCerr : END

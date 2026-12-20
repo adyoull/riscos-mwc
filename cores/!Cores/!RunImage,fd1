@@ -935,3 +935,4 @@
 935 SYS "Wimp_CloseDown"
 936 END
 937 ENDPROC
+947 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).

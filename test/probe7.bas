@@ -1,4 +1,5 @@
 10 Q%=0:skip%=0
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 IF INSTR(FNenv,"skip")>0 THEN skip%=1
 30 ON ERROR ON ERROR OFF:OSCLI "Set MWCProbe ERR "+REPORT$+" at "+STR$ERL:IF Q%<>0 THEN CLOSE#Q%
 40 DIM code% 512, buf% 256

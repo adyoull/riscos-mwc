@@ -1,4 +1,5 @@
 REM MWCTest12: MWC 0.17. A forwarded SWI's doorbell comes while core 0 is
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM in SVC mode (here: OS_EnterOS and a 2 ms spin), so its callback waits;
 REM then core 0 calls MWC_Core0Wait. 0.16 sleeps until the next interrupt
 REM (up to a centisecond); 0.17 returns at once (r0 = 3) so the callback

@@ -1,4 +1,5 @@
 REM MWCTest8: MWC 0.12 (interface level 8) bounds the serving of forwarded
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM SWIs: a thread making SWIs nonstop must not stop core 0's own code.
 REM Output: SDFS::ePic.$.Test.MWC.out8, MWC$Test8Res. Multicore, 2026-12-02.
 ON ERROR PROCerr : END

@@ -147,3 +147,6 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 - [`docs/WHY-SLOWER-THAN-ONE-CORE.md`](docs/WHY-SLOWER-THAN-ONE-CORE.md): the 9 Dec design review of where threads waited on core 0, and what was done about each point.
 - [`rol/src/README.md`](rol/src/README.md): the RISC OS on Linux build.
 - `art/diagram.py`: makes the pictures in `docs/images`.
+
+---
+Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](LICENSE)).

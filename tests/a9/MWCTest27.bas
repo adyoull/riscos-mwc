@@ -1,4 +1,5 @@
 10 REM MWCTest27: how often threads change core. N busy threads (each
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM spins, reading MWC's counter now and then) run 3 s; then each one's
 30 REM moves and slices (MWC_ReadThread words 12/13). N = 3 (one a worker)
 40 REM and 6 (two a worker). Output: -out <file>.

@@ -1,4 +1,5 @@
 10 REM MWC_ReadCore0: core 0's time per Wimp task
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 DIM b% 1200
 30 SYS "MWC_ReadCore0",b%,1200 TO n%
 40 SYS "MWC_ReadCounter" TO lo%,hi%,fq%

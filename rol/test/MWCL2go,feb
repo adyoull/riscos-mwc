@@ -1,2 +1,3 @@
+| Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 RMLoad IXFS:$.riscos.HardDisc4.test2.MWC
 BASIC -quit IXFS:$.riscos.HardDisc4.test2.MWCL2

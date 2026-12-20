@@ -1,4 +1,5 @@
 10 REM MWCTest33: core 0's registers while threads' SWIs are served.
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM Core 0 runs a Thumb loop with no SWIs, holding set values in r0-r12
 30 REM and lr and checking them every round (and every 16th round
 40 REM reading the counter with MRRC: trapped and emulated on the ARMX6),

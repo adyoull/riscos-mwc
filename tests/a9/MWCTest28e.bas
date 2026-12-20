@@ -1,4 +1,5 @@
 10 REM MWCTest28e: core 0's lost time. A user-mode loop reads the cycle
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM counter back to back; gaps over 256 cycles are counted (number,
 30 REM total, longest). Also the plain SUBS/BNE loop. -out <file>.
 75 Q%=0

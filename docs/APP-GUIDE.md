@@ -68,3 +68,6 @@ When the OS moves physical pages (a PMP claiming a specific page, the GPU or VPU
   - code syncs.
 - **`UnixLib$LockStats=<file>`** shows the callers that wait longest for UnixLib's big lock, and the malloc cache.
 - **`UnixLib$Profile=<prefix>`** samples core 0 while workers wait.
+
+---
+Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](../LICENSE)).

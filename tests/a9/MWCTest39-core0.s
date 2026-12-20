@@ -1,3 +1,4 @@
+@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 @ MWCTest39 core-0 part: first-touch stores with registers and flags held.
 @ Block (words): 0 left, 1 bad, 2 which, 3 seen, 4 expect, 5 done, 6 addr,
 @ 7 end, 8 flag pattern, 9-19 r1-r11 patterns, 20 variant, 21 flags seen,

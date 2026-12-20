@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* MWCTest35: registers of UnixLib threads on core 0, switched by UnixLib's
    ticker, while MWC threads on the workers make SWIs that core 0 serves
    (0 A.D.'s mix). Each core-0 thread holds its own values in r1-r12 and lr

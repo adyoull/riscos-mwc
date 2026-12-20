@@ -1,4 +1,5 @@
 10 REM MWCTest19a (MWC 0.47b, interface level 15): on any MWC build, the
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM Cortex-A9 one too (no user-readable counter: everything through
 30 REM MWC_ReadCounter). (1) How soon a new thread starts on an idle worker
 40 REM (workers asleep 20 cs first): the A9 build rings a sleeping worker's

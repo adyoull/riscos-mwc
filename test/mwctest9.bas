@@ -1,4 +1,5 @@
 REM MWCTest9: MWC 0.13's pc sampler and closed-down note. A Wimp task that
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM keeps core 0: 3 s after its first Wimp_Poll, then Wimp_CloseDown and
 REM 3 s more. *MWCInfo (by TestAgent) during each should show samples in
 REM BASIC's code, and the second the note. Start it single-tasking (run).

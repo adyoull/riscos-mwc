@@ -1,4 +1,5 @@
 10 REM MWCTest23b: does the CPU clock drop while core 0 waits? A fixed loop
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM (N times SUBS/BNE) timed with MWC_ReadCounter on core 0 and on a
 30 REM worker: after 1 s busy, after 2 s in MWC_Core0Wait, after 2 s of
 40 REM INKEY (the desktop idle). Output: -out <file>.

@@ -1,4 +1,5 @@
 REM MWCL1: MWC for RISC OS on Linux, step 1 prototype.
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM A helper process forked from this task (Linux fork through the HAL's
 REM Linux system call gateway) runs code in our application space on
 REM another core. Application space is a shared memfd ("Wimp Slot"), so

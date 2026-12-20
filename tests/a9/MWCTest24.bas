@@ -1,4 +1,5 @@
 10 REM MWCTest24: SWIs a worker thread gets core 0 to run in 3 s (OS_ConvertHex8,
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM a round trip each), with the program's own task idle (INKEY: the desktop
 30 REM idles) and busy. Output: -out <file>.
 75 Q%=0

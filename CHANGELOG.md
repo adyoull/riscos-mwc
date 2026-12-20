@@ -504,3 +504,6 @@ Forwarded SWIs are served inside V3DRender's marked GPU waits (UpCall 6), with a
   - `MWC_ReadCounter`;
   - a re-chained exit handler;
   - TPIDRURW saved per thread.
+
+---
+Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](LICENSE)).

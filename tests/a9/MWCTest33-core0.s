@@ -1,3 +1,4 @@
+@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 @ MWCTest33's core-0 routine: r0 = block. Block: +0 iterations left,
 @ +4..+48 patterns for r1..r12, +52 pattern for lr, +56 bad count,
 @ +60 last bad register (14 = lr, 16+n = s n), +64 value seen,

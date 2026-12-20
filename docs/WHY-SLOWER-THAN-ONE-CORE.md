@@ -196,3 +196,6 @@ Unchanged since 0.44, apart from following native's SWI lists (0.46, 0.46c) and 
 
   Octane and frame rates didn't change, so page moves were no longer Strada's limit by then. MWCTest46 (page moves under load) passes 18/18 on the Pi and 17/17 on the ARMX6.
 - **Still slow, not MWC:** start-up stalls while a helper task loads, and OS_GBPB time in the SD driver (above). The ARMX6 Octane EarleyBoyer hang is YarrJIT's unaligned loads, the same on 1.07.
+
+---
+Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](../LICENSE)).

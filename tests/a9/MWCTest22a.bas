@@ -1,4 +1,5 @@
 10 REM MWCTest22a (MWC 0.47b): MWC_CacheOp clean reaches RAM, on core 0 and
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM from a worker thread. A page of application memory is written through
 30 REM the caches, cleaned with MWC_CacheOp 1, then read through an uncached
 40 REM mapping of the same physical page (OS_Memory 13), which sees RAM only.

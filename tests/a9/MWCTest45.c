@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* MWCTest45: a RAM test aimed at 0 A.D.'s ARMx6 faults. Every one so far is
    bit 19 of an instruction word read as 1 when memory holds 0, the code
    intact in memory (so the wrong copy came in on a cache fill), and the

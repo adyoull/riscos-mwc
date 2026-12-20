@@ -1,4 +1,5 @@
 10 REM MWCTest37: a Wimp task's MWC threads go on after its Wimp_CloseDown
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM till they end themselves (as on one core). The task starts 3 threads
 30 REM making forwarded SWIs, calls Wimp_CloseDown while they're busy, then
 40 REM waits for them: each must finish its calls (state 3), not be ended.

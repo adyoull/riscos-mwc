@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* MWCTest42: 0 A.D.'s ARMx6 crashes are all one instruction behaving as if
    bit 19 were set (Rn read as Rn+8: rsbs r2->r10, cmp r3->r11,
    ldr [r3]->[r11]) while the code in memory is intact (*MWCWatch). Does

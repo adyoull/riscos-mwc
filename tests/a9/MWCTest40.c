@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 #define _GNU_SOURCE
 /* MWCTest40: 0 A.D.'s question (16 Dec): core 0 reads the counter (MRRC
    CNTVCT: on the ARMx6 an undefined-instruction trap emulated by MWC) and

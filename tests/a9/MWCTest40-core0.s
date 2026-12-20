@@ -1,3 +1,4 @@
+@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 @ MWCTest40 core-0 part: read the counter (MRRC CNTVCT, which traps and is
 @ emulated on the A9) and use VFP between, holding r2-r11 and the flags.
 @ Block (words): 0 left, 1 bad, 2 which (0 flags, 2-11 reg, 12 d0, 13 counter

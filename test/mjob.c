@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* MWC 0.01 test job: a futex mutex and condition-variable barrier (as gate
    5a), plus a SWI made through core 0, the thread pointer and the counter.
    Freestanding (no library). Multicore project, 2026-11-30. */

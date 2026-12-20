@@ -1,4 +1,5 @@
 10 REM thmv: MWC threads' moves and slices, twice 5 s apart, to a file
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 ON ERROR ON ERROR OFF : PRINT REPORT$;" at ";ERL : END
 30 DIM b% 256, h%(256), m0%(256), s0%(256)
 40 o$="<MWCThMv$Out>" : IF o$="" THEN o$="thmvout"

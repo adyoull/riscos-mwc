@@ -40,3 +40,6 @@ A separate MWC module for RISC OS on Linux, with the same name, SWIs and **versi
   - The module checks for this and refuses `MWC_ThreadCreate` with error &824419, so UnixLib falls back to its own threads and the results are correct.
   - An earlier build ran sysbench by falling back after a 2 s timeout for each thread. It never really ran on two cores.
 - **Next:** ROM 5.31-34 gives every dynamic area a memfd, and the helper then maps them. After that, remap the Wimp slot when it grows, and test with a busy second task.
+
+---
+Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](../LICENSE)).

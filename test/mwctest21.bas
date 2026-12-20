@@ -1,4 +1,5 @@
 REM MWCTest21: MWC 0.41. User mode on core 0 may read the counter (CNTVCT),
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM and it matches MWC's anchor and the OS clock. Output: out21, MWC$Test21Res.
 ON ERROR PROCerr : END
 d$="SDFS::ePic.$.Test.MWC."

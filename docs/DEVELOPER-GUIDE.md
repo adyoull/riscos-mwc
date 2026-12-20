@@ -359,3 +359,6 @@ SWI, flag and error is in [`INTERFACE.md`](../INTERFACE.md).
   inside it (`RMEnsure MWC 1.09 RMLoad <path>.MWC`). The !Cores application
   shows each core's load and every worker thread.
 - **What changed in each version:** [`../CHANGELOG.md`](../CHANGELOG.md).
+
+---
+Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](../LICENSE)).

@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* mwcb: what costs more on an MWC worker than on core 0 (ROL or native).
    Each test runs on the main thread, then in a pthread (on a worker when
    UnixLib$MWC is set and MWC is loaded). Times in ns per operation. */

@@ -1,4 +1,5 @@
 10 REM MWCTest25: a worker thread reads a local disc file (OS_GBPB 3, 16
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM bytes) for 3 s while its program's own task waits (INKEY): MWC can
 30 REM serve those reads in other tasks' turns (0.46). Output: -out <file>.
 75 Q%=0

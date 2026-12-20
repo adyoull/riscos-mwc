@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* MWCTest44: 0 A.D.'s M5b keeps coming back as one instruction in libgcc's
    __umodsi3 (rsbs r2, r2, #31) executing with Rn = r10, from intact
    memory, with no interrupt at that point (timer, doorbell, GPU all

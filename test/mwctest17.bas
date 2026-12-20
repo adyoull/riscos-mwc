@@ -1,4 +1,5 @@
 REM MWCTest17: MWC 0.22. A program makes a thread before Wimp_Initialise
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM (as 0 A.D. does), then becomes a Wimp task: !Cores and *MWCInfo should
 REM name the task, not "(not a Wimp task)". Runs 6 s. Not in a TaskWindow.
 DIM blk% 64, stk% 4100, code% 256, b% 256

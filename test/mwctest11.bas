@@ -1,4 +1,5 @@
 REM MWCTest11: MWC 0.15. A worker thread uses memory the task's slot gained
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM after its table was captured: (A) the thread grows the slot itself with
 REM Wimp_SlotSize, as UnixLib's malloc does, then writes there; (B) core 0
 REM grows it while the thread runs, then the thread writes there; (C) a write

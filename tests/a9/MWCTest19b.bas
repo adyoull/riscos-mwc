@@ -1,4 +1,5 @@
 10 REM MWCTest19b: where a thread start's time goes. For idle workers
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM (20 cs gap) and warm ones (back to back): the MWC_ThreadCreate SWI on
 30 REM core 0, then its return to the thread's first instruction (a worker
 40 REM waking). Also what one MWC_ReadCounter costs. Output: -out <file>.

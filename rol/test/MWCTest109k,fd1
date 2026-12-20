@@ -1,4 +1,5 @@
 10 REM MWCTest109k: *MWCKill on RISC OS on Linux (ROL MWC 1.09). A thread
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM spins on a worker; *MWCKill <handle> stops it. Then two threads and
 30 REM *MWCKill all. Then *MWCKill with a bad handle (syntax message, no error).
 40 REM -out <file>

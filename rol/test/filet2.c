@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* filet: a worker thread reads a disc file (read() = OS_GBPB 3) for 10 s
    while its Wimp task polls; checks every byte. MWC 0.46 should serve the
    reads in any task's turn ("served in another task's turn" in *MWCInfo). */

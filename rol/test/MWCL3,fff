@@ -1,4 +1,5 @@
 REM MWCL3: MWC on RISC OS on Linux with 2 or more workers: do threads run
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM at once on different cores, and move between them? 3 threads spin and
 REM ask MWC_CurrentCore; each counts the cores it saw and its moves.
 ON ERROR PROCerr : END

@@ -1,4 +1,5 @@
 REM MWCTest10: MWC 0.14's sampler in SVC mode. A Wimp task that keeps
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM core 0 for 3 s inside a SWI (INKEY: OS_Byte 129 waits in the kernel).
 REM *MWCInfo (by TestAgent) should show "SVC pc" samples. Start it with run.
 DIM b% 256

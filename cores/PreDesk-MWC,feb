@@ -1,3 +1,4 @@
+| Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 | MWC: start the worker cores at start-up (Pi 4, i.MX6 or RISC OS on Linux).
 | !Cores (in Utilities) picks the module for this machine and shows the cores.
 | If !Cores is somewhere else, change the path below.

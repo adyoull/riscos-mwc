@@ -511,3 +511,6 @@ These change what a client sees, not what it calls.
 - **The i.MX6's L2 prefetch (1.15):** the A9 build turns on the L2C-310's data prefetch at load (`MWC$L2Prefetch off` to leave it off).
 - **Which machine (1.16):** each build refuses to load on a machine that isn't its own: the native builds on RISC OS on Linux (error 35), the A9 build on a Cortex-A9 that isn't an i.MX6 Quad, Dual, DualLite or Solo (error 36), and the RISC OS on Linux build without IXSupport. `!Cores.LoadMWC` tries them in turn.
 - **RISC OS on Linux 1.16:** the same version and level as native.
+
+---
+Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](LICENSE)).

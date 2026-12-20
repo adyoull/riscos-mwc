@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* MWCTest39: core 0 first-touches fresh pages of mmap areas (each touch an
    abort that the abort handling maps and completes) while holding a register
    and flag pattern, as Mesa's buffer uploads do in 0 A.D.; meanwhile MWC

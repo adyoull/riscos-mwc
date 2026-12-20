@@ -1,3 +1,4 @@
+| Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 | !Cores.LoadMWC: load the MWC module that fits this machine (MWC 1.16)
 |   Modules.iMX6   i.MX6 Quad/Dual/DualLite/Solo (Cortex-A9), e.g. the ARMX6
 |   Modules.Pi4    Raspberry Pi 4 (Cortex-A72)

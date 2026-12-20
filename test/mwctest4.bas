@@ -1,4 +1,5 @@
 REM MWCTest4: MWC 0.08 (interface level 6) MWC_ThreadSuspend and
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM MWC_ThreadResume, and Core0Wait's sleep counted as idle.
 REM Output: SDFS::ePic.$.Test.MWC.out4, MWC$Test4Res. Multicore, 2026-12-01.
 ON ERROR PROCerr : END

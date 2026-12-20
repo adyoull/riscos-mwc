@@ -1,4 +1,5 @@
 10 REM MWCTest30: a thread fault's registers in *MWCInfo (b86). The thread
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM sets r0-r11 to &A0..&AB and reads address 4: a data abort.
 75 Q%=0
 80 ON ERROR ON ERROR OFF:PROCres("FAIL: error "+REPORT$+" at line "+STR$ERL):END

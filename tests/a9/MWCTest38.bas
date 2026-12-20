@@ -1,4 +1,5 @@
 10 REM MWCTest38: SPSR_svc across interrupts while worker threads make SWIs.
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM Code in SVC mode with IRQs on sets SPSR_svc, spins, reads it back
 30 REM (kernel Docs/32bit asks such code to keep IRQs off: interrupt code
 40 REM that calls a SWI overwrites SPSR_svc). MWC's doorbell interrupts call

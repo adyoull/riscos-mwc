@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 #define _GNU_SOURCE
 /* MWCTest34: core 0's VFP/NEON (d0-d31), r4-r11 and the stack below sp
    kept while threads on the MWC worker cores make SWIs that core 0 serves.

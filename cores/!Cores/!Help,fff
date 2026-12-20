@@ -34,4 +34,4 @@ Commands
 Programs use the worker cores only when they ask to (UnixLib 5.0.3.13
 and later, or MWC's SWIs). Without MWC they run on core 0, as before.
 
-Licence: MIT. Andrew Youll, 2026.
+Copyright (c) 2026 Andrew Youll. MIT licence.

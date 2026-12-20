@@ -1,4 +1,5 @@
 REM MWCTest18: MWC 0.24. Inside V3DRender's marked UpCall 6, MWC serves
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM forwarded SWIs but not GPU waits that could block (V3DRender_Ioctl
 REM SYNCOBJ_WAIT or WAIT_BO with a timeout): those wait for the callback.
 REM A thread makes such ioctls on a bad file (V3DRender answers at once).

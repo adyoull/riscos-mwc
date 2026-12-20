@@ -1,4 +1,5 @@
 REM MWCTest7: what an RMLoad of MWC (or RMKill) does to a running task
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM that has used it. Its exit handler points into MWC's code, with r12 its
 REM task record. 0.10 and before freed both (stale handler: FAIL, put back
 REM safely here); 0.11 refuses ("MWC is in use"). TestAgent RMLoads MWC

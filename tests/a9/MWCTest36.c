@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* MWCTest36: 0 A.D.'s frame pattern (b88: and core 0's condition flags). The main thread (core 0) hands jobs
    to a pool of MWC threads every "frame" through a mutex and condition
    variables (futex wakes and waits between core 0 and the workers), checks

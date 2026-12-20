@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 /* MWCTest46: MWC build 107's narrowed page-move hold, and
    OS_ReadMonotonicTime answered on the worker cores.
    MWC threads keep rewriting and checking small buffers in this program's

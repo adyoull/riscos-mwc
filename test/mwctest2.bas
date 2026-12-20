@@ -1,4 +1,5 @@
 REM MWC 0.01 tests of the cases test 1 didn't cover. MWCTest2 <mode>:
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM  slot   - writers run while the slot grows by 2 MB and shrinks back; a new
 REM           thread reads the grown memory
 REM  pages  - writers run while a dynamic area claims their physical pages

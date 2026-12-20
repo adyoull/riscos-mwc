@@ -1,3 +1,4 @@
+@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 @ MWC (MultiWorkerCores) 0.01: user-mode threads on the other cores of a
 @ multicore RISC OS machine, as a relocatable module on the stock ROM.
 @ Native platform layer only in 0.01 (Raspberry Pi 4: generic timer, GIC PPIs

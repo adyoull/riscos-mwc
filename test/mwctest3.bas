@@ -1,4 +1,5 @@
 REM MWCTest3: MWC 0.06 (interface level 5) MWC_CacheOp, on core 0 and on a
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM worker thread. Output: SDFS::ePic.$.Test.MWC.out3, MWC$Test3Res.
 REM Multicore, 2026-12-01.
 ON ERROR PROCerr : END

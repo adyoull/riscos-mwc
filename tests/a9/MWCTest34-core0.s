@@ -1,3 +1,4 @@
+@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 	.syntax unified
 	.arm
 	.fpu neon-vfpv3

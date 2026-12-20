@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 # MWC developer-guide diagrams, in the style of RISC3D's art/diagram.py.
 # Brought up to MWC 1.09 (19 Dec 2026).
 # python3 art/diagram.py  ->  docs/images/mwc-*.png

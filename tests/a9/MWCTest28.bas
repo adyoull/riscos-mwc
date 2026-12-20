@@ -1,4 +1,5 @@
 10 REM MWCTest28: core 0 on its own, with and without MWC loaded. (1) a
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM loop of 2^30 SUBS/BNE, (2) copying 1 MB 200 times (LDM/STM), timed
 30 REM with the centisecond clock; three times each. Output: -out <file>.
 75 Q%=0

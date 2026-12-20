@@ -1,4 +1,5 @@
 REM >bw  memory bandwidth on core 0 in user mode: read, write, copy (LDM/STM, 64 bytes a step)
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM over 16 MB buffers (past the 1 MB L2), and a 256 KB one (L2 resident). MB/s, best of 3.
 ON ERROR PROCout("error "+REPORT$+" at "+STR$ERL):END
 size%=16*1024*1024

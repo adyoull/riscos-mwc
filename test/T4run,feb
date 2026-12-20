@@ -1,3 +1,4 @@
+| Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 WimpSlot -min 2000K -max 2000K
 Run SDFS::ePic.$.Test.MWC.MWCTest4
 Set MWC$Test4Done 1

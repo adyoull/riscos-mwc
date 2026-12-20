@@ -1,4 +1,5 @@
 10 REM read the i.MX6's die temperature (TEMPMON, with the factory calibration in OCOTP ANA1)
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 SYS "OS_Memory",13,&20C8000,&1000 TO ,,,ana%
 30 SYS "OS_Memory",13,&21BC000,&1000 TO ,,,ot%
 40 DIM c% 256,b% 32:FOR pass%=0 TO 2 STEP 2:P%=c%

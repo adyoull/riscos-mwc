@@ -1,4 +1,5 @@
 10 REM MWCTest29: a worker thread and a big slot with lazy task swapping.
+11 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 20 REM Core 0 writes one word in each 4 KB page of a 24 MB block; the task is
 30 REM swapped out and in (a TaskWindow, 0.5 s of waiting); then a thread
 40 REM reads every page (the sum must match) and writes each page's word

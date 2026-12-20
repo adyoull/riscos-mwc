@@ -1,4 +1,5 @@
 REM MWCTest5: MWC 0.09 (interface level 7) MWC_SetForwardWord.
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM Output: SDFS::ePic.$.Test.MWC.out5, MWC$Test5Res. Multicore, 2026-12-02.
 ON ERROR PROCerr : END
 d$="SDFS::ePic.$.Test.MWC."

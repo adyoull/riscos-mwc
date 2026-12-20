@@ -1,4 +1,5 @@
 REM MWC 0.01 test: MWCTest [threads]. Loads MWC if it isn't loaded, runs
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM <threads> (default 6) copies of mjob on the worker cores through MWC's
 REM SWIs (futex mutex and barrier, a SWI through core 0, the thread pointer,
 REM the counter), then a thread that faults and one that is killed.
