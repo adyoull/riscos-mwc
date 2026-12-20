@@ -1,6 +1,6 @@
 # MWC interface, level 15 (MWC 1.16, 20 Dec 2026)
 
-The contract between MWC and its clients (UnixLib first). It is the same for every build: the Pi 4 (`MWC`), Cortex-A9 / i.MX6 (`MWC-A9`) and RISC OS on Linux. Level 1 was frozen on 1 Dec 2026. Every addition since raised the interface level (`MWC_Info` r8), and nothing in a lower level has changed meaning, so a client written for level 1 needs no change on level 15. Check r8 before using anything a level added.
+The contract between MWC and its clients (UnixLib first). It is the same for every build: the Pi 4 (`MWC`), Cortex-A9 / i.MX6 (`MWC-A9`) and RISC OS on Linux (`rol/MWC`). `!Cores` carries all three, as `Modules.Pi4`, `Modules.iMX6` and `Modules.Linux`, and its `LoadMWC` loads the one that fits (1.16). Level 1 was frozen on 1 Dec 2026. Every addition since raised the interface level (`MWC_Info` r8), and nothing in a lower level has changed meaning, so a client written for level 1 needs no change on level 15. Check r8 before using anything a level added.
 
 | Level | Since | Adds |
 |---|---|---|
@@ -471,7 +471,10 @@ The error block is &824400 + n (allocated by ROOL on 17 Dec 2026; builds up to 1
 | 14 | the PiMWC gate programs used the cores | 32 | clock cap out of range (648–996 MHz) |
 | 15 | unknown SWI | 33 | cap can't be turned off while threads live |
 | 16 | a worker core didn't stop its threads | 34 | the ARM PLL didn't lock at the cap |
-| 17 | a thread can't end its own task | | |
+| 17 | a thread can't end its own task | 35 | a native build on RISC OS on Linux (1.16) |
+| | | 36 | the A9 build on a Cortex-A9 that isn't an i.MX6 Quad, Dual, DualLite or Solo (1.16) |
+
+**The RISC OS on Linux build** uses the same block, but a few numbers mean something else there: 0 is "this build is for RISC OS on Linux" (no IXSupport), 16 "couldn't start a helper process", 19 "no memory for the shared block" and 25 "the thread's stack is in memory that can't be shared with threads".
 
 Test on V set, not on these numbers.
 
@@ -508,6 +511,8 @@ These change what a client sees, not what it calls.
 - **Clock (i.MX6, 1.05):** the CPU clock is capped (852 MHz unless `MWC$ClockCap` says otherwise) while any MWC thread lives.
 - **Commands:** `*MWCKill <handle> | all` (all builds, ROL from 1.09); the rest are in the README.
 - **The i.MX6's clock (1.10):** the A9 build makes the HAL's GPT keep counting in WAIT mode, so OS_ReadMonotonicTime and the time of day no longer lose the time the machine is idle.
+- **The i.MX6's scheduling (1.11):** a worker's 1 ms slice is counted in the private timer's ticks at the CPU's current clock, which MWC reads from the CCM every 2 cs, so a slice stays 1 ms when the clock changes. Doorbells are written straight to the GIC's SGI register.
+- **Page moves and thread exit (1.12):** finding the tasks a page move affects takes 36–47% less time (Pi 4 94 → 60 µs, i.MX6 463 → 245 µs per move). On the i.MX6, when a big slot's threads end, the L2 is cleaned by way, once, instead of line by line. Neither changes what a client sees.
 - **The i.MX6's L2 prefetch (1.15):** the A9 build turns on the L2C-310's data prefetch at load (`MWC$L2Prefetch off` to leave it off).
 - **Which machine (1.16):** each build refuses to load on a machine that isn't its own: the native builds on RISC OS on Linux (error 35), the A9 build on a Cortex-A9 that isn't an i.MX6 Quad, Dual, DualLite or Solo (error 36), and the RISC OS on Linux build without IXSupport. `!Cores.LoadMWC` tries them in turn.
 - **RISC OS on Linux 1.16:** the same version and level as native.

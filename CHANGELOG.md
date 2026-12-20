@@ -1,6 +1,6 @@
 # Changelog
 
-MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
+MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 1.16 (build 116, 20 Dec 2026)
 - **One install for every machine.** `!Cores` now carries all three modules in `!Cores.Modules` (`iMX6`, `Pi4`, `Linux`), and `!Cores.LoadMWC` loads the one that fits. A single PreDesk file (`cores/PreDesk-MWC`) runs it from `<Boot$Dir>.^.Utilities.!Cores`, so the same `!Cores` and the same boot line serve a Pi 4, an i.MX6 board and RISC OS on Linux.
@@ -20,6 +20,9 @@ MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry P
   - **Opting out:** `MWC$L2Prefetch off` (or 0) set before loading leaves prefetch off, and turns MWC's own earlier setting back to 0. The setting is kept at unload.
   - **ARMX6 bandwidth on core 0** (MB/s, 16 MB buffers): read 139 → 393, write 166 → 232, copy 73 → 112. Cache-resident speed is unchanged. The memory-stream thread in MWCTest44 did 454 → about 740 rounds.
   - **Soak:** 6 MWCTest44/46 mix runs and 2 MWCTest46-alone runs, with 0 wrong blocks or words. A 7-minute 0 A.D. fight (RunT7) ended normally with 0 thread faults.
+- **Real programs, prefetch off against on** (ARMX6, one run each, 20 Dec):
+  - **0 A.D.** (the same fight, 72 five-second intervals): render time per frame 222.7 → 193.2 ms mean, 140.1 → 115.4 ms median; simulation 112.9 → 109.3 ms; median fps 2.9 → 3.3, mean flat (5.4 → 5.2). The GPU now limits more.
+  - **Strada, Octane 2.0:** 1,093 → 1,107 (+1.3%, within run-to-run noise). Octane mostly runs from the caches.
 - **`*MWCL2Prefetch [<hex>]`** (A9 build): shows or sets the L2C-310's Prefetch Control, and always clears the double-linefill bits.
 - **`*MWCInfo` (A9)** shows the L2C-310's ID, control, AUX_CTRL, prefetch and power registers, and the prefetch value at load and after MWC's setting.
 - **Installed on the ARMX6** (`$.Utilities.!Cores.MWC`, PreDesk `RMEnsure MWC 1.15`); 1.12 kept as `MWC112`. The Pi 4's boot copy stays 1.12: the Pi build changes only its version, and `*MWCL2Prefetch` refuses there.

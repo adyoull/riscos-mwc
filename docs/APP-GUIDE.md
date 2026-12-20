@@ -52,11 +52,12 @@ UnixLib's heap, mmap memory and thread stacks are all above &20000000. Other fil
 - **Single-tasking (outside the desktop or a TaskWindow):** the desktop is frozen while you run. Use a TaskWindow for long jobs.
 
 ## Page moves (1.08, 1.09)
-When the OS moves physical pages (a PMP claiming a specific page, the GPU or VPU taking memory), MWC stops only the threads of tasks whose memory includes a moving page, for about 20 µs on a Pi 4 and 99 µs on the i.MX6. Other programs' threads carry on. Nothing for a program to do; `*MWCInfo` shows the count and timings under "page moves".
+When the OS moves physical pages (a PMP claiming a specific page, the GPU or VPU taking memory), MWC stops only the threads of tasks whose memory includes a moving page, for about 20 µs on a Pi 4 and 99 µs on the i.MX6 (1.09). From 1.12 finding the tasks concerned is faster too (60 µs a move on a Pi 4, 245 µs on the i.MX6). Other programs' threads carry on. Nothing for a program to do; `*MWCInfo` shows the count and timings under "page moves".
 
 ## Threads and memory
 - **Size thread pools to the worker count + 1** (`MWC_Info` r1) and block in futexes or condition variables, not spin loops.
 - **Touch newly grown memory on core 0 first**, if you can. A worker's first touch of it costs a round trip to core 0 to refresh its page table.
+- **Main memory on the i.MX6 is slow.** Even with the L2 prefetch MWC turns on at load (1.15), core 0 on the ARMX6 reads main memory at about 393 MB/s, against 3,792 MB/s on a Pi 4. Its L2 is 1 MB, shared by all four cores. Threads that stream through large buffers gain less there than threads that work within the caches.
 - **Faults:** without `UnixLib$MWCFaults 1`, a fault on a worker ends that thread and is reported on core 0. With it (level 14), your SIGSEGV/SIGILL handler runs on the faulting thread and can carry on (Java uses this).
 
 ## Measuring

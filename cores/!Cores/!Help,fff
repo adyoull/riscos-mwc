@@ -30,6 +30,9 @@ Commands
   *MWCKill <handle>|all  stop a thread, or all of them
   *MWCWatchdog [on|off]  record a core-0 hang on screen
   *MWCClockCap [<MHz>|off]  (i.MX6) cap the clock while threads live
+  *MWCL2Prefetch [<hex>]  (i.MX6) the L2 cache's prefetch, on from
+                         MWC 1.15 (*Set MWC$L2Prefetch off before
+                         loading to leave it off)
 
 Programs use the worker cores only when they ask to (UnixLib 5.0.3.13
 and later, or MWC's SWIs). Without MWC they run on core 0, as before.

@@ -15,9 +15,9 @@ MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cor
 
 | Build | File | Machines | How the cores are reached |
 |---|---|---|---|
-| Native, Cortex-A72 | `dist/MWC,ffa` | Raspberry Pi 4 (BCM2711 HAL) | generic timer, PPI 30 per core; HAL doorbell device |
-| Native, Cortex-A9 | `dist/MWC-A9,ffa` | i.MX6 Quad/DualLite boards (the ARMX6) | EPIT2 as the counter, each core's private timer for slices (following the CPU clock, 1.11); SGI 0 doorbells written to the GIC (1.11) |
-| RISC OS on Linux | `rol/MWC,ffa` | RISC OS on Linux (QEMU, Pi) | Linux threads in a helper process per task ([`rol/src/README.md`](rol/src/README.md)) |
+| Native, Cortex-A72 | `dist/MWC,ffa` (`!Cores.Modules.Pi4`) | Raspberry Pi 4 (BCM2711 HAL) | generic timer, PPI 30 per core; HAL doorbell device |
+| Native, Cortex-A9 | `dist/MWC-A9,ffa` (`!Cores.Modules.iMX6`) | i.MX6 Quad, Dual, DualLite and Solo boards (the ARMX6) | EPIT2 as the counter, each core's private timer for slices (following the CPU clock, 1.11); SGI 0 doorbells written to the GIC (1.11) |
+| RISC OS on Linux | `rol/MWC,ffa` (`!Cores.Modules.Linux`) | RISC OS on Linux (QEMU, Pi) | Linux threads in a helper process per task ([`rol/src/README.md`](rol/src/README.md)) |
 
 All three have the same module name, SWIs, interface level and version number, so a program behaves the same on each.
 
@@ -27,7 +27,10 @@ All three have the same module name, SWIs, interface level and version number, s
 
 - **!Cores** (`cores/!Cores`) is the desktop monitor and the modules' home: copy it to `Utilities`. It holds all three builds in `!Cores.Modules` (`iMX6`, `Pi4`, `Linux`), and `!Cores.LoadMWC` loads the one that fits the machine (1.16). Each module checks the machine first and refuses on one that isn't its own, so the same copy works on a Pi 4, an i.MX6 board and RISC OS on Linux.
 - **At start-up:** copy `cores/PreDesk-MWC` to `!Boot.Choices.Boot.PreDesk`. It runs `<Boot$Dir>.^.Utilities.!Cores.LoadMWC`; change the path if `!Cores` is elsewhere.
-- **Loading by hand:** `*RMLoad <path>.MWC`. MWC refuses to load where it can't run (beside the SMP module, without the timer it needs, with long-descriptor page tables), so a loaded MWC always has at least one worker core.
+
+  ![Which MWC loads](docs/images/mwc-which-build.png)
+
+- **Loading by hand:** `*RMLoad` the module for the machine, e.g. `*RMLoad <path>.!Cores.Modules.Pi4`. MWC refuses to load where it can't run (beside the SMP module, without the timer it needs, with long-descriptor page tables), so a loaded MWC always has at least one worker core. From 1.16 each build also checks the machine before touching any hardware: the native builds refuse on RISC OS on Linux, the A9 build on a Cortex-A9 that isn't an i.MX6 (it checks the chip's private memory region, then its ID register), and the RISC OS on Linux build without IXSupport.
 - **Updating:** a newer build loaded over a running MWC moves the worker cores to the new code with no restart, as long as no MWC thread is alive. While one is (or MWC still counts one, from a program that was killed), the load is refused with "The worker cores run a different MWC". Quit the programs that use MWC, or reload the running build once to clear its count, then load the new one.
 - **The ARMX6:** `LoadMWC` picks the A9 build. Its clock cap (below) is on by default, because that board's supply can't hold four busy cores at 1020 MHz.
 
@@ -35,7 +38,7 @@ All three have the same module name, SWIs, interface level and version number, s
 
 - **Starting the cores:** MWC starts cores 1–3 through HAL_SMPStartup. Their code and data go in a worker block that stays in the RMA; `MWC$Workers` names it, so a reload uses the running cores again.
 - **Threads:** a control block each, with the whole user context (r0–r15, CPSR, VFP/NEON), a thread pointer, and its task's private copy of the application-space page table, so a worker sees the task's memory whichever task core 0 has paged in. Lazy task swapping is left on (build 84): MWC maps a task's slot in when it copies the table.
-- **Scheduling:** one run queue (256 slots) and a 1 ms slice per core. A thread keeps the core it last ran on when it can, and a lone busy thread runs on at its tick when nothing else could use the core (build 55). Idle workers sleep in WFI and are woken by doorbells.
+- **Scheduling:** one run queue (256 slots) and a 1 ms slice per core. A thread keeps the core it last ran on when it can, and a lone busy thread runs on at its tick when nothing else could use the core (build 55). Idle workers sleep in WFI and are woken by doorbells. On the i.MX6 the slice follows the CPU's clock, which MWC reads every 2 cs, and doorbells are written straight to the GIC (1.11).
 - **On the worker, with no trip to core 0:** futex wait and wake, Yield, ThreadExit, CacheOp, CurrentCore, ReadCounter, ResumeContext, OS_ReadMonotonicTime (1.07) and OS_SynchroniseCodeAreas for a range.
 - **Other SWIs are forwarded:** the thread comes off its core (state 6) and core 0 runs the SWI, X form, from a callback: in the task's own turn, or in any task's turn when the SWI needs no Wimp context and passes no pointer into application space (level 13). Serving takes at most 40% of each 10 ms while core 0 has other work, and is unlimited while the task only waits for its threads.
 
@@ -47,14 +50,15 @@ All three have the same module name, SWIs, interface level and version number, s
   - **narrowed holds, the default from 1.09:** only the threads of tasks whose tables map a moving page are held, and their cores' doorbells stop them at once. Threads of other tasks never stop. `*Set MWC$PageHold all` before loading holds every thread for every move, as 1.07 did;
   - **the caches first (1.08):** each moving page a thread may have cached is written back and dropped from every cache before the kernel copies it. Without this, a page the kernel saw as not mapped was copied uncached, so the threads' last writes were lost or turned up in another page (the bug in every build before 1.08);
   - **patched in place (1.09):** at Safe, only the table entries found at Unsafe are rewritten, and the TLBs are invalidated on every core.
-  - Threads are stopped for 20 µs per move on the Pi 4 and 99 µs on the ARMX6 (893 and 390 µs with 1.07).
+  - Threads are stopped for 20 µs per move on the Pi 4 and 99 µs on the ARMX6 in MWCTest46 (1.09; 893 and 390 µs with 1.07).
+  - **finding the tasks (1.12):** the scan of the private tables takes 60 µs per move on the Pi 4 and 245 µs on the ARMX6 (94 and 463 µs with 1.09).
 
   ![A page move with threads running](docs/images/mwc-page-move.png)
 
 - **The CPU clock:** while workers have work, MWC holds Portable's 'slow' speed at 'fast', so threads don't run at the idle speed while their program sits in Wimp_Poll (build 78). On the i.MX6 it also caps the clock while any MWC thread is alive (`MWC$ClockCap`, 852 MHz unless set; `*MWCClockCap`).
 - **The i.MX6's memory (1.15):** the ROOL HAL leaves the L2C-310's prefetch off, so the A9 waited out the whole DRAM latency on every cache miss. MWC turns data prefetch on at load: main-memory reads on the ARMX6 went from 139 to 393 MB/s.
 - **The i.MX6's clock (1.10):** the ROOL HAL leaves the GPT (its centisecond timer) stopping in the SoC's WAIT mode, so RISC OS's clock lost the time the machine spent idle (ROOL ticket #526). MWC's A9 build sets the GPT's WAITEN bit when it loads; `*MWCInfo` shows GPT_CR before and after.
-- **Cortex-A9 specifics:** the counter is EPIT2, read through a seqlock; user-mode CNTVCT reads on core 0 and the workers are answered by MWC, so `MWC_Info` r2 is the rate as on the Pi; the A9 errata bits Linux sets are set on every core (build 95).
+- **Cortex-A9 specifics:** the counter is EPIT2, read through a seqlock; user-mode CNTVCT reads on core 0 and the workers are answered by MWC, so `MWC_Info` r2 is the rate as on the Pi; the A9 errata bits Linux sets are set on every core (build 95). When a big slot's threads end, the L2C-310 is cleaned by way, once, with the workers held (1.12; it needs the L2C-310 at r3p1 or later).
 
 ## SWIs (chunk &5B140 + n)
 
@@ -62,7 +66,7 @@ Use the names (`SYS "MWC_..."`, `OS_SWINumberFromString`) or `MWC_Info` r7 + off
 
 | n | Name | Level | Where |
 |---|---|---|---|
-| 0 | MWC_Info | 1 | anywhere: r0 version (109), r1 worker cores, r2 counter Hz, r7 chunk, r8 level |
+| 0 | MWC_Info | 1 | anywhere: r0 version (116), r1 worker cores, r2 counter Hz, r7 chunk, r8 level |
 | 1 | MWC_ThreadCreate | 1 | core 0; a worker (through core 0) |
 | 2 | MWC_ThreadExit | 1 | worker only |
 | 3 | MWC_FutexWait | 1 | worker (sleeps); core 0 returns 2 |
@@ -125,7 +129,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 
 ## Known limits
 
-- **Machines:** the Pi 4 and i.MX6 boards (native), and RISC OS on Linux. Other multicore boards need their own platform layer (timer, interrupt numbers, doorbells).
+- **Machines:** the Pi 4 and i.MX6 Quad, Dual, DualLite and Solo boards (native), and RISC OS on Linux. Other multicore boards, other Cortex-A9 boards included, need their own platform layer (timer, interrupt numbers, doorbells); MWC refuses to load on them.
 - **255 live threads** at once, across all tasks.
 - **A non-X SWI** from a worker thread comes back with V set rather than raising the error. **SWIs from Thumb code** stop the thread (fault kind 6).
 - **Wimp_Poll and Wimp_PollIdle** from a worker are refused (error &82441B): a Wimp task polls from core 0.
@@ -135,10 +139,10 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 ## Tests and results
 
 - `test/`: the BASIC tests MWCTest–MWCTest21 (`mwctest*.bas`), their Obey launchers, and the freestanding test job (`mjob.c`).
-- `tests/a9/`: MWCTest19a–MWCTest46, run on the Pi 4 and the ARMX6 (MWCTest46 is the page-move test; MWCTest44 the JIT test; MWCTest40 core 0's registers and VFP).
+- `tests/a9/`: MWCTest19a–MWCTest46, run on the Pi 4 and the ARMX6 (MWCTest46 is the page-move test; MWCTest44 the JIT test; MWCTest40 core 0's registers and VFP); `MWCBandwidth.bas`, core 0's memory bandwidth (1.15); `soak-armx6.sh`, one round of the MWCTest44/46 soak through TestAgent.
 - `rol/test/`: the RISC OS on Linux tests (MWCL2–5, fres, exitt, MWCTest109k).
-- `results/`: outputs, from 30 Nov (0.01) to 19 Dec (`rol-1.09-qemu-2cores-19dec.txt`).
-- The 1.09 page-move figures and 1.10's clock fix are in their [`CHANGELOG.md`](CHANGELOG.md) entry.
+- `results/`: outputs, from 30 Nov (0.01) to 20 Dec (`b116`: 1.16 on RISC OS on Linux in QEMU).
+- The figures for each version (1.09's page moves, 1.10's clock fix, 1.12's faster scan, 1.15's bandwidth and the 0 A.D. and Octane comparisons, 1.16's machine checks) are in its [`CHANGELOG.md`](CHANGELOG.md) entry.
 
 ## Other documents
 

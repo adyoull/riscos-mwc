@@ -1,8 +1,8 @@
 # Using MWC: a guide for developers
 
 MWC lets a RISC OS program run threads on a multicore machine's other
-cores, on the stock ROM: the Raspberry Pi 4, i.MX6 Quad boards such as the
-ARMX6 (MWC's A9 build), and RISC OS on Linux. RISC OS itself, the desktop and every task stay on
+cores, on the stock ROM: the Raspberry Pi 4, i.MX6 Quad, Dual, DualLite and
+Solo boards such as the ARMX6 (MWC's A9 build), and RISC OS on Linux. RISC OS itself, the desktop and every task stay on
 core 0, as they always have. Only the threads a program sends out run on
 cores 1–3.
 
@@ -11,7 +11,7 @@ says how much work that is, how MWC decides where a thread runs, and what a
 thread on another core may and may not do.
 
 It covers MWC 1.16 (interface level 15) and UnixLib 5.0.3.13 and later
-(5.0.3.14, released 17 Dec 2026, is current). The
+(5.0.3.14, released 17 Dec 2026, is current; riscos-crossdev 1.16 carries it). The
 contract itself, every SWI and register, is in [`../INTERFACE.md`](../INTERFACE.md).
 How to keep worker threads fast (which SWIs never wait for core 0) is in
 [`APP-GUIDE.md`](APP-GUIDE.md).
@@ -137,8 +137,9 @@ Also:
 ## 3. Using it from a C program
 
 ### What you need
-- **A Raspberry Pi 4, 400 or CM4** on the stock RISC OS 5.30/5.31 ROM, with
-  MWC loaded (`*RMLoad MWC`). MWC refuses to load where it can't run. A
+- **A Raspberry Pi 4, 400 or CM4, or an i.MX6 board such as the ARMX6,** on
+  the stock RISC OS 5.30/5.31 ROM, with MWC loaded: `!Cores.LoadMWC` loads
+  the build for the machine (1.16). MWC refuses to load where it can't run. A
   second build of MWC runs under RISC OS on Linux (`rol/`), with the same
   SWIs and version numbers, so the same program can be tested there.
 - **UnixLib 5.0.3.13 or later,** through riscos-crossdev 1.15-mwc4 or
@@ -332,7 +333,8 @@ SWI, flag and error is in [`INTERFACE.md`](../INTERFACE.md).
   on the workers.
 - **Updating MWC:** quit every program that has used it first. `*RMKill MWC`
   and an `*RMLoad` over it are refused ("MWC is in use") while one is
-  running. Then `*RMLoad` the new build: the worker cores move to it with no
+  running. Then load the new build (run the new `!Cores.LoadMWC`, or
+  `*RMLoad` the module for the machine): the worker cores move to it with no
   restart. If the load is refused with "The worker cores run a different
   MWC", MWC still counts a thread from a killed program: load the running
   build again to clear the count, then the new one.
@@ -344,10 +346,11 @@ SWI, flag and error is in [`INTERFACE.md`](../INTERFACE.md).
 
 ## 9. Limits and status
 
-- **Machines:** the Raspberry Pi 4 (`MWC`), i.MX6 Quad/DualLite boards
-  (`MWC-A9`; on the ARMX6 the clock is capped at 852 MHz while MWC threads
+- **Machines:** the Raspberry Pi 4 (`MWC`), i.MX6 Quad, Dual, DualLite and
+  Solo boards (`MWC-A9`; on the ARMX6 the clock is capped at 852 MHz while MWC threads
   live, because its supply can't hold four busy cores at 1020 MHz) and
-  RISC OS on Linux. Other multicore boards need their own platform layer.
+  RISC OS on Linux. Other multicore boards, other Cortex-A9 boards included,
+  need their own platform layer; MWC refuses to load on them (1.16).
 - **Numbers:** ROOL allocated the SWI chunk &5B140 and the error block
   &824400 on 17 Dec 2026 (builds up to 100 used the placeholders &5E700 and
   &81A500). Use SWI names, or `MWC_Info` r7 plus the offset, so a program
@@ -355,8 +358,10 @@ SWI, flag and error is in [`INTERFACE.md`](../INTERFACE.md).
 - **UnixLib:** 5.0.3.13 (11 Dec 2026) was the first release with MWC
   support; 5.0.3.14 (17 Dec 2026) is current.
 - **255 worker threads** at once, system-wide.
-- **Loading:** from your boot sequence, `!Cores` in Utilities with MWC
-  inside it (`RMEnsure MWC 1.09 RMLoad <path>.MWC`). The !Cores application
+- **Loading:** `!Cores` in Utilities carries all three builds in
+  `!Cores.Modules`, and `!Cores.LoadMWC` loads the one for the machine.
+  Load it from your boot sequence with MWC's `PreDesk-MWC` file
+  (`Run <Boot$Dir>.^.Utilities.!Cores.LoadMWC`). The !Cores application
   shows each core's load and every worker thread.
 - **What changed in each version:** [`../CHANGELOG.md`](../CHANGELOG.md).
 

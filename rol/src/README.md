@@ -1,11 +1,11 @@
-# MWC 1.09 for RISC OS on Linux (module source), interface level 15
+# MWC 1.16 for RISC OS on Linux (module source), interface level 15
 
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
 
 - the same SWI chunk (&5B140, ROOL's allocation; &5E700 before build 101) and names;
 - the same interface level (15);
-- the same version number (1.09, as native 1.09; since native 1.05 the version is the build number).
+- the same version number (1.16, as native 1.16; since native 1.05 the version is the build number).
 
 The aim is that programs behave the same on both.
 
@@ -26,6 +26,12 @@ The aim is that programs behave the same on both.
 - **Kill / suspend / faults** use tgkill SIGUSR1 / SIGUSR2 and SEGV/BUS/ILL handlers.
   - The suspended context is saved like native: r0–r15, CPSR, FPSCR and D0–D31.
   - Fault records use native's kinds.
+
+## 1.10 to 1.16 (19–20 Dec 2026): kept level with native
+
+- **Version only, 1.10–1.15:** `*Help MWC`, `MWC_Info` r0, `MWC$Version` and `*MWCInfo` follow native. Native's work in these builds is for the i.MX6 (the GPT's WAITEN, slices following the clock, doorbells to the GIC, the exit clean by way, the L2 prefetch) or for native page moves (the faster scan), none of which applies here.
+- **1.16: which machine.** `mod_init` looks up the IXSupport module (OS_Module 18) before it reads the kernel's syscall gateway at `&20800038`. On native hardware IXSupport isn't there, so the module refuses (error &824400, "this build is for RISC OS on Linux") without reading an address that may not be mapped. Native 1.16 refuses the other way round when IXSupport is there, and `!Cores.LoadMWC` tries the builds in turn, so one `!Cores` (`Modules.Linux` is this build) serves every machine.
+- **Tested under QEMU, 3 cores, 20 Dec:** both native builds refused; `LoadMWC` loaded this one; `MWC$Version` 1.16; fres passed (20,000 faults handed to the thread). Results: `results/b116/`.
 
 ## 1.09 (19 Dec 2026): brought level with native 1.09
 
@@ -139,7 +145,7 @@ Right after the fork, the helper closes every fd but 0–2 (`close_range`, or a 
 
 Build:
 
-    make RISCOS_TOOLCHAIN=/opt/rcd/riscos-crossdev-toolchain-1.15-mwc3-x86_64-linux
+    make RISCOS_TOOLCHAIN=/opt/rcd/riscos-crossdev-toolchain-1.15-mwc4-x86_64-linux
 
 This produces `out/MWC,ffa` and checks that the module is position-independent.
 

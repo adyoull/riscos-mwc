@@ -1,6 +1,8 @@
-# Why programs can run slower with MWC than on one core, and the design changes (9 Dec 2026, updated 19 Dec)
+# Why programs can run slower with MWC than on one core, and the design changes (9 Dec 2026, updated 20 Dec)
 
-**Where it stands now (19 Dec, MWC 1.09):** all four items are done. Item 1, page moves holding every worker, was the last. MWC 1.08 found and fixed the page-move corruption behind it: the kernel copied a page core 0 didn't map without cleaning the workers' caches first. MWC 1.09 then holds only the tasks a move concerns, for 20 µs on a Pi 4 (893 µs before) and 99 µs on the ARMX6 (390 µs). In a Strada stage-2 run, page-move holds fell from 805 ms to 0. The section **"1.07 to 1.09 (17–19 Dec)"** at the end has the details.
+**Since then (20 Dec, MWC 1.12–1.16):** 1.12 made finding the tasks a page move concerns faster (60 µs a move on a Pi 4, from 94; 245 µs on the ARMX6, from 463). On the ARMX6, 1.15's L2 prefetch nearly trebled main-memory reads (139 to 393 MB/s), which took about 13% off 0 A.D.'s render time per frame. Nothing in this review was reopened.
+
+**Where it stood on 19 Dec (MWC 1.09):** all four items are done. Item 1, page moves holding every worker, was the last. MWC 1.08 found and fixed the page-move corruption behind it: the kernel copied a page core 0 didn't map without cleaning the workers' caches first. MWC 1.09 then holds only the tasks a move concerns, for 20 µs on a Pi 4 (893 µs before) and 99 µs on the ARMX6 (390 µs). In a Strada stage-2 run, page-move holds fell from 805 ms to 0. The section **"1.07 to 1.09 (17–19 Dec)"** at the end has the details.
 
 **Where it stood on 12 Dec:** the main causes found on 9 Dec have been fixed in MWC 0.44–0.46c and UnixLib rc47–rc68. Strada, the program that showed the problem, is now **faster** with its main thread on a worker than without MWC: Octane 5,123, against 4,431–4,508 without MWC and 4,947 for a normal start. The section **"What happened next (10–12 Dec)"** at the end has the measurements and what is left. The rest of this document is the original review, kept as it was.
 
