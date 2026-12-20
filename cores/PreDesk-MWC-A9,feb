@@ -1,3 +1,4 @@
-| MWC 1.12 (i.MX6 build): start the worker cores, and keep the clock counting
-| while the machine idles (GPT WAITEN). !Cores in Utilities shows the cores.
-RMEnsure MWC 1.12 RMLoad SCSI::HardDisc4.$.Utilities.!Cores.MWC
+| MWC 1.15 (i.MX6 build): start the worker cores; keep the clock counting
+| while the machine idles (GPT WAITEN); L2 data prefetch on (MWC$L2Prefetch off
+| before this line leaves it off). !Cores in Utilities shows the cores.
+RMEnsure MWC 1.15 RMLoad SCSI::HardDisc4.$.Utilities.!Cores.MWC

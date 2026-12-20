@@ -1,8 +1,8 @@
-# MWC 1.12: user-mode threads on the worker cores
+# MWC 1.15: user-mode threads on the worker cores
 
 MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cores under the stock RISC OS 5 ROM, using modules only. Core 0 keeps running RISC OS, the desktop and every task, as it always has; only the threads a program sends out run on cores 1–3. UnixLib (5.0.3.13 and later) puts a program's pthreads on the workers when the program opts in.
 
-- **Version:** 1.12 (build 112, 20 Dec 2026). Since 1.05 the version is the build number: `MWC_Info` r0 = 112.
+- **Version:** 1.15 (build 115, 20 Dec 2026). Since 1.05 the version is the build number: `MWC_Info` r0 = 115.
 - **Interface:** level 15 ([`INTERFACE.md`](INTERFACE.md)), unchanged since 0.47.
 - **What changed in each version:** [`CHANGELOG.md`](CHANGELOG.md).
 - **For application writers:** [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) (how to use it) and [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) (how to keep worker threads fast).
@@ -52,6 +52,7 @@ All three have the same module name, SWIs, interface level and version number, s
   ![A page move with threads running](docs/images/mwc-page-move.png)
 
 - **The CPU clock:** while workers have work, MWC holds Portable's 'slow' speed at 'fast', so threads don't run at the idle speed while their program sits in Wimp_Poll (build 78). On the i.MX6 it also caps the clock while any MWC thread is alive (`MWC$ClockCap`, 852 MHz unless set; `*MWCClockCap`).
+- **The i.MX6's memory (1.15):** the ROOL HAL leaves the L2C-310's prefetch off, so the A9 waited out the whole DRAM latency on every cache miss. MWC turns data prefetch on at load: main-memory reads on the ARMX6 went from 139 to 393 MB/s.
 - **The i.MX6's clock (1.10):** the ROOL HAL leaves the GPT (its centisecond timer) stopping in the SoC's WAIT mode, so RISC OS's clock lost the time the machine spent idle (ROOL ticket #526). MWC's A9 build sets the GPT's WAITEN bit when it loads; `*MWCInfo` shows GPT_CR before and after.
 - **Cortex-A9 specifics:** the counter is EPIT2, read through a seqlock; user-mode CNTVCT reads on core 0 and the workers are answered by MWC, so `MWC_Info` r2 is the rate as on the Pi; the A9 errata bits Linux sets are set on every core (build 95).
 
@@ -105,6 +106,7 @@ Thread states: 0 queued, 1 running, 2 futex wait, 3 finished, 4 killed, 5 faulte
 | `*MWCDoorbell [on \| off]` | a test switch: off serves threads' SWIs from the ticker instead of the doorbell interrupt |
 | `*MWCClockHold [on \| off]` | whether MWC may hold 'slow' at 'fast' while workers have work |
 | `*MWCClockCap [<MHz> \| off]` | i.MX6 only: caps the CPU clock while MWC threads live |
+| `*MWCL2Prefetch [<hex>]` | i.MX6 only: shows or sets the L2C-310's Prefetch Control (MWC sets data prefetch, `&1000000F`, at load) |
 | `*MWCVoltage [+<mV> \| off]` | i.MX6 only: a test aid that raises the regulator targets |
 
 On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are accepted and say they aren't needed there.
@@ -113,10 +115,11 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 
 | Variable | Set by | Meaning |
 |---|---|---|
-| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | e.g. `1.12`, `15`, `4` (worker cores + 1), for Obey files, launchers and BASIC |
+| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | e.g. `1.15`, `15`, `4` (worker cores + 1), for Obey files, launchers and BASIC |
 | `MWC$Workers` | MWC | the worker block's address, so a reload finds the running cores |
 | `MWC$PageHold` | you, before loading | unset or `narrow`: narrowed page-move holds (the default from 1.09); anything else, e.g. `all`: every thread held for every move |
 | `MWC$ClockCap` | you, before loading (i.MX6) | the cap in MHz (852 when unset), or `off` |
+| `MWC$L2Prefetch` | you, before loading (i.MX6) | `off` or `0`: leave the L2's prefetch off (MWC turns data prefetch on otherwise) |
 | `MWC$HistFrozen` | MWC | the tick of a `*MWCHist freeze`, 0 while recording |
 | `MWC$A9Emu` | MWC (i.MX6) | the kept block that answers user-mode counter reads on core 0 |
 

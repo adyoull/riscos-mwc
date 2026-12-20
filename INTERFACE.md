@@ -1,4 +1,4 @@
-# MWC interface, level 15 (MWC 1.12, 20 Dec 2026)
+# MWC interface, level 15 (MWC 1.15, 20 Dec 2026)
 
 The contract between MWC and its clients (UnixLib first). It is the same for every build: the Pi 4 (`MWC`), Cortex-A9 / i.MX6 (`MWC-A9`) and RISC OS on Linux. Level 1 was frozen on 1 Dec 2026. Every addition since raised the interface level (`MWC_Info` r8), and nothing in a lower level has changed meaning, so a client written for level 1 needs no change on level 15. Check r8 before using anything a level added.
 
@@ -20,7 +20,7 @@ The contract between MWC and its clients (UnixLib first). It is the same for eve
 | 14 | 0.45 | faults handed to the faulting thread (`MWC_SetFaultEntry`, `MWC_ResumeContext`) |
 | 15 | 0.47 | `MWC_ReadCounter` gives the rate in r2 and is answered on the worker |
 
-Builds 1.05 to 1.12 changed no interface: see "Behaviour since 1.05" at the end.
+Builds 1.05 to 1.15 changed no interface: see "Behaviour since 1.05" at the end.
 
 ## SWI numbers
 SWIs are fixed by **offset** in MWC's chunk. The chunk is
@@ -502,10 +502,11 @@ Core 0 lets user mode read CNTVCT as the workers do, so one routine can read the
 
 ## Behaviour since 1.05 (no interface change)
 These change what a client sees, not what it calls.
-- **Version numbers (1.05):** the version is the build number. `MWC_Info` r0 = 112 for 1.12; `MWC$Version` is `1.12`.
+- **Version numbers (1.05):** the version is the build number. `MWC_Info` r0 = 115 for 1.15; `MWC$Version` is `1.15`.
 - **On the worker (1.07):** `OS_ReadMonotonicTime` is read on the worker from the kernel's own word.
 - **Page moves (1.08, 1.09):** when the OS moves a page (Service_PagesUnsafe/Safe), MWC cleans it out of every cache before the kernel copies it, so a thread's last writes move with it (1.08). From 1.09 only the threads of tasks whose tables map a moving page are held, and only for the move (about 20 µs on a Pi 4, 99 µs on the i.MX6); other tasks' threads never stop. A client needs no change. `*Set MWC$PageHold all` before loading MWC gives the old hold of every thread.
 - **Clock (i.MX6, 1.05):** the CPU clock is capped (852 MHz unless `MWC$ClockCap` says otherwise) while any MWC thread lives.
 - **Commands:** `*MWCKill <handle> | all` (all builds, ROL from 1.09); the rest are in the README.
 - **The i.MX6's clock (1.10):** the A9 build makes the HAL's GPT keep counting in WAIT mode, so OS_ReadMonotonicTime and the time of day no longer lose the time the machine is idle.
-- **RISC OS on Linux 1.12:** the same version and level as native.
+- **The i.MX6's L2 prefetch (1.15):** the A9 build turns on the L2C-310's data prefetch at load (`MWC$L2Prefetch off` to leave it off).
+- **RISC OS on Linux 1.15:** the same version and level as native.

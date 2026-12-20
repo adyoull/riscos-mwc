@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      112               @ test build number (worker image)
+        .equ BUILD,      115               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -494,7 +494,9 @@
         .equ EX_PPA,     376              @ ... each (4 words; page-aligned)
         .equ EX_CLWAY,   392              @ (b112, A9) task_clean: L2 cleaned by way (times)
         .equ EX_TWAYMAX, 396              @ ... its longest (us, IRQs off)
-        .equ EX_END,     400              @ (the first word not used)
+        .equ EX_L2PF0,   400              @ (b115, A9) the L2C-310's Prefetch Control as found at load
+        .equ EX_L2PF1,   404              @ ... as MWC left it
+        .equ EX_END,     408              @ (the first word not used)
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
 @ (b112) Layout checks: the blocks' fields stay inside them.
@@ -922,7 +924,18 @@ mod_cmds:
         .word   0x00010000
         .word   syn_cap - mod_base
         .word   help_cap - mod_base
+        .asciz  "MWCL2Prefetch"
+        .balign 4
+        .word   cmd_l2pf - mod_base
+        .word   0x00010000
+        .word   syn_l2pf - mod_base
+        .word   help_l2pf - mod_base
         .word   0
+help_l2pf:
+        .asciz  "*MWCL2Prefetch shows the i.MX6's L2C-310 Prefetch Control register (&F60) and AUX_CTRL. *MWCL2Prefetch <hex> sets it (a test aid): bits 28/29 data and instruction prefetch, 0-4 the prefetch offset. Double linefill (bits 30, 23) is always left off (erratum 752271 on the i.MX6Q's r3p1). Linux uses 3000000F. 0 is the ROM's setting.\r"
+syn_l2pf:
+        .asciz  "Syntax: *MWCL2Prefetch [<hex>]"
+        .balign 4
 help_hist:
         .asciz  "*MWCHist shows the newest entries of core 0's interrupt history: for every centisecond timer interrupt and every MWC doorbell, the address core 0 returns to, the mode it came from, and MWC's 2 cs tick. *MWCHist freeze stops recording until *MWCHist on (for a program's fault handler to keep the moments before a fault) and sets MWC$HistFrozen to the tick, so the handler can check it arrived; *MWCHist on records again and sets it to 0; *MWCHist find <address> lists entries within 16 bytes of an address; *MWCHist <n> shows n entries.\r"
 syn_hist:
@@ -1712,6 +1725,7 @@ a9_tminit:
         movvs   r3, #0
         add     r1, r11, #MW_EXT
         str     r3, [r1, #EX_ANAVA]
+        bl      l2pf_load                 @ (b115) the L2's data prefetch on
         CLRV
         @ core 0's private timer, briefly, for the private timers' rate
         adrl    r7, a9_gtva
@@ -8182,7 +8196,45 @@ cmd_info:
         PS      " -> &"
         ldr     r0, [r11, #MW_SCUD+4]
         bl      phex
-        PS      "; GPT_CR &"              @ (b110) WAITEN (bit 3): the clock counts in WAIT
+        PS      "; L2C-310 ID &"          @ (b113) its settings: AUX_CTRL (bits
+        adrl    r0, a9_l2va               @ 28/29 data/instruction prefetch),
+        ldr     r1, [r0]                  @ Prefetch Control (&F60: bit 30 double
+        cmp     r1, #0                    @ linefill, 29/28 prefetch, 0-4 offset),
+        beq     1f                        @ Power Control (&F80)
+        ldr     r0, [r1, #0]
+        bl      phex
+        PS      " ctrl &"
+        adrl    r0, a9_l2va
+        ldr     r1, [r0]
+        ldr     r0, [r1, #0x100]
+        bl      phex
+        PS      " aux &"
+        adrl    r0, a9_l2va
+        ldr     r1, [r0]
+        ldr     r0, [r1, #0x104]
+        bl      phex
+        PS      " prefetch &"
+        adrl    r0, a9_l2va
+        ldr     r1, [r0]
+        add     r1, r1, #0xF00
+        ldr     r0, [r1, #0x60]
+        bl      phex
+        PS      " power &"
+        adrl    r0, a9_l2va
+        ldr     r1, [r0]
+        add     r1, r1, #0xF00
+        ldr     r0, [r1, #0x80]
+        bl      phex
+        PS      " (prefetch at load &"    @ (b115)
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_L2PF0]
+        bl      phex
+        PS      " -> &"
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_L2PF1]
+        bl      phex
+        PS      ")"
+1:      PS      "; GPT_CR &"              @ (b110) WAITEN (bit 3): the clock counts in WAIT
         add     r0, r11, #MW_EXT
         ldr     r0, [r0, #EX_GPTCR]
         bl      phex
@@ -9393,6 +9445,52 @@ cmd_db:
         CLRV
         pop     {r7-r11, pc}
 
+@ (b114) *MWCL2Prefetch [<hex>]: the L2C-310's Prefetch Control, shown or set.
+cmd_l2pf:
+        push    {r7-r11, lr}
+        ldr     r11, [r12]
+        cmp     r11, #0
+        adrleq  r0, e_noinit
+        beq     cmd_err
+        .ifndef PLAT_A9
+        adrl    r0, e_notimx
+        b       cmd_err
+        .else
+        adrl    r7, a9_l2va
+        ldr     r7, [r7]
+        cmp     r7, #0
+        beq     8f
+        cmp     r1, #0
+        beq     5f
+        mov     r1, r0
+        mov     r0, #16
+        swi     XOS_ReadUnsigned          @ -> r2
+        bvs     cmd_err
+        bic     r2, r2, #0x40000000       @ no double linefill (erratum 752271)
+        bic     r2, r2, #0x00800000       @ nor its incrementing form
+        add     r3, r7, #0xF00
+        mrs     r4, cpsr
+        cpsid   i
+        dsb
+        str     r2, [r3, #0x60]           @ Prefetch Control
+        dsb
+        msr     cpsr_c, r4
+5:      PS      "L2C-310 prefetch control &"
+        add     r3, r7, #0xF00
+        ldr     r0, [r3, #0x60]
+        bl      phex
+        PS      ", aux &"
+        ldr     r0, [r7, #0x104]
+        bl      phex
+        bl      pnl
+        CLRV
+        pop     {r7-r11, pc}
+8:      PS      "MWC: no L2C-310 mapped"
+        bl      pnl
+        CLRV
+        pop     {r7-r11, pc}
+        .endif
+
 @ (b100) *MWCClockHold [on | off]
 cmd_ch:
         push    {r7-r11, lr}
@@ -10113,6 +10211,74 @@ cap_stop:
         .endif
 
         .ifdef  PLAT_A9
+@ (b115) At load (r11 = MW): the L2C-310's data prefetch on, offset 15
+@ (Prefetch Control &1000000F). ROOL's HAL leaves it off (0), so every L1
+@ miss waited the whole DRAM latency: on the ARMX6, 16 MB reads went from
+@ 139 to 393 MB/s with it on, and an 8 MB memset/memcpy stream from 454 to
+@ 740 rounds; the MWCTest44/46 soak had no error (20 Dec 2026). Linux's
+@ i.MX6 setting also turns on instruction prefetch; that adds nothing here
+@ and was on in the one unexplained JIT failure, so it stays off, as does
+@ double linefill (erratum 752271 on r3p1). MWC$L2Prefetch "off" (or 0)
+@ before loading: not set, and MWC's own earlier setting is put back to 0.
+@ Kept at unload (like WAITEN). Keeps every register.
+l2pf_load:
+        push    {r0-r6, lr}
+        mrs     r6, cpsr
+        adrl    r0, a9_l2va
+        ldr     r4, [r0]
+        cmp     r4, #0
+        beq     9f
+        ldr     r0, [r4, #0x100]          @ the L2 on?
+        tst     r0, #1
+        beq     9f
+        add     r5, r11, #MW_EXT
+        add     r4, r4, #0xF00
+        ldr     r0, [r4, #0x60]           @ Prefetch Control as found
+        str     r0, [r5, #EX_L2PF0]
+        str     r0, [r5, #EX_L2PF1]
+        sub     sp, sp, #16
+        adrl    r0, str_l2pfvar
+        mov     r1, sp
+        mov     r2, #15
+        mov     r3, #0
+        mov     r4, #3                    @ expanded to a string
+        swi     XOS_ReadVarVal
+        movvs   r2, #0
+        cmp     r2, #0
+        ldrbne  r0, [sp]
+        ldrbne  r1, [sp, #1]
+        add     sp, sp, #16
+        adrl    r4, a9_l2va
+        ldr     r4, [r4]
+        add     r4, r4, #0xF00
+        beq     1f                        @ unset: on
+        cmp     r0, #'0'                  @ "0" or "off"
+        beq     3f
+        orr     r0, r0, #0x20
+        orr     r1, r1, #0x20
+        cmp     r0, #'o'
+        cmpeq   r1, #'f'
+        bne     1f
+3:
+        ldr     r0, [r4, #0x60]           @ off: undo an earlier MWC's setting
+        movw    r1, #0x000F               @ only (anything else is the HAL's)
+        movt    r1, #0x1000
+        cmp     r0, r1
+        bne     9f
+        mov     r0, #0
+        b       2f
+1:      movw    r0, #0x000F               @ data prefetch, offset 15
+        movt    r0, #0x1000
+2:      cpsid   i
+        dsb
+        str     r0, [r4, #0x60]
+        dsb
+        msr     cpsr_c, r6
+        ldr     r0, [r4, #0x60]
+        str     r0, [r5, #EX_L2PF1]
+9:      msr     cpsr_f, r6
+        pop     {r0-r6, pc}
+
 @ (1.06) Callback after MWC's init (r12 = MW): turn the clock cap on, as
 @ "*MWCClockCap <MHz>", on an i.MX6 Quad/DualLite. MWC$ClockCap sets the
 @ speed ("852" when unset) or "off" (or 0) leaves it off. On anything else
@@ -10161,6 +10327,7 @@ cap_auto:
         CLRV
         pop     {r0-r6, pc}
 str_capnull: .asciz " { > null: }"
+str_l2pfvar: .asciz "MWC$L2Prefetch"
 str_capvar: .asciz "MWC$ClockCap"
 str_capcmd: .ascii "MWCClockCap "
         .balign 4

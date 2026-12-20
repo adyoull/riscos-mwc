@@ -2,6 +2,16 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## 1.15 (builds 113–115, 20 Dec 2026)
+- **i.MX6: the L2 cache's data prefetch is turned on at load.** ROOL's HAL leaves the L2C-310's Prefetch Control at 0, with no prefetch. So every L1 miss waited out the whole DRAM latency, about 200 ns per 32-byte line. Linux turns prefetch on for the i.MX6 (`imx_init_l2cache`).
+  - **What MWC sets:** `&1000000F`, data prefetch with offset 15. Instruction prefetch stays off: it added nothing measurable, and it was on in the one unexplained JIT failure. Double linefill stays off too (erratum 752271 on the i.MX6Q's r3p1).
+  - **Opting out:** `MWC$L2Prefetch off` (or 0) set before loading leaves prefetch off, and turns MWC's own earlier setting back to 0. The setting is kept at unload.
+  - **ARMX6 bandwidth on core 0** (MB/s, 16 MB buffers): read 139 → 393, write 166 → 232, copy 73 → 112. Cache-resident speed is unchanged. The memory-stream thread in MWCTest44 did 454 → about 740 rounds.
+  - **Soak:** 6 MWCTest44/46 mix runs and 2 MWCTest46-alone runs, with 0 wrong blocks or words. A 7-minute 0 A.D. fight (RunT7) ended normally with 0 thread faults.
+- **`*MWCL2Prefetch [<hex>]`** (A9 build): shows or sets the L2C-310's Prefetch Control, and always clears the double-linefill bits.
+- **`*MWCInfo` (A9)** shows the L2C-310's ID, control, AUX_CTRL, prefetch and power registers, and the prefetch value at load and after MWC's setting.
+- **Installed on the ARMX6** (`$.Utilities.!Cores.MWC`, PreDesk `RMEnsure MWC 1.15`); 1.12 kept as `MWC112`. The Pi 4's boot copy stays 1.12: the Pi build changes only its version, and `*MWCL2Prefetch` refuses there.
+
 ## 1.12 (build 112, 20 Dec 2026)
 - **Faster narrowed page moves (all builds).** pmv_class, which finds the tasks whose private tables map the moving pages, now works out the pages' physical addresses and their lowest and highest once, and turns away most table entries with one range test. Its result is the same as before.
   - **On the ARMX6** (MWCTest44's JIT threads beside MWCTest46's page moves, the same mix on both builds): pmv_class takes 245 µs per narrowed move against 1.09's 463 µs.

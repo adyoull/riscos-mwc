@@ -10,7 +10,7 @@ This guide is for anyone who wants their program to use those cores. It
 says how much work that is, how MWC decides where a thread runs, and what a
 thread on another core may and may not do.
 
-It covers MWC 1.12 (interface level 15) and UnixLib 5.0.3.13 and later
+It covers MWC 1.15 (interface level 15) and UnixLib 5.0.3.13 and later
 (5.0.3.14, released 17 Dec 2026, is current). The
 contract itself, every SWI and register, is in [`../INTERFACE.md`](../INTERFACE.md).
 How to keep worker threads fast (which SWIs never wait for core 0) is in
@@ -290,7 +290,7 @@ From BASIC or assembler, a thread is a function that MWC runs on a worker:
 
 1. `XMWC_Info`: if V is set, there's no MWC. r1 is the number of worker
    cores, and r8 the interface level (15). An Obey file or BASIC program
-   can also read `MWC$Version` (`1.12`), `MWC$Level` and `MWC$Cores`,
+   can also read `MWC$Version` (`1.15`), `MWC$Level` and `MWC$Cores`,
    which MWC sets while it is loaded.
 2. Claim and map the thread's stack on core 0 (a `DIM` in BASIC is fine).
 3. `MWC_ThreadCreate` with r0 = entry, r1 = its argument, r2 = the top of
