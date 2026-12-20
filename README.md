@@ -1,8 +1,8 @@
-# MWC 1.10: user-mode threads on the worker cores
+# MWC 1.12: user-mode threads on the worker cores
 
 MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cores under the stock RISC OS 5 ROM, using modules only. Core 0 keeps running RISC OS, the desktop and every task, as it always has; only the threads a program sends out run on cores 1–3. UnixLib (5.0.3.13 and later) puts a program's pthreads on the workers when the program opts in.
 
-- **Version:** 1.10 (build 110, 19 Dec 2026). Since 1.05 the version is the build number: `MWC_Info` r0 = 110.
+- **Version:** 1.12 (build 112, 20 Dec 2026). Since 1.05 the version is the build number: `MWC_Info` r0 = 112.
 - **Interface:** level 15 ([`INTERFACE.md`](INTERFACE.md)), unchanged since 0.47.
 - **What changed in each version:** [`CHANGELOG.md`](CHANGELOG.md).
 - **For application writers:** [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) (how to use it) and [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) (how to keep worker threads fast).
@@ -16,7 +16,7 @@ MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cor
 | Build | File | Machines | How the cores are reached |
 |---|---|---|---|
 | Native, Cortex-A72 | `dist/MWC,ffa` | Raspberry Pi 4 (BCM2711 HAL) | generic timer, PPI 30 per core; HAL doorbell device |
-| Native, Cortex-A9 | `dist/MWC-A9,ffa` | i.MX6 Quad/DualLite boards (the ARMX6) | EPIT2 as the counter, each core's private timer for slices; SGI 0 doorbells through the HAL |
+| Native, Cortex-A9 | `dist/MWC-A9,ffa` | i.MX6 Quad/DualLite boards (the ARMX6) | EPIT2 as the counter, each core's private timer for slices (following the CPU clock, 1.11); SGI 0 doorbells written to the GIC (1.11) |
 | RISC OS on Linux | `rol/MWC,ffa` | RISC OS on Linux (QEMU, Pi) | Linux threads in a helper process per task ([`rol/src/README.md`](rol/src/README.md)) |
 
 All three have the same module name, SWIs, interface level and version number, so a program behaves the same on each.
@@ -113,7 +113,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 
 | Variable | Set by | Meaning |
 |---|---|---|
-| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | e.g. `1.10`, `15`, `4` (worker cores + 1), for Obey files, launchers and BASIC |
+| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | e.g. `1.12`, `15`, `4` (worker cores + 1), for Obey files, launchers and BASIC |
 | `MWC$Workers` | MWC | the worker block's address, so a reload finds the running cores |
 | `MWC$PageHold` | you, before loading | unset or `narrow`: narrowed page-move holds (the default from 1.09); anything else, e.g. `all`: every thread held for every move |
 | `MWC$ClockCap` | you, before loading (i.MX6) | the cap in MHz (852 when unset), or `off` |

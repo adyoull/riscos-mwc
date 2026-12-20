@@ -108,7 +108,7 @@
         .endif
         .endm
 
-        .equ BUILD,      110               @ test build number (worker image)
+        .equ BUILD,      112               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -434,7 +434,7 @@
         .equ HB_CAPLONG, 336              @ ... longest switch (counter ticks)
         .equ HB_CAPRE,   340              @ ... re-capped after something else changed the PLL
         .equ HB_CAPBUSY, 344              @ ... uncaps put off: the scheduler lock was held
-        .equ HB_VEN,     32               @ ... the 4 veneers (64 bytes each)
+        .equ HB_UNCAPFAIL, 348            @ (b112) give-backs whose PLL didn't lock (left at the cap's clock)
         .equ HB_RING,    1024             @ ... 4096 entries: return pc, then PSR(low 8) | type<<8 | tick<<16
         .equ HB_SIZE,    1024+32768
         .equ MW_LSWI,    4028             @ (b90) the SWI serve_body ran last
@@ -483,8 +483,30 @@
         .equ EX_PL,      136              @ ... the list: {entry address, page index, task} x PLMAX
         .equ PLMAX,      16
         .equ EX_GPTCR,   336              @ (b110, A9) the GPT's GPT_CR at load: before, after (WAITEN set)
+        .equ EX_CCMVA,   344              @ (b111, A9) the CCM, mapped at load (0: not)
+        .equ EX_ANAVA,   348              @ ... CCM_ANALOG (PLL_ARM), mapped at load (0: not)
+        .equ EX_SLICE,   352              @ ... private-timer ticks a ms now in the workers' D2_SLICE (0: load's)
+        .equ EX_SLICEP,  356              @ ... the last tick's figure (applied when two ticks agree)
+        .equ EX_SLICEN,  360              @ ... times the slice was changed
+        .equ EX_ARMKHZ,  364              @ ... the CPU clock (kHz) worked out from the CCM
+        .equ EX_PMIN,    368              @ (b112) pmv_class: the moving pages' lowest physical address
+        .equ EX_PMAX,    372              @ ... highest
+        .equ EX_PPA,     376              @ ... each (4 words; page-aligned)
+        .equ EX_CLWAY,   392              @ (b112, A9) task_clean: L2 cleaned by way (times)
+        .equ EX_TWAYMAX, 396              @ ... its longest (us, IRQs off)
+        .equ EX_END,     400              @ (the first word not used)
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
+@ (b112) Layout checks: the blocks' fields stay inside them.
+        .if     (EX_PL + PLMAX * 12) > EX_GPTCR
+        .error  "MW_EXT: the patch list runs into EX_GPTCR"
+        .endif
+        .if     (MW_EXT + EX_END) > MW_SIZE
+        .error  "MW_EXT runs past MW_SIZE"
+        .endif
+        .if     (MW_NOHOLD + 4) > MW_TBLK
+        .error  "MW fields run into MW_TBLK"
+        .endif
         .equ SERVE_PCT,  40               @ serve forwarded SWIs for at most this % of each 10 ms
         .equ SERVE_OVH,  400000           @ each callback also costs 1/this s (IRQ, callback)
 @ ---- Core 0's time (at MW_C0): between a task's return from Wimp_Poll
@@ -696,6 +718,25 @@
         .equ TK_FENTRY,  60     @ (0.45, level 14) user-mode fault entry (0: threads end at a fault)
         .equ TK_STALE,   64     @ (b107) a slot change seen while its &8000 wasn't mapped: unchecked
         .equ TK_SIZE,    68
+@ (b112) Layout checks: each block's last field inside it.
+        .if     (D2_MONON + 4) > D2_SIZE
+        .error  "D2 fields run past D2_SIZE"
+        .endif
+        .if     (T_PUSHT + 4) > T_SIZE
+        .error  "T fields run past T_SIZE"
+        .endif
+        .if     (HB_UNCAPFAIL + 4) > HB_RING
+        .error  "HB fields run into HB_RING"
+        .endif
+        .if     (SC_CAPREQ + 4) > SC_SIZE
+        .error  "SC fields run past SC_SIZE"
+        .endif
+        .if     (MW_CBF + ICB_RN + 52) > MW_EXT
+        .error  "MW_CBF's block runs into MW_EXT"
+        .endif
+        .if     (TK_STALE + 4) > TK_SIZE
+        .error  "TK fields run past TK_SIZE"
+        .endif
 
 @ ---- Worker image entry table (offsets of the words at its start)
         .equ IMG_ENTRY,  0
@@ -751,6 +792,18 @@
         .endm
         .macro CLRV
         msr     cpsr_f, #0
+        .endm
+
+@ (b111) Ring the doorbells: r0 = the doorbell device, r1 = a mask of
+@ cores. Corrupts r0-r3, r12 and lr, as the HAL's DBellRing. The A9 build
+@ writes GICD_SGIR itself (a9_ring); the Pi calls the HAL.
+        .macro DBRING
+        .ifdef  PLAT_A9
+        bl      a9_ring
+        .else
+        ldr     r2, [r0, #68]             @ HALDevice_DBellRing (cores mask)
+        blx     r2
+        .endif
         .endm
 
         .text
@@ -1643,7 +1696,23 @@ a9_tminit:
         ldr     r0, [r3, #0]
         str     r0, [r1, #EX_GPTCR+4]
         msr     cpsr_c, r4
-4:      CLRV
+4:      mov     r0, #13                   @ (b111) the CCM and CCM_ANALOG, for
+        movw    r1, #(CCM_PHYS & 0xFFFF)  @ slice_track (none: slices stay as
+        movt    r1, #(CCM_PHYS >> 16)     @ measured here)
+        mov     r2, #0x1000
+        swi     0x20068
+        movvs   r3, #0
+        add     r1, r11, #MW_EXT
+        str     r3, [r1, #EX_CCMVA]
+        mov     r0, #13
+        movw    r1, #(ANA_PHYS & 0xFFFF)
+        movt    r1, #(ANA_PHYS >> 16)
+        mov     r2, #0x1000
+        swi     0x20068
+        movvs   r3, #0
+        add     r1, r11, #MW_EXT
+        str     r3, [r1, #EX_ANAVA]
+        CLRV
         @ core 0's private timer, briefly, for the private timers' rate
         adrl    r7, a9_gtva
         ldr     r7, [r7]
@@ -2305,6 +2374,10 @@ build_block:
         ldr     r1, [r11, #MW_PTFREQ]     @ at load)
         mov     r2, #1000
         DIVU    r1, r1, r2
+        add     r2, r11, #MW_EXT          @ (b111) or the CPU clock's now, once
+        ldr     r2, [r2, #EX_SLICE]       @ slice_track has one
+        cmp     r2, #0
+        movne   r1, r2
         .else
         ldr     r1, [r11, #MW_TPMS]       @ (b61) freq / 1000, worked out once
         .endif
@@ -3173,8 +3246,7 @@ wait_idle:
         beq     1f
         dsb                               @ the hold is out before the ring
         mov     r1, r8
-        ldr     r2, [r0, #68]             @ HALDevice_DBellRing (cores mask)
-        blx     r2
+        DBRING
         add     r1, r11, #MW_EXT
         ldr     r0, [r1, #EX_DBHOLD]
         add     r0, r0, #1
@@ -4193,6 +4265,8 @@ pmv_wants:
 @ r1-r12.
 pa_clean:
         push    {r1-r9, r12, lr}
+        mov     r4, #0                    @ (b112) the L2 too
+pa_clean_c:
         mov     r7, r0
         add     r9, r11, #MW_EXT
         ldr     r8, [r9, #EX_SCR]
@@ -4236,6 +4310,8 @@ pa_clean:
         dsb                               @ speculative walk may have cached
         isb                               @ the alias (TTBR1 is shared)
         .ifdef  PLAT_A9
+        cmp     r4, #0                    @ (b112) task_clean does the L2 by way
+        bne     6f
         adrl    r0, a9_l2va               @ the L2C-310, by physical address
         ldr     r0, [r0]
         cmp     r0, #0
@@ -4263,6 +4339,13 @@ pa_clean:
 7:      cmp     r8, #-1                   @ NE (r8 is 0 or a 4K-aligned address)
         pop     {r1-r9, r12, pc}
 
+@ (b112) pa_clean without the L2 part (A9: task_clean cleans the L2 by way
+@ afterwards). Same registers.
+pa_clean_l1:
+        push    {r1-r9, r12, lr}
+        mov     r4, #1
+        b       pa_clean_c
+
 @ (b108) A threaded task's threads are gone (free_task): each page its
 @ private table maps out of the caches (pages freed while lazily unmapped,
 @ a slot shrinking, the task ending, get no Service_PagesUnsafe and no
@@ -4276,6 +4359,11 @@ task_clean:
         ldr     r0, [r10, #EX_NEXIT]
         add     r0, r0, #1
         str     r0, [r10, #EX_NEXIT]
+        mov     r3, #0                    @ (b112) 1: the L2 by way afterwards
+        .ifdef  PLAT_A9
+        bl      tc_wayok
+        mov     r3, r0
+        .endif
         mov     r5, #0                    @ megabyte
 1:      ldr     r0, [r9, #TK_NMB]
         cmp     r5, r0
@@ -4296,8 +4384,12 @@ task_clean:
         beq     3f
         lsr     r0, r0, #12
         lsl     r0, r0, #12
+        cmp     r3, #0                    @ (b112) the L1s only: the L2 after
+        bne     4f
         bl      pa_clean
-        ldreq   r1, [r10, #EX_CLEXIT]
+        b       41f
+4:      bl      pa_clean_l1
+41:     ldreq   r1, [r10, #EX_CLEXIT]
         addeq   r1, r1, #1
         streq   r1, [r10, #EX_CLEXIT]
 3:      add     r7, r7, #1
@@ -4305,13 +4397,127 @@ task_clean:
         blo     2b
 5:      add     r5, r5, #1
         b       1b
-9:      RDCNT   r0, r1
+9:      cmp     r3, #0                    @ (b112) the L2 by way now; if a
+        beq     91f                       @ worker didn't stop, the pages
+        mov     r3, #0                    @ again with the L2 by address
+        .ifdef  PLAT_A9
+        bl      l2_flushway
+        .endif
+        movne   r5, #0
+        bne     1b
+91:     RDCNT   r0, r1
         sub     r0, r0, r8
         T2US    r0, r0, r1, r11
         ldr     r1, [r10, #EX_TEXIT]
         add     r1, r1, r0
         str     r1, [r10, #EX_TEXIT]
         pop     {r0-r10, pc}
+
+        .ifdef  PLAT_A9
+@ (b112, A9) task_clean: clean the L2 by way afterwards, instead of a line
+@ at a time by physical address (37 ms per 16 MB on the ARMX6)? r9 = the
+@ task record. -> r0 = 1 if the L2C-310 is on, r3p1 or later (erratum
+@ 727915, a way operation corrupting data, is r2p0-r3p0), and the slot
+@ maps more than 256 4K pages (the L2's 1 MB): one clean and invalidate of
+@ every way then costs less. Keeps r1-r12.
+tc_wayok:
+        push    {r1-r7, lr}
+        mov     r7, #0
+        adrl    r0, a9_l2va
+        ldr     r6, [r0]
+        cmp     r6, #0
+        beq     9f
+        ldr     r0, [r6, #0x100]          @ control: on?
+        tst     r0, #1
+        beq     9f
+        ldr     r0, [r6, #0]              @ cache ID: RTL release, bits 0-5
+        and     r0, r0, #0x3F
+        cmp     r0, #6                    @ r3p1 or later (727915 is r2p0-r3p0,
+        blo     9f                        @ 4-5; the ARMX6's is &C7, r3p1-50rel0)
+        mov     r4, #0                    @ 4K pages
+        mov     r5, #0                    @ megabyte
+1:      ldr     r0, [r9, #TK_NMB]
+        cmp     r5, r0
+        bhs     5f
+        ldr     r1, [r9, #TK_L1]
+        cmp     r1, #0
+        beq     5f
+        ldr     r0, [r1, r5, lsl #2]
+        and     r0, r0, #3
+        cmp     r0, #1
+        bne     4f
+        mov     r0, r5
+        bl      l2loc
+        mov     r2, #0
+2:      ldr     r3, [r0, r2, lsl #2]
+        tst     r3, #2
+        addne   r4, r4, #1
+        add     r2, r2, #1
+        cmp     r2, #256
+        blo     2b
+4:      add     r5, r5, #1
+        b       1b
+5:      cmp     r4, #256
+        movhi   r7, #1
+9:      mov     r0, r7
+        pop     {r1-r7, pc}
+
+@ (b112, A9) The L2C-310 cleaned and invalidated, every way. It mustn't get
+@ another maintenance operation meanwhile, so every worker is held (no
+@ thread can start one: MWC_CacheOp) and core 0's IRQs are off (nor can its
+@ drivers). -> EQ done, NE a worker didn't stop in 125 ms (nothing done).
+@ Keeps r1-r12.
+l2_flushway:
+        push    {r1-r6, r10, lr}
+        ldr     r10, [r11, #MW_SC]
+        ldr     r0, [r10, #SC_HOLD]
+        add     r0, r0, #1
+        str     r0, [r10, #SC_HOLD]
+        dsb
+        mov     r0, #0
+        bl      wait_idle
+        cmp     r0, #0
+        movne   r4, #1
+        bne     8f
+        adrl    r0, a9_l2va
+        ldr     r6, [r0]
+        ldr     r1, [r6, #0x104]          @ auxiliary control: bit 16, 16 ways
+        tst     r1, #0x10000
+        movw    r1, #0xFFFF
+        moveq   r1, #0xFF                 @ (else 8)
+        mrs     r5, cpsr
+        cpsid   i
+        RDCNT   r3, r4                    @ (review) timed: IRQs are off
+        dsb
+        str     r1, [r6, #0x7FC]          @ clean and invalidate by way
+1:      ldr     r2, [r6, #0x7FC]
+        tst     r2, r1
+        bne     1b
+        mov     r2, #0
+        str     r2, [r6, #0x730]          @ cache sync
+2:      ldr     r2, [r6, #0x730]
+        tst     r2, #1
+        bne     2b
+        RDCNT   r0, r1
+        msr     cpsr_c, r5
+        sub     r0, r0, r3
+        T2US    r0, r0, r1, r11
+        add     r1, r11, #MW_EXT
+        ldr     r2, [r1, #EX_TWAYMAX]
+        cmp     r0, r2
+        strhi   r0, [r1, #EX_TWAYMAX]
+        ldr     r2, [r1, #EX_CLWAY]
+        add     r2, r2, #1
+        str     r2, [r1, #EX_CLWAY]
+        mov     r4, #0
+8:      ldr     r0, [r10, #SC_HOLD]       @ the hold off
+        subs    r0, r0, #1
+        movmi   r0, #0
+        str     r0, [r10, #SC_HOLD]
+        bl      bump_rel
+        cmp     r4, #0
+        pop     {r1-r6, r10, pc}
+        .endif
 
 @ (b107) Service_PagesUnsafe: which workers must stop while these pages
 @ move? r2 = block (page number, logical, physical; 3 words each), r3 =
@@ -4388,9 +4594,29 @@ pmv_class:
 3:      add     r1, r11, #MW_EXT          @ (b109) Safe's patch list: empty
         mov     r0, #0
         str     r0, [r1, #EX_PLN]
+        cmp     r3, #4                    @ (b112) the pages' physical addresses,
+        bhi     88f                       @ page-aligned, once (EX_PPA), and
+        mvn     r6, #0                    @ their lowest and highest: most
+        mov     r7, #0                    @ entries are turned away by one
+        mov     r4, #0                    @ range test (the result is the same
+32:     add     r5, r4, r4, lsl #1        @ as b109's compare with each page)
+        add     r5, r2, r5, lsl #2
+        ldr     r5, [r5, #8]              @ physical address
+        bfc     r5, #0, #12
+        add     r8, r1, #EX_PPA
+        str     r5, [r8, r4, lsl #2]
+        cmp     r5, r6
+        movlo   r6, r5
+        cmp     r5, r7
+        movhi   r7, r5
+        add     r4, r4, #1
+        cmp     r4, r3
+        blo     32b
+        str     r6, [r1, #EX_PMIN]
+        str     r7, [r1, #EX_PMAX]
         mov     r10, #2                   @ none so far
         mov     r12, #0                   @ pages found in a private table (a
-                                          @ bit each; not lr: bl l2loc)
+                                          @ bit each)
         ldr     r9, [r11, #MW_TASKS]
 4:      cmp     r9, #0
         beq     30f
@@ -4407,29 +4633,39 @@ pmv_class:
         mov     r0, r5
         bl      l2loc                     @ (r1 = L1) -> this megabyte's table
         mov     r6, r0
+        add     r0, r11, #MW_EXT          @ (b112) the range: lr, r8 (lr is
+        ldr     lr, [r0, #EX_PMIN]        @ free until the next bl l2loc; r8
+        ldr     r8, [r0, #EX_PMAX]        @ again after a find, 69)
         mov     r7, #0
 6:      ldr     r0, [r6, r7, lsl #2]
-        ands    r1, r0, #3
-        beq     65f
-        cmp     r1, #1
-        beq     84f                       @ a 64K page: every worker
-        lsr     r0, r0, #12
-        lsl     r0, r0, #12
-        mov     r4, #0
-61:     add     r8, r4, r4, lsl #1
-        add     r8, r2, r8, lsl #2
-        ldr     r8, [r8, #8]              @ physical address
-        lsr     r8, r8, #12
-        cmp     r0, r8, lsl #12
-        beq     70f
-        add     r4, r4, #1
-        cmp     r4, r3
-        blo     61b
+        tst     r0, #2                    @ a 4K page (bits 1x)?
+        beq     64f
+        bfc     r0, #0, #12
+        cmp     r0, lr
+        blo     65f
+        cmp     r0, r8
+        bls     62f                       @ in the range: which page?
 65:     add     r7, r7, #1
         cmp     r7, #256
         blo     6b
 7:      add     r5, r5, #1
         b       5b
+64:     tst     r0, #1                    @ 00 nothing; 01 a 64K page: every
+        bne     84f                       @ worker
+        b       65b
+62:     mov     r4, #0
+61:     add     r1, r11, #MW_EXT
+        add     r1, r1, r4, lsl #2
+        ldr     r1, [r1, #EX_PPA]
+        cmp     r0, r1
+        beq     70f
+        add     r4, r4, #1
+        cmp     r4, r3
+        blo     61b
+        b       65b
+69:     add     r0, r11, #MW_EXT          @ (b112) after a find: the range's top
+        ldr     r8, [r0, #EX_PMAX]        @ back in r8
+        b       65b
 70:     ldr     r0, [r9, #TK_HOLD]        @ this task maps page r4: hold it
         orr     r0, r0, #4
         str     r0, [r9, #TK_HOLD]
@@ -4441,7 +4677,7 @@ pmv_class:
         cmp     r0, #PLMAX
         movhs   r0, #PLMAX+1              @ too many: Safe walks the tables
         strhs   r0, [r1, #EX_PLN]
-        bhs     65b
+        bhs     69b
         add     r8, r0, #1
         str     r8, [r1, #EX_PLN]
         add     r8, r0, r0, lsl #1
@@ -4451,7 +4687,7 @@ pmv_class:
         str     r8, [r1]
         str     r4, [r1, #4]
         str     r9, [r1, #8]
-        b       65b
+        b       69b
 8:      ldr     r9, [r9, #TK_NEXT]
         b       4b
 30:     mov     r4, #0                    @ (review) every page no private
@@ -4493,6 +4729,8 @@ pmv_class:
 86:     mov     r0, #EX_K0MOVED
         b       89f
 87:     mov     r0, #EX_K0NOFP
+        b       89f
+88:     mov     r0, #EX_K0BIG             @ (b112; the caller sends at most 4)
 89:     add     r1, r11, #MW_EXT
         ldr     r4, [r1, r0]
         add     r4, r4, #1
@@ -7331,7 +7569,9 @@ s_prereset:
         adrl    r2, a9_gicdva             @ SGI 0 to cores 1-3
         ldr     r2, [r2]
         cmp     r2, #0
-        movne   r3, #0x0E0000
+        movwne  r3, #0x8000               @ (b111) NSATT: group 1 (IRQ), where
+        movtne  r3, #0x000E               @ the HAL puts every interrupt
+        dsb
         strne   r3, [r2, #0xF00]
         RDCNT   r4, r5                    @ up to 20 ms for them to say so
         ldr     r6, [r11, #MW_TPMS]
@@ -7950,6 +8190,34 @@ cmd_info:
         add     r0, r11, #MW_EXT
         ldr     r0, [r0, #EX_GPTCR+4]
         bl      phex
+        PS      "; CPU clock "            @ (b111) and the slices that follow it
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_ARMKHZ]
+        mov     r1, #1000
+        DIVU    r0, r0, r1
+        bl      pdec
+        PS      " MHz, slice "
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_SLICE]
+        cmp     r0, #0                    @ (none yet: the load's)
+        ldreq   r0, [r11, #MW_PTFREQ]
+        moveq   r1, #1000
+        beq     1f
+        bl      pdec
+        b       2f
+1:      DIVU    r0, r0, r1
+        bl      pdec
+2:
+        PS      " ticks (measured at load "
+        ldr     r0, [r11, #MW_PTFREQ]
+        mov     r1, #1000
+        DIVU    r0, r0, r1
+        bl      pdec
+        PS      "), changed "
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_SLICEN]
+        bl      pdec
+        PS      " times"
         .endif
         bl      pnl
         bl      info_flog
@@ -8264,6 +8532,17 @@ cmd_info:
         ldr     r0, [r1, #EX_TEXIT]
         bl      pdec
         PS      " us"
+        .ifdef  PLAT_A9
+        PS      " (L2 by way "            @ (b112)
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_CLWAY]
+        bl      pdec
+        PS      " times, longest "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_TWAYMAX]
+        bl      pdec
+        PS      " us with IRQs off)"
+        .endif
         PS      "; core 0 ACTLR &"
         mrc     p15, 0, r0, c1, c0, 1
         bl      phex
@@ -8809,6 +9088,7 @@ smp_tick:
         bl      volt_tick                 @ (b102)
         bl      cap_check                 @ (b103)
         bl      cap_tick
+        bl      slice_track               @ (b111)
         .endif
         ldr     r0, [r12, #MW_HIST]       @ (b97) the history's clock
         cmp     r0, #0
@@ -9568,7 +9848,10 @@ cap_off:
         ldr     r0, [r4, #HB_HIPLL]
         and     r0, r0, #0x7F
         bl      cap_pll                   @ (a failed lock leaves the cap's
-        ldr     r0, [r4, #HB_UNCAPN]      @ clock: safe)
+        ldrcs   r0, [r4, #HB_UNCAPFAIL]   @ clock: safe; b112 counted)
+        addcs   r0, r0, #1
+        strcs   r0, [r4, #HB_UNCAPFAIL]
+        ldr     r0, [r4, #HB_UNCAPN]
         add     r0, r0, #1
         str     r0, [r4, #HB_UNCAPN]
         RDCNT   r0, r1
@@ -9577,6 +9860,80 @@ cap_off:
         cmp     r0, r1
         strhi   r0, [r4, #HB_CAPLONG]
         pop     {r0-r8, pc}
+
+@ (b111, A9) The workers' slice follows the CPU clock. Their private timers
+@ count at PERIPHCLK, half the CPU clock, so D2_SLICE (ticks a ms) set once
+@ at load was 1 ms only at the load's speed: with the cap (852 MHz) or
+@ Portable's idle speed it was up to 2.5x off. Every 2 cs (core 0's
+@ ticker, r12 = MW) the CPU clock is worked out from the CCM: PLL_ARM
+@ (24 MHz x DIV_SELECT / 2, or 24 MHz in bypass) or the step clock (CCSR
+@ bit 2: 24 MHz or PLL2 PFD2 396 MHz), / (CACRR ARM_PODF + 1). A
+@ new figure is used once two ticks agree (a speed change half done isn't
+@ copied), written to every worker's D2_SLICE; each takes it at its next
+@ slice. Keeps every register and the flags.
+slice_track:
+        push    {r0-r5, lr}
+        mrs     r5, cpsr
+        add     r4, r12, #MW_EXT
+        ldr     r0, [r4, #EX_CCMVA]
+        ldr     r1, [r4, #EX_ANAVA]
+        cmp     r0, #0
+        cmpne   r1, #0
+        beq     9f
+        ldr     r2, [r0, #0x0C]           @ CCSR
+        tst     r2, #4                    @ pll1_sw_clk_sel: the step clock?
+        beq     1f
+        tst     r2, #0x100                @ step_sel: 0 the 24 MHz oscillator
+        movweq  r3, #24000
+        beq     2f
+        movw    r3, #(396000 & 0xFFFF)    @ else PLL2 PFD2, 396 MHz (6Q/DL: bit 3
+        movt    r3, #(396000 >> 16)       @ is reserved, the step mux only these)
+        b       2f
+1:      ldr     r3, [r1, #0]              @ PLL_ARM
+        tst     r3, #0x10000              @ BYPASS: the 24 MHz oscillator
+        movwne  r3, #24000
+        bne     2f
+        and     r3, r3, #0x7F             @ DIV_SELECT: 12,000 kHz each
+        movw    r2, #12000
+        mul     r3, r3, r2
+2:      ldr     r2, [r0, #0x10]           @ CACRR: ARM_PODF, / (n + 1)
+        and     r2, r2, #7
+        add     r2, r2, #1
+        DIVU    r3, r3, r2                @ the CPU clock, kHz
+        str     r3, [r4, #EX_ARMKHZ]
+        lsr     r3, r3, #1                @ private timer ticks a ms
+        movw    r2, #6000                 @ (sense: PERIPHCLK 6 to 600 MHz)
+        cmp     r3, r2
+        blo     9f
+        movw    r2, #(600000 & 0xFFFF)
+        movt    r2, #(600000 >> 16)
+        cmp     r3, r2
+        bhi     9f
+        ldr     r2, [r4, #EX_SLICEP]
+        str     r3, [r4, #EX_SLICEP]
+        cmp     r2, r3                    @ two ticks agree?
+        bne     9f
+        ldr     r2, [r4, #EX_SLICE]
+        cmp     r2, r3                    @ and it's new?
+        beq     9f
+        str     r3, [r4, #EX_SLICE]
+        ldr     r2, [r4, #EX_SLICEN]
+        add     r2, r2, #1
+        str     r2, [r4, #EX_SLICEN]
+        ldr     r0, [r12, #MW_WB]
+        cmp     r0, #0
+        beq     9f
+        ldr     r1, [r12, #MW_NW]
+        add     r0, r0, #WH_D2
+        mov     r2, #1
+3:      ldr     r4, [r0, r2, lsl #2]
+        cmp     r4, #0
+        strne   r3, [r4, #D2_SLICE]
+        add     r2, r2, #1
+        cmp     r2, r1
+        bls     3b
+9:      msr     cpsr_f, r5
+        pop     {r0-r5, pc}
 
 @ (b103) Core 0, from the doorbell IRQ and the ticker (r12 = MW): a worker
 @ has work and the clock isn't capped yet: cap it and let the workers go.
@@ -9959,8 +10316,11 @@ cmd_cap:
         PS      ", give-backs put off (lock held) "
         ldr     r0, [r9, #HB_CAPBUSY]
         bl      pdec
-        PS      ", PLL lock failures "
+        PS      ", PLL lock failures capping "
         ldr     r0, [r9, #HB_CAPFAIL]
+        bl      pdec
+        PS      ", giving back "          @ (b112) left at the cap's clock
+        ldr     r0, [r9, #HB_UNCAPFAIL]
         bl      pdec
         PS      "; longest switch "
         ldr     r0, [r9, #HB_CAPLONG]
@@ -10797,8 +11157,7 @@ sched_idle:
         bne     3f
         ldr     r0, [r12, #D2_DBELL]      @ ring core 0
         mov     r1, #1
-        ldr     r2, [r0, #68]
-        blx     r2
+        DBRING
         mrc     p15, 0, r12, c13, c0, 4
         b       3f
 23:
@@ -11295,8 +11654,8 @@ sc_push:
         mov     r2, #1
         lsl     r1, r2, r3
         ldr     r0, [r10, #SC_DBDEV]
-        ldr     r2, [r0, #68]             @ HALDevice_DBellRing (b75: b65's own
-        blx     r2                        @ GICD_SGIR write never arrived)
+        DBRING                            @ (b111: A9 straight to GICD_SGIR, with NSATT;
+                                          @ b65's write lacked it, b75-b110 used the HAL)
 .Lpk_9:
         pop     {r0, r1, r12, lr}
         .endif
@@ -12065,8 +12424,7 @@ f_wake: bl      sc_lock
         bne     1f
         ldr     r0, [r12, #D2_DBELL]      @ ring core 0
         mov     r1, #1
-        ldr     r2, [r0, #68]
-        blx     r2
+        DBRING
 1:      str     r4, [sp, #0]
         ldmfd   sp!, {r0-r12, pc}^
 
@@ -12199,8 +12557,7 @@ fwdq:   RDCNT    r0, r1       @ (0.16) when it was sent
         bne     sched_idle
         ldr     r0, [r12, #D2_DBELL]      @ ring core 0
         mov     r1, #1
-        ldr     r2, [r0, #68]
-        blx     r2
+        DBRING
         b       sched_idle
 
 @ The current thread's task's forward word (an RMA word, checked when it was
@@ -13506,6 +13863,21 @@ a9_l2op:
         bne     7b
 9:      msr     apsr_nzcvq, r10
         pop     {r0-r10, pc}
+
+@ (b111) The doorbells (DBRING): r1 = a mask of cores -> SGI 0 to them,
+@ straight to GICD_SGIR. The HAL puts every interrupt in group 1 (IRQ), and
+@ RISC OS runs in the secure state here, so the write needs NSATT (bit 15):
+@ the HAL's own DBell_Ring writes without it (group 0, FIQ) and then with
+@ it. Corrupts r0, r1.
+a9_ring:
+        adr     r0, a9_gicdva
+        ldr     r0, [r0]
+        and     r1, r1, #0xFF             @ (review) the target list only: no filter bits
+        lsl     r1, r1, #16
+        orr     r1, r1, #0x8000
+        dsb                               @ what we wrote is out before the ring
+        str     r1, [r0, #0xF00]          @ GICD_SGIR
+        bx      lr
 
 @ -> r0, r1 the counter: EPIT2 counted up (it counts down from &FFFFFFFF),
 @ its top word from the block a9_cntupd keeps (a seqlock: a9_cntupd on

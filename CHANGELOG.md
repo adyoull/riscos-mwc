@@ -2,6 +2,28 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native (Raspberry Pi 4) and RISC OS on Linux builds share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## 1.12 (build 112, 20 Dec 2026)
+- **Faster narrowed page moves (all builds).** pmv_class, which finds the tasks whose private tables map the moving pages, now works out the pages' physical addresses and their lowest and highest once, and turns away most table entries with one range test. Its result is the same as before.
+  - **On the ARMX6** (MWCTest44's JIT threads beside MWCTest46's page moves, the same mix on both builds): pmv_class takes 245 µs per narrowed move against 1.09's 463 µs.
+  - **In the same 30 s:** 23,675 page moves against 17,493, and 2.92 M JIT blocks against 2.65 M. Both tests pass.
+  - **The hold per move** (Unsafe to Safe, threads stopped) is about the same in this mix, 298 µs against 287 µs. Cleaning at Unsafe is shorter and the Safe re-clean longer.
+- **i.MX6: a faster exit clean.** When a threaded task's threads end, its slot's pages were cleaned out of the caches a line at a time, the L2C-310 included.
+  - **For slots of more than 256 pages:** MWC now cleans the L1s by address, then the whole L2 by way, once. Every worker is held and core 0's IRQs are off meanwhile, so no other L2 operation can overlap it.
+  - **It needs the L2C-310 at r3p1 or later.** Erratum 727915 is r2p0–r3p0; the ARMX6's controller is r3p1-50rel0 (`&410000C7`).
+  - **Under load:** 4,008 pages took 86 ms with 1.09 and 57 ms with 1.12, with IRQs off for at most 2.2 ms. `*MWCInfo` shows the count and the longest time.
+- **i.MX6: a failed relock when giving the cap back is counted.** If the PLL doesn't lock back at full speed, the CPU stays at the cap's clock. That is safe, but it was silent. `*MWCInfo` now shows "PLL lock failures capping N, giving back M".
+- **Layout checks:** `.if`/`.error` checks at assembly time keep each block's fields (MW, MW_EXT, D2, T, HB, SC, TK) inside the block. The unused `HB_VEN` is gone.
+- **Tested on the ARMX6** with the mix test above. 1.11's changes were tested too:
+  - each worker received about 4,000 doorbells written straight to the GIC;
+  - the slice followed the clock: measured at load as 166,300 or 505,000 ticks a ms, 510,000 at 1,020 MHz.
+- **Not tested on a Pi 4:** TestAgent didn't answer, so the Pi build's pmv_class change hasn't run on a Pi yet.
+- **The i.MX6 clock (1.10), seen again:** after a restart without MWC, the ARMX6's clock stood at 22:30 from 19 Dec 22:30 until 20 Dec 07:34. Loading MWC set the GPT's WAITEN and it kept time again at once.
+
+## 1.11 (build 111, 19 Dec 2026)
+- **i.MX6: time slices follow the CPU clock.** Each worker's slice is counted on its Cortex-A9 private timer, which runs at half the CPU clock. Its length was measured once at load, so it was 1 ms only at the load's speed: under the 852 MHz cap after loading at 1,020 MHz it was about 1.2 ms, and up to 2.5x off at Portable's idle speed. Core 0's 2 cs tick now works out the CPU clock from the CCM (PLL_ARM or the step clock, then ARM_PODF) and, once two ticks agree, gives every worker the new ticks per ms. `*MWCInfo` shows the CPU clock, the slice, the figure measured at load, and how often it changed.
+- **i.MX6: doorbells go straight to the GIC.** Since build 75, MWC rang cores through the HAL's doorbell device, because build 65's own GICD_SGIR write never arrived. The reason: the HAL puts every interrupt in group 1 (IRQ) and RISC OS runs in the secure state, so the write needs NSATT (bit 15). The HAL's DBell_Ring writes twice, without it and then with it. MWC now writes once, `(cores << 16) | &8000`, after a DSB, saving a HAL call on every wake-up. The PreReset ring of cores 1–3, which had the same missing bit, now arrives.
+- **Pi 4 and RISC OS on Linux:** no change apart from the version.
+
 ## 1.10 (build 110, 19 Dec 2026)
 - **i.MX6: RISC OS's clock keeps counting while the machine idles.** ROOL's HAL_iMx6 uses the GPT as timer 0 (the centisecond tick, OS_ReadMonotonicTime, the time of day and the HAL counter). It never sets GPT_CR's WAITEN (bit 3), and it leaves CCM_CLPCR's low-power mode at its reset value, WAIT. So whenever every core was in WFI the SoC entered WAIT mode and the GPT stopped, and the clock lost the time the machine was idle. This is ROOL ticket #526, "iMx6 counter slow"; the ARMX6 was 46 s behind the Mac on 19 Dec.
   - **What changes:** the A9 build sets GPT_CR WAITEN at load, with IRQs off because the HAL's tick handler rewrites GPT_CR too. Linux's GPT driver sets the same bit. It is kept at unload.

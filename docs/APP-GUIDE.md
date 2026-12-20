@@ -1,4 +1,4 @@
-# Getting the most from MWC (1.10)
+# Getting the most from MWC (1.12)
 
 **First rule:** an MWC program must still work single-cored, without MWC loaded. See "The rule" in [`DEVELOPER-GUIDE.md`](DEVELOPER-GUIDE.md). Everything below is about going faster when MWC *is* there.
 
@@ -6,7 +6,7 @@ Worker threads run user code at full speed. Every SWI they make that isn't answe
 
 ## Is MWC there?
 - **Obey, !Run files, launchers and BASIC:** while MWC is loaded it sets three variables, removed when it goes:
-  - `MWC$Version`, e.g. `1.10`;
+  - `MWC$Version`, e.g. `1.12`;
   - `MWC$Level`, e.g. `15`;
   - `MWC$Cores`, worker cores + 1, e.g. `4`.
 
