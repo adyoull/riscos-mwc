@@ -13,6 +13,7 @@ ERROR_BLOCK (e_auxonly, 0x82440B, "MWC: not from an aux thread");
 ERROR_BLOCK (e_nothread, 0x824408, "MWC: no such thread");
 ERROR_BLOCK (e_thumb, 0x82440F, "MWC: unknown SWI");
 ERROR_BLOCK (e_rctx, 0x82441A, "MWC: bad context block for ResumeContext");
+ERROR_BLOCK (e_badprio, 0x824425, "MWC: a priority must be -16 to 15");
 ERROR_BLOCK (e_wimppoll, 0x82441B, "MWC: Wimp_Poll can't be called from a worker thread (poll from a core-0 thread)");
 
 /* (level 14) A fault block, as native: +0 kind, +4 FSR, +8 FAR, +12 pc of the
@@ -743,6 +744,8 @@ thread_begin (struct mthread *t)
   t->tid = lsys (NR_gettid, 0, 0, 0, 0);
   if (t->tid > 0 && t->tid < 32768)
     sh->tidx[t->tid] = (uint16_t) (t - sh->threads + 1);
+  if (t->prio != 0)			/* (1.17) set before it had a tid */
+    lsys (NR_setpriority, 0, (unsigned) t->tid, (unsigned) mwcl_nice (t->prio), 0);
   set_tpidrurw (t->tp);
   t->state = TS_RUNNING;
   dmb_ish ();
@@ -1023,6 +1026,27 @@ helper_swi (uint32_t *r)
 	    load_vfp (&blk[22], blk[21]);
 	    return;
 	  }
+	case 28:			/* (1.17) SetPriority on itself: here,
+					   with no trip to core 0 */
+	  if (t && (r[0] == 0 || r[0] == (uint32_t) t))
+	    {
+	      int32_t old = t->prio, p = (int32_t) r[1];
+	      if (r[1] != 0x80000000u)
+		{
+		  if (p < -16 || p > 15)
+		    {
+		      set_error (r, ERR (e_badprio));
+		      return;
+		    }
+		  t->prio = p;
+		  if (lsys (NR_setpriority, 0, (unsigned) t->tid,
+			    (unsigned) mwcl_nice (p), 0) < 0 && p > 0)
+		    lsys (NR_setpriority, 0, (unsigned) t->tid, 0, 0);
+		}
+	      r[0] = (uint32_t) old;
+	      return;
+	    }
+	  break;			/* another thread's: on core 0 */
 	case 25:			/* CurrentCore */
 	  {
 	    unsigned cpu = 0, core = 1;

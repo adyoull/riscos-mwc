@@ -19,6 +19,7 @@ ERROR_BLOCK (e_badop, 0x824414, "MWC: bad cache operation");
 ERROR_BLOCK (e_ended, 0x824417, "MWC: thread has ended");
 ERROR_BLOCK (e_self, 0x824418, "MWC: a thread can't suspend itself");
 ERROR_BLOCK (e_notaux, 0x82440B, "MWC: this SWI is only for threads on worker cores");
+ERROR_BLOCK (e_badprio, 0x824425, "MWC: a priority must be -16 to 15");
 
 struct mshared *sh;
 struct mthread *volatile mwcl_new_thread;
@@ -744,9 +745,11 @@ serve_callback (void)
 	r.r[k] = t->fwd_r[k];
       trace ("serve swi/r0", t->fwd_swi, r.r[0]);
       t->state = TS_FWDSERVE;
+      uint32_t was = sh->serving;	/* (1.17) a serve can nest inside
+					   another (a callback during a SWI) */
       sh->serving = (uint32_t) t;
       oserror *e = swix_regs (t->fwd_swi & ~X_BIT, &r);
-      sh->serving = 0;
+      sh->serving = was;
       if (e)
 	r.r[0] = (uint32_t) e;
       for (int k = 0; k < 10; k++)
@@ -1572,6 +1575,37 @@ mod_swi (unsigned n, regs *r)
 
     case 27:				/* ResumeContext: aux threads only */
       return ERR (e_notaux);
+
+    case 28:				/* (1.17) SetPriority (level 16) */
+      {
+	/* r0 the thread (0: the calling aux thread), r1 -16 to 15, or
+	   &80000000 to read -> r0 the old one. Linux schedules these threads,
+	   so a priority is kept for MWC_SetPriority to report, and a negative
+	   one also lowers the thread's Linux nice value (4 per step, up to 19:
+	   one step of nice is too weak to show). A positive one would need
+	   privileges to raise: it runs at nice 0, as normal threads do. */
+	uint32_t h = r->r[0] ? r->r[0] : sh->serving;
+	if (!h)
+	  return ERR (e_notaux);	/* 0 from core 0: as native */
+	if (!(t = thread_of (h)))
+	  return ERR (e_nothread);
+	int32_t old = t->prio, p = (int32_t) r->r[1];
+	if (r->r[1] != 0x80000000u)
+	  {
+	    if (p < -16 || p > 15)
+	      return ERR (e_badprio);
+	    t->prio = p;
+	    if (t->tid > 0)
+	      {
+		if ((int) lsys (NR_setpriority, 0 /* PRIO_PROCESS: a tid */,
+				(unsigned) t->tid, (unsigned) mwcl_nice (p), 0) < 0
+		    && p > 0)	/* not allowed to raise: run at normal */
+		  lsys (NR_setpriority, 0, (unsigned) t->tid, 0, 0);
+	      }
+	  }
+	r->r[0] = (uint32_t) old;
+	return 0;
+      }
     }
   return ERR (e_unknown);
 }
@@ -1655,7 +1689,7 @@ mod_command (int index, const char *tail, int argc)
       newline ();
       return 0;
     }
-  write0 ("MWC 1.16 (RISC OS on Linux): ");
+  write0 ("MWC 1.17 (RISC OS on Linux): ");
   write_dec (sh->workers);
   write0 (" worker cores (Linux threads in a helper process per task), counter ");
   write_dec (sh->freq);

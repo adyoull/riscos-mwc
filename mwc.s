@@ -1,4 +1,4 @@
-@ MWC (MultiWorkerCores) 1.16 (build 116, 20 Dec 2026), interface level 15:
+@ MWC (MultiWorkerCores) 1.17 (build 117, 21 Dec 2026), interface level 16:
 @ user-mode threads on the other cores of a multicore RISC OS machine, as a
 @ relocatable module on the stock ROM. Native builds for the Raspberry Pi 4
 @ (generic timer, GIC PPIs numbered by the BCM2711 HAL) and, with
@@ -112,7 +112,7 @@
         .endif
         .endm
 
-        .equ BUILD,      116               @ test build number (worker image)
+        .equ BUILD,      117               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -701,7 +701,8 @@
         .equ T_PRBG,     520    @ (0.21) MW_SRVGEN when its GPU wait was last probed
         .equ T_ANYG,     524    @ (0.28) MW_SMPTK when probed while another task was paged in
         .equ T_PUSHT,    528    @ (b74) counter (low word) when queued; bit 0: a worker was idle then
-        .equ T_SIZE,     532    @ (b74: 528 before) (0.21: 512 before; 0.15-0.20 had T_RTRY/T_FWDT on top of T_NAME)
+        .equ T_PRIO,     532    @ (b117, level 16) priority, -16 to 15: 0 normal, higher first
+        .equ T_SIZE,     536    @ (b117: 532 before) (b74: 528 before) (0.21: 512 before; 0.15-0.20 had T_RTRY/T_FWDT on top of T_NAME)
         .equ TMAGIC,     0x5443574D       @ "MWCT"
         .equ FB_SIZE,    344    @ (0.45) a fault block: kind, FSR, FAR, pc, r0-r15, CPSR, FPSCR, D0-D31
 
@@ -728,7 +729,7 @@
         .if     (D2_MONON + 4) > D2_SIZE
         .error  "D2 fields run past D2_SIZE"
         .endif
-        .if     (T_PUSHT + 4) > T_SIZE
+        .if     (T_PRIO + 4) > T_SIZE
         .error  "T fields run past T_SIZE"
         .endif
         .if     (HB_UNCAPFAIL + 4) > HB_RING
@@ -865,6 +866,7 @@ mod_swinames:
         .asciz  "CurrentCore"
         .asciz  "SetFaultEntry"
         .asciz  "ResumeContext"
+        .asciz  "SetPriority"
         .byte   0
         .balign 4
 mod_cmds:
@@ -1014,6 +1016,7 @@ syn_kill:
         ERR e_layout, 6, "MWC: unlucky memory layout: try again"
         ERR e_noapp, 7, "MWC: no application is running"
         ERR e_badth, 8, "MWC: no such thread"
+        ERR e_badprio, 37, "MWC: a priority must be -16 to 15"
         ERR e_running, 9, "MWC: that thread hasn't finished"
         ERR e_toomany, 10, "MWC: too many threads"
         ERR e_notaux, 11, "MWC: this SWI is only for threads on worker cores"
@@ -1040,7 +1043,7 @@ str_var:     .asciz "MWC$Workers"
 str_vver:    .asciz "MWC$Version"         @ (0.47) for !Run files, launchers, BASIC
 str_vval:    VER_VAL
 str_vlev:    .asciz "MWC$Level"
-str_vlevv:   .asciz "15"            @ (keep in step with MWC_Info r8)
+str_vlevv:   .asciz "16"            @ (keep in step with MWC_Info r8)
 str_vcor:    .asciz "MWC$Cores"
         .balign 4
 str_gatevar: .asciz "PiMWC$G5Core1"
@@ -6589,7 +6592,7 @@ mod_swi:
         beq     2f
         mov     r10, r11
         mov     r11, r12
-        cmp     r10, #28
+        cmp     r10, #29                  @ (b117: SetPriority)
         bhs     1f
         adr     r12, swi_table
         ldr     lr, [r12, r10, lsl #2]
@@ -6650,6 +6653,45 @@ swi_table:
         .word   swi_curcore - swi_table
         .word   swi_fentry - swi_table
         .word   swi_notaux - swi_table     @ ResumeContext
+        .word   swi_setprio - swi_table    @ (b117, level 16)
+
+@ (b117) MWC_SetPriority (level 16): r0 = thread handle, or 0 for the
+@ calling thread (from a worker); r1 = its new priority, -16 to 15 (0 is
+@ normal, every thread's at creation; higher is taken first), or &80000000
+@ to read it only -> r0 = the priority it had. A queued thread is taken in
+@ its new order at the next choice; a running one keeps its core until its
+@ next tick. A thread passed over 16 times runs anyway (no starvation).
+swi_setprio:
+        push    {r4, r5, lr}
+        mov     r5, r1
+        cmp     r0, #0
+        bne     1f
+        ldr     r0, [r11, #MW_SERVING]    @ 0: the calling aux thread (review:
+        cmp     r0, #0                    @ from core 0, e_notaux as
+        adrleq  r0, e_notaux              @ MWC_SetThreadName)
+        beq     5f
+1:      bl      find_tcb
+        cmp     r0, #0
+        beq     8f
+        mov     r4, r0
+        ldr     r0, [r4, #T_PRIO]
+        cmp     r5, #0x80000000
+        beq     7f
+        cmn     r5, #16
+        blt     6f
+        cmp     r5, #15
+        bgt     6f
+        str     r5, [r4, #T_PRIO]         @ (one word; pop reads it under the
+        dmb                               @ queue's lock: a change mid-choice
+                                          @ only reorders that one choice)
+7:      CLRV
+        pop     {r4, r5, pc}
+6:      adrl    r0, e_badprio
+        SETV
+        pop     {r4, r5, pc}
+8:      adrl    r0, e_badth
+5:      SETV
+        pop     {r4, r5, pc}
 
 @ MWC_CacheOp (level 5): r0 = 0 clean and invalidate, 1 clean,
 @ 2 invalidate (to the point of coherency), r1 start, r2 end (exclusive).
@@ -6885,7 +6927,7 @@ swi_info:
                                           @ level 11 itself now means 255 live threads)
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #15                   @ interface level (15: MWC_ReadCounter gives
+        mov     r8, #16                   @ interface level (16: MWC_SetPriority; 15: MWC_ReadCounter gives
                                           @ the rate in r2, and MWC_Info's r2 is 0 when
                                           @ user mode can't read the counter (A9);
                                           @ 14: faults handed to the
@@ -7303,7 +7345,7 @@ swi_stats:
         cmp     r1, r8
         blo     8f
         ldr     r10, [r11, #MW_SC]
-        mov     r1, #15                   @ interface level (b80: as MWC_Info's
+        mov     r1, #16                   @ interface level (b80: as MWC_Info's
         str     r1, [r0, #0]              @ r8; it said 4 since level 4)
         str     r9, [r0, #4]
         ldr     r1, [r11, #MW_FREQ]
@@ -11626,7 +11668,22 @@ pop:    push    {r4-r9, lr}
         ldr     r3, [r10, #SC_TAIL]
         ldr     r6, [r10, #SC_MASK]
         add     r4, r10, #SC_Q
-        mvn     r0, #0                    @ first thread that last ran here
+        mov     lr, #0x80000000           @ (b117) the highest priority queued
+        mov     r7, r2                    @ (of a task not held): only those
+70:     cmp     r7, r3                    @ are taken, unless passed over 16
+        beq     74f                       @ times, or none of them suits this
+        ldr     r8, [r4, r7, lsl #2]      @ core (then any, as before)
+        ldr     r9, [r8, #T_TASK]
+        ldr     r9, [r9, #TK_HOLD]
+        cmp     r9, #0
+        bne     72f
+        ldr     r9, [r8, #T_PRIO]
+        cmp     r9, lr
+        movgt   lr, r9
+72:     add     r7, r7, #1
+        and     r7, r7, r6
+        b       70b
+74:     mvn     r0, #0                    @ first thread that last ran here
         mvn     r1, #0                    @ first whose own core is busy
         mov     r7, r2
 1:      cmp     r7, r3
@@ -11636,7 +11693,14 @@ pop:    push    {r4-r9, lr}
         ldr     r9, [r9, #TK_HOLD]
         cmp     r9, #0
         bne     5f                        @ its task is held
-        ldr     r9, [r8, #T_SKIP]         @ passed over 4 times: its turn
+        ldr     r9, [r8, #T_PRIO]         @ (b117) below the highest: only if
+        cmp     r9, lr                    @ passed over 16 times
+        bge     73f
+        ldr     r9, [r8, #T_SKIP]
+        cmp     r9, #16
+        blt     5f
+        b       61f
+73:     ldr     r9, [r8, #T_SKIP]         @ passed over 4 times: its turn
         cmp     r9, #4
         bge     61f
         ldr     r9, [r8, #T_LAST]
@@ -11668,7 +11732,12 @@ pop:    push    {r4-r9, lr}
         movne   r7, r0
         bne     62f
         cmn     r1, #1
-        beq     9f                        @ nothing for this core
+        bne     75f
+        cmp     lr, #0x80000000           @ (b117) nothing at the top priority
+        movne   lr, #0x80000000           @ for this core: any priority then
+        bne     74b
+        b       9f                        @ nothing for this core
+75:
         mov     r7, r1
 62:     mov     r1, r2                    @ age the ones passed over
 63:     cmp     r1, r7

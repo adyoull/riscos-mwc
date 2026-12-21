@@ -1,4 +1,4 @@
-# Getting the most from MWC (1.16)
+# Getting the most from MWC (1.17)
 
 **First rule:** an MWC program must still work single-cored, without MWC loaded. See "The rule" in [`DEVELOPER-GUIDE.md`](DEVELOPER-GUIDE.md). Everything below is about going faster when MWC *is* there.
 
@@ -6,8 +6,8 @@ Worker threads run user code at full speed. Every SWI they make that isn't answe
 
 ## Is MWC there?
 - **Obey, !Run files, launchers and BASIC:** while MWC is loaded it sets three variables, removed when it goes:
-  - `MWC$Version`, e.g. `1.16`;
-  - `MWC$Level`, e.g. `15`;
+  - `MWC$Version`, e.g. `1.17`;
+  - `MWC$Level`, e.g. `16`;
   - `MWC$Cores`, worker cores + 1, e.g. `4`.
 
   For example: `If "<MWC$Level>" <> "" Then If <MWC$Level> >= 13 Then …`. The ROL MWC sets the same variables.
@@ -50,6 +50,9 @@ UnixLib's heap, mmap memory and thread stacks are all above &20000000. Other fil
 - **Batch the calls:** core 0 spends at most about 40% of its time serving, which is about 61,000 trivial SWIs a second, so use fewer, bigger calls.
 - **Wimp tasks:** set `MWC_SetForwardWord` and use the word as Wimp_Poll's poll word, so your task gets its turn as soon as a worker forwards a SWI.
 - **Single-tasking (outside the desktop or a TaskWindow):** the desktop is frozen while you run. Use a TaskWindow for long jobs.
+
+## Priority (level 16)
+Every thread starts at priority 0. `MWC_SetPriority` sets one from -16 to 15. On the native builds a worker always runs the highest-priority ready thread, and a lower one passed over 16 times gets one turn, so nothing starves. Use it to keep a latency-sensitive thread (audio, input, a frame's last stage) ahead of bulk work, or to push background work (prefetching, indexing) below it: on a Pi 4, three busy threads at -1 got 14% of the time against three at 0. A new thread doesn't inherit its maker's priority. On RISC OS on Linux it becomes the thread's nice value, which shares by weight rather than strictly, and above 0 only works when the process may lower nice. !Cores 0.6 shows each thread's priority and can change it.
 
 ## Page moves (1.08, 1.09)
 When the OS moves physical pages (a PMP claiming a specific page, the GPU or VPU taking memory), MWC stops only the threads of tasks whose memory includes a moving page, for about 20 µs on a Pi 4 and 99 µs on the i.MX6 (1.09). From 1.12 finding the tasks concerned is faster too (60 µs a move on a Pi 4, 245 µs on the i.MX6). Other programs' threads carry on. Nothing for a program to do; `*MWCInfo` shows the count and timings under "page moves".

@@ -1,0 +1,9 @@
+set 15: ok, reads 15
+set 2: ok, reads 2
+set 1: ok, reads 1
+set 0: ok, reads 0
+set -1: ok, reads -1
+set -2: ok, reads -2
+set -3: ok, reads -3
+set -8: ok, reads -8
+set -16: ok, reads -16

@@ -1,6 +1,6 @@
-# MWC interface, level 15 (MWC 1.16, 20 Dec 2026)
+# MWC interface, level 16 (MWC 1.17, 21 Dec 2026)
 
-The contract between MWC and its clients (UnixLib first). It is the same for every build: the Pi 4 (`MWC`), Cortex-A9 / i.MX6 (`MWC-A9`) and RISC OS on Linux (`rol/MWC`). `!Cores` carries all three, as `Modules.Pi4`, `Modules.iMX6` and `Modules.Linux`, and its `LoadMWC` loads the one that fits (1.16). Level 1 was frozen on 1 Dec 2026. Every addition since raised the interface level (`MWC_Info` r8), and nothing in a lower level has changed meaning, so a client written for level 1 needs no change on level 15. Check r8 before using anything a level added.
+The contract between MWC and its clients (UnixLib first). It is the same for every build: the Pi 4 (`MWC`), Cortex-A9 / i.MX6 (`MWC-A9`) and RISC OS on Linux (`rol/MWC`). `!Cores` carries all three, as `Modules.Pi4`, `Modules.iMX6` and `Modules.Linux`, and its `LoadMWC` loads the one that fits (1.16). Level 1 was frozen on 1 Dec 2026. Every addition since raised the interface level (`MWC_Info` r8), and nothing in a lower level has changed meaning, so a client written for level 1 needs no change on level 16. Check r8 before using anything a level added.
 
 | Level | Since | Adds |
 |---|---|---|
@@ -19,8 +19,9 @@ The contract between MWC and its clients (UnixLib first). It is the same for eve
 | 13 | 0.44 | SWIs that need no Wimp context served in any task's turn |
 | 14 | 0.45 | faults handed to the faulting thread (`MWC_SetFaultEntry`, `MWC_ResumeContext`) |
 | 15 | 0.47 | `MWC_ReadCounter` gives the rate in r2 and is answered on the worker |
+| 16 | 1.17 | thread priority (`MWC_SetPriority`) |
 
-Builds 1.05 to 1.16 changed no interface: see "Behaviour since 1.05" at the end.
+Builds 1.05 to 1.16 changed no interface (1.17 added level 16): see "Behaviour since 1.05" at the end.
 
 ## SWI numbers
 SWIs are fixed by **offset** in MWC's chunk. The chunk is
@@ -58,6 +59,7 @@ code that runs on an aux thread, use the X form (chunk + offset + &20000).
 | 25 | MWC_CurrentCore (level 9) | core 0; aux (on the worker itself) |
 | 26 | MWC_SetFaultEntry (level 14) | core 0 |
 | 27 | MWC_ResumeContext (level 14) | aux only (on the worker itself) |
+| 28 | MWC_SetPriority (level 16) | core 0; aux (goes through core 0) |
 
 "Aux" means a thread made by `MWC_ThreadCreate`, running on a worker core.
 "Core 0" means the task's own (main or UnixLib-scheduled) threads.
@@ -473,6 +475,7 @@ The error block is &824400 + n (allocated by ROOL on 17 Dec 2026; builds up to 1
 | 16 | a worker core didn't stop its threads | 34 | the ARM PLL didn't lock at the cap |
 | 17 | a thread can't end its own task | 35 | a native build on RISC OS on Linux (1.16) |
 | | | 36 | the A9 build on a Cortex-A9 that isn't an i.MX6 Quad, Dual, DualLite or Solo (1.16) |
+| | | 37 | a priority must be -16 to 15 (level 16) |
 
 **The RISC OS on Linux build** uses the same block, but a few numbers mean something else there: 0 is "this build is for RISC OS on Linux" (no IXSupport), 16 "couldn't start a helper process", 19 "no memory for the shared block" and 25 "the thread's stack is in memory that can't be shared with threads".
 
@@ -503,9 +506,17 @@ Core 0 lets user mode read CNTVCT as the workers do, so one routine can read the
 - **`MWC_Info` r2 = 0** is reserved to mean user mode can't read the counter. Every current build gives the rate.
 - **RISC OS on Linux (ROL MWC 0.47 on)** does the same.
 
+## Level 16 (MWC 1.17): thread priority
+- **`MWC_SetPriority` (chunk + 28):** r0 = a thread handle, or 0 for the calling thread (from an aux thread only; 0 from core 0 is error 11). r1 = the new priority, -16 to 15, or &80000000 to read it without a change. Returns the old priority in r0. A handle that isn't a live thread: error 8. A priority out of range: error 37 (`&824425`).
+- **0 is normal,** and every thread starts at 0. A new thread does not inherit its maker's priority: set it after `MWC_ThreadCreate`, or from the thread itself. `MWC_ReadThread` doesn't include it; read it with r1 = &80000000.
+- **What it means (native builds):** when a worker picks its next thread, it takes the highest priority among the threads that are ready to run. A lower-priority thread that is passed over 16 times runs anyway, once, so nothing starves; it then waits its turn again. Threads of the same priority share as before. There is no priority inheritance: a high thread waiting on a futex held by a low one waits as long as the low one takes to run.
+- **Measured (Pi 4, MWCTest47, 3 workers):** 9 busy threads, 3 each at +1, 0 and -1: +1 got 78% of the time, 0 and -1 11% each. Then 0 against -1 alone: 86% against 14%.
+- **RISC OS on Linux:** each thread is a Linux thread, so priority becomes its nice value, 4 nice steps a priority step (-1 is nice 4, -4 is nice 16, -5 or lower is nice 19). Linux shares time by weight, so it isn't strict: 0 against -1 gave 71% against 29% in QEMU. Above normal needs the right to lower nice (CAP_SYS_NICE or RLIMIT_NICE); without it the thread runs at normal, and the priority still reads back as set.
+- **For UnixLib:** `pthread_setschedparam`, `pthread_attr_setschedparam` and `nice` can map onto this; the range is -16 to 15.
+
 ## Behaviour since 1.05 (no interface change)
 These change what a client sees, not what it calls.
-- **Version numbers (1.05):** the version is the build number. `MWC_Info` r0 = 116 for 1.16; `MWC$Version` is `1.16`.
+- **Version numbers (1.05):** the version is the build number. `MWC_Info` r0 = 117 for 1.17; `MWC$Version` is `1.17`, `MWC$Level` `16`.
 - **On the worker (1.07):** `OS_ReadMonotonicTime` is read on the worker from the kernel's own word.
 - **Page moves (1.08, 1.09):** when the OS moves a page (Service_PagesUnsafe/Safe), MWC cleans it out of every cache before the kernel copies it, so a thread's last writes move with it (1.08). From 1.09 only the threads of tasks whose tables map a moving page are held, and only for the move (about 20 µs on a Pi 4, 99 µs on the i.MX6); other tasks' threads never stop. A client needs no change. `*Set MWC$PageHold all` before loading MWC gives the old hold of every thread.
 - **Clock (i.MX6, 1.05):** the CPU clock is capped (852 MHz unless `MWC$ClockCap` says otherwise) while any MWC thread lives.
@@ -515,7 +526,7 @@ These change what a client sees, not what it calls.
 - **Page moves and thread exit (1.12):** finding the tasks a page move affects takes 36–47% less time (Pi 4 94 → 60 µs, i.MX6 463 → 245 µs per move). On the i.MX6, when a big slot's threads end, the L2 is cleaned by way, once, instead of line by line. Neither changes what a client sees.
 - **The i.MX6's L2 prefetch (1.15):** the A9 build turns on the L2C-310's data prefetch at load (`MWC$L2Prefetch off` to leave it off).
 - **Which machine (1.16):** each build refuses to load on a machine that isn't its own: the native builds on RISC OS on Linux (error 35), the A9 build on a Cortex-A9 that isn't an i.MX6 Quad, Dual, DualLite or Solo (error 36), and the RISC OS on Linux build without IXSupport. `!Cores.LoadMWC` tries them in turn.
-- **RISC OS on Linux 1.16:** the same version and level as native.
+- **RISC OS on Linux 1.17:** the same version and level as native.
 
 ---
 Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](LICENSE)).

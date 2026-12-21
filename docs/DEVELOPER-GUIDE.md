@@ -10,7 +10,7 @@ This guide is for anyone who wants their program to use those cores. It
 says how much work that is, how MWC decides where a thread runs, and what a
 thread on another core may and may not do.
 
-It covers MWC 1.16 (interface level 15) and UnixLib 5.0.3.13 and later
+It covers MWC 1.17 (interface level 16) and UnixLib 5.0.3.13 and later
 (5.0.3.14, released 17 Dec 2026, is current; riscos-crossdev 1.16 carries it). The
 contract itself, every SWI and register, is in [`../INTERFACE.md`](../INTERFACE.md).
 How to keep worker threads fast (which SWIs never wait for core 0) is in
@@ -290,8 +290,8 @@ enough without it.
 From BASIC or assembler, a thread is a function that MWC runs on a worker:
 
 1. `XMWC_Info`: if V is set, there's no MWC. r1 is the number of worker
-   cores, and r8 the interface level (15). An Obey file or BASIC program
-   can also read `MWC$Version` (`1.16`), `MWC$Level` and `MWC$Cores`,
+   cores, and r8 the interface level (16). An Obey file or BASIC program
+   can also read `MWC$Version` (`1.17`), `MWC$Level` and `MWC$Cores`,
    which MWC sets while it is loaded.
 2. Claim and map the thread's stack on core 0 (a `DIM` in BASIC is fine).
 3. `MWC_ThreadCreate` with r0 = entry, r1 = its argument, r2 = the top of
@@ -299,9 +299,12 @@ From BASIC or assembler, a thread is a function that MWC runs on a worker:
    handle back. The thread starts at once.
 4. Share data through memory. Sleep and wake with `MWC_FutexWait` and
    `MWC_FutexWake` on a word.
-5. `MWC_ThreadInfo` gives its state (3 finished, 4 killed, 5 faulted).
+5. Optionally, `MWC_SetPriority` with r0 = the handle and r1 = -16 to 15
+   (level 16): higher runs first, 0 is normal, and threads don't inherit
+   it.
+6. `MWC_ThreadInfo` gives its state (3 finished, 4 killed, 5 faulted).
    Then `MWC_ThreadFree`.
-6. `MWC_TaskExit` before the program ends (MWC does it anyway if you
+7. `MWC_TaskExit` before the program ends (MWC does it anyway if you
    forget).
 
 `test/mwctest4.bas`, `mwctest5.bas` and `mwctest8.bas` each build threads
@@ -326,8 +329,9 @@ SWI, flag and error is in [`INTERFACE.md`](../INTERFACE.md).
     table below it lists the most costly SWIs, each with its longest wait
     and the pc and lr that called it. That points at the code to batch or
     move home. `*MWCInfo reset` starts the counts again.
-- **!Cores** shows each core's load, and each thread by name, with its task
-  and core.
+- **!Cores** shows each core's load, and each thread by name, with its task,
+  core and priority (0.6: Menu on a thread to change it). Click a task in
+  the Tasks tab for its details.
 - **Your own switch** (`MyApp$NoMWC`) lets you compare with and without on
   the same build. Reel's log prints "N threads (MWC)" when its decoder runs
   on the workers.

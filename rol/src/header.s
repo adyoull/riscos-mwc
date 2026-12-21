@@ -1,4 +1,4 @@
-@ MWC for RISC OS on Linux (MWCL) 1.16 (20 Dec 2026), interface level 15:
+@ MWC for RISC OS on Linux (MWCL) 1.17 (21 Dec 2026), interface level 16:
 @ the module header and the code that has to be assembler. The version
 @ follows native (MWC_VERSION in mwcl.h; the help string below).
 @ The native MWC (mwc.s, at the repository's root) is the source of truth for
@@ -29,7 +29,7 @@ module_start:
 	.word	flags - module_start
 
 title:	.asciz	"MWC"
-help:	.asciz	"MWC\t\t1.16 (20 Dec 2026) RISC OS on Linux"
+help:	.asciz	"MWC\t\t1.17 (21 Dec 2026) RISC OS on Linux"
 	.align	2
 swi_names:
 	.ascii	"MWC\0"
@@ -38,6 +38,7 @@ swi_names:
 	.ascii	"SetFaultWord\0ReadCounter\0ReadStats\0EnumThreads\0SetThreadName\0"
 	.ascii	"ReadThread\0ReadCore0\0CacheOp\0Core0Wait\0ThreadSuspend\0"
 	.ascii	"ThreadResume\0SetForwardWord\0CurrentCore\0SetFaultEntry\0ResumeContext\0"
+	.ascii	"SetPriority\0"
 	.byte	0
 	.align	2
 @ (1.09) native's other commands: *MWCKill works here; the rest are for

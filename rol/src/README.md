@@ -1,11 +1,11 @@
-# MWC 1.16 for RISC OS on Linux (module source), interface level 15
+# MWC 1.17 for RISC OS on Linux (module source), interface level 16
 
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
 
 - the same SWI chunk (&5B140, ROOL's allocation; &5E700 before build 101) and names;
 - the same interface level (15);
-- the same version number (1.16, as native 1.16; since native 1.05 the version is the build number).
+- the same version number (1.17, as native 1.17; since native 1.05 the version is the build number).
 
 The aim is that programs behave the same on both.
 
@@ -26,6 +26,13 @@ The aim is that programs behave the same on both.
 - **Kill / suspend / faults** use tgkill SIGUSR1 / SIGUSR2 and SEGV/BUS/ILL handlers.
   - The suspended context is saved like native: r0–r15, CPSR, FPSCR and D0–D31.
   - Fault records use native's kinds.
+
+## 1.17 (21 Dec 2026): thread priority (level 16)
+- **`MWC_SetPriority` (offset 28)** keeps the priority in `struct mthread` (`prio`) and sets the Linux thread's nice value with `setpriority(PRIO_PROCESS, tid)`: `mwcl_nice(p)` = -4p, clamped to -20..19. A thread that hasn't started yet gets it in `thread_begin`.
+- **Above 0 needs the right to lower nice** (CAP_SYS_NICE or RLIMIT_NICE). If Linux refuses, the thread is set back to nice 0, and the priority still reads back as set.
+- **A thread setting or reading its own priority** (r0 = 0 or its own handle) is answered in the helper, on the worker. Another thread's goes to core 0. r0 = 0 from core 0 is error 11, as native.
+- **The "serving" word is saved and restored round each forwarded SWI,** so a serve nested inside another (a callback during a SWI) no longer leaves it 0 for the outer one.
+- **Tested under QEMU, 2 workers:** every value -16..15 sets and reads back; shares as in `../../results/b117/`.
 
 ## 1.10 to 1.16 (19–20 Dec 2026): kept level with native
 

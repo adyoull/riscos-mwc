@@ -9,9 +9,9 @@
 #include "mwtypes.h"
 #include "cmodule.h"
 
-#define MWC_VERSION	116		/* aligned with native MWC 1.16 (build 116;
-				   since 1.05 the version is the build: 116 = 1.16) */
-#define MWC_LEVEL	15
+#define MWC_VERSION	117		/* aligned with native MWC 1.17 (build 117;
+				   since 1.05 the version is the build: 117 = 1.17) */
+#define MWC_LEVEL	16
 #define MWC_CHUNK	0x5B140u
 
 #define MAXTHREADS	255
@@ -27,6 +27,13 @@
 #define NR_fork		2
 #define NR_getpid	20
 #define NR_kill		37
+#define NR_setpriority	97
+/* (1.17) MWC priority -> Linux nice: 0 and up 0; -1 4, -2 8 ... up to 19 */
+/* (1.17) MWC priority to Linux nice: 4 nice steps a priority step, -16..15
+   -> 19..-20. Below normal always works; above normal needs CAP_SYS_NICE or
+   RLIMIT_NICE, and without them the thread runs at normal (nice 0). */
+#define mwcl_nice(p)	((p) >= 0 ? ((p) * 4 > 20 ? -20 : -(p) * 4) \
+			 : -(p) * 4 > 19 ? 19 : -(p) * 4)
 #define NR_wait4	114
 #define NR_clone	120
 #define NR_munmap	91
@@ -110,6 +117,7 @@ struct mthread {
      whether it was running */
   uint32_t lx_core, lx_running;
   uint64_t lx_time;
+  volatile int32_t prio;	/* (1.17, level 16) MWC_SetPriority: -16 to 15, 0 normal */
 };
 
 struct mhelper {

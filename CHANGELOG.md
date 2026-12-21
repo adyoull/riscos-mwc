@@ -2,6 +2,28 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## 1.17 (build 117, 21 Dec 2026): interface level 16
+- **Thread priority.** New SWI `MWC_SetPriority` (chunk + 28): r0 = a thread handle, or 0 for the calling aux thread; r1 = -16 to 15, or &80000000 to read only; returns the old priority. 0 is normal, every thread starts at 0, and a new thread doesn't inherit its maker's. Error 37 (`&824425`) for a priority out of range. `MWC$Level` is 16. Details in [INTERFACE.md](INTERFACE.md), "Level 16".
+- **Native builds:**
+  - **What a worker runs:** the highest-priority ready thread. A lower one passed over 16 times runs once, so nothing starves.
+  - **Cost:** one pass over the queue finds the top priority, at the scheduler lock already held. There's no priority inheritance.
+- **RISC OS on Linux:**
+  - **Priority becomes the Linux thread's nice value,** 4 nice steps a priority step. Linux shares by weight, so it isn't strict.
+  - **Above 0 needs CAP_SYS_NICE or RLIMIT_NICE.** Without them the thread runs at normal.
+  - **A thread setting its own priority is answered on the worker.**
+  - **A serve nested inside another** (a callback during a forwarded SWI) no longer loses the outer thread's "serving" word.
+- **!Cores 0.6:**
+  - **Threads tab:** a Prio column, and Menu on a thread sets High (+8), Above normal (+4), Normal, Below normal (-4) or Low (-8).
+  - **Tasks tab:** clicking a task opens its details: handle, memory, CPU on core 0 and the workers, polls, its threads (with priority) and the dynamic areas named like it. RISC OS doesn't record which task opened a file, so open files can't be shown.
+  - **Tasks, Threads and Memory tabs:** the heading (and the memory bar) stay still while the list scrolls in its own pane.
+- **Tested (`results/b117`):**
+  - **Pi 4:** MWCTest47 PASS. Nine busy threads on 3 workers, three each at +1, 0 and -1: 78.1% / 11.0% / 10.9% of the time. Then 0 against -1 alone: 86.4% / 13.6%. Every value from -16 to 15 sets and reads back.
+  - **Pi 4, earlier build of 1.17 (same scheduler):** the MWCTest44+46 mix passed, with 20.0 M JIT blocks and 44,269 page moves, 0 wrong.
+  - **Pi 4, !Cores 0.6:** set a running thread to +8 from the menu; it went from queued to running 84%.
+  - **RISC OS on Linux (QEMU, 2 workers):** every value sets and reads back. Shares were +1 / 0 / -1 = 38.6% / 43.8% / 17.6% (+1 has no effect without the right to lower nice), then 0 against -1 = 69.8% / 30.2%. MWCTest47's strict thresholds are for the native scheduler, so it reports FAIL there, as expected.
+  - **ARMX6:** not run yet (the machine was busy all afternoon).
+- **Review:** an independent review of the native scheduler change found no correctness problems. The fixes it led to: 0 from core 0 now gives error 11 rather than 8, and the docs now cover non-inheritance and the lack of priority inheritance.
+
 ## 1.16 (build 116, 20 Dec 2026)
 - **One install for every machine.** `!Cores` now carries all three modules in `!Cores.Modules` (`iMX6`, `Pi4`, `Linux`), and `!Cores.LoadMWC` loads the one that fits. A single PreDesk file (`cores/PreDesk-MWC`) runs it from `<Boot$Dir>.^.Utilities.!Cores`, so the same `!Cores` and the same boot line serve a Pi 4, an i.MX6 board and RISC OS on Linux.
 - **Each module checks the machine before touching any hardware,** and refuses with an error on one that isn't its own:

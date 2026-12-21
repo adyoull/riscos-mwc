@@ -1,16 +1,33 @@
 !Cores: what the cores are doing
 ================================
 
-!Cores shows each core's load and every thread MWC is running on the
-worker cores: its name, task, core and time.
+!Cores 0.6 shows each core's load and every thread MWC is running on the
+worker cores: its name, task, core, priority and time.
 
 MWC (MultiWorkerCores) runs programs' threads on a multicore machine's
 other cores, with the stock ROM. Core 0 keeps running RISC OS and the
 desktop as before.
 
+The window
+----------
+  Resources  each core's load over the last minute, MWC's counts, memory
+  Tasks      every task: memory, core 0 and worker-core use, polls.
+             Click a task to open its details: its handle, memory, CPU,
+             its threads on the worker cores, and the dynamic areas named
+             like it. (RISC OS doesn't record which task opened a file or
+             made a dynamic area, so open files can't be listed.)
+  Threads    each task's threads as a tree, with their priority. Menu on
+             a thread to set its priority: High (+8), Above normal (+4),
+             Normal (0), Below normal (-4) or Low (-8). Higher runs
+             first; priorities need MWC 1.17.
+  Memory     the memory bar, and every dynamic area, largest first
+
+In the Tasks, Threads and Memory tabs the heading stays put and the list
+scrolls in its own pane.
+
 The module
 ----------
-MWC 1.16 (build 116, 20 Dec 2026), interface level 15. !Cores holds the
+MWC 1.17 (build 117, 21 Dec 2026), interface level 16. !Cores holds the
 module for each kind of machine in !Cores.Modules:
 
   iMX6    i.MX6 Quad/Dual/DualLite/Solo boards (the ARMX6)
