@@ -21,7 +21,8 @@ MWC versions and their interface levels (`MWC_Info` r8). The native builds (Rasp
   - **Pi 4, earlier build of 1.17 (same scheduler):** the MWCTest44+46 mix passed, with 20.0 M JIT blocks and 44,269 page moves, 0 wrong.
   - **Pi 4, !Cores 0.6:** set a running thread to +8 from the menu; it went from queued to running 84%.
   - **RISC OS on Linux (QEMU, 2 workers):** every value sets and reads back. Shares were +1 / 0 / -1 = 38.6% / 43.8% / 17.6% (+1 has no effect without the right to lower nice), then 0 against -1 = 69.8% / 30.2%. MWCTest47's strict thresholds are for the native scheduler, so it reports FAIL there, as expected.
-  - **ARMX6:** not run yet (the machine was busy all afternoon).
+  - **ARMX6 (release build):** MWCTest47 PASS. +1/0/-1 got 76.0% / 12.0% / 12.0%; then 0 against -1 got 86.4% / 13.6%. Every value sets and reads back.
+- **Installed for boot on the Pi 4 and the ARMX6** (`!Cores` 0.6, `LoadMWC` now `RMEnsure MWC 1.17`). 1.16 is kept as `!Cores.MWC116`, and the ARMX6's full-line-of-zeros experiment as `!Cores.MWC117flz`.
 - **Review:** an independent review of the native scheduler change found no correctness problems. The fixes it led to: 0 from core 0 now gives error 11 rather than 8, and the docs now cover non-inheritance and the lack of priority inheritance.
 
 ## 1.16 (build 116, 20 Dec 2026)
