@@ -1,4 +1,4 @@
-# MWC interface, level 16 (MWC 1.17, 21 Dec 2026)
+# MWC interface, level 16 (MWC 1.17 and 1.18, 22 Dec 2026)
 
 The contract between MWC and its clients (UnixLib first). It is the same for every build: the Pi 4 (`MWC`), Cortex-A9 / i.MX6 (`MWC-A9`) and RISC OS on Linux (`rol/MWC`). `!Cores` carries all three, as `Modules.Pi4`, `Modules.iMX6` and `Modules.Linux`, and its `LoadMWC` loads the one that fits (1.16). Level 1 was frozen on 1 Dec 2026. Every addition since raised the interface level (`MWC_Info` r8), and nothing in a lower level has changed meaning, so a client written for level 1 needs no change on level 16. Check r8 before using anything a level added.
 
@@ -21,7 +21,7 @@ The contract between MWC and its clients (UnixLib first). It is the same for eve
 | 15 | 0.47 | `MWC_ReadCounter` gives the rate in r2 and is answered on the worker |
 | 16 | 1.17 | thread priority (`MWC_SetPriority`) |
 
-Builds 1.05 to 1.16 changed no interface (1.17 added level 16): see "Behaviour since 1.05" at the end.
+Builds 1.05 to 1.16, and 1.18, changed no interface (1.17 added level 16): see "Behaviour since 1.05" at the end.
 
 ## SWI numbers
 SWIs are fixed by **offset** in MWC's chunk. The chunk is
@@ -511,12 +511,13 @@ Core 0 lets user mode read CNTVCT as the workers do, so one routine can read the
 - **0 is normal,** and every thread starts at 0. A new thread does not inherit its maker's priority: set it after `MWC_ThreadCreate`, or from the thread itself. `MWC_ReadThread` doesn't include it; read it with r1 = &80000000.
 - **What it means (native builds):** when a worker picks its next thread, it takes the highest priority among the threads that are ready to run. A lower-priority thread that is passed over 16 times runs anyway, once, so nothing starves; it then waits its turn again. Threads of the same priority share as before. There is no priority inheritance: a high thread waiting on a futex held by a low one waits as long as the low one takes to run.
 - **Measured (Pi 4, MWCTest47, 3 workers):** 9 busy threads, 3 each at +1, 0 and -1: +1 got 78% of the time, 0 and -1 11% each. Then 0 against -1 alone: 86% against 14%.
-- **RISC OS on Linux:** each thread is a Linux thread, so priority becomes its nice value, 4 nice steps a priority step (-1 is nice 4, -4 is nice 16, -5 or lower is nice 19). Linux shares time by weight, so it isn't strict: 0 against -1 gave 71% against 29% in QEMU. Above normal needs the right to lower nice (CAP_SYS_NICE or RLIMIT_NICE); without it the thread runs at normal, and the priority still reads back as set.
+- **At once (1.18, native builds):** when a thread becomes ready and every worker is busy, a worker running a lower-priority thread is stopped for it, instead of at the end of its 1 ms slice.
+- **RISC OS on Linux:** each thread is a Linux thread, so priority becomes its nice value, 4 nice steps a priority step (-1 is nice 4, -4 is nice 16, -5 or lower is nice 19). Linux shares time by weight, so it isn't strict: 0 against -1 gave 71% against 29% in QEMU. Above normal needs the right to lower nice (CAP_SYS_NICE or RLIMIT_NICE); without it the thread runs at normal, and the priority still reads back as set. Raising a lowered thread again needs the same right: from 1.18, without it the thread keeps its lower priority and reads back so (1.17 said 0 while it still ran slowly).
 - **For UnixLib:** `pthread_setschedparam`, `pthread_attr_setschedparam` and `nice` can map onto this; the range is -16 to 15.
 
 ## Behaviour since 1.05 (no interface change)
 These change what a client sees, not what it calls.
-- **Version numbers (1.05):** the version is the build number. `MWC_Info` r0 = 117 for 1.17; `MWC$Version` is `1.17`, `MWC$Level` `16`.
+- **Version numbers (1.05):** the version is the build number. `MWC_Info` r0 = 118 for 1.18; `MWC$Version` is `1.18`, `MWC$Level` `16`.
 - **On the worker (1.07):** `OS_ReadMonotonicTime` is read on the worker from the kernel's own word.
 - **Page moves (1.08, 1.09):** when the OS moves a page (Service_PagesUnsafe/Safe), MWC cleans it out of every cache before the kernel copies it, so a thread's last writes move with it (1.08). From 1.09 only the threads of tasks whose tables map a moving page are held, and only for the move (about 20 µs on a Pi 4, 99 µs on the i.MX6); other tasks' threads never stop. A client needs no change. `*Set MWC$PageHold all` before loading MWC gives the old hold of every thread.
 - **Clock (i.MX6, 1.05):** the CPU clock is capped (852 MHz unless `MWC$ClockCap` says otherwise) while any MWC thread lives.
@@ -526,7 +527,11 @@ These change what a client sees, not what it calls.
 - **Page moves and thread exit (1.12):** finding the tasks a page move affects takes 36–47% less time (Pi 4 94 → 60 µs, i.MX6 463 → 245 µs per move). On the i.MX6, when a big slot's threads end, the L2 is cleaned by way, once, instead of line by line. Neither changes what a client sees.
 - **The i.MX6's L2 prefetch (1.15):** the A9 build turns on the L2C-310's data prefetch at load (`MWC$L2Prefetch off` to leave it off).
 - **Which machine (1.16):** each build refuses to load on a machine that isn't its own: the native builds on RISC OS on Linux (error 35), the A9 build on a Cortex-A9 that isn't an i.MX6 Quad, Dual, DualLite or Solo (error 36), and the RISC OS on Linux build without IXSupport. `!Cores.LoadMWC` tries them in turn.
-- **RISC OS on Linux 1.17:** the same version and level as native.
+- **Forwarded SWIs keep their flags (1.18):** a SWI made on a worker gets the caller's flags, and the C flag it returns comes back (OS_BGet's end of file, OS_ReadC's Escape). Before, C came back wrong.
+- **File SWIs while USB waits (1.18, native builds):** while USBDriver waits inside its own callback (a device coming or going), OS_File, OS_Args, OS_BGet, OS_BPut, OS_GBPB, OS_Find, OS_FSControl, OS_CLI and OS_Module from a worker stay queued until it's done, plus up to 10 ms. Other SWIs are served as ever.
+- **Wake order (1.18, native builds):** `MWC_FutexWake` with a count of 1 to 4 wakes the highest priority first, and of those the one that has slept longest. On RISC OS on Linux the order is Linux's own: the longest asleep first.
+- **OS_Exit, OS_ExitAndDie and OS_LeaveOS on a worker, RISC OS on Linux (1.18):** refused (error &824411); without the X bit, the thread ends.
+- **RISC OS on Linux 1.18:** the same version and level as native.
 
 ---
 Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](LICENSE)).

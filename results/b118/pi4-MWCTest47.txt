@@ -1,0 +1,6 @@
+MWCTest47: 2 x 5 s, 9 threads (3 at +1, 3 at 0, 3 at -1) on the worker cores; MWC level 16
+  phase 1 (all nine): +1:964553 +1:969330 +1:964130 +0:141933 +0:134270 +0:129865 -1:129875 -1:134232 -1:142231
+    share: high 78.1%, normal 10.9%, low 11.0%
+  phase 2 (normal and low): +0:940780 +0:940211 +0:939721 -1:148503 -1:148509 -1:148468
+    share: high 0.0%, normal 86.4%, low 13.6%
+PASS

@@ -14,6 +14,7 @@ ERROR_BLOCK (e_nothread, 0x824408, "MWC: no such thread");
 ERROR_BLOCK (e_thumb, 0x82440F, "MWC: unknown SWI");
 ERROR_BLOCK (e_rctx, 0x82441A, "MWC: bad context block for ResumeContext");
 ERROR_BLOCK (e_badprio, 0x824425, "MWC: a priority must be -16 to 15");
+ERROR_BLOCK (e_noexit, 0x824411, "MWC: a thread can't end its own task");
 ERROR_BLOCK (e_wimppoll, 0x82441B, "MWC: Wimp_Poll can't be called from a worker thread (poll from a core-0 thread)");
 
 /* (level 14) A fault block, as native: +0 kind, +4 FSR, +8 FAR, +12 pc of the
@@ -30,9 +31,9 @@ static struct mthread *
 self (void)
 {
   int tid = lsys (NR_gettid, 0, 0, 0, 0);
-  if (tid > 0 && tid < 32768)
+  if (tid > 0)				/* (1.18: any tid, by its low bits) */
     {
-      unsigned i = sh->tidx[tid];
+      unsigned i = sh->tidx[tid & 32767];
       if (i && sh->threads[i - 1].inuse && sh->threads[i - 1].tid == tid)
 	return &sh->threads[i - 1];
     }
@@ -49,12 +50,14 @@ thread_exit_now (void)
     lsys (NR_exit, 0, 0, 0, 0);
 }
 
-static void
+/* (1.18) This thread ends: never returns (mwcl_end, header.s: nothing is on
+   its stack once its state says so) */
+static void __attribute__ ((noreturn))
 ended (struct mthread *t, uint32_t state)
 {
-  t->state = state;
+  t->fwd = 0;
   dmb_ish ();
-  futex_wake (&t->state, 0x7FFFFFFF);
+  mwcl_end (&t->state, state);
 }
 
 /* --- RISC OS's memory in the helper ------------------------------------------
@@ -741,11 +744,17 @@ void thread_return (uint32_t r0) __attribute__ ((noreturn));
 void
 thread_begin (struct mthread *t)
 {
+  if (!t->inuse || t->state != TS_QUEUED)
+    {					/* (1.18) given up on while it was made */
+      mwcl_new_thread = 0;
+      futex_wake ((volatile uint32_t *) &mwcl_new_thread, 1);
+      thread_exit_now ();
+    }
   t->tid = lsys (NR_gettid, 0, 0, 0, 0);
-  if (t->tid > 0 && t->tid < 32768)
-    sh->tidx[t->tid] = (uint16_t) (t - sh->threads + 1);
+  if (t->tid > 0)
+    sh->tidx[t->tid & 32767] = (uint16_t) (t - sh->threads + 1);
   if (t->prio != 0)			/* (1.17) set before it had a tid */
-    lsys (NR_setpriority, 0, (unsigned) t->tid, (unsigned) mwcl_nice (t->prio), 0);
+    set_prio (t, t->prio);
   set_tpidrurw (t->tp);
   t->state = TS_RUNNING;
   dmb_ish ();
@@ -805,12 +814,14 @@ forward (struct mthread *t, uint32_t swi, uint32_t *r)
     t->fwd_r[i] = r[i];
   t->fwd_swi = swi;
   t->fwd_v = 0;
+  t->fwd_fl = r[16];
   t->state = TS_FWDWAIT;
   uint64_t t0 = read_cntvct ();
   t->fwd_t0_lo = (uint32_t) t0;
   t->fwd_t0_hi = (uint32_t) (t0 >> 32);
   dmb_ish ();
   t->fwd = 1;
+  dmb_ish ();
   mwcl_pending = 1;
   sh->fwd_sent++;
   dmb_ish ();
@@ -825,6 +836,7 @@ forward (struct mthread *t, uint32_t swi, uint32_t *r)
     r[i] = t->fwd_r[i];
   if (t->fwd_v)
     r[16] |= V_BIT;
+  r[16] = (r[16] & 0x1FFFFFFFu) | (t->fwd_fl & 0xE0000000u);	/* (1.18) N Z C */
   t->fwd = 0;
   if (t->state == TS_FWDWAIT || t->state == TS_FWDSERVE)
     t->state = TS_RUNNING;
@@ -1038,10 +1050,7 @@ helper_swi (uint32_t *r)
 		      set_error (r, ERR (e_badprio));
 		      return;
 		    }
-		  t->prio = p;
-		  if (lsys (NR_setpriority, 0, (unsigned) t->tid,
-			    (unsigned) mwcl_nice (p), 0) < 0 && p > 0)
-		    lsys (NR_setpriority, 0, (unsigned) t->tid, 0, 0);
+		  set_prio (t, p);
 		}
 	      r[0] = (uint32_t) old;
 	      return;
@@ -1067,6 +1076,34 @@ helper_swi (uint32_t *r)
     {				/* served in a callback it would switch tasks
 				   there and stall the program: refused */
       set_error (r, ERR (e_wimppoll));
+      return;
+    }
+  else if (base == 0x11 || base == 0x50 || base == 0x7C)
+    {				/* (1.18) OS_Exit, OS_ExitAndDie, OS_LeaveOS: they
+				   never come back, on core 0 and in another
+				   program's turn: refused */
+      set_error (r, ERR (e_noexit));
+      if (!(swi & X_BIT) && t)
+	{				/* the caller expects no return: it ends */
+	  t->result = 0;
+	  sh->finished++;
+	  ended (t, TS_FINISHED);
+	}
+      return;
+    }
+  else if (base == 0x01 && t && swi == (*(volatile uint32_t *) (pc - 4) & 0xFFFFFF))
+    {				/* (1.18) OS_WriteS: its string follows the SWI,
+				   which core 0 would look for after its own:
+				   as OS_Write0, then on after the string */
+      uint32_t r0 = r[0];
+      const char *e = (const char *) pc;
+      r[0] = pc;
+      forward (t, 0x02 | X_BIT, r);
+      while (*e++)
+	;
+      r[15] = ((uint32_t) e + 3) & ~3u;
+      if (!(r[16] & V_BIT))
+	r[0] = r0;
       return;
     }
   else if (base == 0x6E)		/* OS_SynchroniseCodeAreas */
@@ -1177,6 +1214,9 @@ helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
 	  trace ("fault, unknown thread, addr/pc", info->addr, r[15]);
 	  thread_exit_now ();
 	}
+      if (sig == SIGUSR1)
+	thread_exit_now ();		/* (1.18) killed, and freed before the
+					   signal came (a parked helper) */
       return;
     }
   switch (sig)
@@ -1191,13 +1231,29 @@ helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
 	  t->ctx[i] = r[i];
 	t->ctx[16] = r[16];
 	save_vfp (t->d, &t->ctx[17]);
-	uint32_t old = t->state;
+	uint32_t old = t->state, n;
 	t->state = TS_SUSPENDED;
 	dmb_ish ();
-	t->susp_state = 2;
-	futex_wake (&t->susp_state, 0x7FFFFFFF);
-	while (t->susp_count)
-	  futex_wait (&t->susp_count, t->susp_count, 0);
+	/* (1.18) resumed and suspended again before this thread got to run,
+	   it's still stopped here (the new signal waits): say so again, or
+	   the one who asked would wait for ever */
+	for (;;)
+	  {
+	    /* t->resume counts the resumes: one between the looks below and
+	       the sleep changes it, whatever the count is by then */
+	    uint32_t g = t->resume;
+	    dmb_ish ();
+	    n = t->susp_count;
+	    if (n == 0)
+	      break;
+	    dmb_ish ();
+	    if (t->susp_state != 2)
+	      {
+		t->susp_state = 2;
+		futex_wake (&t->susp_state, 0x7FFFFFFF);
+	      }
+	    futex_wait (&t->resume, g, 0);
+	  }
 	t->susp_state = 0;
 	if (t->state == TS_SUSPENDED)
 	  t->state = old;
@@ -1358,9 +1414,15 @@ helper_main (void *arg)
       seen = me->cmd;
       dmb_ish ();
       int res = 0;
-      if (me->cmd_type == CMD_CREATE)
+      uint32_t type = me->cmd_type;	/* (1.18) once: core 0 may take it back */
+      if (type == CMD_CREATE)
 	{
 	  struct mthread *t = (struct mthread *) me->cmd_arg;
+	  if (!t->inuse || t->state != TS_QUEUED || t->tid)
+	    {				/* (1.18) given up on meanwhile */
+	      res = -EAGAIN;
+	      goto done;
+	    }
 	  if (!need (t->sp - 64, t->sp) || (t->tp && !need (t->tp, t->tp + 4)))	/* 0: not shareable */
 	    {
 	      trace ("not shared sp/tp", t->sp, t->tp);
@@ -1383,8 +1445,10 @@ helper_main (void *arg)
 	    while (mwcl_new_thread)
 	      futex_wait ((volatile uint32_t *) &mwcl_new_thread, (uint32_t) t, 0);
 	}
-      else if (me->cmd_type == CMD_REVALIDATE)
+      else if (type == CMD_REVALIDATE)
 	sync_all ();
+      else
+	res = -EAGAIN;			/* (1.18) taken back by core 0 */
     done:
       me->cmd_result = res;
       dmb_ish ();

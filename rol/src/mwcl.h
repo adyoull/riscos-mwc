@@ -9,8 +9,8 @@
 #include "mwtypes.h"
 #include "cmodule.h"
 
-#define MWC_VERSION	117		/* aligned with native MWC 1.17 (build 117;
-				   since 1.05 the version is the build: 117 = 1.17) */
+#define MWC_VERSION	118		/* aligned with native MWC 1.18 (build 118;
+				   since 1.05 the version is the build: 118 = 1.18) */
 #define MWC_LEVEL	16
 #define MWC_CHUNK	0x5B140u
 
@@ -28,10 +28,10 @@
 #define NR_getpid	20
 #define NR_kill		37
 #define NR_setpriority	97
-/* (1.17) MWC priority -> Linux nice: 0 and up 0; -1 4, -2 8 ... up to 19 */
 /* (1.17) MWC priority to Linux nice: 4 nice steps a priority step, -16..15
    -> 19..-20. Below normal always works; above normal needs CAP_SYS_NICE or
-   RLIMIT_NICE, and without them the thread runs at normal (nice 0). */
+   RLIMIT_NICE, and without them the thread runs at normal (nice 0). So does
+   putting a lowered one back up (set_prio, below). */
 #define mwcl_nice(p)	((p) >= 0 ? ((p) * 4 > 20 ? -20 : -(p) * 4) \
 			 : -(p) * 4 > 19 ? 19 : -(p) * 4)
 #define NR_wait4	114
@@ -105,7 +105,8 @@ struct mthread {
   uint32_t fwd_t0_lo, fwd_t0_hi;	/* counter when forwarded */
   volatile uint32_t susp_count;
   volatile uint32_t susp_state;	/* 0 running, 1 asked, 2 stopped (futex word) */
-  volatile uint32_t resume;	/* futex word the suspended thread waits on */
+  volatile uint32_t resume;	/* futex word the suspended thread waits on:
+				   (1.18) counts its resumes */
   uint32_t made_lo, made_hi;
   uint32_t slices;
   char name[16];
@@ -117,7 +118,10 @@ struct mthread {
      whether it was running */
   uint32_t lx_core, lx_running;
   uint64_t lx_time;
+  uint64_t lx_when;		/* (1.18) the counter when that was read */
   volatile int32_t prio;	/* (1.17, level 16) MWC_SetPriority: -16 to 15, 0 normal */
+  volatile int32_t nice;	/* (1.18) the nice value it has */
+  uint32_t fwd_fl;		/* (1.18) the thread's CPSR in, the SWI's flags out (C) */
 };
 
 struct mhelper {
@@ -150,6 +154,7 @@ struct mhelper {
   /* (b88) the task's exit handler MWC chained onto (exit_v reads these
      two in user mode, r12 = &oldexit) */
   uint32_t oldexit, oldr12, exitset;
+  uint32_t parked;		/* (1.18) MWC_Park, till MWC_Resume */
 };
 
 #define CMD_CREATE	1
@@ -163,6 +168,7 @@ struct mshared {
   volatile uint32_t serving;	/* handle of the thread core 0 serves now */
   volatile uint32_t pending;	/* a forwarded SWI waits (here, not in the module's
 				   statics: the helpers may not share the RMA) */
+  volatile uint32_t deferred;	/* (1.18) one waits for its own task's turn */
   uint32_t created, finished, killed, faulted;
   uint32_t fdeliv;		/* (level 14) faults handed to the thread's own routine */
   uint32_t kept_cd;		/* (b88) tasks kept past Wimp_CloseDown till their exit */
@@ -198,6 +204,8 @@ extern struct mthread *volatile mwcl_new_thread;
 
 /* header.s */
 int lsys6 (unsigned a, unsigned b, unsigned c, unsigned d, unsigned e, unsigned f, int nr);
+void mwcl_end (volatile uint32_t *state, uint32_t v) __attribute__ ((noreturn));
+oserror *swix_serve (unsigned swi, regs *r, uint32_t *flags);
 int mwcl_fork (void (*child) (void *), void *stack_top, void *arg);
 int mwcl_clone (unsigned flags, void *sp, void *tls);
 int mwcl_clone_fn (unsigned flags, void *sp, void (*fn) (void));
@@ -228,6 +236,35 @@ static inline int
 futex_wait (volatile uint32_t *w, uint32_t v, const uint32_t *ts)
 {
   return lsys (NR_futex, (unsigned) w, FUTEX_WAIT, v, (unsigned) ts);
+}
+
+/* (1.18) Give a live thread the MWC priority P. An unprivileged process can
+   lower a thread but not raise it again: then the thread stays as it is, and
+   so does the priority MWC reports, rather than saying "normal" of a thread
+   that still runs slowly. Above normal without the right to it, the thread
+   runs at normal, as in 1.17. */
+static inline void
+set_prio (struct mthread *t, int32_t p)
+{
+  int32_t n = mwcl_nice (p);
+  uint32_t s = t->state;
+  if (t->tid <= 0 || (s >= TS_FINISHED && s <= TS_FAULTED))
+    {					/* not started (thread_begin does it), or ended */
+      t->prio = p;
+      return;
+    }
+  if (n == t->nice || lsys (NR_setpriority, 0 /* PRIO_PROCESS: a tid */,
+			    (unsigned) t->tid, (unsigned) n, 0) >= 0)
+    {
+      t->nice = n;
+      t->prio = p;
+    }
+  else if (n < 0 && (t->nice == 0
+		     || lsys (NR_setpriority, 0, (unsigned) t->tid, 0, 0) >= 0))
+    {
+      t->nice = 0;
+      t->prio = p;
+    }
 }
 
 /* the counter's ticks -> {sec, nsec} */

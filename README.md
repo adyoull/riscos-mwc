@@ -1,9 +1,9 @@
-# MWC 1.17: user-mode threads on the worker cores
+# MWC 1.18: user-mode threads on the worker cores
 
 MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cores under the stock RISC OS 5 ROM, using modules only. Core 0 keeps running RISC OS, the desktop and every task, as it always has; only the threads a program sends out run on cores 1–3. UnixLib (5.0.3.13 and later) puts a program's pthreads on the workers when the program opts in.
 
-- **Version:** 1.17 (build 117, 21 Dec 2026). Since 1.05 the version is the build number: `MWC_Info` r0 = 117.
-- **Interface:** level 16 ([`INTERFACE.md`](INTERFACE.md)): 1.17 added thread priority (`MWC_SetPriority`).
+- **Version:** 1.18 (build 118, 22 Dec 2026). Since 1.05 the version is the build number: `MWC_Info` r0 = 118.
+- **Interface:** level 16 ([`INTERFACE.md`](INTERFACE.md)): 1.17 added thread priority (`MWC_SetPriority`); 1.18 changes no interface.
 - **What changed in each version:** [`CHANGELOG.md`](CHANGELOG.md).
 - **For application writers:** [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) (how to use it) and [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) (how to keep worker threads fast).
 - **SWI chunk &5B140 (prefix MWC) and error block &824400** were allocated by ROOL on 17 Dec 2026; builds up to 100 used the placeholders &5E700 and &81A500. ROOL also reserved the module name MWC, the app name Cores and the commands MWCInfo, MWCKill, MWCProbe and MWCWatchdog.
@@ -119,7 +119,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 
 | Variable | Set by | Meaning |
 |---|---|---|
-| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | e.g. `1.17`, `16`, `4` (worker cores + 1), for Obey files, launchers and BASIC |
+| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | e.g. `1.18`, `16`, `4` (worker cores + 1), for Obey files, launchers and BASIC |
 | `MWC$Workers` | MWC | the worker block's address, so a reload finds the running cores |
 | `MWC$PageHold` | you, before loading | unset or `narrow`: narrowed page-move holds (the default from 1.09); anything else, e.g. `all`: every thread held for every move |
 | `MWC$ClockCap` | you, before loading (i.MX6) | the cap in MHz (852 when unset), or `off` |
@@ -141,7 +141,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 - `test/`: the BASIC tests MWCTest–MWCTest21 (`mwctest*.bas`), their Obey launchers, and the freestanding test job (`mjob.c`).
 - `tests/a9/`: MWCTest19a–MWCTest46, run on the Pi 4 and the ARMX6 (MWCTest46 is the page-move test; MWCTest44 the JIT test; MWCTest40 core 0's registers and VFP); `MWCBandwidth.bas`, core 0's memory bandwidth (1.15); `soak-armx6.sh`, one round of the MWCTest44/46 soak through TestAgent.
 - `rol/test/`: the RISC OS on Linux tests (MWCL2–5, fres, exitt, MWCTest109k).
-- `results/`: outputs, from 30 Nov (0.01) to 21 Dec (`b117`: 1.17's priority test on RISC OS on Linux in QEMU).
+- `results/`: outputs, from 30 Nov (0.01) to 22 Dec (`b118`: 1.18 against 1.17; `b117`: 1.17's priority test on RISC OS on Linux in QEMU).
 - The figures for each version (1.09's page moves, 1.10's clock fix, 1.12's faster scan, 1.15's bandwidth and the 0 A.D. and Octane comparisons, 1.16's machine checks, 1.17's priority test) are in its [`CHANGELOG.md`](CHANGELOG.md) entry.
 
 ## Other documents

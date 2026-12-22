@@ -171,7 +171,9 @@ thread_of (uint32_t h)
 static int
 live (struct mthread *t)
 {
-  return t->inuse && !(t->state >= TS_FINISHED && t->state <= TS_FAULTED);
+  uint32_t s = t->state;		/* (1.18) once: it changes as we look, and
+					   suspended, then running, looked ended */
+  return t->inuse && !(s >= TS_FINISHED && s <= TS_FAULTED);
 }
 
 static struct mhelper *
@@ -272,6 +274,15 @@ helper_cmd (struct mhelper *h, uint32_t type, uint32_t arg)
 	      h->pid = 0;
 	      return -ESRCH;
 	    }
+	  /* (1.18) take it back (a stopped helper would do it when it goes
+	     on, with a record that's free or another's by then), unless the
+	     helper is just doing it */
+	  h->cmd_type = 0;
+	  dmb_ish ();
+	  for (int i = 0; i < 5 && h->cmd_done != n; i++)
+	    futex_wait (&h->cmd_done, h->cmd_done, ts);
+	  if (h->cmd_done == n)
+	    break;
 	  return -ETIMEDOUT;
 	}
       futex_wait (&h->cmd_done, h->cmd_done, ts);
@@ -280,10 +291,12 @@ helper_cmd (struct mhelper *h, uint32_t type, uint32_t arg)
 }
 
 static void unchain_exit (struct mhelper *h);
+static void serve_over (uint32_t task);
 static void
 end_task (uint32_t task)
 {
   struct mhelper *h = helper_of_task (task);
+  serve_over (task);			/* (1.18) */
   if (!h)
     return;
   if (h->exitset && task == cur_task ())	/* (b88) as native's free_task */
@@ -324,6 +337,7 @@ kill_thread (struct mthread *t)
   if (t->tid > 0)
     lsys (NR_tgkill, (unsigned) h->pid, (unsigned) t->tid, SIGUSR1, 0);
   wait_ended (t);
+  t->fwd = 0;				/* (1.18) a SWI it was waiting for: not now */
   if (live (t))
     {					/* never started, or stuck: mark it */
       t->state = TS_KILLED;
@@ -488,6 +502,10 @@ lx_thread (struct mthread *t)
 {
   if (!t->inuse || t->tid <= 0 || !live (t))
     return;
+  uint64_t now = read_cntvct ();	/* (1.18) once in 10 ms: !Cores asks three */
+  if (t->lx_when && now - t->lx_when < sh->freq / 100)	/* times a second for each */
+    return;
+  t->lx_when = now;
   struct mhelper *h = &sh->helpers[t->helper];
   char path[64], *p = path;
   const char *a = "/proc/";
@@ -513,9 +531,9 @@ lx_thread (struct mthread *t)
 /* CPU n's busy time from /proc/stat (user, nice, system, irq, softirq,
    steal), in counter ticks */
 static uint64_t
-lx_cpu_busy (int cpu)
+lx_cpu_busy (int cpu, int again)		/* again: as read for the last CPU */
 {
-  if (cpu < 0 || lx_read ("/proc/stat") < 0)
+  if (cpu < 0 || (!again && lx_read ("/proc/stat") < 0))
     return 0;
   char want[16], *w = want;
   *w++ = 'c'; *w++ = 'p'; *w++ = 'u';
@@ -689,10 +707,13 @@ needs_no_task_ (struct mthread *t, uint32_t *why)
   return 1;
 }
 
+static int busy;			/* serving now (core 0 only) */
+static uint32_t busy_in;		/* (1.18) the task paged in as it serves */
+static uint32_t deferred_in;		/* (1.18) the task paged in at the last look */
+
 void
 serve_callback (void)
 {
-  static int busy;			/* (core 0 only) */
   if (busy)
     {
       sh->cb_busy++;
@@ -707,12 +728,20 @@ serve_callback (void)
     trace ("callback: task/wimp", task, cur_wimp ());
   int left = 0;
   mwcl_pending = 0;
+  sh->deferred = 0;
+  deferred_in = task;
   dmb_ish ();
   for (unsigned i = 0; i < MAXTHREADS; i++)
     {
       struct mthread *t = &sh->threads[i];
       if (!t->inuse || t->fwd != 1)
 	continue;
+      if (!live (t))
+	{				/* (1.18) killed while it waited: its SWI
+					   isn't run, and it stays ended */
+	  t->fwd = 0;
+	  continue;
+	}
       if (t->task != task && !needs_no_task (t))
 	{
 	  if (sh->cb_runs < 50)
@@ -748,8 +777,14 @@ serve_callback (void)
       uint32_t was = sh->serving;	/* (1.17) a serve can nest inside
 					   another (a callback during a SWI) */
       sh->serving = (uint32_t) t;
-      oserror *e = swix_regs (t->fwd_swi & ~X_BIT, &r);
+      busy_in = task;
+      uint32_t fl = t->fwd_fl;
+      oserror *e = swix_serve (t->fwd_swi & ~X_BIT, &r, &fl);
       sh->serving = was;
+      busy = 1;				/* (it may have ended a task: serve_over) */
+      if (!live (t) || t->fwd != 1)
+	continue;			/* killed or freed by it: no answer to give */
+      t->fwd_fl = fl;
       if (e)
 	r.r[0] = (uint32_t) e;
       for (int k = 0; k < 10; k++)
@@ -760,9 +795,27 @@ serve_callback (void)
       t->fwd = 2;
       futex_wake (&t->fwd, 1);
     }
+  /* (1.18) those wait for their own task: looked at again when another task
+     is paged in, and at each tick. (mwcl_pending stayed set for them, so
+     MWC_Core0Wait in another task came back at once, again and again.) */
   if (left)
-    mwcl_pending = 1;
+    sh->deferred = 1;
   busy = 0;
+}
+
+/* (1.18) TASK ends. If a SWI was being served while it was paged in (its own
+   threads' or another task's), that SWI never comes back: that serve is over
+   (busy stayed set, and no thread of any task was served again). If it does
+   come back, serve_callback sets busy again. */
+static void
+serve_over (uint32_t task)
+{
+  if (busy && busy_in == task)
+    {
+      sh->serving = 0;
+      busy = 0;
+      mwcl_pending = 1;			/* the others': look again */
+    }
 }
 
 /* for the ticker (header.s) */
@@ -772,7 +825,7 @@ mwcl_pending_now (void)
   if (!sh)
     return 0;
   sh->ticks++;
-  return sh->pending;
+  return sh->pending || sh->deferred;
 }
 
 /* --- core 0's time per Wimp task ---------------------------------------------- */
@@ -1097,10 +1150,31 @@ mod_service (regs *r)
       else if (ch)
 	end_task (task);
       else
+	{
+	serve_over (task);		/* (1.18) */
 	for (unsigned i = 0; i < MAXHELPERS; i++)
 	  if (sh->helpers[i].inuse && sh->helpers[i].wimp == r->r[2]
 	      && (sh->helpers[i].task & 0x80000000u))
 	    end_task (sh->helpers[i].task);
+	}
+    }
+  else if (r->r[1] == 0x2A)		/* (1.18) Service_NewApplication */
+    {
+      /* as native: another program is about to run in this task's slot. If
+	 the last one left without MWC's exit handler (UnixLib puts the old
+	 one back first), its helper is still here, and the new program's
+	 threads would run in it, with the last one's mappings. Not a task
+	 parked by its owner (system, vfork). */
+      int any = 0;
+      for (unsigned i = 0; i < MAXHELPERS; i++)
+	any |= sh->helpers[i].inuse;
+      if (any)
+	{
+	  uint32_t task = cur_task ();
+	  struct mhelper *nh = helper_of_task (task);
+	  if (nh && !nh->parked)
+	    end_task (task);
+	}
     }
   else if (r->r[1] == 0x91)		/* Service_DynamicAreaRemove */
     {
@@ -1132,7 +1206,7 @@ mod_swi (unsigned n, regs *r)
      to user mode in a way that runs our callback on RISC OS on Linux, and
      the thread it waits for may be waiting on core 0. Native MWC serves
      them in such waits too. */
-  if (mwcl_pending)
+  if (mwcl_pending || (sh->deferred && !busy && cur_task () != deferred_in))
     serve_callback ();
   switch (n)
     {
@@ -1254,7 +1328,10 @@ mod_swi (unsigned n, regs *r)
       {
 	struct mhelper *h = helper_of_task (cur_task ());
 	if (h && h->pid > 0)
-	  lsys (NR_kill, (unsigned) h->pid, n == 9 ? SIGSTOP : SIGCONT, 0, 0);
+	  {
+	    h->parked = n == 9;
+	    lsys (NR_kill, (unsigned) h->pid, n == 9 ? SIGSTOP : SIGCONT, 0, 0);
+	  }
 	if (n == 9)
 	  r->r[0] = 0;
 	return 0;
@@ -1317,7 +1394,7 @@ mod_swi (unsigned n, regs *r)
 	    for (unsigned c = 1; c <= sh->workers; c++)
 	      {
 		uint32_t *o = &b[20 + (c - 1) * 8];
-		uint64_t busy = lx_cpu_busy (lx_cpu_of_core (c));
+		uint64_t busy = lx_cpu_busy (lx_cpu_of_core (c), c > 1);
 		o[2] = (uint32_t) busy;
 		o[3] = (uint32_t) (busy >> 32);
 		for (unsigned i = 0; i < MAXTHREADS; i++)
@@ -1520,12 +1597,17 @@ mod_swi (unsigned n, regs *r)
 	  return ERR (e_self);
 	if (!(r->r[1] & 1))
 	  {
-	    if (t->susp_count++ == 0 && t->tid > 0)
+	    if (t->susp_count == 0 && t->tid > 0)
 	      {
-		t->susp_state = 1;
+		t->susp_state = 1;	/* (1.18: before the count, for a thread
+					   still in its last suspension) */
+		dmb_ish ();
+		t->susp_count = 1;
 		lsys (NR_tgkill, (unsigned) sh->helpers[t->helper].pid,
 		      (unsigned) t->tid, SIGUSR2, 0);
 	      }
+	    else
+	      t->susp_count++;
 	  }
 	if (t->susp_state != 2)
 	  {
@@ -1540,7 +1622,11 @@ mod_swi (unsigned n, regs *r)
       if (!(t = thread_of (r->r[0])))
 	return ERR (e_nothread);
       if (t->susp_count && --t->susp_count == 0)
-	futex_wake (&t->susp_count, 0x7FFFFFFF);
+	{
+	  dmb_ish ();
+	  t->resume++;
+	  futex_wake (&t->resume, 0x7FFFFFFF);
+	}
       return 0;
 
     case 24:				/* SetForwardWord */
@@ -1594,14 +1680,7 @@ mod_swi (unsigned n, regs *r)
 	  {
 	    if (p < -16 || p > 15)
 	      return ERR (e_badprio);
-	    t->prio = p;
-	    if (t->tid > 0)
-	      {
-		if ((int) lsys (NR_setpriority, 0 /* PRIO_PROCESS: a tid */,
-				(unsigned) t->tid, (unsigned) mwcl_nice (p), 0) < 0
-		    && p > 0)	/* not allowed to raise: run at normal */
-		  lsys (NR_setpriority, 0, (unsigned) t->tid, 0, 0);
-	      }
+	    set_prio (t, p);
 	  }
 	r->r[0] = (uint32_t) old;
 	return 0;
@@ -1689,7 +1768,7 @@ mod_command (int index, const char *tail, int argc)
       newline ();
       return 0;
     }
-  write0 ("MWC 1.17 (RISC OS on Linux): ");
+  write0 ("MWC 1.18 (RISC OS on Linux): ");
   write_dec (sh->workers);
   write0 (" worker cores (Linux threads in a helper process per task), counter ");
   write_dec (sh->freq);
@@ -1802,6 +1881,9 @@ mod_command (int index, const char *tail, int argc)
     }
   write0 ("  core 0: a call waits ");
   write_dec (sh->pending);
+  write0 (" (for its task's turn ");
+  write_dec (sh->deferred);
+  write0 (")");
   write0 (", callback queued ");
   write_dec (mwcl_cb_pending);
   write0 (ticker_on ? ", ticker on, ticks " : ", ticker OFF, ticks ");

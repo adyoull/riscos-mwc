@@ -1,0 +1,7 @@
+MWCTest48: MWC 1.17, 3 worker cores, counter 54000000 Hz
+  1 wake delay of a high thread, every core busy: average 775.1 us, median 964.8, 95% under 997.4, longest 1000.4
+  2 passes a second: no timed wait 682923, 688938 (after one); with one pending 681908, 680350: -0.70%
+  3 wake order: cbHa (asleep in the order aHbc, H at +2; right: Habc)
+  4 OS_BGet on a worker: C 1 for a byte, 0 at the end of the file (right: 0, 1)
+  5 cache clean and invalidate of 4 MB on a worker: 0.2 ms, 0 bytes wrong
+PASS

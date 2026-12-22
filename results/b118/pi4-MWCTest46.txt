@@ -1,0 +1,8 @@
+MWCTest46: 40 s, 3 threads moving their own pages
+  counter 54000000 Hz
+  thread 0: sweeps 2955192, words wrong 0, time backwards 0, last time 49112
+  thread 1: sweeps 2950476, words wrong 0, time backwards 0, last time 49112
+  thread 2: sweeps 2954244, words wrong 0, time backwards 0, last time 49112
+  core 0: 203397 cycles, own pages moved 203397, free-pool pages moved 203397, errors 0
+  sweeps while moving 8859909; core 0's time at the end 49112 (threads ahead of it: 0)
+PASS

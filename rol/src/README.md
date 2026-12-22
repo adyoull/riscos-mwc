@@ -1,11 +1,11 @@
-# MWC 1.17 for RISC OS on Linux (module source), interface level 16
+# MWC 1.18 for RISC OS on Linux (module source), interface level 16
 
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
 
 - the same SWI chunk (&5B140, ROOL's allocation; &5E700 before build 101) and names;
-- the same interface level (15);
-- the same version number (1.17, as native 1.17; since native 1.05 the version is the build number).
+- the same interface level (16);
+- the same version number (1.18, as native 1.18; since native 1.05 the version is the build number).
 
 The aim is that programs behave the same on both.
 
@@ -26,6 +26,19 @@ The aim is that programs behave the same on both.
 - **Kill / suspend / faults** use tgkill SIGUSR1 / SIGUSR2 and SEGV/BUS/ILL handlers.
   - The suspended context is saved like native: r0–r15, CPSR, FPSCR and D0–D31.
   - Fault records use native's kinds.
+
+## 1.18 (22 Dec 2026): thread control and forwarded SWIs
+A review of 1.17 found most of these by reading; `MWCTest49` then reproduced the first three on 1.17 in QEMU.
+- **Suspend straight after resume** could wait for ever. The stopped thread now sleeps on a count of its resumes (`resume`), so one between its look and its sleep isn't missed, and it says again that it's stopped.
+- **Kill during a forwarded SWI** could leave the thread stuck, or run its SWI and bring it back to life. Core 0 now skips a thread that has ended, and `MWC_Kill` withdraws its request.
+- **A finished thread used its stack after it said it had finished** (7 times in 1,000 in the test). `mwcl_end` (header.s) blocks signals, stores the state, wakes the joiners and exits from registers alone.
+- **Priority:** an unprivileged thread can't raise its priority again. `set_prio` keeps what was applied, and reports that.
+- **A SWI that never returned** (its program ended inside it) left core 0 "serving" for good, and no thread of any task was served again. `serve_over` ends that serve with the task that was paged in. OS_Exit, OS_ExitAndDie and OS_LeaveOS from a worker are refused.
+- **A thread creation that timed out** could still start later, on a stack its maker had taken back. It's withdrawn now.
+- **A program run after another in the same task** could inherit the first one's helper process, with its old mappings, if the first left without MWC's exit handler. Service_NewApplication now ends it, as native does.
+- **OS_WriteS from a worker** crashed core 0: its text follows the SWI. It's now sent as OS_Write0.
+- **Flags:** a forwarded SWI gets the thread's flags and returns N, Z and C.
+- **Less work:** a SWI waiting for its own task's turn no longer makes `MWC_Core0Wait` in other tasks return at once, again and again; Linux's figures for a thread are read at most every 10 ms; `/proc/stat` is read once for all cores.
 
 ## 1.17 (21 Dec 2026): thread priority (level 16)
 - **`MWC_SetPriority` (offset 28)** keeps the priority in `struct mthread` (`prio`) and sets the Linux thread's nice value with `setpriority(PRIO_PROCESS, tid)`: `mwcl_nice(p)` = -4p, clamped to -20..19. A thread that hasn't started yet gets it in `thread_begin`.

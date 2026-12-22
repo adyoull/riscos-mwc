@@ -1,4 +1,4 @@
-@ MWC for RISC OS on Linux (MWCL) 1.17 (21 Dec 2026), interface level 16:
+@ MWC for RISC OS on Linux (MWCL) 1.18 (22 Dec 2026), interface level 16:
 @ the module header and the code that has to be assembler. The version
 @ follows native (MWC_VERSION in mwcl.h; the help string below).
 @ The native MWC (mwc.s, at the repository's root) is the source of truth for
@@ -29,7 +29,7 @@ module_start:
 	.word	flags - module_start
 
 title:	.asciz	"MWC"
-help:	.asciz	"MWC\t\t1.17 (21 Dec 2026) RISC OS on Linux"
+help:	.asciz	"MWC\t\t1.18 (22 Dec 2026) RISC OS on Linux"
 	.align	2
 swi_names:
 	.ascii	"MWC\0"
@@ -102,6 +102,7 @@ service:
 	teq	r1, #0x53
 	teqne	r1, #0x87
 	teqne	r1, #0x88
+	teqne	r1, #0x2A
 	teqne	r1, #0x91
 	movne	pc, lr
 service_handler:
@@ -109,6 +110,7 @@ service_handler:
 service_table:
 	.word	0
 	.word	service_handler - module_start
+	.word	0x2A
 	.word	0x53
 	.word	0x87
 	.word	0x88
@@ -143,6 +145,56 @@ lsys6:
 	ldr	ip, =0x20800038
 	blx	ip
 	ldmfd	sp!, {r4-r7, pc}
+
+@ (1.18) void mwcl_end(volatile uint32_t *state, uint32_t v): this thread's
+@ end: every signal blocked, its state stored, its joiners woken, and exit,
+@ with no use of its stack from the store on (a joiner may free it at once).
+	.global	mwcl_end
+mwcl_end:
+	mov	r5, r0
+	mov	r6, r1
+	ldr	r8, =0x20800038
+	mov	r0, #2				@ SIG_SETMASK
+	adr	r1, mwcl_allsigs
+	mov	r2, #0
+	mov	r3, #8
+	mov	r7, #175			@ rt_sigprocmask
+	blx	r8
+	str	r6, [r5]
+	dmb	ish
+	mov	r0, r5
+	mov	r1, #1				@ FUTEX_WAKE
+	mvn	r2, #0x80000000			@ all of them
+	mov	r3, #0
+	mov	r7, #240
+	blx	r8
+1:	mov	r0, #0
+	mov	r7, #1				@ exit (this thread)
+	blx	r8
+	b	1b
+	.balign	8
+mwcl_allsigs: .word	0xFFFFFFFF, 0xFFFFFFFF
+	.ltorg
+
+@ (1.18) oserror *swix_serve(unsigned swi, regs *r, uint32_t *flags): as
+@ swix_regs, with the caller's flags in (V clear) and the SWI's out: C is a
+@ result of some SWIs (OS_BGet's end of file), and the others keep it.
+	.global	swix_serve
+swix_serve:
+	stmfd	sp!, {r1, r2, r4-r11, lr}
+	orr	r12, r0, #0x20000
+	ldr	r3, [r2]
+	bic	r3, r3, #0x10000000
+	msr	CPSR_f, r3
+	ldmia	r1, {r0-r9}
+	swi	0x20071				@ XOS_CallASWIR12
+	ldr	r12, [sp]
+	stmia	r12, {r0-r9}
+	ldr	r12, [sp, #4]
+	mrs	r3, CPSR
+	str	r3, [r12]
+	movvc	r0, #0
+	ldmfd	sp!, {r1, r2, r4-r11, pc}
 
 @ int mwcl_fork(void (*child)(void *), void *stack_top, void *arg):
 @ fork; the parent gets the pid (or -errno); the child switches to its own

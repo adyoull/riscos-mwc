@@ -1,0 +1,6 @@
+MWCTest49: MWC 1.18
+  1 suspended 5000 times: 0 never came, moved while suspended 0; longest 16348 us
+  2 priority set to -3, 0, 2: reported -3, 0, 2
+  3 killed during forwarded SWIs 200 times (53106 SWIs): 0 stuck, 0 didn't stay ended
+  4 finished 1000 times: 0 stuck, 0 wrong result or stack written after
+PASS

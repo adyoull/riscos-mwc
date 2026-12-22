@@ -1,11 +1,11 @@
 | Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
-| !Cores.LoadMWC: load the MWC module that fits this machine (MWC 1.17)
+| !Cores.LoadMWC: load the MWC module that fits this machine (MWC 1.18)
 |   Modules.iMX6   i.MX6 Quad/Dual/DualLite/Solo (Cortex-A9), e.g. the ARMX6
 |   Modules.Pi4    Raspberry Pi 4 (Cortex-A72)
 |   Modules.Linux  RISC OS on Linux (it has the IXSupport module)
 | Each module checks the machine before touching any hardware and refuses
 | with an error on one that isn't its own; X hides those errors here.
 | Set MWC$L2Prefetch off before this to leave the i.MX6's L2 prefetch off.
-RMEnsure IXSupport 0 RMEnsure MWC 1.17 X RMLoad <Obey$Dir>.Modules.iMX6
-RMEnsure IXSupport 0 RMEnsure MWC 1.17 X RMLoad <Obey$Dir>.Modules.Pi4
-RMEnsure MWC 1.17 X RMLoad <Obey$Dir>.Modules.Linux
+RMEnsure IXSupport 0 RMEnsure MWC 1.18 X RMLoad <Obey$Dir>.Modules.iMX6
+RMEnsure IXSupport 0 RMEnsure MWC 1.18 X RMLoad <Obey$Dir>.Modules.Pi4
+RMEnsure MWC 1.18 X RMLoad <Obey$Dir>.Modules.Linux

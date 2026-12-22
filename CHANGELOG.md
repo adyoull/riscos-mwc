@@ -2,6 +2,39 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## 1.18 (build 118, 22 Dec 2026)
+Fixes and speed-ups from a full review of 1.17. The interface is unchanged (level 16).
+- **Speed, native builds:**
+  - **A higher-priority thread starts at once.** If every worker is busy when it becomes ready, a worker running a lower one is stopped for it, instead of at the end of its slice.
+  - **A timed wait no longer slows every worker's tick.** The tick takes the long way only once a deadline has passed.
+  - **Idle i.MX6 workers tick every 10 ms** after about a second with nothing to do, not every 1 ms. New work wakes them at once.
+  - **`MWC_CacheOp` on the i.MX6** cleans the L1 and L2 in 64 KB pieces.
+  - **Programs that never set a priority** skip the priority search.
+- **Fixes, native builds:**
+  - **Forwarded SWIs return their C flag,** and get the caller's flags. On 1.17, OS_BGet on a worker gave C wrong both for a byte and at the end of a file.
+  - **`MWC_FutexWake`** of 1 to 4 threads wakes the highest priority, then the longest asleep. It could pass over the longest sleeper again and again.
+  - **`*RMKill MWC` that is refused changes nothing.** It used to undo the clock cap and other settings first.
+  - **A program that ends inside a forwarded SWI** no longer leaves MWC thinking the SWI is still running, or a GPU wait's handler shut out.
+  - **Threads that ended but were never freed** are freed with their task.
+  - **`*MWCVoltage`** (i.MX6) is undone at unload, and no longer adds a step each time the clock cap goes on and off.
+  - **Reloading the same build** clears the last load's `*MWCDoorbell off`.
+- **i.MX6 restart:** cores 1 to 3 leave coherency, say so in the reset controller and are held in reset; the clock, regulators and L2 prefetch go back to the ROM's settings. **Not yet tested by a warm restart:** until it is, power-cycle the board.
+- **RISC OS on Linux:** suspend after resume, kill during a SWI, thread exit, priority, SWIs that never return, OS_WriteS and a second program in the same task are fixed: see `rol/src/README.md`.
+- **!Cores 0.6.1:** a list that shrank while scrolled, or a tab change then, ended the program; fixed. Windows size freely. Only the rows in view are drawn.
+- **USB (native builds):** both machines' desktops stopped in the same second on 22 Dec, inside USBDriver (`Multicore/usbdriver-freeze-22dec`). Nothing in MWC explains it, but two weak spots found on the way are closed:
+  - **File SWIs wait while USBDriver waits.** USBDriver resets ports and waits for transfers inside its own callback, and lets MWC's callback run there. A thread's file SWI served at that point could need a USB disc, which needs USBDriver. OS_File, Args, BGet, BPut, GBPB, Find, FSControl, OS_CLI and OS_Module now stay queued until the next tick finds USBDriver done; every other SWI is served as before. `*MWCInfo` counts them ("file calls left while USB waited").
+  - **A core that starts late** no longer runs in memory already given back (it's `PCI_RAMAlloc`'s, the pool USB's transfers use): if a core doesn't answer, that memory stays claimed.
+- **Tested (`results/b118`):**
+  - **Wake-up delay of a higher-priority thread, every worker busy (MWCTest48):** Pi 4 775 µs on average on 1.17, 1.6 µs on 1.18 (longest 1,000 → 2.4 µs). ARMX6 422 → 3.7 µs (longest 822 → 6.1 µs).
+  - **`MWC_CacheOp`, 4 MB, clean and invalidate, on the ARMX6:** 19.3 → 11.2 ms.
+  - **Busy threads' speed is unchanged** (within 1%), and so are the priority shares (MWCTest47: 78/11/11% on the Pi 4, 76/12/12% on the ARMX6).
+  - **Thread control (MWCTest49):** PASS on both and on RISC OS on Linux; there, three runs of 20,000 suspensions as well. 1.17 fails it on RISC OS on Linux.
+  - **File SWIs held (MWCTest51):** PASS on both: 0 file reads served in a second of "USB waiting", other SWIs at full speed (46,000 a second on the Pi 4). It names its own code as USBDriver's: a real USB change hasn't been timed. In a TaskWindow a few file reads are served in other tasks' turns, which is right, and the test then says FAIL: run it alone.
+  - **Heavy mix (MWCTest44, then 46):** PASS on both, 0 wrong. Pi 4 18.7 M JIT blocks and 203,397 page moves; ARMX6 2.75 M and 231,080.
+  - **!Cores 0.6.1 on the ARMX6:** scrolled lists, tab changes and a list shrinking to nothing, the priority menu and the details window.
+- **Installed for boot on the Pi 4 and the ARMX6.** 1.17 is kept as `!Cores.MWC117`, !Cores 0.6 as `RunImage06`.
+- **Review:** two independent reviews, one of each build. Their findings are fixed. The USB changes came after them.
+
 ## 1.17 (build 117, 21 Dec 2026): interface level 16
 - **Thread priority.** New SWI `MWC_SetPriority` (chunk + 28): r0 = a thread handle, or 0 for the calling aux thread; r1 = -16 to 15, or &80000000 to read only; returns the old priority. 0 is normal, every thread starts at 0, and a new thread doesn't inherit its maker's. Error 37 (`&824425`) for a priority out of range. `MWC$Level` is 16. Details in [INTERFACE.md](INTERFACE.md), "Level 16".
 - **Native builds:**

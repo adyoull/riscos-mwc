@@ -1,0 +1,3 @@
+MWCTest51: USBDriver &FC21C6AC-&FC228ED4, MWC has &FC21C6AC-&FC228ED4
+  a second each: normal 34447 file reads, 34448 variables; 'USB waiting' 0, 34540 (left 72391 times); normal 34577, 34577; wrong data 0
+PASS

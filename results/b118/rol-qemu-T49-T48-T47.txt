@@ -1,0 +1,22 @@
+Obey IXFS:$.riscos.HardDisc4.t118.go
+MWCTest49: MWC 1.18 (RISC OS on Linux)
+  1 suspended 1000 times: 0 never came, moved while suspended 0; longest 11102 us
+  2 priority set to -3, 0, 2: reported -3, -3, -3
+  3 killed during forwarded SWIs 200 times (1164 SWIs): 0 stuck, 0 didn't stay ended
+  4 finished 1000 times: 0 stuck, 0 wrong result or stack written after
+  5 OS_Exit on a worker: error &824411, state 3
+PASS
+MWCTest48: MWC 1.18, 2 worker cores, counter 62500000 Hz
+  1 wake delay of a high thread, every core busy: average 1694.8 us, median 372.9, 95% under 6576.3, longest 26336.3
+  2 passes a second: no timed wait 293918, 233948 (after one); with one pending 296137, 260641: +5.48%
+  3 wake order: aHbc (asleep in the order aHbc, H at +2; right: Habc)
+  4 OS_BGet on a worker: C 0 for a byte, 1 at the end of the file (right: 0, 1)
+  5 cache clean and invalidate of 4 MB on a worker: 0.1 ms, 0 bytes wrong
+PASS
+MWCTest47: 2 x 10 s, 9 threads (3 at +1, 3 at 0, 3 at -1) on the worker cores; MWC level 16
+  phase 1 (all nine): +1:440527 +1:375507 +1:374535 +0:425238 +0:383709 +0:358764 -1:165331 -1:162258 -1:166616
+    share: high 41.7%, normal 40.9%, low 17.3%
+  phase 1: the high threads didn't get most of the time
+  phase 2 (normal and low): +0:697300 +0:598444 +0:605363 -1:269403 -1:279731 -1:277618
+    share: high 0.0%, normal 69.7%, low 30.3%
+FAIL

@@ -1,7 +1,7 @@
 !Cores: what the cores are doing
 ================================
 
-!Cores 0.6 shows each core's load and every thread MWC is running on the
+!Cores 0.6.1 shows each core's load and every thread MWC is running on the
 worker cores: its name, task, core, priority and time.
 
 MWC (MultiWorkerCores) runs programs' threads on a multicore machine's
@@ -27,7 +27,7 @@ scrolls in its own pane.
 
 The module
 ----------
-MWC 1.17 (build 117, 21 Dec 2026), interface level 16. !Cores holds the
+MWC 1.18 (build 118, 22 Dec 2026), interface level 16. !Cores holds the
 module for each kind of machine in !Cores.Modules:
 
   iMX6    i.MX6 Quad/Dual/DualLite/Solo boards (the ARMX6)

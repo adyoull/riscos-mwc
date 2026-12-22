@@ -1,4 +1,4 @@
-@ MWC (MultiWorkerCores) 1.17 (build 117, 21 Dec 2026), interface level 16:
+@ MWC (MultiWorkerCores) 1.18 (build 118, 22 Dec 2026), interface level 16:
 @ user-mode threads on the other cores of a multicore RISC OS machine, as a
 @ relocatable module on the stock ROM. Native builds for the Raspberry Pi 4
 @ (generic timer, GIC PPIs numbered by the BCM2711 HAL) and, with
@@ -112,7 +112,7 @@
         .endif
         .endm
 
-        .equ BUILD,      117               @ test build number (worker image)
+        .equ BUILD,      118               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -500,7 +500,13 @@
         .equ EX_TWAYMAX, 396              @ ... its longest (us, IRQs off)
         .equ EX_L2PF0,   400              @ (b115, A9) the L2C-310's Prefetch Control as found at load
         .equ EX_L2PF1,   404              @ ... as MWC left it
-        .equ EX_END,     408              @ (the first word not used)
+        .equ EX_USBLO,   408              @ (b118) USBDriver's code: from
+        .equ EX_USBHI,   412              @ ... to (0: not found)
+        .equ EX_USBT,    416              @ ... the 2 cs tick it was last looked up
+        .equ EX_USBN,    420              @ ... 1 while MWC's callback runs inside USBDriver's wait
+        .equ EX_USBHELD, 424              @ ... 1: a file SWI was left for the next tick
+        .equ EX_USBHC,   428              @ ... times one was left
+        .equ EX_END,     432              @ (the first word not used)
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
 @ (b112) Layout checks: the blocks' fields stay inside them.
@@ -585,6 +591,11 @@
         .equ SC_DBDEV,   1432             @ (b75) the HAL doorbell device (Ring: cores as a bit mask)
         .equ SC_QW,      1440             @ (b74) +16*core: starts while a core was idle: count,
                                           @ wait sum (64-bit counter ticks), longest
+        .equ SC_PRIOS,   1440             @ (b118) a thread's priority has been set (until none lives);
+                                          @ (SC_QW's core 0 entry: core 0 runs no threads)
+        .equ SC_PREN,    1444             @ ... low threads stopped for higher ones
+        .equ SC_PREB,    1448             @ ... +core: a byte, 1 while that core is asked to choose again
+        .equ SC_NWK,     1452             @ (b118) the number of worker cores
         .equ SC_NODB,    1520             @ (b94) *MWCDoorbell off: workers don't ring core 0
         .equ SC_CAPMODE, 1524             @ (b103, A9) *MWCClockCap on: workers run only while capped
         .equ SC_CAPPED,  1528             @ ... 1 while core 0 has the clock at the cap
@@ -1039,6 +1050,7 @@ syn_kill:
 
 str_smp:     .asciz "SMP"
 str_ixs:     .asciz "IXSupport"           @ (b116) RISC OS on Linux
+str_usbd:    .asciz "USBDriver"           @ (b118) usb_find
 str_var:     .asciz "MWC$Workers"
 str_vver:    .asciz "MWC$Version"         @ (0.47) for !Run files, launchers, BASIC
 str_vval:    VER_VAL
@@ -1436,6 +1448,7 @@ mod_init:
         movvs   r0, #0
         str     r0, [r11, #MW_TICKV]
         bl      hist_on                   @ (b97) core 0's exception history
+        bl      usb_find                  @ (b118)
         mov     r0, #0                    @ (0.32) *MWCProbe off by default again:
         str     r0, [r11, #MW_ANYPRB]     @ auto broke test16's unsignalled waits
         mov     r0, #1                    @ (0.47) MWC$Version, $Level, $Cores
@@ -2206,6 +2219,12 @@ find_workers:
         str     r0, [r10, #SC_FWDTAIL]
         str     r0, [r10, #SC_WAITHEAD]
         str     r0, [r10, #SC_LIVE]
+        str     r0, [r10, #SC_PRIOS]      @ (b118)
+        str     r0, [r10, #SC_PREB]
+        str     r0, [r10, #SC_NODB]       @ *MWCDoorbell off was the last load's
+        ldr     r0, [r10, #SC_GEN]        @ and no worker takes a new table for
+        add     r0, r0, #1                @ an old one at the same address
+        str     r0, [r10, #SC_GEN]
         ldr     r0, [r10, #SC_HOLD]
         sub     r0, r0, #1
         str     r0, [r10, #SC_HOLD]
@@ -2389,6 +2408,7 @@ build_block:
         str     r9, [r10, #WH_SC]
         mov     r0, #255                  @ (0.33) the run queue's mask: 256 slots
         str     r0, [r9, #SC_MASK]
+        str     r7, [r9, #SC_NWK]         @ (b118)
         str     r10, [r11, #MW_WB]
         str     r9, [r11, #MW_SC]
         str     r4, [r11, #MW_IMG]
@@ -2630,7 +2650,8 @@ start_cores:
         blo     7b
         adrl    r0, e_start
         b       84f
-8:      add     r1, r10, #WH_D2
+8:      dmb                               @ (b118: READY is stored first)
+        add     r1, r10, #WH_D2
         ldr     r0, [r1, r7, lsl #2]
         ldr     r0, [r0, #D2_READY]
         movw    r1, #(MAGIC & 0xFFFF)
@@ -2666,10 +2687,12 @@ start_cores:
         add     sp, sp, #64
         CLRV
         pop     {r4-r10, pc}
-84:     str     r0, [sp, #40]             @ error after starting some cores
-        bl      free_boot
-        ldr     r0, [sp, #40]
-        b       90f
+84:     b       90f                       @ error after starting some cores
+                                          @ (b118) the bootstrap memory stays
+                                          @ claimed: a core that comes late
+                                          @ still runs in it and on its table
+                                          @ (it's PCI RAM: USB's DMA would have
+                                          @ had it next)
 86:     bl      free_boot
         adrl    r0, e_layout
         b       90f
@@ -2940,14 +2963,9 @@ mod_final:
         ldr     r11, [r12]
         cmp     r11, #0
         beq     9f
-        bl      watch_free                @ (b96)
-        .ifdef  PLAT_A9
-        adrl    r0, cap_auto              @ (1.06) not yet run: drop it
-        mov     r1, r11
-        swi     XOS_RemoveCallBack
-        bl      cap_final                 @ (b103) clock and Portable back first
-        .endif
-        bl      hist_off                  @ (b97)
+        @ (b118) every reason to refuse comes first, before anything is
+        @ undone: a refused RMKill or RMLoad used to leave the clock cap off
+        @ with the threads still running.
         ldr     r0, [r11, #MW_TASKS]      @ a task still has our exit handler
         cmp     r0, #0
         beq     1f
@@ -2960,7 +2978,27 @@ mod_final:
         beq     1f                        @ r12 point into this module and its
         adrl    r0, e_inuse               @ record, so it would crash at its exit
         b       8f
-1:      ldr     r0, [r11, #MW_TASK]       @ (0.47b) MWC's own task
+1:      ldr     r10, [r11, #MW_SC]        @ what threads are left (of tasks that
+        cmp     r10, #0                   @ have gone): stopped, and off the cores
+        beq     12f
+        mov     r0, #0
+        mov     r1, #0
+        bl      kill_some
+        mov     r0, #0
+        bl      wait_idle
+        cmp     r0, #0                    @ (b118) a worker still runs one: refuse,
+        adrlne  r0, e_stuck               @ fatal or not, rather than free the
+        bne     8f                        @ memory it's using
+12:     bl      watch_free                @ (b96)
+        .ifdef  PLAT_A9
+        adrl    r0, cap_auto              @ (1.06) not yet run: drop it
+        mov     r1, r11
+        swi     XOS_RemoveCallBack
+        bl      cap_final                 @ (b103) clock and Portable back first
+        bl      volt_final                @ (b118) and *MWCVoltage's raise
+        .endif
+        bl      hist_off                  @ (b97)
+        ldr     r0, [r11, #MW_TASK]       @ (0.47b) MWC's own task
         cmp     r0, #0
         ble     11f
         movw    r1, #0x4154
@@ -2976,18 +3014,7 @@ mod_final:
         ldr     r10, [r11, #MW_SC]
         cmp     r10, #0
         beq     5f
-        mov     r0, #0
-        mov     r1, #0
-        bl      kill_some
-        mov     r0, #0
-        bl      wait_idle
-        cmp     r0, #0
-        beq     3f
-        ldr     r0, [sp, #12]             @ r10 at entry: 1 = fatal (must go)
-        cmp     r0, #0
-        adrleq  r0, e_stuck
-        beq     8f
-3:      bl      free_all
+        bl      free_all
 5:      ldr     r0, [r11, #MW_UPCV]       @ (0.19)
         cmp     r0, #0
         beq     52f
@@ -3091,6 +3118,8 @@ free_all:
 1:      ldr     r4, [r11, #MW_THREADS]
         cmp     r4, #0
         beq     2f
+        mov     r0, r4
+        bl      reap_left                 @ (b118)
         ldr     r0, [r4, #T_LINK]
         str     r0, [r11, #MW_THREADS]
         mov     r0, #7
@@ -3102,6 +3131,8 @@ free_all:
         beq     3f
         ldr     r0, [r4, #TK_NEXT]
         str     r0, [r11, #MW_TASKS]
+        ldr     r0, [r4, #TK_TTB]         @ (b118) idle workers off its table
+        bl      ttb_drop                  @ before it's freed, as free_task
         ldr     r2, [r4, #TK_BLOCK]
         cmp     r2, #0
         movne   r0, #7
@@ -3416,6 +3447,59 @@ kill_some:
         mov     r0, r7
         pop     {r4-r10, pc}
 
+@ (b118) TCB r0 is about to be freed, on no core and in no list. If nothing
+@ has reaped it (core 0 was running its SWI, which never came back: state 7),
+@ do it now, or SC_LIVE would count it for ever: the clock cap would never
+@ come off and one of the thread slots would be lost. Keeps every register.
+reap_left:
+        push    {r0-r10, r12, lr}
+        ldr     r1, [r0, #T_STATE]
+        cmp     r1, #3
+        blo     1f
+        cmp     r1, #5
+        bls     9f                        @ finished, killed or faulted: counted
+1:      mov     r9, r0
+        ldr     r10, [r11, #MW_SC]
+        cmp     r10, #0
+        beq     9f
+        mrs     r8, cpsr
+        cpsid   i
+        WCALL   IMG_LOCK
+        mov     r0, r9
+        mov     r1, #4
+        WCALL   IMG_REAP
+        WCALL   IMG_UNLOCK
+        msr     cpsr_c, r8
+9:      pop     {r0-r10, r12, pc}
+
+@ (b118) MW_SERVING names the thread whose SWI core 0 is running. If that SWI
+@ never came back (the program ended inside it: an exception, OS_Exit), the
+@ mark is stale: we're no deeper on the SVC stack than serve was (as serve's
+@ own check). Forget it then. SVC mode. Keeps every register.
+stale_serve:
+        push    {r0, r1, lr}
+        ldr     r0, [r11, #MW_SERVING]
+        cmp     r0, #0
+        beq     9f
+        ldr     r1, [r11, #MW_INSRV]
+        cmp     r1, #0
+        beq     1f
+        cmp     sp, r1
+        blo     9f                        @ inside it: it's being served now
+1:      bl      serve_over
+9:      pop     {r0, r1, pc}
+@ The serve is over, and what it had marked: a probe, a GPU wait's handler
+@ it was in (upc_h). r11 = MW. Corrupts r0 (= 0).
+serve_over:
+        mov     r0, #0
+        str     r0, [r11, #MW_SERVING]
+        str     r0, [r11, #MW_INSRV]
+        str     r0, [r11, #MW_PRBON]
+        str     r0, [r11, #MW_PRBANY]
+        str     r0, [r11, #MW_INUPC]
+        str     r0, [r11, #MW_NOBLK]
+        bx      lr
+
 @ Free task r0: kill its threads, wait, free them, its table and the record.
 @ Not while core 0 is running a SWI for one of its threads.
 free_task:
@@ -3426,9 +3510,7 @@ free_task:
         beq     1f                        @ back): that serve is over
         ldr     r0, [r0, #T_TASK]
         cmp     r0, r4
-        moveq   r0, #0
-        streq   r0, [r11, #MW_SERVING]
-        streq   r0, [r11, #MW_INSRV]
+        bleq    serve_over                @ (b118: all of its marks)
 1:      mov     r1, #0                    @ (0.45) its faults end its threads
         str     r1, [r4, #TK_FENTRY]      @ from now on: none handed over
         dmb                               @ while it goes
@@ -3456,6 +3538,8 @@ free_task:
         cmp     r0, r4
         addne   r5, r6, #T_LINK
         bne     2b
+        mov     r0, r6
+        bl      reap_left                 @ (b118)
         ldr     r0, [r6, #T_LINK]
         str     r0, [r5]
         mov     r0, #7
@@ -3521,6 +3605,9 @@ ttb_drop:
         cmp     r4, #0
         beq     9f
         mov     r6, #0                    @ asked
+        .ifdef  PLAT_A9
+        mov     r2, #0
+        .endif
         ldr     r5, [r11, #MW_NW]
         mov     r3, #1
 1:      cmp     r3, r5
@@ -3532,6 +3619,10 @@ ttb_drop:
         moveq   r1, #1
         streq   r1, [r0, #D2_TTBDROP]
         addeq   r6, r6, #1
+        .ifdef  PLAT_A9
+        moveq   r1, #1
+        orreq   r2, r2, r1, lsl r3
+        .endif
         add     r3, r3, #1
         b       1b
 2:      cmp     r6, #0
@@ -3541,6 +3632,10 @@ ttb_drop:
         str     r0, [r11, #MW_TTBDROP]
         dsb
         sev
+        .ifdef  PLAT_A9                   @ (b118) asleep in WFI for up to 10 ms:
+        mov     r1, r2                    @ their doorbells
+        DBRING
+        .endif
         RDCNT    r6, r1
         ldr     r2, [r11, #MW_TP2MS]      @ 2 ms
 3:      mov     r3, #1                    @ all done?
@@ -5516,15 +5611,87 @@ hub_cb: push    {r0-r12, lr}
         beq     1f                        @ notes it; the outer frame's copy
         bl      serve                     @ stays as it is
         pop     {r0-r12, pc}
-1:      add     r0, sp, #56               @ (b90) the frame guard: the kernel's
+1:      ldr     r0, [sp, #56+44]          @ (b118) the pc it interrupted: inside
+        bl      usb_nest                  @ USBDriver's wait?
+        add     r0, sp, #56               @ (b90) the frame guard: the kernel's
         add     r1, r11, #MW_CBF          @ frame above ours (process_callbacks'
         ldmia   r0!, {r2-r9}              @ r0-r6, r10, r11, r12, lr, then the
         stmia   r1!, {r2-r9}              @ program's pc, r10-r12) holds the
         ldmia   r0, {r2-r8}               @ interrupted program's r0-r6 and PSR
         stmia   r1, {r2-r8}               @ while we serve with IRQs on
         bl      serve
+        add     r0, r11, #MW_EXT          @ (b118)
+        mov     r1, #0
+        str     r1, [r0, #EX_USBN]
         bl      cbf_check
         pop     {r0-r12, pc}
+
+@ (b118) USBDriver (the ROM's, 1.33) waits inside its own callback: when a
+@ device comes or goes it resets ports and waits for transfers there, and
+@ lets other callbacks run meanwhile, MWC's among them. A thread's file SWI
+@ served then could need a USB disc, whose transfer needs USBDriver, which
+@ can't go on until we return. So file SWIs stay on the list till it's done
+@ (tick_h asks again); everything else is served as ever. The kernel's frame
+@ gives the pc the callback interrupted: USBDriver's there and only there.
+@ r0 = that pc -> EX_USBN. r11 = MW. Keeps every register.
+usb_nest:
+        push    {r0-r4, lr}
+        add     r4, r11, #MW_EXT
+        ldr     r1, [r11, #MW_SMPTK]      @ (a USBDriver loaded later: looked
+        ldr     r2, [r4, #EX_USBT]        @ up again after 10 s)
+        sub     r1, r1, r2
+        cmp     r1, #500
+        blhs    usb_find
+        mov     r3, #0
+        ldr     r1, [r4, #EX_USBLO]
+        ldr     r2, [r4, #EX_USBHI]
+        cmp     r1, #0
+        beq     1f
+        cmp     r0, r1
+        blo     1f
+        cmp     r0, r2
+        movlo   r3, #1
+1:      str     r3, [r4, #EX_USBN]
+        pop     {r0-r4, pc}
+
+@ Where USBDriver's code is (its size is in the word before it, as for any
+@ module). r11 = MW. Keeps every register; no error.
+usb_find:
+        push    {r0-r6, lr}
+        add     r6, r11, #MW_EXT
+        ldr     r0, [r11, #MW_SMPTK]
+        str     r0, [r6, #EX_USBT]
+        mov     r0, #18
+        adrl    r1, str_usbd
+        swi     XOS_Module                @ -> r3 its code
+        movvs   r3, #0
+        str     r3, [r6, #EX_USBLO]
+        cmp     r3, #0
+        ldrne   r0, [r3, #-4]
+        addne   r0, r0, r3
+        moveq   r0, #0
+        str     r0, [r6, #EX_USBHI]
+        CLRV
+        pop     {r0-r6, pc}
+
+@ Is thread r4's forwarded SWI one of FileSwitch's (or one that runs a
+@ command or loads a file)? Z set: yes. Corrupts r0.
+isfile: ldr     r0, [r4, #T_SWI]
+        cmn     r0, #1                    @ (a fault to refresh: no SWI)
+        beq     1f
+        bic     r0, r0, #0x20000
+        cmp     r0, #0x05                 @ OS_CLI
+        cmpne   r0, #0x1E                 @ OS_Module
+        cmpne   r0, #0x29                 @ OS_FSControl
+        bxeq    lr
+        cmp     r0, #0x08                 @ OS_File, Args, BGet, BPut, GBPB, Find
+        blo     1f
+        cmp     r0, #0x0D
+        bhi     1f
+        cmp     r0, r0
+        bx      lr
+1:      cmp     lr, #0                    @ NE
+        bx      lr
 
 @ (b90) After serving: compare the 15 words above hub_cb's frame with the
 @ copy taken before. A difference is a write into the kernel's frame by
@@ -5860,7 +6027,19 @@ serve_body:
         ldr     r4, [r10, #SC_FWDHEAD]
 2:      cmp     r4, #0
         beq     5f
-        ldr     r0, [r4, #T_TASK]
+        add     r1, r11, #MW_EXT          @ (b118) inside USBDriver's wait: no
+        ldr     r0, [r1, #EX_USBN]        @ file SWIs, they wait for a tick
+        cmp     r0, #0
+        beq     37f
+        bl      isfile
+        bne     37f
+        mov     r0, #1
+        str     r0, [r1, #EX_USBHELD]
+        ldr     r0, [r1, #EX_USBHC]
+        add     r0, r0, #1
+        str     r0, [r1, #EX_USBHC]
+        b       34f
+37:     ldr     r0, [r4, #T_TASK]
         ldr     r0, [r0, #TK_ID]
         cmp     r0, r7
         beq     3f
@@ -5969,14 +6148,19 @@ serve_body:
         str     r1, [r0, #12]
 40:     push    {r4, r11}
         add     r10, r4, #T_CTX
+        ldr     r0, [r10, #64]            @ (b118) the thread's own flags in (V
+        bic     r0, r0, #0x10000000       @ clear), so a SWI that leaves C alone
+        msr     cpsr_f, r0                @ gives back the thread's
         ldm     r10, {r0-r9}
         swi     XOS_CallASWIR12
         ldr     r10, [sp]
         add     r10, r10, #T_CTX
         stm     r10, {r0-r9}
         ldr     r1, [r10, #64]
-        bic     r1, r1, #0x10000000
+        bic     r1, r1, #0x30000000
         orrvs   r1, r1, #0x10000000       @ V, as the SWI returned
+        orrcs   r1, r1, #0x20000000       @ (b118) and C: OS_BGet's end of file,
+                                          @ OS_ReadC's Escape, OS_Byte's results
         str     r1, [r10, #64]
         pop     {r4, r11}
         ldr     r0, [r11, #MW_PRBON]      @ (0.21) after a probe: the timeout
@@ -6547,6 +6731,17 @@ speed_log:
 tick_h: push    {r0, r1, lr}
         mov     r0, #1                    @ (b98) the interrupt history
         bl      hist_rec
+        add     r1, r12, #MW_EXT          @ (b118) a file SWI left while
+        ldr     r0, [r1, #EX_USBHELD]     @ USBDriver waited: ask again
+        cmp     r0, #0
+        beq     2f
+        mov     r0, #0
+        str     r0, [r1, #EX_USBHELD]
+        push    {r11}
+        mov     r11, r12
+        bl      addcb
+        pop     {r11}
+2:
         ldr     r0, [r12, #MW_NODB]       @ (b93) no doorbell: serve from here
         cmp     r0, #0
         beq     1f
@@ -6681,6 +6876,11 @@ swi_setprio:
         blt     6f
         cmp     r5, #15
         bgt     6f
+        ldr     r0, [r11, #MW_SC]         @ (b118) priorities count from now on
+        mov     r1, #1
+        cmp     r5, #0
+        strne   r1, [r0, #SC_PRIOS]
+        ldr     r0, [r4, #T_PRIO]
         str     r5, [r4, #T_PRIO]         @ (one word; pop reads it under the
         dmb                               @ queue's lock: a change mid-choice
                                           @ only reorders that one choice)
@@ -7231,9 +7431,10 @@ swi_taskexit:
         cmp     r0, #0
         beq     8f
         mov     r4, r0
-        ldr     r1, [r11, #MW_SERVING]
-        cmp     r1, #0
-        beq     1f
+        bl      stale_serve               @ (b118) the program died inside a
+        ldr     r1, [r11, #MW_SERVING]    @ served SWI: end its other threads all
+        cmp     r1, #0                    @ the same (they went on, in memory
+        beq     1f                        @ the Wimp then freed)
         ldr     r1, [r1, #T_TASK]
         cmp     r1, r4
         adrleq  r0, e_fromaux
@@ -7656,6 +7857,16 @@ s_prereset:
         cmp     r11, #0
         beq     .Lpr9
         ldr     r10, [r11, #MW_SC]
+        cmp     r10, #0
+        beq     .Lpr9
+        adrl    r9, a9_srcva
+        ldr     r9, [r9]
+        cmp     r9, #0
+        movne   r0, #0                    @ (b118) each worker says it has left
+        strne   r0, [r9, #0x2C]           @ in the SRC's argument register for
+        strne   r0, [r9, #0x34]           @ its core (GPR4, 6, 8), as Linux's
+        strne   r0, [r9, #0x3C]           @ cores do: memory it writes with its
+        dsb                               @ caches off could be missed here
         mov     r0, #1
         str     r0, [r10, #SC_RSTPARK]
         dsb
@@ -7667,35 +7878,70 @@ s_prereset:
         movtne  r3, #0x000E               @ the HAL puts every interrupt
         dsb
         strne   r3, [r2, #0xF00]
-        RDCNT   r4, r5                    @ up to 20 ms for them to say so
+        cmp     r9, #0                    @ (no SRC: 20 ms, then on)
+        bne     .Lpr0
+        RDCNT   r4, r5
         ldr     r6, [r11, #MW_TPMS]
+        mov     r7, #20
+        mul     r6, r7, r6
+.Lprw:  RDCNT   r0, r1
+        sub     r0, r0, r4
+        cmp     r0, r6
+        blo     .Lprw
+        b       .Lpr5
+.Lpr0:  RDCNT   r4, r5                    @ (b118) up to 100 ms (20 before) for
+        ldr     r6, [r11, #MW_TPMS]       @ them to say so
         add     r6, r6, r6, lsl #2        @ 5 ms
         lsl     r6, r6, #2                @ 20 ms
-.Lpr1:      ldr     r7, [r11, #MW_WB]
-        ldr     r8, [r7, #WH_NW]
-        mov     r9, #1
-.Lpr2:      cmp     r9, r8
-        bhi     .Lpr4                        @ all of them
-        add     r0, r7, #WH_D2
-        ldr     r0, [r0, r9, lsl #2]
-        ldr     r0, [r0, #D2_PARKED]      @ (coherent: SMP)
-        cmp     r0, #0
-        beq     .Lpr3
-        add     r9, r9, #1
+        add     r6, r6, r6, lsl #2        @ 100 ms
+.Lpr1:  ldr     r8, [r11, #MW_NW]
+        mov     r7, #1
+.Lpr2:  cmp     r7, r8
+        bhi     .Lpr4                     @ all of them
+        add     r0, r9, r7, lsl #3
+        ldr     r0, [r0, #0x24]           @ GPR(2 + 2 * core)
+        movw    r1, #0x5041
+        movt    r1, #0x4B52
+        cmp     r0, r1
+        bne     .Lpr3
+        add     r7, r7, #1
         b       .Lpr2
-.Lpr3:      RDCNT   r0, r1
+.Lpr3:  RDCNT   r0, r1
         sub     r0, r0, r4
         cmp     r0, r6
         blo     .Lpr1
-.Lpr4:      adrl    r2, a9_srcva              @ held in reset
-        ldr     r2, [r2]
-        cmp     r2, #0
-        beq     .Lpr9
-        ldr     r0, [r2, #0]              @ SRC_SCR
+.Lpr4:  ldr     r0, [r9, #0]              @ SRC_SCR: held in reset
         bic     r0, r0, #0x01C00000       @ core 1, 2, 3 enable
-        str     r0, [r2, #0]
+        orr     r0, r0, #0x0001C000       @ (b118) and each core's own reset, as
+        str     r0, [r9, #0]              @ Linux does when it takes one off
         dsb
-.Lpr9:      pop     {r0-r12, pc}
+        ldr     r0, [r9, #0]
+        dsb
+        mov     r0, #0                    @ the ROM finds these as after power on
+        str     r0, [r9, #0x2C]
+        str     r0, [r9, #0x34]
+        str     r0, [r9, #0x3C]
+        dsb
+@ (b118) What MWC changed that a restart doesn't put back, as the ROM's own
+@ start expects it: the clock and the regulators (the cap, *MWCVoltage),
+@ and the L2's prefetch.
+.Lpr5:  mrs     r8, cpsr
+        cpsid   i
+        ldr     r4, [r11, #MW_HIST]
+        cmp     r4, #0
+        beq     .Lpr6
+        mov     r0, #0
+        str     r0, [r10, #SC_CAPMODE]
+        ldr     r0, [r10, #SC_CAPPED]
+        cmp     r0, #0
+        movne   r12, r11
+        blne    cap_off
+        mov     r0, #0
+        str     r0, [r10, #SC_CAPPED]
+        bl      volt_final
+.Lpr6:  bl      l2pf_off
+        msr     cpsr_c, r8
+.Lpr9:  pop     {r0-r12, pc}
         .endif
 s_moved:
         mov     r0, #1                    @ (b85) and again at the next serve
@@ -7819,6 +8065,7 @@ s_closedown:
         str     r1, [r11, #MW_KEPTCD]
         b       22b
 23:
+        bl      stale_serve               @ (b118)
         ldr     r1, [r11, #MW_SERVING]    @ core 0 running one of its SWIs?
         cmp     r1, #0
         beq     3f
@@ -8372,6 +8619,9 @@ cmd_info:
         PS      ", word unreadable "
         ldr     r0, [r10, #SC_FWBAD]
         bl      pdec
+        PS      "; low threads stopped for higher ones "  @ (b118)
+        ldr     r0, [r10, #SC_PREN]
+        bl      pdec
         bl      pnl                       @ (0.39)
         PS      "  code syncs on workers (OS_SynchroniseCodeAreas): by address "
         ldr     r0, [r10, #SC_SYNCR]
@@ -8402,6 +8652,10 @@ cmd_info:
         ldr     r0, [r11, #MW_FREEN]
         bl      pdec
         PS      ")"
+        PS      ", file calls left while USB waited "
+        add     r0, r11, #MW_EXT          @ (b118)
+        ldr     r0, [r0, #EX_USBHC]
+        bl      pdec
         PS      ", core-0 waits not slept for a callback "
         ldr     r0, [r11, #MW_C0WCB]
         bl      pdec
@@ -9942,7 +10196,13 @@ cap_on:
         ldr     r0, [r5, #0]
         str     r0, [r4, #HB_HIPLL]
         ldr     r0, [r5, #0x140]
-        str     r0, [r4, #HB_HIREG]
+        ldr     r1, [r4, #HB_VSTEP]       @ (b118) with *MWCVoltage's raise on
+        cmp     r1, #0                    @ it: the HAL's own value (cap_off
+        beq     7f                        @ raises it again, and took the
+        ldr     r1, [r4, #HB_VMINE]       @ raised one for the HAL's: a step
+        cmp     r1, r0                    @ more each time)
+        ldreq   r0, [r4, #HB_VBASE]
+7:      str     r0, [r4, #HB_HIREG]
         ldr     r0, [r4, #HB_HIPLL]
         and     r0, r0, #0x7F
         ldr     r1, [r4, #HB_CAPDIV]
@@ -10291,6 +10551,55 @@ cap_stop:
         .endif
 
         .ifdef  PLAT_A9
+@ (b118) *MWCVoltage's raise off, the HAL's own regulator targets back (at
+@ unload and at a restart; before, a reload raised the raised value again).
+@ r11 = MW. Keeps every register.
+volt_final:
+        push    {r0-r5, lr}
+        mrs     r3, cpsr
+        ldr     r4, [r11, #MW_HIST]
+        cmp     r4, #0
+        beq     9f
+        ldr     r0, [r4, #HB_VSTEP]
+        ldr     r5, [r4, #HB_VANA]
+        cmp     r0, #0
+        cmpne   r5, #0
+        beq     9f
+        cpsid   i
+        ldr     r0, [r5, #0x140]          @ PMU_REG_CORE: still MWC's value?
+        ldr     r1, [r4, #HB_VMINE]
+        cmp     r0, r1
+        ldreq   r0, [r4, #HB_VBASE]
+        dsb
+        streq   r0, [r5, #0x140]
+        dsb
+        mov     r0, #0
+        str     r0, [r4, #HB_VSTEP]
+9:      msr     cpsr_c, r3
+        msr     cpsr_f, r3
+        pop     {r0-r5, pc}
+
+@ (b118) At a restart: MWC's L2 prefetch setting back to the ROM's 0 (any
+@ other value isn't MWC's). Keeps every register.
+l2pf_off:
+        push    {r0-r2, r4, lr}
+        mrs     r2, cpsr
+        adrl    r4, a9_l2va
+        ldr     r4, [r4]
+        cmp     r4, #0
+        beq     9f
+        add     r4, r4, #0xF00
+        ldr     r0, [r4, #0x60]
+        movw    r1, #0x000F
+        movt    r1, #0x1000
+        cmp     r0, r1
+        moveq   r0, #0
+        dsb
+        streq   r0, [r4, #0x60]
+        dsb
+9:      msr     cpsr_f, r2
+        pop     {r0-r2, r4, pc}
+
 @ (b115) At load (r11 = MW): the L2C-310's data prefetch on, offset 15
 @ (Prefetch Control &1000000F). ROOL's HAL leaves it off (0), so every L1
 @ miss waited the whole DRAM latency: on the ARMX6, 16 MB reads went from
@@ -11340,12 +11649,13 @@ wk_common:
         blx     r3
         mrc     p15, 0, r12, c13, c0, 4
 1:
-        mov     r0, #6
-        cmp     r5, #0
-        strne   r0, [r5, #D1_PROG]
         movw    r0, #(MAGIC & 0xFFFF)
         movt    r0, #(MAGIC >> 16)
         str     r0, [r12, #D2_READY]
+        dsb                               @ (b118) then this, the last thing done
+        mov     r0, #6                    @ to the bootstrap page: core 0 frees it
+        cmp     r5, #0
+        strne   r0, [r5, #D1_PROG]
         dsb
         sev
 
@@ -11461,7 +11771,15 @@ sched_idle:
         cpsid   i
         b       1b
 .Lidle_wfi:
-        ldr     r1, [r12, #D2_SLICE]
+        mov     r3, r1                    @ (b118) idle for over a second, with no
+        ldr     r1, [r12, #D2_SLICE]      @ deadline and no watchdog: a tick each
+        cmp     r3, #0                    @ 10 ms, not 1. New work and a table
+        bne     .Lidle_t1                 @ drop ring this core's doorbell
+        movw    r3, #1064
+        cmp     r2, r3
+        addhs   r1, r1, r1, lsl #2
+        lslhs   r1, r1, #1
+.Lidle_t1:
         TMRVAL  r1
         mov     r1, #1
         TMRCTL  r1
@@ -11654,6 +11972,9 @@ pop:    push    {r4-r9, lr}
         str     r0, [r12, #D2_POPS]
         bl      sc_lock
         ldr     r5, [r12, #D2_CORE]
+        add     r1, r10, r5               @ (b118) this core chooses now
+        mov     r0, #0
+        strb    r0, [r1, #SC_PREB]
         ldr     r0, [r10, #SC_HOLD]
         cmp     r0, #0
         bne     9f
@@ -11670,6 +11991,9 @@ pop:    push    {r4-r9, lr}
         add     r4, r10, #SC_Q
         mov     lr, #0x80000000           @ (b117) the highest priority queued
         mov     r7, r2                    @ (of a task not held): only those
+        ldr     r8, [r10, #SC_PRIOS]      @ (b118: none has one: any thread)
+        cmp     r8, #0
+        beq     74f
 70:     cmp     r7, r3                    @ are taken, unless passed over 16
         beq     74f                       @ times, or none of them suits this
         ldr     r8, [r4, r7, lsl #2]      @ core (then any, as before)
@@ -11869,8 +12193,84 @@ sc_unlock:
         str     r2, [r10]
         dsb     ish
         bx      lr
-@ r0 = TCB onto the back of the queue (lock held). Corrupts r2, r3.
+@ (b118) r0 = TCB, woken or new, onto the queue (lock held). If more wait
+@ there than cores are about to look (idle, or asked already) and a core runs
+@ a thread of lower priority, that core's doorbell: it puts its thread back
+@ on the queue and chooses again, now, instead of at the end of its slice
+@ (up to 1 ms). Only once a priority has been set, and not for a thread
+@ that's held. A core that stopped with a fault doesn't count.
+@ Corrupts r2, r3.
 sc_push:
+        push    {r0, lr}
+        bl      sc_pushq
+        pop     {r0, lr}
+        ldr     r2, [r10, #SC_PRIOS]
+        cmp     r2, #0
+        bxeq    lr
+        ldr     r2, [r0, #T_STATE]        @ suspended: not queued
+        cmp     r2, #0
+        bxne    lr
+        ldr     r2, [r0, #T_TASK]         @ held: no core may take it now
+        ldr     r2, [r2, #TK_HOLD]
+        ldr     r3, [r10, #SC_HOLD]
+        orrs    r2, r2, r3
+        bxne    lr
+        push    {r0, r1, r4-r9, r12, lr}
+        ldr     r4, [r0, #T_PRIO]         @ the lowest running, below this one
+        mov     r5, #0
+        mov     r6, #1
+        ldr     r8, [r10, #SC_NWK]
+        ldr     r9, [r10, #SC_TAIL]       @ r9 = how many wait
+        ldr     r2, [r10, #SC_HEAD]
+        sub     r9, r9, r2
+        ldr     r2, [r10, #SC_MASK]
+        and     r9, r9, r2
+1:      cmp     r6, r8
+        bhi     3f
+        sub     r2, r6, #1                @ (D2 = SC + SC_SIZE + (core-1) * 256)
+        add     r2, r10, r2, lsl #8
+        add     r2, r2, #SC_SIZE
+        ldr     r2, [r2, #D2_FAULT]
+        cmp     r2, #0                    @ stopped for good
+        bne     2f
+        add     r7, r10, r6
+        ldrb    r2, [r7, #SC_PREB]        @ asked already: it takes one
+        cmp     r2, #0
+        subne   r9, r9, #1
+        bne     2f
+        add     r2, r10, r6, lsl #2
+        ldr     r3, [r2, #SC_BUSY]        @ idle: so does this one
+        cmp     r3, #0
+        subeq   r9, r9, #1
+        beq     2f
+        ldr     r2, [r2, #SC_CUR]
+        cmp     r2, #0
+        beq     2f
+        ldr     r3, [r2, #T_PRIO]
+        cmp     r3, r4
+        movlt   r4, r3
+        movlt   r5, r6
+2:      add     r6, r6, #1
+        b       1b
+3:      cmp     r9, #0
+        ble     9f
+        cmp     r5, #0
+        ldrne   r0, [r10, #SC_DBDEV]
+        cmpne   r0, #0
+        beq     9f
+        add     r7, r10, r5
+        mov     r1, #1
+        strb    r1, [r7, #SC_PREB]
+        ldr     r2, [r10, #SC_PREN]
+        add     r2, r2, #1
+        str     r2, [r10, #SC_PREN]
+        dsb
+        lsl     r1, r1, r5
+        DBRING
+9:      pop     {r0, r1, r4-r9, r12, pc}
+
+@ r0 = TCB onto the back of the queue (lock held). Corrupts r2, r3.
+sc_pushq:
         ldr     r2, [r0, #T_SUSP]         @ suspended (level 6): kept off the
         cmp     r2, #0                    @ queue until MWC_ThreadResume
         movne   r2, #8
@@ -11937,11 +12337,46 @@ sc_push:
 @ Wake up to r1 threads sleeping on address r0 (lock held) -> r0 woken.
 @ Corrupts r1-r6.
 sc_wake:
-        push    {r7, lr}
+        push    {r7-r9, lr}
         mov     r6, #0
         mov     r7, r0
-        add     r4, r10, #SC_WAITHEAD     @ r4 = the link word
-1:      cmp     r6, r1
+        cmp     r1, #4
+        bhi     10f
+@ (b118) A few: the highest priority first, and of those the one that has
+@ waited longest (the list has the newest first, so the last one found).
+@ Before, the newest was woken, whatever its priority.
+        mov     r8, r1
+1:      cmp     r6, r8
+        bhs     3f
+        mov     r9, #0                    @ the link word of the best so far
+        mov     r3, #0x80000000
+        add     r4, r10, #SC_WAITHEAD
+2:      ldr     r5, [r4]
+        cmp     r5, #0
+        beq     22f
+        ldr     r2, [r5, #T_WADDR]
+        cmp     r2, r7
+        bne     21f
+        ldr     r2, [r5, #T_PRIO]
+        cmp     r2, r3
+        movge   r3, r2
+        movge   r9, r4
+21:     add     r4, r5, #T_NEXT
+        b       2b
+22:     cmp     r9, #0
+        beq     3f
+        ldr     r5, [r9]
+        ldr     r2, [r5, #T_NEXT]
+        str     r2, [r9]
+        mov     r2, #0
+        str     r2, [r5, #T_STATE]
+        mov     r0, r5
+        bl      sc_push
+        add     r6, r6, #1
+        b       1b
+@ Many (a broadcast): all in one pass; the queue sorts them out.
+10:     add     r4, r10, #SC_WAITHEAD     @ r4 = the link word
+11:     cmp     r6, r1
         bhs     3f
         ldr     r5, [r4]
         cmp     r5, #0
@@ -11949,7 +12384,7 @@ sc_wake:
         ldr     r2, [r5, #T_WADDR]
         cmp     r2, r7
         addne   r4, r5, #T_NEXT
-        bne     1b
+        bne     11b
         ldr     r2, [r5, #T_NEXT]
         str     r2, [r4]
         mov     r2, #0
@@ -11957,20 +12392,21 @@ sc_wake:
         mov     r0, r5
         bl      sc_push
         add     r6, r6, #1
-        b       1b
+        b       11b
 3:      ldr     r2, [r10, #SC_WAKES]
         add     r2, r2, r6
         str     r2, [r10, #SC_WAKES]
         mov     r0, r6
-        pop     {r7, pc}
+        pop     {r7-r9, pc}
 @ Thread r0 has ended with state r1 (3 finished, 4 killed, 5 faulted): count
 @ it and wake anyone waiting on its state word (lock held). Corrupts r0-r6.
 sc_reap:
         push    {lr}
         str     r1, [r0, #T_STATE]
         ldr     r2, [r10, #SC_LIVE]
-        sub     r2, r2, #1
+        subs    r2, r2, #1
         str     r2, [r10, #SC_LIVE]
+        streq   r2, [r10, #SC_PRIOS]      @ (b118) no thread left, no priorities
         cmp     r1, #3
         addeq   r3, r10, #SC_DONE
         cmp     r1, #4
@@ -12397,32 +12833,62 @@ f_cache:
         cmp     r3, r2
         movlo   r1, r3                    @ then go on from there
 3:
-        .ifdef  PLAT_A9                   @ (b65) the outer cache: an
-        push    {r1}                      @ invalidate first, all of it as
-        ldr     r0, [sp, #4]              @ asked (again on a resume:
-        cmp     r0, #2                    @ harmless)
-        ldreq   r1, [sp, #8]
-        bleq    a9_l2op
-        pop     {r1}                      @ (where to go on)
+        .ifdef  PLAT_A9
+@ (b65) and the outer cache: before the L1 for an invalidate (so the L1
+@ can't refill from stale L2 lines after), after it for a clean. (b118) In
+@ pieces of up to 64 KB, each done in both caches before the next: the L2's
+@ part of the whole range used to be done again after every interruption,
+@ so a large range hardly got on. r4-r5 = this piece.
+        cmp     r0, #3
+        bhs     6f                        @ (sync, or a bad op: cacheop says)
+        cmp     r2, r1
+        bls     6f
+        sub     r3, r2, r1
+        cmp     r3, #0x10000000           @ over 256 MB: cacheop refuses it
+        bhi     6f
+4:      mov     r4, r1
+        sub     r3, r2, r1
+        cmp     r3, #0x10000
+        movls   r5, r2
+        addhi   r5, r1, #0x10000
+        lsrhi   r5, r5, #12
+        lslhi   r5, r5, #12
+        cmp     r0, #2
+        moveq   r2, r5
+        bleq    a9_l2op                   @ (keeps every register)
+        mov     r2, r5
+        mov     r3, #1
+        bl      cacheop
+        cmp     r0, #1
+        bhi     5f                        @ an error
+        ldr     r3, [sp]
+        cmp     r3, #2
+        beq     41f
+        push    {r0, r1}                  @ a clean: the L2 for what's done
+        cmp     r0, #1
+        moveq   r2, r1                    @ stopped: up to here
+        movne   r2, r5
+        mov     r1, r4
+        mov     r0, r3
+        bl      a9_l2op
+        pop     {r0, r1}
+41:     cmp     r0, #1
+        beq     5f                        @ stopped at r1
+        ldr     r2, [sp, #8]
+        cmp     r5, r2
+        bhs     5f                        @ all done (r0 = 0)
+        mov     r1, r5
+        mrc     p15, 0, r3, c12, c1, 0    @ ISR: an interrupt waiting?
+        tst     r3, #0x80
+        movne   r0, #1
+        bne     5f
+        ldr     r0, [sp]
+        b       4b
+6:
         .endif
         mov     r3, #1
         bl      cacheop
-        .ifdef  PLAT_A9
-        cmp     r0, #1                    @ a clean: the outer cache for
-        bhi     4f                        @ what's done so far (all of it,
-        ldr     r3, [sp]                  @ or up to r1 when stopped)
-        cmp     r3, #2
-        beq     4f
-        push    {r0-r2}
-        cmp     r0, #1
-        moveq   r2, r1                    @ stopped: up to here
-        ldrne   r2, [sp, #12 + 8]         @ done: to the end
-        ldr     r1, [sp, #12 + 4]         @ from the start as asked
-        mov     r0, r3
-        bl      a9_l2op
-        pop     {r0-r2}
-4:
-        .endif
+5:
         mrs     r9, spsr
         cmp     r0, #1
         bne     1f
@@ -12783,7 +13249,7 @@ requeue:                                  @ (saved) back on the queue, or reaped
         b       rel_idle
 1:      mov     r1, #0
         str     r1, [r0, #T_STATE]
-        bl      sc_push
+        bl      sc_pushq                  @ (this core chooses next: no doorbell)
         b       rel_idle
 
 @ Any other SWI: core 0 runs it (X form) in the task's turn.
@@ -13252,6 +13718,10 @@ v_irq:  cpsid   f                         @ (0.45)
         ldr     r1, [r10, #SC_GEN]
         ldr     r2, [r12, #D2_GEN]
         eor     r1, r1, r2
+        orr     r0, r0, r1
+        ldr     r2, [r12, #D2_CORE]       @ (b118) a higher thread waits
+        add     r2, r10, r2
+        ldrb    r1, [r2, #SC_PREB]
         orrs    r0, r0, r1
         beq     .Ldb9
         mov     r1, #0
@@ -13307,9 +13777,14 @@ tick:   mov     r1, #0
         bne     2f                        @ held): let it run on, without the
         ldr     r0, [r10, #SC_HOLD]       @ save, the queue and the lock. A
         ldr     r1, [r10, #SC_NDLLO]      @ requeue let an idle core take it,
-        orr     r0, r0, r1                @ moving it every tick, cold caches
-        ldr     r1, [r10, #SC_NDLHI]      @ and all (GearDox's JIT: 1.4x
-        orr     r0, r0, r1                @ slower than core 0)
+        ldr     r2, [r10, #SC_NDLHI]      @ moving it every tick, cold caches
+        orrs    r4, r1, r2                @ and all (GearDox's JIT: 1.4x
+        beq     .Ltk_nd                   @ slower than core 0). (b118) A
+        RDCNT   r4, r5                    @ deadline only when it has passed:
+        subs    r4, r4, r1                @ one pending, however far off, used
+        sbcs    r5, r5, r2                @ to make every tick the long way
+        orrhs   r0, r0, #1
+.Ltk_nd:
         ldr     r1, [r10, #SC_MOVETO]
         orr     r0, r0, r1
         ldr     r1, [r12, #D2_TTBDROP]
@@ -13375,6 +13850,12 @@ fault:  mrc     p15, 0, r12, c13, c0, 4
                                           @ wait for it)
         sev
 2:      wfe
+        .ifdef  PLAT_A9                   @ (b118) a restart: this core too
+        ldr     r0, [r12, #D2_SCHED]
+        ldr     r0, [r0, #SC_RSTPARK]
+        cmp     r0, #0
+        bne     a9_resetpark
+        .endif
         b       2b
 
 @ (0.25) The watchdog, on a worker (r12 = D2). Keeps every register. With
@@ -14033,14 +14514,24 @@ a9_srcva: .word 0                         @ (b72) the i.MX6 System Reset Control
 
 @ (b72) A worker stops for good: RISC OS is restarting (Service_PreReset),
 @ which on the ARMX6 doesn't reset this core. Its private timer off, its
-@ L1 data cache cleaned and invalidated (so nothing of its is lost or
-@ written later over the new system), D2_PARKED set and written out, then
-@ WFI for ever with everything masked. Core 0 then holds it in reset
+@ L1 data cache off, cleaned and invalidated (so nothing of its is lost or
+@ written later over the new system), out of coherency (b118), said so in
+@ the SRC, then WFI for ever with everything masked. Core 0 then holds it in reset
 @ through the SRC. r12 = D2.
 a9_resetpark:
         cpsid   aif
         mov     r0, #0
         TMRCTL  r0
+        ldr     r9, [r12, #D2_CORE]
+        adr     r10, a9_srcva
+        ldr     r10, [r10]
+        cmp     r10, #0                   @ (its translation in the TLB while
+        ldrne   r0, [r10, #0x24]          @ the caches are on)
+        dsb
+        mrc     p15, 0, r0, c1, c0, 0     @ (b118) out of coherency, as Linux
+        bic     r0, r0, #4                @ takes a core off line: its data cache
+        mcr     p15, 0, r0, c1, c0, 0     @ off first, so nothing more comes in
+        isb                               @ (only registers from here)
         mov     r0, #0
         mcr     p15, 2, r0, c0, c0, 0     @ CSSELR: L1 data
         isb
@@ -14059,10 +14550,17 @@ a9_resetpark:
         subs    r2, r2, #1
         bge     .Lrp_w
         dsb
-        mov     r0, #1
-        str     r0, [r12, #D2_PARKED]
-        add     r0, r12, #D2_PARKED
-        mcr     p15, 0, r0, c7, c14, 1    @ DCCIMVAC: that word to memory
+        mrc     p15, 0, r0, c1, c0, 1     @ then out of the SCU's sight
+        bic     r0, r0, #0x41             @ (ACTLR.SMP and FW)
+        mcr     p15, 0, r0, c1, c0, 1
+        isb
+        dsb
+        cmp     r10, #0                   @ done: say so in the SRC (GPR4, 6, 8
+        beq     .Lrp_f                    @ for cores 1-3)
+        movw    r0, #0x5041               @ "APRK"
+        movt    r0, #0x4B52
+        add     r1, r10, r9, lsl #3
+        str     r0, [r1, #0x24]
         dsb
 .Lrp_f: wfi
         b       .Lrp_f

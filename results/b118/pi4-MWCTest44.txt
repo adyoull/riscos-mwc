@@ -1,0 +1,4 @@
+MWCTest44: core 0 checks __umodsi3/__udivsi3 nonstop; 3 MWC threads JIT (write, OS_SynchroniseCodeAreas, run, check; the whole form every 64 blocks) and one streams 8 MB memset/memcpy; 40 s
+core 0: 948142080 calls, 0 wrong
+jit threads: 18686360 blocks written, synced and run (291973 whole-form syncs), 0 wrong; stream rounds 3153
+PASS: core 0's divisions right while the workers JIT
