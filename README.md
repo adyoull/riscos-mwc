@@ -5,7 +5,7 @@
 >
 > To change from one to another, swap them in your boot sequence and restart.
 
-MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cores under the stock RISC OS 5 ROM, using modules only. Core 0 keeps running RISC OS, the desktop and every task, as it always has; only the threads a program sends out run on cores 1–3. UnixLib (5.0.3.13 and later) puts a program's pthreads on the workers when the program opts in; MWCJobs does the same for DDE C and BBC BASIC programs without UnixLib.
+MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cores under the stock RISC OS 5 ROM, using modules only. Core 0 keeps running RISC OS, the desktop and every task, as it always has; only the threads a program sends out run on cores 1–3 (just core 1 on a dual-core CPU). **MWC manages those threads pre-emptively, with priorities, while RISC OS itself stays co-operative.** UnixLib (5.0.3.13 and later) puts a program's pthreads on the workers when the program opts in; MWCJobs does the same for DDE C and BBC BASIC programs without UnixLib.
 
 - **Version:** 1.18 (build 118, 22 Dec 2026), **the first beta release**: [`RELEASE-NOTES-1.18-beta.md`](RELEASE-NOTES-1.18-beta.md) says what to try, how to install it, and the known problems. Since 1.05 the version is the build number: `MWC_Info` r0 = 118.
 - **Interface:** level 16 ([`INTERFACE.md`](INTERFACE.md)): 1.17 added thread priority (`MWC_SetPriority`); 1.18 changes no interface.

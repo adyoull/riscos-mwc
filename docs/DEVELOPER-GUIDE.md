@@ -57,6 +57,9 @@ others, on the stock ROM, and runs programs' threads on them.
 
 - **A worker thread runs in user mode,** in its own task's memory, with its
   own registers, VFP and NEON state, stack and thread pointer.
+- **Worker threads are pre-emptive, with priorities.** RISC OS and the desktop
+  stay co-operative on core 0, so your main thread still has to call
+  `Wimp_Poll`.
 - **Each worker core gives a thread 1 ms at a time,** then looks for another.
   A thread goes back to the core it last used when it can.
 - **RISC OS isn't built to run on two cores at once,** so its code never runs

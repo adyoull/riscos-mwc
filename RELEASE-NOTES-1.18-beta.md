@@ -2,7 +2,9 @@
 
 **MWC (MultiWorkerCores) lets RISC OS programs use a multicore machine's other
 cores, on the stock ROM.** RISC OS, the desktop and every task stay on core 0.
-Programs that ask to can run threads on cores 1 to 3.
+Programs that ask to can run threads on cores 1 to 3 (just core 1 on a dual-core
+CPU). MWC manages those threads pre-emptively, with priorities, while RISC OS
+itself stays co-operative.
 
 **Only one multicore module at a time.** Don't run MWC at the same time as any
 other module that uses the processor's other cores. They can't share them: the
