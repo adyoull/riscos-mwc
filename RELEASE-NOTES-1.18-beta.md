@@ -25,7 +25,7 @@ restart the machine.
 |---|---|
 | Raspberry Pi 4, 400, CM4 (RISC OS 5.30/5.31) | One Pi 4 |
 | i.MX6 Quad, Dual, DualLite and Solo boards | One ARMX6 (i.MX6 Quad) |
-| RISC OS on Linux | Under QEMU only, not yet on real hardware |
+| RISC OS on Linux | A Pi 4, and in an emulator (QEMU) |
 
 MWC refuses to load on any other machine.
 

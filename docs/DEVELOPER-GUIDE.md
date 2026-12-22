@@ -531,7 +531,7 @@ switch, then look at `*MWCInfo`.
 | | Raspberry Pi 4, 400, CM4 | i.MX6 (ARMX6) | RISC OS on Linux |
 |---|---|---|---|
 | Worker cores | 3 | 3 on a Quad | One fewer than Linux has |
-| Tested on | One Pi 4 | One ARMX6 | An emulator only |
+| Tested on | One Pi 4 | One ARMX6 | A Pi 4, and an emulator |
 | Speed on one core | 1 | About a quarter to a half of the Pi 4's in most tests | |
 | Main memory, read by core 0 | 3,792 MB/s | 393 MB/s | |
 | CPU clock with worker threads | As usual | Held at 948 MHz (`MWC$ClockCap`) | As usual |
