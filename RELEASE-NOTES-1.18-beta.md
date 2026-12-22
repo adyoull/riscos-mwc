@@ -4,6 +4,9 @@
 cores, on the stock ROM.** RISC OS, the desktop and every task stay on core 0.
 Programs that ask to can run threads on cores 1 to 3.
 
+It's the result of three months of work, from late September to 22 December
+2026.
+
 This is the first beta. It has been tested on two machines and in an emulator;
 it needs trying on more. Keep a copy of anything you'd miss, and be ready to
 restart the machine.

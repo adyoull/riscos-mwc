@@ -51,6 +51,20 @@ The MWCJobs demo in BBC BASIC, on a Pi 4 and on an ARMX6. The title gives the ti
 - **The older figures** haven't been measured again with 1.18.
 - **A program needs work it can split.** One that does everything in a single thread gains little or nothing, and one that keeps asking RISC OS for things (reading files, say) gains less: core 0 still does that part.
 
+## Three months of work
+
+MWC is the result of three months of work, from late September to 22 December 2026.
+
+| When (2026) | What |
+|---|---|
+| Late September | First design notes: running a program's heavy work on the other cores |
+| October | A full design with a model of it: RISC OS stays on core 0, computation goes to cores 1 to 3 |
+| Early November | Trials with an SMP ROM, built on Jeffrey Lee's SMP work |
+| 30 November | MWC 0.01: worker cores on the stock ROM, from one module |
+| Early December | FFmpeg, 7-Zip and sysbench using it; the RISC OS on Linux build |
+| Mid December | The i.MX6 build, for the ARMX6; ROOL allocates the SWI chunk |
+| 22 December | 1.18, the first beta |
+
 ## Builds
 
 | Build | File | Machines | How the cores are reached |
