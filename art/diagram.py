@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 # MWC developer-guide diagrams, in the style of RISC3D's art/diagram.py.
-# Brought up to MWC 1.16 (20 Dec 2026).
-# python3 art/diagram.py  ->  docs/images/mwc-*.png
+# Brought up to MWC 1.18 (22 Dec 2026).
+# python3 art/diagram.py  ->  docs/images/mwc-*.png, jobs/MWCJobs/images/mwcjobs-how-it-works.png
 import math, os
 from PIL import Image, ImageDraw, ImageFont
 
@@ -66,13 +66,17 @@ class Pic:
 
 
 # 1. How MWC works -------------------------------------------------------
-p = Pic(1400, 1060, 'How MWC works (1.16)')
+p = Pic(1400, 1060, 'How MWC works (1.18)')
 p.box(400, 75, 600, 105, 'A program', ['Reel, FFmpeg, Strada ... written with pthreads,',
                                         'as on Linux'], GREY)
 p.box(400, 215, 600, 130, 'UnixLib 5.0.3.13 and later', ['pthread_create: on a worker if MWC is loaded',
                                                 'and the program asked; else on core 0;',
                                                 'the same binary either way'], LBLUE)
 p.arrow(700, 180, 700, 213)
+p.box(40, 75, 300, 105, 'A native program', ['DDE C, GCC or BBC BASIC,', 'without UnixLib'], GREY)
+p.box(40, 215, 300, 130, 'MWCJobs', ['runs a function for each', 'item, on every worker;', 'without MWC, on core 0'], LBLUE)
+p.arrow(190, 180, 190, 213)
+p.arrow(340, 318, 440, 376)
 p.box(1060, 215, 300, 130, 'No MWC?', ['every thread runs on', 'core 0, time-sliced by', 'UnixLib, as before'], GREY, edge=DGREY)
 p.arrow(1000, 280, 1058, 280, col=DGREY)
 p.box(400, 380, 600, 130, 'MWC module', ['starts cores 1-3 on the stock ROM (Pi 4 or i.MX6),',
@@ -175,7 +179,7 @@ p.center('RISC OS on Linux needs none of this: Linux moves the pages and keeps t
 p.save('mwc-page-move.png')
 
 # 5. Which MWC loads (1.16) -------------------------------------------------
-p = Pic(1400, 1120, 'Which MWC loads? (1.16)')
+p = Pic(1400, 1120, 'Which MWC loads? (since 1.16)')
 p.box(450, 75, 500, 90, '!Cores.LoadMWC', ['from PreDesk-MWC at start-up'], GREY)
 p.diamond(700, 250, 440, 120, ['Is IXSupport loaded?', '(RISC OS on Linux)'])
 p.arrow(700, 165, 700, 188)
@@ -196,4 +200,26 @@ p.center("that isn't its own: native builds on RISC OS on Linux (35), the A9 bui
 p.center('the RISC OS on Linux build on native hardware (0). LoadMWC hides those errors.', 1010, p.fr, SOFT)
 p.center('One !Cores, with all three builds in !Cores.Modules, serves every machine.', 1050, p.fr, SOFT)
 p.save('mwc-which-build.png')
+
+# 6. MWCJobs ----------------------------------------------------------------
+p = Pic(1400, 1010, 'MWCJobs: one function, every core')
+p.label(230, 80, 'Your program (core 0)', p.fb, NAVY); p.label(930, 80, 'The worker cores', p.fb, NAVY)
+p.line([(700, 70), (700, 800)], col=DGREY, width=2)
+p.box(60, 120, 580, 130, 'mwcj_start (row, &picture, 480, 0)', ['makes a job of 480 items and a thread', 'for each worker core, then returns at once'], GREEN)
+p.box(60, 330, 580, 130, 'Wimp_Poll as usual', ['on null events, mwcj_poll says how many', 'items are left; or sleep on the poll word'], GREEN)
+p.box(60, 650, 580, 130, 'mwcj_poll gives 0', ['the results are all there: use them,', 'then mwcj_end (job)'], GREEN)
+for i, c in enumerate((760, 960, 1160)):
+    p.box(c, 120, 180, 130, 'Core %d' % (i + 1), ['a thread, with', 'its own stack'], AMB)
+    p.arrow(c + 90, 250, c + 90, 328)
+p.box(760, 330, 580, 220, 'Each thread, until no items are left', ['take the next item number (one at a time,', 'so a core with easy items does more);', 'call row (&picture, item);', 'one fewer left', '', 'If row crashes, only that thread stops'], AMB)
+p.box(760, 650, 580, 130, 'The last item done', ['sets the poll word (in the RMA) to 1', 'and wakes anything waiting; the threads end'], AMB)
+p.arrow(640, 185, 758, 185)
+p.arrow(350, 250, 350, 328); p.arrow(350, 460, 350, 648)
+p.arrow(1050, 550, 1050, 648)
+p.arrow(758, 715, 642, 715)
+p.center('Without MWC, or with none of its threads to be had, mwcj_poll does the items itself on core 0,', 835, p.fr, SOFT)
+p.center('for about as long as you tell it each time, so the same program works on any machine.', 865, p.fr, SOFT)
+p.center('mwcj_wait (job) instead of polling: core 0 does items too, and the desktop waits.', 895, p.fr, SOFT)
+p.center('BASIC: PROCmwcj_start, FNmwcj_poll, FNmwcj_wait and PROCmwcj_end, with row in its assembler.', 935, p.fr, SOFT)
+p.save(os.path.join('..', '..', 'jobs', 'MWCJobs', 'images', 'mwcjobs-how-it-works.png'))
 print('ok')

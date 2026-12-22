@@ -1,6 +1,8 @@
-# Why programs can run slower with MWC than on one core, and the design changes (9 Dec 2026, updated 20 Dec)
+# Why programs can run slower with MWC than on one core, and the design changes (9 Dec 2026, updated 22 Dec)
 
-**Since then (20 Dec, MWC 1.12–1.16):** 1.12 made finding the tasks a page move concerns faster (60 µs a move on a Pi 4, from 94; 245 µs on the ARMX6, from 463). On the ARMX6, 1.15's L2 prefetch nearly trebled main-memory reads (139 to 393 MB/s), which took about 13% off 0 A.D.'s render time per frame. Nothing in this review was reopened.
+**Since then (22 Dec, MWC 1.17 and 1.18):** 1.17 added thread priorities. 1.18 starts a higher-priority thread at once when every worker is busy (Pi 4: 775 µs on average before, 1.6 µs now; ARMX6: 422 µs, 3.7 µs now), and a pending timed wait no longer slows every worker's tick.
+
+**20 Dec (MWC 1.12–1.16):** 1.12 made finding the tasks a page move concerns faster (60 µs a move on a Pi 4, from 94; 245 µs on the ARMX6, from 463). On the ARMX6, 1.15's L2 prefetch nearly trebled main-memory reads (139 to 393 MB/s), which took about 13% off 0 A.D.'s render time per frame. Nothing in this review was reopened.
 
 **Where it stood on 19 Dec (MWC 1.09):** all four items are done. Item 1, page moves holding every worker, was the last. MWC 1.08 found and fixed the page-move corruption behind it: the kernel copied a page core 0 didn't map without cleaning the workers' caches first. MWC 1.09 then holds only the tasks a move concerns, for 20 µs on a Pi 4 (893 µs before) and 99 µs on the ARMX6 (390 µs). In a Strada stage-2 run, page-move holds fell from 805 ms to 0. The section **"1.07 to 1.09 (17–19 Dec)"** at the end has the details.
 
@@ -8,7 +10,7 @@
 
 **Status on 9 Dec: a code review.** The Pi wasn't booting, so nothing here was measured on native; the ROL figures were measured under QEMU. Three separate reviews fed into it (native mwc.s, ROL MWC, UnixLib rc46's MWC runtime), plus ROL timings from a new benchmark, `mwcb` (`Multicore/mwc/rol/test/mwcb.c`).
 
-**The principle (owner, 9 Dec): a worker should wait for core 0 only when it needs something that needs the task's Wimp context.** Today it waits in four other places as well. Native is the source of truth, so each change is designed for native first, and ROL then follows.
+**The principle: a worker should wait for core 0 only when it needs something that needs the task's Wimp context.** Today it waits in four other places as well. Native is the source of truth, so each change is designed for native first, and ROL then follows.
 
 ## What the evidence says
 - **Pure computation runs at full speed on a worker:** NavierStokes, and mwcb's compute loop (0.83–1.16× under TCG noise). So the loss comes from *events*: calls to core 0, page moves, locks and mapping changes.
@@ -130,7 +132,7 @@
 - **Regression tests:** MWCL2/3/4/5 and `exitt q` pass.
 - **`exitt b` (a polling Wimp task):** its worker made 6,523 rounds of map + unmap + a forwarded call in 10 s; 74 calls were served in another task's turn.
 
-**UnixLib's part (the big lock) is theirs:** see the handoff `2026-12-09-multicore-unixlib-why-slower-than-one-core-lock-and-forwards.md`.
+**UnixLib's part (the big lock) is theirs:** since done in UnixLib rc47 to rc68 (below).
 
 ## What happened next (10–12 Dec): measured on the Pi 4
 

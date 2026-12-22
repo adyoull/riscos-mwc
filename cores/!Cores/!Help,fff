@@ -27,7 +27,7 @@ scrolls in its own pane.
 
 The module
 ----------
-MWC 1.18 (build 118, 22 Dec 2026), interface level 16. !Cores holds the
+MWC 1.18 beta (build 118, 22 Dec 2026), interface level 16. !Cores holds the
 module for each kind of machine in !Cores.Modules:
 
   iMX6    i.MX6 Quad/Dual/DualLite/Solo boards (the ARMX6)
@@ -52,6 +52,6 @@ Commands
                          loading to leave it off)
 
 Programs use the worker cores only when they ask to (UnixLib 5.0.3.13
-and later, or MWC's SWIs). Without MWC they run on core 0, as before.
+and later, the MWCJobs library for DDE C and BASIC, or MWC's SWIs). Without MWC they run on core 0, as before.
 
 Copyright (c) 2026 Andrew Youll. MIT licence.

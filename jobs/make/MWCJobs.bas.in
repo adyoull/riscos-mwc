@@ -4,8 +4,12 @@ REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 REM
 REM The work is a routine in assembler, called once for each item (0 up):
 REM   R0 = your argument, R1 = the item. Keep R4-R11 and R13; return with
-REM   MOV PC,R14. It may run on any core, several at once: no SWIs, and items
-REM   mustn't write the same memory. Its stack is 4 KB.
+REM   MOV PC,R14. It may run on any core, several at once, so items mustn't
+REM   write the same memory. Its stack is 4 KB. VFP and NEON are fine. Most
+REM   SWIs (X form, no Wimp or drawing) are run by core 0 while it waits.
+REM   BL mwcj_lock%, BL mwcj_unlock%: R0 = the address of a lock word (0 at
+REM      first), R1 = mwcj_mwc%. One thread at a time between them. They
+REM      change R0-R3, R12 and R14.
 REM
 REM   PROCmwcj_start(routine%,argument%,items%,threads%)
 REM      threads%: 0 one for each worker core, -1 none (all on core 0)
@@ -14,6 +18,8 @@ REM      worker. Call it on null events. Without MWC this does the work, for abo
 REM   FNmwcj_wait       waits, this core helping: 0, or -1
 REM   PROCmwcj_end      stops it if need be (after the items under way; one over
 REM      5 seconds is killed). Always call it, once a job.
+REM   PROCmwcj_vfp(on%)  TRUE once if the routine uses VFP or NEON, FALSE
+REM      before the program ends: core 0 needs it when it does the work.
 REM   FNmwcj_cores      worker cores: 0 without MWC
 REM One job at a time.
 
@@ -25,10 +31,12 @@ P%=mwcj_e%
 @WORDS@
 ]
 SYS "OS_SynchroniseCodeAreas",1,mwcj_e%,P%-4
+mwcj_lock%=mwcj_e%+12:mwcj_unlock%=mwcj_e%+16:mwcj_ctx%=0
 mwcj_mwc%=0:mwcj_n%=0:mwcj_failed%=FALSE
 DIM mwcj_b% 256+8*4096+8
 mwcj_b%=(mwcj_b%+7) AND NOT 7
 mwcj_b%!8=0
+n%=FNmwcj_cores
 ENDPROC
 
 DEF FNmwcj_cores
@@ -116,3 +124,14 @@ DEF FNmwcj_now
 LOCAL t%
 SYS "OS_ReadMonotonicTime" TO t%
 =t%
+
+DEF PROCmwcj_vfp(o%)
+LOCAL f%
+IF o% AND mwcj_ctx%=0 THEN
+  SYS "XVFPSupport_CreateContext",&80000001,32,0,0 TO mwcj_ctx%,mwcj_old%;f%
+  IF f% AND 1 THEN SYS "XVFPSupport_CreateContext",&80000001,16,0,0 TO mwcj_ctx%,mwcj_old%;f%
+  IF f% AND 1 THEN mwcj_ctx%=0
+ELSE
+  IF NOT o% AND mwcj_ctx%<>0 THEN SYS "XVFPSupport_DestroyContext",mwcj_ctx%,mwcj_old%:mwcj_ctx%=0
+ENDIF
+ENDPROC

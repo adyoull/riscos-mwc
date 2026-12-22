@@ -2,8 +2,11 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
-## MWCJobs (22 Dec 2026)
-A library for native programs, DDE C or BBC BASIC, that need no UnixLib: `jobs/MWCJobs`. It uses the SWIs MWC already has, so the module is unchanged. Tested with MWC 1.18 on the Pi 4, the ARMX6 and RISC OS on Linux.
+## 1.18 beta (22 Dec 2026)
+The first beta release: [`RELEASE-NOTES-1.18-beta.md`](RELEASE-NOTES-1.18-beta.md). The modules are 1.18's, unchanged.
+- **MWCJobs**, a library for programs without UnixLib: DDE C, GCC C and BBC BASIC (`jobs/MWCJobs`, with a [developer guide](jobs/MWCJobs/Guide.md)). It runs a function over many items on every worker core, and on core 0 without MWC. In a job: locks (`mwcj_lock`), SWIs (`mwcj_swi`), and VFP with a context for core 0 (`mwcj_vfp`). It uses the SWIs MWC already has.
+- **Tested:** its self-tests and examples pass on the Pi 4, the ARMX6 and RISC OS on Linux (QEMU, with and without MWC). Its demos run 3.0 times as fast on three worker cores as on one, on both machines.
+- **Documents** brought up to 1.18, with new diagrams and full-size pictures.
 
 ## 1.18 (build 118, 22 Dec 2026)
 Fixes and speed-ups from a full review of 1.17. The interface is unchanged (level 16).
@@ -101,7 +104,7 @@ Fixes and speed-ups from a full review of 1.17. The interface is unchanged (leve
   - each worker received about 4,000 doorbells written straight to the GIC;
   - the slice followed the clock: measured at load as 166,300 or 505,000 ticks a ms, 510,000 at 1,020 MHz.
 - **On the Pi 4** (the same mix, 20 Dec, both PASS): pmv_class takes 60 µs per narrowed move against 1.09's 94 µs. In the same 30 s: 48,546 page moves against 42,939, and 23.5 M JIT blocks against 20.2 M. The hold per move is 36 µs against 37 µs.
-- **Installed in both boot sequences (20 Dec, at the owner's request):**
+- **Installed in both boot sequences (20 Dec):**
   - **ARMX6:** a new `$.Utilities.!Cores` holding the A9 build, and `!BOOT.Choices.Boot.PreDesk.MWC`. Before this the ARMX6 didn't load MWC at boot, so its clock stopped whenever it idled.
   - **Pi 4:** `$.Utilities.!Cores.MWC` (1.06 kept as `MWC106`), and PreDesk's `RMEnsure MWC 1.12`.
 - **The i.MX6 clock (1.10), seen again:** after a restart without MWC, the ARMX6's clock stood at 22:30 from 19 Dec 22:30 until 20 Dec 07:34. Loading MWC set the GPT's WAITEN and it kept time again at once.
@@ -281,7 +284,7 @@ Fixes and speed-ups from a full review of 1.17. The interface is unchanged (leve
     - threads waiting for core 0 to run a SWI count as work, so the cap no longer flaps during SWI-heavy runs: MWCTest40 now gives 1 switch each way instead of 22, and 2.7 M worker SWIs instead of 1.4 M;
     - MWC's clock hold stands aside while the cap is on;
     - enabling no longer fails when Portable happens to be at its slow setting (the clock source is checked after the hold).
-- **`*MWCClockCap <MHz> | off`** (build 103, fixed in 104; i.MX6 A9 build only; tested on the ARMX6 17 Dec). It caps the CPU clock while MWC's workers have work, at the owner's request after 0 A.D.'s speed series (clean at 852 MHz and 660 MHz; faults at 948 and 1020).
+- **`*MWCClockCap <MHz> | off`** (build 103, fixed in 104; i.MX6 A9 build only; tested on the ARMX6 17 Dec). It caps the CPU clock while MWC's workers have work, after 0 A.D.'s speed series (clean at 852 MHz and 660 MHz; faults at 948 and 1020).
   - **Gate:** no worker starts a thread while the clock may be above the cap.
     - An idle worker that finds work asks core 0 for the cap (doorbell, or the ticker within 2 cs) and waits.
     - `pop` refuses under the scheduler lock until core 0 says it's capped.

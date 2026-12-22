@@ -19,7 +19,7 @@ work on core 0.
 | `end` frees it (and stops it early if need be) | |
 
 Items are handed out one at a time, so a core that gets easy ones just does
-more of them. The part that runs on the workers is 67 words of ARM code
+more of them. The part that runs on the workers is 119 words of ARM code
 (`s.mwcjobs`), the same in C and BASIC.
 
 ## C
@@ -58,35 +58,27 @@ The calls are described at the top of the library.
 
 ## What the function may do
 
-It runs on another core while the desktop runs on core 0, so it should only
-calculate.
-
-- No SWIs, files, `malloc` or `printf`. `memcpy`, `memset` and the like are fine.
-- **No floating point from the DDE compiler.** Its FPA instructions are emulated
-  on core 0 only. Use whole numbers or fixed point, as the demo does. GCC's VFP
-  works.
-- Two items mustn't write the same memory.
-- Its stack is 16 KB in C (`MWCJ_STACK`; the DDE keeps 1 KB of it) and 4 KB in
-  BASIC. It can't grow.
-- Make an item worth its while: about 50 µs of work or more. Hundreds of
-  items is a good number.
+Calculate, and use VFP or NEON, locks, and a SWI now and then. It may not use
+the Wimp, draw, or call `malloc`, `printf` or the C library's file calls.
+DDE C's own `float` and `double` don't work there: use whole numbers, or
+VFP from ObjAsm. **[The guide](Guide.md) has the rules, and an example of each.**
 
 If the function crashes on a worker core, `poll` and `wait` return -1 and the
-program carries on. On core 0 (without MWC, or helping in `wait`) a crash is an
-ordinary error in your program.
-
-`end` waits for the items under way, and kills one that takes over 5 seconds.
+program carries on.
 
 ## The demo
 
 `RunBASIC` and `RunC` draw the same Mandelbrot set in a window, first with one
 worker core and then with all of them, and put both times in the title. Click
 in the window for another go. `Test` checks both libraries on this machine and
-writes `LogC` and `LogB`, which end in PASS or FAIL.
+writes `LogB`, `LogBX`, `LogC` and `LogCX`, which end in PASS or FAIL.
 
-To build the C demo: run the DDE's `!SetPaths`, then `BuildDDE`.
+`c.examples` and `ExamplesB` are the guide's examples: floating point, a lock,
+SWIs, an error coming back, and sleeping in `Wimp_Poll` until a job is done.
 
-`MandelC` here was made with the DDE (Norcroft C 5.92).
+To build the C programs: run the DDE's `!SetPaths`, then `BuildDDE`.
+
+`MandelC` and `ExamplesC` here were made with the DDE (Norcroft C 5.92).
 
 ## Measured, 22 December 2026 (MWC 1.18, 640 x 480, up to 2,000 steps a pixel)
 
@@ -98,6 +90,8 @@ To build the C demo: run the DDE's `!SetPaths`, then `BuildDDE`.
 | ARMx6, BASIC demo (assembler) | 3.51 | 1.17 | 3.0x |
 | ARMx6, C demo (DDE) | 5.37 | 1.79 | 3.0x |
 | ARMx6, C test (GCC) | 3.44 | 1.14 | 3.0x |
+
+![The C demo on the ARMx6](images/mwcjobs-dde-c-armx6.png)
 
 With core 0 helping as well (`mwcj_wait`, which holds the desktop up), four
 cores took a quarter of the time: DDE 2.65 to 0.64 s on the Pi 4, and 5.22 to

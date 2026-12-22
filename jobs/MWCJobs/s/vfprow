@@ -1,0 +1,57 @@
+; One row of the Mandelbrot set in VFP double precision, for DDE C (c.examples).
+; Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+; void vfprow (struct view *v, int y);  ObjAsm, UAL
+; Pass float, not double, from DDE C: its doubles have their words the other way
+; round from VFP's. d0-d7 and d16-d31 needn't be kept, and d8-d15 aren't used.
+        AREA    |C$$code|, CODE, READONLY
+        EXPORT  vfprow
+        ARM
+vfprow
+        PUSH    {r4, r5, lr}
+        LDMIA   r0, {r2, r3, r4}        ; width, max, counts
+        MUL     r5, r1, r2
+        ADD     r4, r4, r5, LSL #2      ; this row's counts
+        VLDR    s0, [r0, #12]           ; x
+        VLDR    s2, [r0, #16]           ; y
+        VLDR    s4, [r0, #20]           ; step
+        VCVT.F64.F32 d0, s0             ; cr
+        VCVT.F64.F32 d1, s2
+        VCVT.F64.F32 d2, s4
+        VMOV    s6, r1
+        VCVT.F64.S32 d3, s6
+        VMUL.F64 d3, d3, d2
+        VSUB.F64 d1, d1, d3             ; ci
+        MOV     r5, #4
+        VMOV    s6, r5
+        VCVT.F64.S32 d7, s6             ; 4.0
+        MOV     r5, #0                  ; x
+pixel
+        VMOV    s6, r5
+        VCVT.F64.S32 d3, s6
+        VMUL.F64 d3, d3, d2
+        VADD.F64 d3, d3, d0             ; cr
+        VMOV.F64 d4, d3                 ; zr
+        VMOV.F64 d5, d1                 ; zi
+        MOV     r12, #0
+step
+        VMUL.F64 d16, d4, d4
+        VMUL.F64 d17, d5, d5
+        VADD.F64 d18, d16, d17
+        VCMP.F64 d18, d7
+        VMRS    APSR_nzcv, FPSCR
+        BGT     outside
+        VMUL.F64 d5, d4, d5
+        VADD.F64 d5, d5, d5
+        VADD.F64 d5, d5, d1
+        VSUB.F64 d4, d16, d17
+        VADD.F64 d4, d4, d3
+        ADD     r12, r12, #1
+        CMP     r12, r3
+        BLT     step
+outside
+        STR     r12, [r4], #4
+        ADD     r5, r5, #1
+        CMP     r5, r2
+        BLT     pixel
+        POP     {r4, r5, pc}
+        END

@@ -11,8 +11,9 @@ Worker threads run user code at full speed. Every SWI they make that isn't answe
   - `MWC$Cores`, worker cores + 1, e.g. `4`.
 
   For example: `If "<MWC$Level>" <> "" Then If <MWC$Level> >= 13 Then …`. The ROL MWC sets the same variables.
-- **C without UnixLib:** call `XMWC_Info`. V set means MWC isn't loaded. r1 is the worker count and r8 the interface level.
-- **UnixLib programs:** let UnixLib decide. `sysconf(_SC_NPROCESSORS_ONLN)` gives worker cores + 1 when your threads will run on the workers, and 1 when they won't. (Making that automatic, with no code in the program, is proposed to UnixLib: `Multicore/handoffs/2026-12-12-multicore-unixlib-mwc-automatic-like-risc3d.md`.)
+- **DDE C and BBC BASIC:** MWCJobs looks for MWC itself, and works without it ([its guide](../jobs/MWCJobs/Guide.md)).
+- **C without UnixLib, on your own:** call `XMWC_Info`. V set means MWC isn't loaded. r1 is the worker count and r8 the interface level.
+- **UnixLib programs:** let UnixLib decide. `sysconf(_SC_NPROCESSORS_ONLN)` gives worker cores + 1 when your threads will run on the workers, and 1 when they won't.
 
 ## Answered on the worker (no core 0)
 MWC's own SWIs:

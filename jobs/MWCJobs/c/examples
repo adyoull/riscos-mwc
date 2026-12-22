@@ -1,0 +1,200 @@
+/* MWCJobs examples: see the Guide. Runs each on core 0 and on the worker cores,
+   checks the answers match, and says so. examples [output file [which, such as 125]]
+   Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "kernel.h"
+#include "mwcjobs.h"
+
+static FILE *out;
+static int bad;
+
+static int now (void)
+{
+  _kernel_swi_regs r;
+  _kernel_swi (0x42, &r, &r);		/* OS_ReadMonotonicTime */
+  return r.r[0];
+}
+
+/* Run a job. how: MWCJ_CORE0, 0 (all the workers), or 99 (wait: core 0 helps) */
+static int run (mwcj_function *f, void *arg, int items, int how)
+{
+  int left, t = now ();
+  mwcj_job *j = mwcj_start (f, arg, items, how == 99 ? 0 : how);
+  if (!j) return -1;
+  if (how == 99) left = mwcj_wait (j);
+  else while ((left = mwcj_poll (j, 5)) > 0) ;	/* (a desktop program polls the Wimp here) */
+  mwcj_end (j);
+  if (left) bad++;
+  return now () - t;
+}
+
+/* 1. Floating point: one row of the Mandelbrot set in VFP double precision */
+
+#define W 640
+#define H 480
+struct view { int width, max; int *counts; float x, y, step; };	/* s.vfprow uses these */
+
+#ifdef __GNUC__
+static void vfprow (void *arg, int y)
+{
+  struct view *v = arg;
+  int *p = v->counts + y * v->width, x, n;
+  double cr, ci = v->y - y * (double) v->step, zr, zi, a, b;
+  for (x = 0; x < v->width; x++)
+    {
+      cr = v->x + x * (double) v->step;
+      for (zr = cr, zi = ci, n = 0; n < v->max; n++)
+	{
+	  a = zr * zr; b = zi * zi;
+	  if (a + b > 4.0) break;
+	  zi = 2 * zr * zi + ci; zr = a - b + cr;
+	}
+      p[x] = n;
+    }
+}
+#else
+extern void vfprow (void *arg, int y);	/* s.vfprow: the DDE's compiler can't do VFP */
+#endif
+
+static void floating (void)
+{
+  static struct view v; int *first = malloc (W * H * 4), i, k, t[3]; static int how[3] = { MWCJ_CORE0, 0, 99 };
+  v.width = W; v.max = 1000; v.x = -2.25f; v.y = 1.125f; v.step = 3.0f / 640; v.counts = malloc (W * H * 4);
+  if (!first || !v.counts || !mwcj_vfp (1)) { fprintf (out, "floating point: no memory, or no VFP\n"); bad++; return; }
+  for (k = 0; k < 3; k++)
+    {
+      memset (v.counts, -1, W * H * 4);
+      t[k] = run (vfprow, &v, H, how[k]);
+      if (k == 0) memcpy (first, v.counts, W * H * 4);
+      else if (memcmp (first, v.counts, W * H * 4)) { fprintf (out, "floating point: run %d differs\n", k); bad++; }
+    }
+  for (i = k = 0; i < W * H; i++) k += first[i] == v.max;
+  fprintf (out, "1. VFP: core 0 %d cs, workers %d cs, workers and core 0 %d cs; %d points in the set\n", t[0], t[1], t[2], k);
+  mwcj_vfp (0);
+}
+
+/* 2. A lock: items that add to the same totals */
+
+struct totals { int lock, count, sum, biggest; };
+
+static void adding (void *arg, int i)
+{
+  struct totals *t = arg;
+  unsigned int n = i; int steps = 0;	/* (fits in 32 bits for i up to 113382) */
+  while (n > 1) { n = n & 1 ? 3 * n + 1 : n >> 1; steps++; }	/* the work: outside the lock */
+  mwcj_lock (&t->lock);
+  t->count++; t->sum += steps;
+  if (steps > t->biggest) t->biggest = steps;
+  mwcj_unlock (&t->lock);
+}
+
+static void locking (void)
+{
+  static struct totals a, b, c; int t0, t1, t2;
+  t0 = run (adding, &a, 100000, MWCJ_CORE0); t1 = run (adding, &b, 100000, 0); t2 = run (adding, &c, 100000, 99);
+  if (memcmp (&a, &b, sizeof a) || memcmp (&a, &c, sizeof a) || a.count != 100000 || a.lock) { fprintf (out, "lock: totals differ\n"); bad++; }
+  fprintf (out, "2. Lock: core 0 %d cs, workers %d cs, workers and core 0 %d cs; %d items, longest %d steps\n", t0, t1, t2, a.count, a.biggest);
+}
+
+/* 3. SWIs: each item reads its own block of a file and works out a checksum */
+
+#define BLOCK 65536
+#define BLOCKS 32
+struct sums { int file; char *buffer; unsigned int sum[BLOCKS]; const char *error; };
+
+static void block (void *arg, int i)
+{
+  struct sums *s = arg; int r[10], k, n; unsigned int c = 0;
+  unsigned char *p = (unsigned char *) s->buffer + i * BLOCK; const char *e;
+  memset (r, 0, sizeof r);
+  r[0] = 3; r[1] = s->file; r[2] = (int) p; r[3] = BLOCK; r[4] = i * BLOCK;
+  e = mwcj_swi (0x0C, r);		/* OS_GBPB 3: read from this place in the file */
+  if (e || r[3]) { s->error = e ? e : "short file"; return; }
+  for (n = 0; n < 20; n++) for (k = 0; k < BLOCK; k++) c = (c << 5 | c >> 27) ^ p[k];
+  s->sum[i] = c;
+}
+
+static void files (void)
+{
+  static struct sums a, b, c; int i, r[10], t0, t1, t2; const char *name = "<MWCJobs$Dir>.ExData"; FILE *f = fopen (name, "wb");
+  char *buffer = malloc (BLOCK * BLOCKS);
+  if (!f || !buffer) { fprintf (out, "SWIs: can't make the file\n"); bad++; return; }
+  for (i = 0; i < BLOCK * BLOCKS; i++) buffer[i] = (char) (i * 7 ^ i >> 9);
+  fwrite (buffer, BLOCK, BLOCKS, f); fclose (f);
+  memset (r, 0, sizeof r); r[0] = 0x4F; r[1] = (int) name;
+  if (mwcj_swi (0x0D, r) || !r[0]) { fprintf (out, "SWIs: can't open the file\n"); bad++; return; }
+  a.file = b.file = c.file = r[0]; a.buffer = b.buffer = c.buffer = buffer;
+  memset (buffer, 0, BLOCK * BLOCKS); t0 = run (block, &a, BLOCKS, MWCJ_CORE0);
+  memset (buffer, 0, BLOCK * BLOCKS); t1 = run (block, &b, BLOCKS, 0);
+  memset (buffer, 0, BLOCK * BLOCKS); t2 = run (block, &c, BLOCKS, 99);
+  r[1] = r[0]; r[0] = 0; mwcj_swi (0x0D, r); remove (name);
+  if (a.error || b.error || c.error || memcmp (a.sum, b.sum, sizeof a.sum) || memcmp (a.sum, c.sum, sizeof a.sum))
+    { fprintf (out, "SWIs: %s\n", a.error ? a.error : b.error ? b.error : c.error ? c.error : "sums differ"); bad++; }
+  fprintf (out, "3. SWIs: core 0 %d cs, workers %d cs, workers and core 0 %d cs; %d blocks\n", t0, t1, t2, BLOCKS);
+}
+
+/* 4. A SWI that fails: the error comes back, and nothing is raised */
+
+static void failing (void *arg, int i)
+{
+  int r[10]; memset (r, 0, sizeof r);
+  r[0] = 5; r[1] = (int) "NoSuchFS::Disc.$.X";
+  ((const char **) arg)[i] = mwcj_swi (0x08, r);
+}
+
+static void errors (void)
+{
+  static const char *e[8]; int i, n = 0;
+  run (failing, (void *) e, 8, 0);
+  for (i = 0; i < 8; i++) n += e[i] != 0;
+  fprintf (out, "4. Errors: %d of 8 came back: %s\n", n, e[0] ? e[0] : "none"); if (n != 8) bad++;
+}
+
+/* 5. Waiting for the poll word: the Wimp wakes the program when the job ends */
+
+static int wimp (int n, int r0, int r1, int r2, int r3, int *o)
+{
+  _kernel_swi_regs r; int e;
+  r.r[0] = r0; r.r[1] = r1; r.r[2] = r2; r.r[3] = r3;
+  e = _kernel_swi (n, &r, &r) != 0; if (o) { o[0] = r.r[0]; o[1] = r.r[1]; }
+  return e;
+}
+
+static void pollword (void)
+{
+  int b[64], o[2], task, none = 0, left, wakes = 0, others = 0, t; static struct totals a; mwcj_job *j;
+  if (wimp (0x400C0, 310, 0x4B534154, (int) "MWCJobs examples", (int) &none, o)) { fprintf (out, "5. Poll word: not in the desktop\n"); return; }
+  task = o[1]; t = now ();
+  j = mwcj_start (adding, &a, 100000, 0);
+  if (!j || !mwcj_pollword (j)) { bad++; return; }
+  do
+    {
+      /* no null events (bit 0); bit 22: wake me when the word in r3 isn't 0 */
+      wimp (0x400C7, 1 | 1 << 22, (int) b, 0, (int) mwcj_pollword (j), o);
+      if (o[0] == 13) { wakes++; left = mwcj_poll (j, 5); } else { others++; left = 1; }
+    }
+  while (left > 0);
+  t = now () - t; mwcj_end (j);
+  fprintf (out, "5. Poll word: done in %d cs, woken by the word %d times, other events %d; %d items\n", t, wakes, others, a.count);
+  if (left || a.count != 100000 || (mwcj_cores () && wakes != 1)) bad++;
+  wimp (0x400DD, task, 0x4B534154, 0, 0, 0);
+}
+
+int main (int argc, char **argv)
+{
+  const char *which;
+  out = argc > 1 ? fopen (argv[1], "w") : stdout;
+  if (!out) return 1;
+  fprintf (out, "MWCJobs examples: %d worker cores\n", mwcj_cores ());
+  which = argc > 2 ? argv[2] : "12345";
+  if (strchr (which, '1')) floating ();
+  if (strchr (which, '2')) locking ();
+  if (strchr (which, '3')) files ();
+  if (strchr (which, '4')) errors ();
+  if (strchr (which, '5')) pollword ();
+  fprintf (out, "%s\n", bad ? "FAIL" : "PASS");
+  if (out != stdout) fclose (out);
+  return 0;
+}

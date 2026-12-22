@@ -1,6 +1,8 @@
 | Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
-| Checks the library here: LogC and LogB each end in PASS or FAIL.
+| Checks the libraries and examples here. Each Log file ends in PASS or FAIL.
 Set MWCJobs$Dir <Obey$Dir>
-WimpSlot -min 4000K
-<MWCJobs$Dir>.MandelC -test <MWCJobs$Dir>.LogC
+WimpSlot -min 8000K
 BASIC -quit <MWCJobs$Dir>.TestB { > <MWCJobs$Dir>.LogB }
+BASIC -quit <MWCJobs$Dir>.ExamplesB { > <MWCJobs$Dir>.LogBX }
+<MWCJobs$Dir>.MandelC -test <MWCJobs$Dir>.LogC
+<MWCJobs$Dir>.ExamplesC <MWCJobs$Dir>.LogCX

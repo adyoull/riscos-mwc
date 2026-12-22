@@ -10,6 +10,8 @@
 #define OS_SWINumberFromString 0x39
 #define OS_ReadMonotonicTime 0x42
 #define OS_SynchroniseCodeAreas 0x6E
+#define VFPSupport_CreateContext 0x58EC1
+#define VFPSupport_DestroyContext 0x58EC2
 #define ThreadCreate 1			/* from MWC_Info */
 #define FutexWake 4
 #define ThreadInfo 6
@@ -150,4 +152,35 @@ void mwcj_end (mwcj_job *j)
     }
   if (j->pollword) swi (OS_Module, 7, 0, (int) j->pollword, 0, 0, 0);
   free (j);
+}
+
+const char *mwcj_swi (int number, int *r)
+{
+  int e = ((int (*) (int, int *)) (int) (engine + 2)) (number, r);
+  return e ? (const char *) e + 4 : 0;
+}
+
+void mwcj_lock (int *lock)
+{
+  ((void (*) (int *, int)) (int) (engine + 3)) (lock, info ? info | X : 0);
+}
+
+void mwcj_unlock (int *lock)
+{
+  ((void (*) (int *, int)) (int) (engine + 4)) (lock, info ? info | X : 0);
+}
+
+int mwcj_vfp (int on)
+{
+  static int context, before; int o[3];
+  if (on && !context)
+    {
+      if (!swi (VFPSupport_CreateContext, (int) 0x80000001, 32, 0, 0, 0, o)
+	  && !swi (VFPSupport_CreateContext, (int) 0x80000001, 16, 0, 0, 0, o))
+	return 0;
+      context = o[0]; before = o[1];
+    }
+  else if (!on && context)
+    { swi (VFPSupport_DestroyContext, context, before, 0, 0, 0, 0); context = 0; }
+  return context != 0;
 }

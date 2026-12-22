@@ -1,10 +1,11 @@
 | Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
-| Builds the C demo with the DDE. Run the DDE's !SetPaths first.
+| Builds the C demo and examples with the DDE. Run the DDE's !SetPaths first.
 Dir <Obey$Dir>
 CDir o
 WimpSlot -min 8000K -max 8000K
 cc -c -apcs 3/32bit -IC: -o o.mwcjobs c.mwcjobs
-If Sys$ReturnCode <> 0 Then Error 0 cc mwcjobs failed
 cc -c -apcs 3/32bit -IC: -o o.mandel c.mandel
-If Sys$ReturnCode <> 0 Then Error 0 cc mandel failed
+cc -c -apcs 3/32bit -IC: -o o.examples c.examples
+objasm -cpu Cortex-A8 -apcs 3/32bit s.vfprow o.vfprow
 link -aif -o MandelC o.mandel o.mwcjobs C:o.stubs
+link -aif -o ExamplesC o.examples o.vfprow o.mwcjobs C:o.stubs

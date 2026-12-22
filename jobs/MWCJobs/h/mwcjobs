@@ -16,11 +16,12 @@
 
    or, in a program that just waits:  mwcj_wait (j); mwcj_end (j);
 
-   The function runs on another core, so it may only calculate:
-   - no C library calls except memcpy, memset, strlen and the like, and no
-     malloc, printf or files;
-   - no floating point with the DDE compiler (its FPA instructions don't work
-     there): use integers or fixed point;
+   The function runs on another core, so:
+   - no C library calls except memcpy, memset, strlen and the like: no malloc,
+     printf or C files (SWIs: see mwcj_swi);
+   - no float or double with the DDE compiler, which makes FPA instructions
+     that only core 0 has. Use integers, or VFP/NEON from ObjAsm. GCC's float
+     and double are VFP and work;
    - items mustn't write to the same memory as each other;
    - its stack is MWCJ_STACK bytes, 1 KB less with the DDE. Don't overflow it:
      the DDE's stack extension doesn't work there. */
@@ -60,5 +61,22 @@ int *mwcj_pollword (mwcj_job *job);
 /* Finish with a job: stops it if it's still going (after the items under way,
    which it waits for; one that takes over 5 seconds is killed), then frees it. */
 void mwcj_end (mwcj_job *job);
+
+/* For use inside a job's function (they work anywhere). */
+
+/* Call a SWI: r[0] to r[9] go in and come back. 0, or the error's text. Not
+   Wimp, drawing or OS_Exit SWIs. Most are run by core 0 while the thread waits,
+   so make few of them. Don't use _kernel_swi in a job. */
+const char *mwcj_swi (int number, int *r);
+
+/* One thread at a time between these. The lock is a word that starts as 0. */
+void mwcj_lock (int *lock);
+void mwcj_unlock (int *lock);
+
+/* For the main program. A job's function that uses VFP or NEON needs a VFP
+   context when core 0 runs it (without MWC, or in mwcj_wait): mwcj_vfp (1) once
+   at the start, mwcj_vfp (0) before the program ends. 1 if there is one. A GCC
+   program with UnixLib has one already. */
+int mwcj_vfp (int on);
 
 #endif

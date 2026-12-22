@@ -74,11 +74,11 @@ Every MWC SWI keeps every register it doesn't return (r1–r3 included), as
 RISC OS SWIs do. (0.01 changed r1–r3 in some core-0 SWIs: fixed in 0.02.)
 
 ## The SWIs
-**MWC_Info** → r0 module version × 100 (1 = 0.01 ... 47 = 0.47; from build 105 the version is the build, so 105 = 1.05), r1 worker cores, r2 counter
+**MWC_Info** → r0 module version × 100 (1 = 0.01 ... 47 = 0.47; from build 105 the version is the build, so 118 = 1.18), r1 worker cores, r2 counter
 frequency (Hz), r3/r4 the counter at MWC's start (low, high), r5
 `OS_ReadMonotonicTime` at the same moment (cs), r6 the thread-pointer
 register (0 = TPIDRURO; 1 = TPIDRURW, reserved for RISC OS on Linux), r7 SWI
-chunk base, r8 interface level (15 from 0.47; the table above says which version brought each), r9 the serving word's address (level 10).
+chunk base, r8 interface level (16 from 1.17; the table above says which version brought each), r9 the serving word's address (level 10).
 r2 is the rate the counter runs at on every build (54 MHz on a Pi 4; the A9 build's EPIT2 rate, whose CNTVCT reads MWC answers itself from build 69). Level 15 reserves r2 = 0 to mean "user mode can't read the counter: use `MWC_ReadCounter`"; no current build returns 0.
 
 **MWC_ThreadCreate**

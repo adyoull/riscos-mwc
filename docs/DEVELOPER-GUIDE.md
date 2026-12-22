@@ -11,7 +11,7 @@ says how much work that is, how MWC decides where a thread runs, and what a
 thread on another core may and may not do.
 
 It covers MWC 1.18 (interface level 16) and UnixLib 5.0.3.13 and later
-(5.0.3.14, released 17 Dec 2026, is current; riscos-crossdev 1.16 carries it). The
+(5.0.3.15, 22 Dec 2026, is current; riscos-crossdev 1.17 carries it). The
 contract itself, every SWI and register, is in [`../INTERFACE.md`](../INTERFACE.md).
 How to keep worker threads fast (which SWIs never wait for core 0) is in
 [`APP-GUIDE.md`](APP-GUIDE.md).
@@ -26,7 +26,8 @@ it's two calls and a relink:
 | A program that uses pthreads (FFmpeg, x264, dav1d, OpenBLAS, a game engine, a compressor) | Relink with UnixLib 5.0.3.13 (crossdev 1.15-mwc4 or later). Call `pthread_mwc_default_np(1)` at the start. Keep any thread that talks to the Wimp or the network at home with one attribute. | An hour. Reel's whole change is about 40 lines |
 | The same, with no source change at all | `*Set UnixLib$MWC 1` before running it | None, but every thread goes out, including ones that would be better at home |
 | A program that has no threads | Split the work into threads first (a decoder's frames, an image's strips, a level's physics). Then as above | The real work is the splitting, as on any multicore machine |
-| BASIC or assembler, no UnixLib | Call `MWC_ThreadCreate` and the futex SWIs yourself | A few hundred lines. `test/mwctest*.bas` are working examples |
+| DDE C or BBC BASIC, no UnixLib | Use MWCJobs: it runs a function of yours on every core ([its guide](../jobs/MWCJobs/Guide.md)) | A few lines, once the work is split into pieces |
+| The same, with threads of your own | Call `MWC_ThreadCreate` and the futex SWIs yourself | A few hundred lines. `test/mwctest*.bas` are working examples |
 
 The same binary runs on a machine without MWC. UnixLib asks for MWC by name
 at run time; when it isn't there, every thread runs on core 0 as before. A
@@ -78,6 +79,7 @@ What it has given so far, on a Pi 4 (MWC against core 0 alone):
 | OpenBLAS (Octave), dgemm 1024 | 4.7 GFLOP/s | 13.9 GFLOP/s |
 | OpenBLAS (Octave), sgemm 1024 | 5.5 GFLOP/s | 20.0 GFLOP/s |
 | Strada (WebKit), Octane with its main thread on a worker | 4,431–4,508 | 5,123 |
+| MWCJobs demo, DDE C (one worker core, then three) | 2.57 s | 0.86 s |
 
 Every result was checked: the FFmpeg output files' md5s matched, and the
 BLAS results were verified independently.
@@ -208,6 +210,13 @@ network, compositor and IPC threads stay home.
 `pthread_setname_np(thread, "decoder 2")` also names a worker thread in MWC,
 so !Cores and `*MWCInfo` show it (15 characters at most).
 
+### Priority
+With UnixLib 5.0.3.15 and MWC 1.17 or later, `pthread_setschedparam` sets a
+worker thread's priority, from -16 to 15 with 0 normal. Higher runs first.
+`SCHED_FIFO` and `SCHED_RR` become +4 or +8, and `nice` on a worker thread
+becomes -4 or -8. From 1.18 a higher-priority thread starts at once, even with
+every worker busy. See [`APP-GUIDE.md`](APP-GUIDE.md) for when it helps.
+
 ### Without changing the program
 `*Set UnixLib$MWC 1` before starting a program built with UnixLib 5.0.3.13
 sends every thread it makes to the workers. It's a quick way to try a
@@ -288,11 +297,14 @@ enough without it.
 ## 7. Without UnixLib: MWCJobs, or the SWIs directly
 
 For heavy calculation in a native program (DDE C, GCC or BBC BASIC), start
-with **MWCJobs** ([`jobs/MWCJobs/ReadMe.md`](../jobs/MWCJobs/ReadMe.md)). You
+with **MWCJobs** ([its developer guide](../jobs/MWCJobs/Guide.md)). You
 give it a function and a number of items, it runs them on every worker core,
 and it can set a Wimp poll word at the end. Without MWC it does the work on
 core 0. Its demo draws the Mandelbrot set 3.0 times as fast on three worker
-cores as on one, on both the Pi 4 and the ARMX6.
+cores as on one, on both the Pi 4 and the ARMX6. The guide has tested examples
+of floating point (VFP), locks and SWIs in a job.
+
+![MWCJobs](../jobs/MWCJobs/images/mwcjobs-how-it-works.png)
 
 To do it yourself:
 
@@ -341,6 +353,9 @@ SWI, flag and error is in [`INTERFACE.md`](../INTERFACE.md).
 - **!Cores** shows each core's load, and each thread by name, with its task,
   core and priority (0.6: Menu on a thread to change it). Click a task in
   the Tasks tab for its details.
+
+  ![!Cores, Threads](../jobs/MWCJobs/images/cores-threads-mwcjobs.png)
+
 - **Your own switch** (`MyApp$NoMWC`) lets you compare with and without on
   the same build. Reel's log prints "N threads (MWC)" when its decoder runs
   on the workers.
@@ -369,7 +384,7 @@ SWI, flag and error is in [`INTERFACE.md`](../INTERFACE.md).
   &81A500). Use SWI names, or `MWC_Info` r7 plus the offset, so a program
   doesn't depend on either.
 - **UnixLib:** 5.0.3.13 (11 Dec 2026) was the first release with MWC
-  support; 5.0.3.14 (17 Dec 2026) is current.
+  support; 5.0.3.15 (22 Dec 2026) is current and adds thread priorities.
 - **255 worker threads** at once, system-wide.
 - **Loading:** `!Cores` in Utilities carries all three builds in
   `!Cores.Modules`, and `!Cores.LoadMWC` loads the one for the machine.

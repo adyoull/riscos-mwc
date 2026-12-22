@@ -12,4 +12,4 @@ print(len(w),'words')
 
 def numbered(a,b):		# BASIC text with line numbers, as BASIC likes it
     L=open(a).read().rstrip('\n').split('\n'); open(b,'w').write('\n'.join('%d%s'%(10*(i+1),l) for i,l in enumerate(L))+'\n')
-numbered('MWCJobs.bas','MWCJobs,fd1'); numbered('Mandel.bas','MandelB,fd1'); numbered('TestB.bas','TestB,fd1')
+numbered('MWCJobs.bas','MWCJobs,fd1'); numbered('Mandel.bas','MandelB,fd1'); numbered('TestB.bas','TestB,fd1'); numbered('ExamplesB.bas','ExamplesB,fd1')

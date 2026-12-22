@@ -1,10 +1,12 @@
 # MWC for RISC OS on Linux: prototypes and the module
 
-**Now (22 Dec 2026): ROL MWC 1.18, interface level 16**, the same version and level as native. 1.18 fixes thread control (suspend, kill, exit) and forwarded SWIs: see `src/README.md` and `../results/b118/`. 1.17 added thread priority, which here becomes each Linux thread's nice value (4 nice steps a priority step, weighted, not strict; above 0 needs CAP_SYS_NICE or RLIMIT_NICE): see `../INTERFACE.md`, "Level 16", and `../results/b117/`. Earlier, for 1.16: The module is `MWC,ffa` here, and `!Cores` carries it as `Modules.Linux`: `!Cores.LoadMWC` loads it when the IXSupport module is there, and from 1.16 it refuses to load on native hardware before reading any fixed address. Under QEMU with 3 cores, 1.16 loaded through `LoadMWC` (both native builds refused) and fres passed (`../results/b116/`). and [`src/README.md`](src/README.md) says how it works and how it differs from native. With 1.09, under QEMU with 2 cores (`../results/rol-1.09-qemu-2cores-19dec.txt`), these passed: MWCTest21a, 30 and 31, filet2, fres (20,000 faults handed to the thread), MWCTest109k (`*MWCKill`), and the help, variables and commands. MWCTest19a fails only on QEMU's thread-start time (1.9 ms), as on 15 Dec. 0.47 also passed on a real ROL Pi 4 (`../results/rol-0.47-pi4-15dec.txt`); 1.09 to 1.16 haven't been run on real hardware yet. Native's page-move and clock work doesn't apply: Linux moves the pages and sets the clock.
+**Now (22 Dec 2026): ROL MWC 1.18, interface level 16**, the same version and level as native. 1.18 fixes thread control (suspend, kill, exit) and forwarded SWIs: see `src/README.md` and `../results/b118/`. 1.17 added thread priority, which here becomes each Linux thread's nice value (4 nice steps a priority step, weighted, not strict; above 0 needs CAP_SYS_NICE or RLIMIT_NICE): see `../INTERFACE.md`, "Level 16", and `../results/b117/`. 
+
+The module is `MWC,ffa` here, and `!Cores` carries it as `Modules.Linux`. `!Cores.LoadMWC` loads it when the IXSupport module is there, and since 1.16 it refuses to load on native hardware. It has been tested under QEMU, not yet on real hardware. [`src/README.md`](src/README.md) says how it works and how it differs from native.
 
 The rest of this file is the history of how it got here.
 
-A separate MWC module for RISC OS on Linux, with the same name, SWIs and **version numbers** as native MWC (owner, 8 Dec 2026: "keep versions numbers aligned"). The design is in `../handoffs/2026-12-07-multicore-rol-testbed-mwc-for-riscos-on-linux-design.md`.
+A separate MWC module for RISC OS on Linux, with the same name, SWIs and **version numbers** as native MWC.
 
 ## Step 1: MWCL1 (8 Dec 2026). Passes in QEMU
 `MWCL1,fff` is BASIC text; `MWCL1go,feb` runs it. Built and run in the rol-qemu-kit image (RISC OS on Linux 1.0.0018 generic, kernel 7.2.0-4, QEMU 8.2 TCG, Cortex-A76, `-smp 2`).
