@@ -693,6 +693,8 @@ Test V, not the number. The ones you're likeliest to meet:
 | MWC: Wimp_Poll can't be called from a worker thread | Poll from the main thread |
 
 ### More to read
+- [`AI-GUIDE.md`](AI-GUIDE.md): the rules and recipes for an AI coding agent, in
+  one file to copy into your project.
 - [`INTERFACE.md`](../INTERFACE.md): the full interface, level by level.
 - [The MWCJobs guide](../jobs/MWCJobs/Guide.md): DDE C, GCC and BBC BASIC.
 - [`APP-GUIDE.md`](APP-GUIDE.md): keeping worker threads away from core 0.

@@ -11,6 +11,7 @@ MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cor
 - **Interface:** level 16 ([`INTERFACE.md`](INTERFACE.md)): 1.17 added thread priority (`MWC_SetPriority`); 1.18 changes no interface.
 - **What changed in each version:** [`CHANGELOG.md`](CHANGELOG.md).
 - **For application writers:** [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) (the full guide, with examples) and [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) (how to keep worker threads fast). For DDE C and BBC BASIC, without UnixLib: [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md).
+- **For AI coding agents:** [`docs/AI-GUIDE.md`](docs/AI-GUIDE.md), one file to copy into your own project. It makes working on one core, without MWC, the first rule, and comes with a [checker](docs/examples/check-single-core-safe.sh).
 - **SWI chunk &5B140 (prefix MWC) and error block &824400** were allocated by ROOL on 17 Dec 2026; builds up to 100 used the placeholders &5E700 and &81A500. ROOL also reserved the module name MWC, the app name Cores and the commands MWCInfo, MWCKill, MWCProbe and MWCWatchdog.
 - **Licence:** MIT ([`LICENSE`](LICENSE)).
 
@@ -246,6 +247,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 ## Other documents
 
 - [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md): the developer guide, from first steps to reference; its two example programs are in `docs/examples/`.
+- [`docs/AI-GUIDE.md`](docs/AI-GUIDE.md): rules, recipes and checks for AI coding agents.
 - [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md): MWCJobs, for DDE C and BBC BASIC.
 - [`RELEASE-NOTES-1.18-beta.md`](RELEASE-NOTES-1.18-beta.md): the beta; `release.py` makes its zips.
 - [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md): what keeps worker threads fast.
