@@ -1,5 +1,7 @@
 # FFmpeg r147 (UnixLib 5.0.3.13-rc8) on MWC 0.04: software codecs on the worker cores (2026-12-01)
 
+Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+
 ## Setup
 - **Machine:** Pi 4, stock 5.31 ROM, MWC 0.04 worker build 10. Driven through TestAgent.
 - **The build:** FFmpeg's `dist/r147/ffmpeg,ff8` (md5 3250a5c9…), with their 10 s 1080p30 / 720p30 clips.

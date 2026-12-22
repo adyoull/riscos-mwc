@@ -1,3 +1,4 @@
+| Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 Dir SDFS::ePic.$.Test.MWC.FF
 WimpSlot -min 200000K -max 200000K
 Set UnixLib$MWC 1

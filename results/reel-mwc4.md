@@ -1,5 +1,7 @@
 # Reel mwc4 (FFmpeg r151) on the Pi 4, 2026-12-01 evening
 
+Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+
 - **Build:** `FFmpeg/dist/r151/Reel-0.1.32-mwc4.zip` (md5 f7d0138a…, checked), installed at `SDFS::ePic.$.Test.MWC.R151`.
 - **MWC:** 0.05 (worker build 13).
 - **Clips:** in `results/clips4/` (md5s in `MD5SUMS`), 10 s each, with no sound.

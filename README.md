@@ -25,7 +25,7 @@ All three have the same module name, SWIs, interface level and version number, s
 
 ## Installing
 
-- **!Cores** (`cores/!Cores`) is the desktop monitor and the modules' home: copy it to `Utilities`. It holds all three builds in `!Cores.Modules` (`iMX6`, `Pi4`, `Linux`), and `!Cores.LoadMWC` loads the one that fits the machine (1.16). Each module checks the machine first and refuses on one that isn't its own, so the same copy works on a Pi 4, an i.MX6 board and RISC OS on Linux. !Cores 0.6.1 shows each thread's priority (Menu on a thread sets it) and, from a click in the Tasks tab, a task's details.
+- **!Cores** (`cores/!Cores`) is the desktop monitor and the modules' home: copy it to `Utilities`. It holds all three builds in `!Cores.Modules` (`iMX6`, `Pi4`, `Linux`), and `!Cores.LoadMWC` loads the one that fits the machine (1.16). Each module checks the machine first and refuses on one that isn't its own, so the same copy works on a Pi 4, an i.MX6 board and RISC OS on Linux. !Cores 0.6.2 shows each thread's priority (Menu on a thread sets it) and, from a click in the Tasks tab, a task's details.
 
   ![!Cores with three worker cores busy](jobs/MWCJobs/images/cores-resources-mwcjobs.png)
 

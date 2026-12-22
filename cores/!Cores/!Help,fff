@@ -1,7 +1,7 @@
 !Cores: what the cores are doing
 ================================
 
-!Cores 0.6.1 shows each core's load and every thread MWC is running on the
+!Cores 0.6.2 shows each core's load and every thread MWC is running on the
 worker cores: its name, task, core, priority and time.
 
 MWC (MultiWorkerCores) runs programs' threads on a multicore machine's
@@ -21,6 +21,8 @@ The window
              Normal (0), Below normal (-4) or Low (-8). Higher runs
              first; priorities need MWC 1.17.
   Memory     the memory bar, and every dynamic area, largest first
+
+Menu on the icon bar icon has About (the version and copyright) and Quit.
 
 In the Tasks, Threads and Memory tabs the heading stays put and the list
 scrolls in its own pane.

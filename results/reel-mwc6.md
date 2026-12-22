@@ -1,5 +1,7 @@
 # Reel mwc6 (FFmpeg r153) on the Pi 4, 2026-12-01 20:30
 
+Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+
 - **Build:** `FFmpeg/dist/r153/Reel-0.1.32-mwc6.zip` (md5 87eb2d7b…, checked), installed at `SDFS::ePic.$.Test.MWC.R153`.
 - **MWC:** 0.05.
 - **Clips and method:** as for mwc4 and mwc5. Logs, Obey files and two !Cores screenshots are in `reel-mwc6/`.

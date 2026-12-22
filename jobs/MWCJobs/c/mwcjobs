@@ -5,6 +5,8 @@
 #include "kernel.h"
 #include "mwcjobs.h"
 
+const char mwcj_copyright[] = "MWCJobs (c) 2026 Andrew Youll, MIT licence";
+
 #define X 0x20000
 #define OS_Module 0x1E
 #define OS_SWINumberFromString 0x39

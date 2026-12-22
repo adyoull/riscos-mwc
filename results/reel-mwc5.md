@@ -1,5 +1,7 @@
 # Reel mwc5 (FFmpeg r152) on the Pi 4, 2026-12-01 20:00
 
+Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+
 - **Build:** `FFmpeg/dist/r152/Reel-0.1.32-mwc5.zip` (md5 4cf6b45a…, checked), installed at `SDFS::ePic.$.Test.MWC.R152`.
 - **MWC:** 0.05.
 - **Clips and method:** as for mwc4 (`reel-mwc4.md`). The logs and Obey files are in `reel-mwc5/`.

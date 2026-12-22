@@ -1,5 +1,7 @@
 # Reel / ReelEGL mwc1 (FFmpeg r148, UnixLib rc9) on MWC 0.05: playing on the worker cores (2026-12-01)
 
+Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+
 ## Setup
 - **Machine:** Pi 4, stock 5.31 ROM, MWC 0.05 (build 13), !Cores open.
 - **Install:** Reel and ReelEGL from `FFmpeg/dist/r148/Reel-0.1.32-mwc1.zip`, at `SDFS::ePic.$.Test.MWC.R148` (the owner's installed Reel is untouched).

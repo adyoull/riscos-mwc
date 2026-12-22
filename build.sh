@@ -11,7 +11,7 @@ V="$((B / 100)).$(printf %02d $((B % 100)))"
 D=$(LC_ALL=C date +"%d %b %Y")
 cat > build/version.inc <<EOV
         .macro VER_HELP
-        .asciz "MWC\\t\\t$V ($D)"
+        .asciz "MWC\\t\\t$V ($D) \\251 Andrew Youll"
         .endm
         .macro VER_VAL
         .asciz "$V"

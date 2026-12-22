@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 import re,sys
 for fn in sys.argv[1:]:
     L=open(fn,errors='replace').read().splitlines()

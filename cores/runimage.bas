@@ -1,4 +1,4 @@
-REM !Cores 0.6.1: a system monitor for multicore RISC OS with MWC. It looks
+REM !Cores 0.6.2: a system monitor for multicore RISC OS with MWC. It looks
 REM like RISC OS (grey window, bevelled groups, white wells, Homerton) and
 REM works like the Linux System Monitor and RISC3D's stats panel.
 REM  Resources: a 60 s CPU history (core 0 and each worker), a card per
@@ -18,10 +18,11 @@ REM 0.6.1 (22 Dec 2026, a review's fixes): a list that got shorter while
 REM    scrolled, or a change of tab then, ended the program; rows of the last
 REM    tab could be clicked; the priority menu checks it's still the same
 REM    thread; windows size freely; only the rows in view are drawn.
+REM 0.6.2 (22 Dec 2026): About on the icon bar menu.
 REM Multicore project, 2026-12-01.
 ON ERROR PROCerror : END
 MAXT%=256 : HN%=60 : W%=1200 : RH%=34 : DW%=1000 : sbw%=40
-DIM b% 1024, gw% 64, st% 2048, ttl% 64, mb% 64, rt% 256
+DIM b% 1024, gw% 64, st% 2048, ttl% 64, mb% 128, rt% 256, ab% 512
 DIM th%(MAXT%), tid%(MAXT%), twi%(MAXT%), tst%(MAXT%), tco%(MAXT%), tpar%(MAXT%), ttag%(MAXT%), tmv%(MAXT%), tborn%(MAXT%)
 DIM tt(MAXT%), tct(MAXT%,4), tcpu(MAXT%), tn$(MAXT%), tdone%(MAXT%)
 DIM ph%(MAXT%), pborn%(MAXT%), pt(MAXT%), pct(MAXT%,4)
@@ -59,6 +60,7 @@ PROCiconbar
 PROCwindow
 PROCpanewin
 PROCdetwin
+PROCaboutwin
 PROCmenu
 open%=FALSE : quit%=FALSE
 SYS "OS_ReadMonotonicTime" TO next%
@@ -112,13 +114,39 @@ ENDPROC
 DEF PROCmenu
 $mb%="Cores" : mb%?12=7 : mb%?13=2 : mb%?14=7 : mb%?15=0
 mb%!16=160 : mb%!20=44 : mb%!24=0
-mb%!28=&80 : mb%!32=-1 : mb%!36=&07000021 : $(mb%+40)="Quit"
+mb%!28=0 : mb%!32=awin% : mb%!36=&07000021 : $(mb%+40)="About"
+mb%!52=&80 : mb%!56=-1 : mb%!60=&07000021 : $(mb%+64)="Quit"
+ENDPROC
+
+REM the About box: a menu dialogue, which the Wimp draws and closes itself
+DEF PROCaboutwin
+LOCAL i%,p%,q%,y%,a%,c$,l$,v$
+SYS "OS_Byte",71,127 TO ,a%
+c$=CHR$169 : IF a%=111 THEN c$=CHR$194+CHR$169 : REM the (C) sign, in UTF-8
+$ab%="About Cores" : $(ab%+16)="R2" : $(ab%+20)="" : q%=ab%+24
+b%!0=0 : b%!4=0 : b%!8=704 : b%!12=272 : b%!16=0 : b%!20=0 : b%!24=-1
+b%!28=&84000012
+b%?32=7 : b%?33=2 : b%?34=7 : b%?35=1 : b%?36=3 : b%?37=1 : b%?38=12 : b%?39=0
+b%!40=0 : b%!44=-272 : b%!48=704 : b%!52=0
+b%!56=&119 : b%!60=0 : b%!64=1 : b%!68=0
+b%!72=ab% : b%!76=-1 : b%!80=16 : b%!84=10
+RESTORE +0
+DATA Name,"!Cores",Purpose,"Shows what each core is doing",Author,"Andrew Youll",Licence,"MIT",Version,"0.6.2 (22 Dec 2026)"
+FOR i%=0 TO 4
+  READ l$,v$ : IF i%=2 THEN v$=c$+" 2026 "+v$
+  y%=-12-i%*52 : p%=b%+88+i%*64
+  p%!0=8 : p%!4=y%-44 : p%!8=164 : p%!12=y% : p%!16=&17000311
+  p%!20=q% : p%!24=ab%+20 : p%!28=LEN l$+1 : $q%=l$ : q%+=LEN l$+1
+  p%!32=176 : p%!36=y%-44 : p%!40=692 : p%!44=y% : p%!48=&1700013D
+  p%!52=q% : p%!56=ab%+16 : p%!60=LEN v$+1 : $q%=v$ : q%+=LEN v$+1
+NEXT
+SYS "Wimp_CreateWindow",,b% TO awin%
 ENDPROC
 
 DEF PROCclick
 LOCAL x%,y%,ok%
 IF b%!12=-2 THEN
-  IF b%!8=2 THEN curmenu%=1 : SYS "Wimp_CreateMenu",,mb%,b%!0-64,96+44 ELSE PROCopen
+  IF b%!8=2 THEN curmenu%=1 : SYS "Wimp_CreateMenu",,mb%,b%!0-64,96+88 ELSE PROCopen
   ENDPROC
 ENDIF
 IF b%!12=pane% AND pane%<>0 THEN PROCpaneclick : ENDPROC
@@ -160,8 +188,12 @@ visH%=gw%!16-gw%!8 : ext%=h%
 ENDPROC
 
 DEF PROCmenusel
-LOCAL p%,f%,n%
-IF curmenu%=1 AND b%!0=0 THEN quit%=TRUE
+LOCAL p%,f%,n%,x%,y%
+IF curmenu%=1 AND b%!0=1 THEN quit%=TRUE
+IF curmenu%=1 AND b%!0=0 THEN
+  SYS "Wimp_GetPointerInfo",,blk% : x%=blk%!0 : y%=blk%!4
+  SYS "Wimp_CreateMenu",,awin%,x%-64,y%+136
+ENDIF
 IF curmenu%=2 AND b%!0>=0 AND b%!0<=4 AND menuth%<>0 THEN
   p%=VAL(MID$("+8+4 0-4-8",b%!0*2+1,2))
   REM still the thread the menu was opened on? (a handle can be used again)
