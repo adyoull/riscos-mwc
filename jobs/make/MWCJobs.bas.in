@@ -1,0 +1,118 @@
+REM MWCJobs for BASIC: spread work over the cores with MWC, or do it on core 0
+REM if MWC isn't loaded. LIBRARY it, then PROCmwcj_init once.
+REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+REM
+REM The work is a routine in assembler, called once for each item (0 up):
+REM   R0 = your argument, R1 = the item. Keep R4-R11 and R13; return with
+REM   MOV PC,R14. It may run on any core, several at once: no SWIs, and items
+REM   mustn't write the same memory. Its stack is 4 KB.
+REM
+REM   PROCmwcj_start(routine%,argument%,items%,threads%)
+REM      threads%: 0 one for each worker core, -1 none (all on core 0)
+REM   FNmwcj_poll(cs%)  how many are left: 0 finished, -1 it crashed on a
+REM      worker. Call it on null events. Without MWC this does the work, for about cs% cs.
+REM   FNmwcj_wait       waits, this core helping: 0, or -1
+REM   PROCmwcj_end      stops it if need be (after the items under way; one over
+REM      5 seconds is killed). Always call it, once a job.
+REM   FNmwcj_cores      worker cores: 0 without MWC
+REM One job at a time.
+
+DEF PROCmwcj_init
+LOCAL P%,n%,f%
+DIM mwcj_e% @N@*4
+P%=mwcj_e%
+[OPT 0
+@WORDS@
+]
+SYS "OS_SynchroniseCodeAreas",1,mwcj_e%,P%-4
+mwcj_mwc%=0:mwcj_n%=0:mwcj_failed%=FALSE
+DIM mwcj_b% 256+8*4096+8
+mwcj_b%=(mwcj_b%+7) AND NOT 7
+mwcj_b%!8=0
+ENDPROC
+
+DEF FNmwcj_cores
+LOCAL n%,f%
+IF mwcj_mwc%=0 THEN SYS "XOS_SWINumberFromString",,"MWC_Info" TO n%;f%:IF (f% AND 1)=0 THEN mwcj_mwc%=n% OR &20000
+IF mwcj_mwc%=0 THEN =0
+SYS mwcj_mwc% TO ,n%;f%
+IF f% AND 1 THEN =0
+=n%
+
+DEF PROCmwcj_start(r%,a%,i%,t%)
+LOCAL n%,h%,f%,s%
+n%=FNmwcj_cores
+IF t%=0 THEN t%=n%
+IF t%<0 OR n%=0 THEN t%=0
+IF t%>8 THEN t%=8
+mwcj_b%!0=0:mwcj_b%!4=i%:mwcj_b%!8=i%:mwcj_b%!12=r%:mwcj_b%!16=a%
+mwcj_b%!20=0:mwcj_b%!24=t%:mwcj_b%!28=mwcj_mwc%+4
+mwcj_n%=0:mwcj_failed%=FALSE:mwcj_items%=i%
+IF t%=0 OR i%<=0 THEN ENDPROC
+FOR n%=0 TO t%-1
+  s%=mwcj_b%+256+n%*4096
+  mwcj_b%!(128+n%*8)=mwcj_b%:mwcj_b%!(132+n%*8)=s%+1024
+  SYS mwcj_mwc%+1,mwcj_e%,mwcj_b%+128+n%*8,s%+4096,0,0 TO h%;f%
+  IF (f% AND 1)=0 THEN mwcj_b%!(64+mwcj_n%*4)=h%:mwcj_n%+=1
+NEXT
+IF mwcj_n%=0 THEN mwcj_b%!24=0
+ENDPROC
+
+DEF FNmwcj_run(B%)
+LOCAL A%
+A%=mwcj_b%
+=USR(mwcj_e%+4)
+
+DEF FNmwcj_poll(c%)
+LOCAL t%,d%
+IF mwcj_b%!24=0 AND mwcj_b%!8>0 THEN
+  t%=FNmwcj_now
+  REPEAT d%=FNmwcj_run(1):UNTIL mwcj_b%!8<=0 OR FNmwcj_now-t%>=c%
+ENDIF
+=FNmwcj_left
+
+DEF FNmwcj_left
+LOCAL i%,s%,f%,g%,l%
+IF mwcj_failed% THEN =-1
+l%=mwcj_b%!8
+IF l%<=0 THEN =0
+IF mwcj_b%!24=0 THEN =l%
+g%=FALSE
+FOR i%=0 TO mwcj_n%-1
+  SYS mwcj_mwc%+6,mwcj_b%!(64+i%*4) TO s%;f%
+  IF f% AND 1 THEN s%=4
+  IF s%=5 THEN mwcj_failed%=TRUE:mwcj_b%!4=0
+  IF s%<3 OR s%>5 THEN g%=TRUE
+NEXT
+IF NOT g% AND mwcj_b%!8>0 THEN mwcj_failed%=TRUE
+IF mwcj_failed% THEN =-1
+=l%
+
+DEF FNmwcj_wait
+LOCAL l%,d%
+d%=FNmwcj_run(&7FFFFFFF)
+REPEAT
+  l%=FNmwcj_left
+  IF l%>0 THEN SYS mwcj_mwc%+21,mwcj_b%+8,l%,0,0
+UNTIL l%<=0
+=l%
+
+DEF PROCmwcj_end
+LOCAL i%,s%,f%,t%
+mwcj_b%!4=0
+IF mwcj_n%=0 THEN mwcj_b%!8=0:ENDPROC
+t%=FNmwcj_now
+FOR i%=0 TO mwcj_n%-1
+  REPEAT
+    SYS mwcj_mwc%+6,mwcj_b%!(64+i%*4) TO s%;f%
+    IF FNmwcj_now-t%>500 THEN SYS mwcj_mwc%+8,mwcj_b%!(64+i%*4)
+  UNTIL (s%>=3 AND s%<=5) OR (f% AND 1)
+  SYS mwcj_mwc%+7,mwcj_b%!(64+i%*4)
+NEXT
+mwcj_n%=0:mwcj_b%!8=0
+ENDPROC
+
+DEF FNmwcj_now
+LOCAL t%
+SYS "OS_ReadMonotonicTime" TO t%
+=t%

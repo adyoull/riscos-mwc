@@ -1,0 +1,64 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
+/* MWCJobs: spread work over the cores with MWC, from any C compiler (DDE or
+   GCC). Without MWC the same program does the work on core 0.
+
+   A job is a function called once for each item, 0 to items-1, in any order,
+   on any core, several at a time:
+
+     static void row (void *arg, int y) { ... work out row y ... }
+
+     mwcj_job *j = mwcj_start (row, &picture, height, 0);
+
+   then, in a desktop program, on each null event (or when *mwcj_pollword (j)
+   is set, for Wimp_Poll's poll word):
+
+     if ((left = mwcj_poll (j, 5)) <= 0) { mwcj_end (j); ... finished, or -1 ... }
+
+   or, in a program that just waits:  mwcj_wait (j); mwcj_end (j);
+
+   The function runs on another core, so it may only calculate:
+   - no C library calls except memcpy, memset, strlen and the like, and no
+     malloc, printf or files;
+   - no floating point with the DDE compiler (its FPA instructions don't work
+     there): use integers or fixed point;
+   - items mustn't write to the same memory as each other;
+   - its stack is MWCJ_STACK bytes, 1 KB less with the DDE. Don't overflow it:
+     the DDE's stack extension doesn't work there. */
+#ifndef MWCJOBS_H
+#define MWCJOBS_H
+
+#ifndef MWCJ_STACK
+#define MWCJ_STACK 16384
+#endif
+#define MWCJ_CORE0 (-1)			/* threads: none, all on core 0 */
+#define MWCJ_FAILED (-1)
+
+typedef void mwcj_function (void *arg, int item);
+typedef struct mwcj_job mwcj_job;
+
+/* How many worker cores there are: 0 without MWC. */
+int mwcj_cores (void);
+
+/* Start a job on so many threads (0: one for each worker core; MWCJ_CORE0:
+   none). Returns at once. 0 if there isn't the memory. */
+mwcj_job *mwcj_start (mwcj_function *function, void *arg, int items, int threads);
+
+/* How many items are left: 0 when it's finished, MWCJ_FAILED if the function
+   crashed on a worker core (on core 0 that's an ordinary error). Without MWC this is what does the work: for about cs centiseconds,
+   and at least one item. */
+int mwcj_poll (mwcj_job *job, int cs);
+
+/* Wait for it, this core helping. 0, or MWCJ_FAILED. */
+int mwcj_wait (mwcj_job *job);
+
+/* A word in the RMA that becomes 1 when the job is finished, for Wimp_Poll's
+   r3 (mask bit 22). It isn't set if the job fails, so poll now and then too.
+   Without MWC it's 1 from the start, so that you keep calling mwcj_poll, which
+   does the work. 0 if the RMA was full. */
+int *mwcj_pollword (mwcj_job *job);
+
+/* Finish with a job: stops it if it's still going (after the items under way,
+   which it waits for; one that takes over 5 seconds is killed), then frees it. */
+void mwcj_end (mwcj_job *job);
+
+#endif

@@ -2,6 +2,9 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## MWCJobs (22 Dec 2026)
+A library for native programs, DDE C or BBC BASIC, that need no UnixLib: `jobs/MWCJobs`. It uses the SWIs MWC already has, so the module is unchanged. Tested with MWC 1.18 on the Pi 4, the ARMX6 and RISC OS on Linux.
+
 ## 1.18 (build 118, 22 Dec 2026)
 Fixes and speed-ups from a full review of 1.17. The interface is unchanged (level 16).
 - **Speed, native builds:**

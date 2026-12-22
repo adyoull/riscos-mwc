@@ -285,7 +285,16 @@ Strada's experimental "stage 2" (WebKit's main thread on a worker, with a
 core-0 pump) works this way. Most programs don't need it: Reel polls often
 enough without it.
 
-## 7. Without UnixLib: the SWIs directly
+## 7. Without UnixLib: MWCJobs, or the SWIs directly
+
+For heavy calculation in a native program (DDE C, GCC or BBC BASIC), start
+with **MWCJobs** ([`jobs/MWCJobs/ReadMe.md`](../jobs/MWCJobs/ReadMe.md)). You
+give it a function and a number of items, it runs them on every worker core,
+and it can set a Wimp poll word at the end. Without MWC it does the work on
+core 0. Its demo draws the Mandelbrot set 3.0 times as fast on three worker
+cores as on one, on both the Pi 4 and the ARMX6.
+
+To do it yourself:
 
 From BASIC or assembler, a thread is a function that MWC runs on a worker:
 

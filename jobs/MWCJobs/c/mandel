@@ -1,0 +1,187 @@
+/* Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
+/* MWC Mandelbrot in C: the same picture on one worker core, then on all of
+   them, in a window. Click in it to do it again; close it to quit.
+   mandel -test [file]: no window; times and checks MWCJobs. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "kernel.h"
+#include "mwcjobs.h"
+
+#define W 640
+#define H 480
+#define MAXIT 2000
+#define TASK 0x4B534154
+
+struct picture { int *pixels; int x0, y0, step, most; int colour[256]; };
+static struct picture pic;
+static char title[128] = "MWC Mandelbrot (C)";
+static int *area, window, stage, one, t0, drawn;
+static mwcj_job *job;
+
+/* One row, in 4.28 fixed point. Runs on any core: it only calculates. */
+static void row (void *arg, int y)
+{
+  struct picture *p = arg;
+  int *out = p->pixels + y * W, cx = p->x0, cy = p->y0 - y * p->step, x;
+  for (x = 0; x < W; x++, cx += p->step)
+    {
+      int zx = 0, zy = 0, n = 0;
+      do
+	{
+	  long long xx = (long long) zx * zx, yy = (long long) zy * zy, xy;
+	  if ((int) (xx >> 32) + (int) (yy >> 32) >= 0x4000000) break;
+	  xy = (long long) zx * zy;
+	  zy = (int) (xy >> 27) + cy;
+	  zx = (int) (xx >> 28) - (int) (yy >> 28) + cx;
+	}
+      while (++n < p->most);
+      out[x] = n >= p->most ? 0 : p->colour[n & 255];
+    }
+}
+
+static int swi (int n, int r0, int r1, int r2, int r3, int r4, int r5, int r6, int r7)
+{
+  _kernel_swi_regs r; _kernel_oserror *e;
+  r.r[0] = r0; r.r[1] = r1; r.r[2] = r2; r.r[3] = r3; r.r[4] = r4; r.r[5] = r5; r.r[6] = r6; r.r[7] = r7;
+  e = _kernel_swi (n, &r, &r);
+  if (e) { fprintf (stderr, "mandel: %s\n", e->errmess); exit (1); }
+  return r.r[0];
+}
+static int now (void) { return swi (0x42, 0, 0, 0, 0, 0, 0, 0, 0); }
+static unsigned int sum (void)
+{
+  unsigned int s = 0; int i;
+  for (i = 0; i < W * H; i++) s = ((s >> 27) | (s << 5)) ^ (unsigned int) pic.pixels[i];
+  return s;
+}
+
+static void setup (void)
+{
+  int i;
+  area = malloc (W * H * 4 + 256);
+  if (!area) { fprintf (stderr, "mandel: not enough memory\n"); exit (1); }
+  area[0] = W * H * 4 + 256; area[1] = 0; area[2] = 16; area[3] = 16;
+  swi (0x2E, 256 + 15, (int) area, (int) "mandel", 0, W, H, 0x301680B5, 0);
+  pic.pixels = (int *) ((char *) area + 16 + area[4 + 8]);
+  pic.x0 = (int) 0xDC000000; pic.y0 = 0x12000000; pic.step = 0x30000000 / W; pic.most = MAXIT;
+  for (i = 0; i < 256; i++)
+    pic.colour[i] = ((i * 5) & 255) | ((255 - i * 3) & 255) << 8 | ((64 + i * 7) & 255) << 16;
+}
+
+static void clear (void) { int i; for (i = 0; i < W * H; i++) pic.pixels[i] = 0x808080; }
+static void update (void) { swi (0x400D1, window, 0, -H * 2, W * 2, 0, 0, 0, 0); }
+static void newtitle (void)
+{
+  int o[5];
+  o[0] = window; swi (0x400E0, 0, (int) o, 0, 0, 0, 0, 0, 0);
+  swi (0x400D1, -1, o[1], o[4] - 44, o[3], o[4], 0, 0, 0);
+}
+
+static void begin (int s)
+{
+  stage = s; clear (); update (); t0 = now ();
+  job = mwcj_start (row, &pic, H, s == 1 ? 1 : 0);
+  if (!job) { fprintf (stderr, "mandel: not enough memory\n"); exit (1); }
+}
+
+static void work (void)
+{
+  int left = mwcj_poll (job, 5), t = now (), n;
+  if (left == 0 || t - drawn > 20) { update (); drawn = t; }
+  if (left > 0) return;
+  mwcj_end (job); job = 0; t -= t0; n = mwcj_cores ();
+  if (left < 0) { strcpy (title, "The job crashed"); stage = 0; }
+  else if (n == 0) { sprintf (title, "No MWC: core 0 %d.%02d s", t / 100, t % 100); stage = 0; }
+  else if (stage == 1)
+    { one = t; sprintf (title, "1 core %d.%02d s, now %d...", one / 100, one % 100, n); newtitle (); begin (2); return; }
+  else
+    { sprintf (title, "1 core %d.%02d s, %d cores %d.%02d s (check %X)", one / 100, one % 100, n, t / 100, t % 100, sum ()); stage = 0; }
+  newtitle ();
+}
+
+static void redraw (int *b)
+{
+  int more = swi (0x400C8, 0, (int) b, 0, 0, 0, 0, 0, 0), x = b[1] - b[5], y = b[4] - b[6];
+  while (more)
+    {
+      swi (0x2E, 512 + 52, (int) area, (int) area + 16, x, y - H * 2, 0, 0, 0);
+      more = swi (0x400CA, 0, (int) b, 0, 0, 0, 0, 0, 0);
+    }
+}
+
+static void desktop (void)
+{
+  int b[64], none = 0, quit = 0; char *c = (char *) b;
+  _kernel_swi_regs r; int task;
+  r.r[0] = 310; r.r[1] = TASK; r.r[2] = (int) "MWC Mandelbrot (C)"; r.r[3] = (int) &none;
+  if (_kernel_swi (0x400C0, &r, &r)) exit (1);
+  task = r.r[1];
+  memset (b, 0, sizeof b);
+  b[0] = 300; b[1] = 200; b[2] = 300 + W * 2; b[3] = 200 + H * 2; b[6] = -1; b[7] = (int) 0x8F000002;
+  c[32] = 7; c[33] = 2; c[34] = 7; c[35] = 1; c[36] = 3; c[37] = 1; c[38] = 12;
+  b[11] = -H * 2; b[12] = W * 2; b[14] = 0x07000119; b[15] = 3 << 12; b[16] = 1;
+  b[18] = (int) title; b[19] = -1; b[20] = 127;
+  window = swi (0x400C1, 0, (int) b, 0, 0, 0, 0, 0, 0);
+  b[0] = window; swi (0x400CB, 0, (int) b, 0, 0, 0, 0, 0, 0); b[7] = -1; swi (0x400C5, 0, (int) b, 0, 0, 0, 0, 0, 0);
+  begin (1);
+  while (!quit)
+    switch (swi (0x400E1, 0, (int) b, now () + (stage ? 1 : 100), 0, 0, 0, 0, 0))
+      {
+      case 0: if (stage) work (); break;
+      case 1: redraw (b); break;
+      case 2: swi (0x400C5, 0, (int) b, 0, 0, 0, 0, 0, 0); break;
+      case 3: quit = 1; break;
+      case 6: if (!stage && (b[2] & 5)) begin (1); break;
+      case 17: case 18: if (b[4] == 0) quit = 1; break;
+      }
+  if (job) mwcj_end (job);
+  swi (0x400DD, task, TASK, 0, 0, 0, 0, 0, 0);
+}
+
+static void crash (void *arg, int i) { if (i == 5) *(volatile int *) 0xFFFFFFF0 = 1; ((volatile int *) arg)[i] = 1; }
+static void count (void *arg, int i) { ((int *) arg)[i]++; }
+
+static void test (FILE *f)
+{
+  static int seen[20000]; static int how[3] = { MWCJ_CORE0, 1, 0 };
+  unsigned int s[3]; int i, k, t, r, n = mwcj_cores (), bad = 0, *w; mwcj_job *j;
+  fprintf (f, "MWCJobs: %d worker cores\n", n);
+  for (k = 0; k < 3; k++)
+    {
+      clear (); t = now (); j = mwcj_start (row, &pic, H, how[k]); w = mwcj_pollword (j);
+      while ((r = mwcj_poll (j, 10)) > 0) ;
+      t = now () - t; s[k] = sum (); if (r || !w || !*w) bad++;
+      fprintf (f, "  %s: %d.%02d s, check %X, poll word %d\n", k == 0 ? "core 0" : k == 1 ? "1 worker" : "all workers", t / 100, t % 100, s[k], w ? *w : -1);
+      mwcj_end (j);
+    }
+  clear (); t = now (); j = mwcj_start (row, &pic, H, 0); r = mwcj_wait (j); t = now () - t;
+  fprintf (f, "  all workers and core 0 (wait): %d.%02d s, check %X\n", t / 100, t % 100, sum ());
+  if (r || sum () != s[0] || s[1] != s[0] || s[2] != s[0]) bad++;
+  mwcj_end (j);
+  for (k = 0; k < 20; k++) { j = mwcj_start (count, seen, 20000, 0); if (mwcj_wait (j)) bad++; mwcj_end (j); }
+  for (i = r = 0; i < 20000; i++) if (seen[i] != 20) r++;
+  fprintf (f, "  20 jobs of 20000 tiny items: %d items not done exactly once each\n", r); if (r) bad++;
+  t = now (); for (k = 0; k < 200; k++) { j = mwcj_start (count, seen, 4, 0); if (mwcj_wait (j)) bad++; mwcj_end (j); }
+  fprintf (f, "  200 tiny jobs: %d us each\n", (now () - t) * 10000 / 200);
+  j = mwcj_start (row, &pic, H, 0); mwcj_end (j); fprintf (f, "  stopped early: ok\n");
+  if (n)
+    { j = mwcj_start (crash, seen, 200, 0); while ((r = mwcj_poll (j, 10)) > 0) ; mwcj_end (j);
+      fprintf (f, "  a job that crashes: %s\n", r == MWCJ_FAILED ? "reported" : "NOT reported"); if (r != MWCJ_FAILED) bad++; }
+  fprintf (f, "%s\n", bad ? "FAIL" : "PASS");
+}
+
+int main (int argc, char **argv)
+{
+  FILE *f = stdout;
+  setup ();
+  if (argc > 1 && strcmp (argv[1], "-test") == 0)
+    {
+      if (argc > 2) f = fopen (argv[2], "w");
+      if (f) test (f);
+      if (f && f != stdout) fclose (f);
+    }
+  else
+    desktop ();
+  return 0;
+}

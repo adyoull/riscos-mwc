@@ -1,0 +1,4 @@
+| Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+Set MWCJobs$Dir <Obey$Dir>
+WimpSlot -min 3000K
+BASIC -quit <MWCJobs$Dir>.MandelB
