@@ -23,8 +23,8 @@ MWC refuses to load on any other machine.
 - **`!Cores`**: shows each core's load, tasks, threads and memory, and holds
   the MWC module for each kind of machine.
 - **`PreDesk-MWC`**: loads MWC at start-up.
-- **`MWCJobs`**: a small library for DDE C, GCC C and BBC BASIC programs, with
-  demos and a developer guide.
+- **`MWCJobs`**: a small library for DDE C (ready to link), GCC C and BBC BASIC
+  programs, with demos and a developer guide.
 - **`Docs`**: the developer guides, the interface and the change log.
 
 ## Try it without installing

@@ -9,4 +9,4 @@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
    `MWCJobs.bas`, and writes the BASIC files with line numbers (`,fd1`).
 3. In BASIC, `TEXTLOAD` each `,fd1` file and `SAVE` it: `LIBRARY` needs BASIC's
    own format.
-4. `MandelC` and `ExamplesC` are built on RISC OS with `BuildDDE`.
+4. `o.MWCJobsLib`, `MandelC` and `ExamplesC` are built on RISC OS with `BuildDDE`.

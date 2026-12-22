@@ -3,9 +3,9 @@
 Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 
 A small library that lets an ordinary RISC OS program spread its heavy work
-over the other cores with MWC. It needs no UnixLib: one C file for the DDE or
-GCC, or a library for BBC BASIC. Without MWC the same program does the same
-work on core 0.
+over the other cores with MWC. It needs no UnixLib. There's a ready-made library
+to link with for the DDE, one C file for GCC, and a library for BBC BASIC.
+Without MWC the same program does the same work on core 0.
 
 > Run this function for items 0 to n-1 on every core, and tell me when it's done.
 
@@ -35,8 +35,14 @@ more of them. The part that runs on the workers is 119 words of ARM code
       { mwcj_end (job); ... 0: finished, -1: it crashed ... }
 
 A program with nothing else to do can call `mwcj_wait (job)`, where core 0
-helps too. `h.mwcjobs` describes every call. Add `c.mwcjobs` to your program;
-there's nothing else to link.
+helps too. `h.mwcjobs` describes every call.
+
+**With the DDE,** link with the library, `o.MWCJobsLib`. Run `SetPath` once, then:
+
+    cc -c -IC:,MWCJobs: -o o.prog c.prog
+    link -aif -o Prog o.prog MWCJobs:o.MWCJobsLib C:o.stubs
+
+**With GCC,** add `c.mwcjobs` to your program. That works with the DDE too.
 
 To be woken instead of polling, pass `mwcj_pollword (job)` to `Wimp_Poll` or
 `Wimp_PollIdle` in R3 with mask bit 22 set. The word is in the RMA, as the Wimp
@@ -76,28 +82,31 @@ writes `LogB`, `LogBX`, `LogC` and `LogCX`, which end in PASS or FAIL.
 `c.examples` and `ExamplesB` are the guide's examples: floating point, a lock,
 SWIs, an error coming back, and sleeping in `Wimp_Poll` until a job is done.
 
-To build the C programs: run the DDE's `!SetPaths`, then `BuildDDE`.
+To build the library and the C programs again: run the DDE's `!SetPaths`, then
+`BuildDDE`.
 
-`MandelC` and `ExamplesC` here were made with the DDE (Norcroft C 5.92).
+`o.MWCJobsLib`, `MandelC` and `ExamplesC` here were made with the DDE (Norcroft
+C 5.92).
 
 ## Measured, 22 December 2026 (MWC 1.18, 640 x 480, up to 2,000 steps a pixel)
 
-The ARMx6 ran at 996 MHz for these. MWC now holds it at 948, which takes about 5%
-longer.
+The ARMx6 ran at 948 MHz, MWC's own limit for it.
 
 | Seconds | 1 worker core | 3 worker cores | Faster |
 |---|---|---|---|
 | Pi 4, BASIC demo (assembler) | 1.02 | 0.34 | 3.0x |
 | Pi 4, C demo (DDE) | 2.57 | 0.86 | 3.0x |
 | Pi 4, C test (GCC) | 1.24 | 0.42 | 3.0x |
-| ARMx6, BASIC demo (assembler) | 3.51 | 1.17 | 3.0x |
-| ARMx6, C demo (DDE) | 5.37 | 1.79 | 3.0x |
-| ARMx6, C test (GCC) | 3.44 | 1.14 | 3.0x |
+| ARMx6, BASIC demo (assembler) | 3.69 | 1.23 | 3.0x |
+| ARMx6, C demo (DDE) | 5.65 | 1.88 | 3.0x |
+| ARMx6, C test (GCC) | 3.61 | 1.20 | 3.0x |
+
+![The BASIC demo on the ARMx6](images/mwcjobs-basic-armx6.png)
 
 ![The C demo on the ARMx6](images/mwcjobs-dde-c-armx6.png)
 
 With core 0 helping as well (`mwcj_wait`, which holds the desktop up), four
-cores took a quarter of the time: DDE 2.65 to 0.64 s on the Pi 4, and 5.22 to
-1.33 s on the ARMx6. The desktop kept running in every other case.
+cores took a quarter of the time: DDE 2.65 to 0.64 s on the Pi 4, and 5.29 to
+1.40 s on the ARMx6. The desktop kept running in every other case.
 
 `Test` passes on both machines, and on RISC OS on Linux with and without MWC.

@@ -1,0 +1,5 @@
+| Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+| Run this once, then compile with -IMWCJobs: and link with
+| MWCJobs:o.MWCJobsLib (or LIBRARY "<MWCJobs$Dir>.MWCJobs" in BASIC).
+Set MWCJobs$Dir <Obey$Dir>
+Set MWCJobs$Path <Obey$Dir>.

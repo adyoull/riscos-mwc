@@ -37,8 +37,20 @@ rows of a picture, the blocks of a file, the entries of a table.
 
 ## 2. A first job in C
 
-Add `c.mwcjobs` to your program and include `h.mwcjobs`. There is nothing else
-to link and nothing to assemble.
+Include `h.mwcjobs`, and link with the library. Nothing needs assembling.
+
+**DDE:** run `SetPath` once, so that `MWCJobs:` means this folder. Then:
+
+```
+cc -c -apcs 3/32bit -IC:,MWCJobs: -o o.prog c.prog
+link -aif -o Prog o.prog MWCJobs:o.MWCJobsLib C:o.stubs
+```
+
+**GCC:** the library is in the DDE's format, so add `c.mwcjobs` to your program
+instead. You can do that with the DDE too, if you'd rather not use the library.
+
+The library adds about 4 KB, and the program you give out needs no extra files.
+It's for applications: it isn't built for use inside a module.
 
 ```c
 #include "mwcjobs.h"
@@ -220,7 +232,7 @@ static void vfprow (void *arg, int y)
 |---|---|---|---|
 | Pi 4, DDE C and ObjAsm | 0.52 | 0.17 | 0.13 |
 | Pi 4, GCC | 0.56 | 0.18 | 0.14 |
-| ARMx6 (at 996 MHz), DDE C and ObjAsm | 2.53 | 0.85 | 0.64 |
+| ARMx6 (at 948 MHz), DDE C and ObjAsm | 2.57 | 0.90 | 0.67 |
 
 ## 5. Locks: several items, one total
 
@@ -296,7 +308,7 @@ Only if there is real work to go with the SWI. The example, with 32 blocks of
 | | Core 0 alone | 3 workers | 3 workers and core 0 |
 |---|---|---|---|
 | Pi 4 | 0.14 | **0.16** | 0.12 |
-| ARMx6 | 0.21 | 0.11 | 0.08 |
+| ARMx6 | 0.22 | 0.11 | 0.08 |
 
 On the Pi 4 the workers were slower than core 0 by itself: the reading is done
 by core 0 either way, and the checksum is too quick to make up for the
@@ -466,7 +478,8 @@ One job at a time in BASIC.
 
 ### Building with the DDE
 
-Run the DDE's `!SetPaths`, then `BuildDDE`. It makes `MandelC` and `ExamplesC`.
+Run the DDE's `!SetPaths`, then `BuildDDE`. It makes the library
+(`o.MWCJobsLib`), then `MandelC` and `ExamplesC`, linked with it.
 The compiler warns of a "cast between function pointer and non-function
 object" in `c.mwcjobs`. That's how it calls its 119 words of assembler, and
 it's harmless. Built with Norcroft C 5.92 and ObjAsm 4.13.

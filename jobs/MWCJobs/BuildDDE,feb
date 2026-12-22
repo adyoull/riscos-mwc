@@ -1,11 +1,13 @@
 | Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
-| Builds the C demo and examples with the DDE. Run the DDE's !SetPaths first.
+| Makes the library (o.MWCJobsLib) from c.mwcjobs, then the C demo and
+| examples, linked with it. Run the DDE's !SetPaths first.
 Dir <Obey$Dir>
 CDir o
 WimpSlot -min 8000K -max 8000K
 cc -c -apcs 3/32bit -IC: -o o.mwcjobs c.mwcjobs
+libfile -c -o o.MWCJobsLib o.mwcjobs
 cc -c -apcs 3/32bit -IC: -o o.mandel c.mandel
 cc -c -apcs 3/32bit -IC: -o o.examples c.examples
 objasm -cpu Cortex-A8 -apcs 3/32bit s.vfprow o.vfprow
-link -aif -o MandelC o.mandel o.mwcjobs C:o.stubs
-link -aif -o ExamplesC o.examples o.vfprow o.mwcjobs C:o.stubs
+link -aif -o MandelC o.mandel o.MWCJobsLib C:o.stubs
+link -aif -o ExamplesC o.examples o.vfprow o.MWCJobsLib C:o.stubs
