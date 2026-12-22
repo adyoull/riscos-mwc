@@ -11,6 +11,46 @@ MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cor
 
 ![How MWC works](docs/images/mwc-how-it-works.png)
 
+## What it looks like
+
+!Cores on a Raspberry Pi 4 with all three worker cores busy, while core 0 keeps the desktop quick:
+
+![!Cores with three worker cores busy](jobs/MWCJobs/images/cores-resources-mwcjobs.png)
+
+Its Threads tab shows each program's threads, the core each is on and its priority:
+
+![The Threads tab of !Cores](jobs/MWCJobs/images/cores-threads-mwcjobs.png)
+
+The MWCJobs demo in BBC BASIC, on a Pi 4 and on an ARMX6. The title gives the time on one worker core and then on all three:
+
+![The BASIC demo on a Pi 4](jobs/MWCJobs/images/mwcjobs-basic-pi4.png)
+
+![The BASIC demo on an ARMX6](jobs/MWCJobs/images/mwcjobs-basic-armx6.png)
+
+## Benchmarks
+
+![One core against three worker cores](docs/images/mwc-benchmarks.png)
+
+| Machine | Test | One core | With MWC | Faster | Measured |
+|---|---|---|---|---|---|
+| Pi 4 | MWCJobs Mandelbrot, BBC BASIC (assembler) | 1.02 s | 0.34 s | 3.0x | 22 Dec, MWC 1.18 |
+| Pi 4 | MWCJobs Mandelbrot, DDE C | 2.57 s | 0.86 s | 3.0x | 22 Dec, MWC 1.18 |
+| Pi 4 | sysbench `cpu`, 4 threads | 130.5 events/s | 392.3 events/s | 3.0x | 8 Dec, MWC 0.40 |
+| Pi 4 | 7-Zip 26.06, decompressing, 4 threads | 2,331 MIPS | 6,103 MIPS | 2.6x | 8 Dec, MWC 0.40 |
+| Pi 4 | 7-Zip 26.06, compressing, 4 threads | 1,998 MIPS | 4,144 MIPS | 2.1x | 8 Dec, MWC 0.40 |
+| Pi 4 | x264 720p encode | 10 frames/s | 27 frames/s | 2.6x | 1 Dec, MWC 0.04 |
+| Pi 4 | AV1 1080p decode (`ffmpeg`, dav1d) | 23 frames/s | 56 frames/s | 2.4x | 1 Dec, MWC 0.04 |
+| Pi 4 | VP9 1080p decode (`ffmpeg`) | 39 frames/s | 84 frames/s | 2.2x | 1 Dec, MWC 0.04 |
+| Pi 4 | Lumen, thumbnails of 8 photos | 3.58 s | 1.52 s | 2.4x | 22 Dec, MWC 1.18 |
+| Pi 4 | Lumen, exporting 8 photos | 9.28 s | 6.57 s | 1.4x | 22 Dec, MWC 1.18 |
+| ARMX6 | MWCJobs Mandelbrot, BBC BASIC (assembler) | 3.69 s | 1.23 s | 3.0x | 22 Dec, MWC 1.18, 948 MHz |
+| ARMX6 | MWCJobs Mandelbrot, DDE C | 5.65 s | 1.88 s | 3.0x | 22 Dec, MWC 1.18, 948 MHz |
+| ARMX6 | MWCJobs Mandelbrot, VFP | 2.57 s | 0.90 s | 2.9x | 22 Dec, MWC 1.18, 948 MHz |
+
+- **"One core"** is core 0 alone, or one worker core for the BASIC and DDE C Mandelbrots. A worker core does the same work as core 0 in the same time.
+- **The older figures** haven't been measured again with 1.18.
+- **A program needs work it can split.** One that does everything in a single thread gains little or nothing, and one that keeps asking RISC OS for things (reading files, say) gains less: core 0 still does that part.
+
 ## Builds
 
 | Build | File | Machines | How the cores are reached |
@@ -26,8 +66,6 @@ All three have the same module name, SWIs, interface level and version number, s
 ## Installing
 
 - **!Cores** (`cores/!Cores`) is the desktop monitor and the modules' home: copy it to `Utilities`. It holds all three builds in `!Cores.Modules` (`iMX6`, `Pi4`, `Linux`), and `!Cores.LoadMWC` loads the one that fits the machine (1.16). Each module checks the machine first and refuses on one that isn't its own, so the same copy works on a Pi 4, an i.MX6 board and RISC OS on Linux. !Cores 0.6.2 shows each thread's priority (Menu on a thread sets it) and, from a click in the Tasks tab, a task's details.
-
-  ![!Cores with three worker cores busy](jobs/MWCJobs/images/cores-resources-mwcjobs.png)
 
 - **At start-up:** copy `cores/PreDesk-MWC` to `!Boot.Choices.Boot.PreDesk`. It runs `<Boot$Dir>.^.Utilities.!Cores.LoadMWC`; change the path if `!Cores` is elsewhere.
 
@@ -181,7 +219,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 - [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md): what keeps worker threads fast.
 - [`docs/WHY-SLOWER-THAN-ONE-CORE.md`](docs/WHY-SLOWER-THAN-ONE-CORE.md): the 9 Dec design review of where threads waited on core 0, and what was done about each point.
 - [`rol/src/README.md`](rol/src/README.md): the RISC OS on Linux build.
-- `art/diagram.py`: makes the diagrams.
+- `art/diagram.py`: makes the diagrams; `art/benchmarks.py`: the benchmark chart.
 
 ---
 Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](LICENSE)).

@@ -8,6 +8,7 @@ The first beta release: [`RELEASE-NOTES-1.18-beta.md`](RELEASE-NOTES-1.18-beta.m
 - **Tested:** its self-tests and examples pass on the Pi 4, the ARMX6 and RISC OS on Linux (QEMU, with and without MWC). Its demos run 3.0 times as fast on three worker cores as on one, on both machines.
 - **!Cores 0.6.2:** the icon bar menu has About, with the version, copyright and licence.
 - **Copyright:** in the modules, the MWCJobs library and programs, the pictures (art/stamp.py) and the test scripts, as it already was in the sources and documents.
+- **README:** screenshots and a benchmark table and chart.
 - **Documents** brought up to 1.18, with new diagrams and full-size pictures.
 - **The i.MX6's clock cap is 948 MHz by default,** up from 852. In four 15-minute 0 A.D. fights at 948 there were no supply dips; at 996 there were still some (64 to 83 in a day). The beta's own module ran a 17-minute game, about 3 minutes of it heavy fighting, with no dips, and passes MWCJobs' tests. `MWC$ClockCap` changes the speed. The README explains why, and how to choose.
 
