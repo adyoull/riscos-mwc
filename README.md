@@ -39,8 +39,8 @@ The same programs and files on both machines. Each pair is one core, then with M
 | MWCJobs Mandelbrot, DDE C | 2.57 to 0.86 s | 3.0x | 5.65 to 1.88 s | 3.0x |
 | MWCJobs Mandelbrot, VFP | 0.52 to 0.17 s | 3.0x | 2.57 to 0.90 s | 2.9x |
 | sysbench `cpu`, 4 threads (events a second) | 130 to 392 | 3.0x | 59 to 165 | 2.8x |
-| 7-Zip 26.06, decompressing, 4 threads (MIPS) | 2,331 to 6,103 | 2.6x | 956 to 2,322 | 2.4x |
-| 7-Zip 26.06, compressing, 4 threads (MIPS) | 1,998 to 4,144 | 2.1x | 742 to 1,642 | 2.2x |
+| 7-Zip 26.06, decompressing, 4 threads (MIPS) | 2,331 to 6,103 | 2.6x | 939 to 2,322 | 2.5x |
+| 7-Zip 26.06, compressing, 4 threads (MIPS) | 1,998 to 4,144 | 2.1x | 738 to 1,642 | 2.2x |
 | x264 720p encode (frames a second) | 10 to 27 | 2.6x | 3.5 to 7.8 | 2.2x |
 | AV1 1080p decode, `ffmpeg` and dav1d (frames a second) | 23 to 56 | 2.4x | 7.9 to 17.7 | 2.2x |
 | VP9 1080p decode, `ffmpeg` (frames a second) | 39 to 84 | 2.2x | 13 to 27 | 2.0x |
@@ -48,7 +48,7 @@ The same programs and files on both machines. Each pair is one core, then with M
 | Lumen, exporting 8 photos | 9.28 to 6.57 s | 1.4x | 24.0 to 14.5 s | 1.7x |
 
 - **When:** the ARMX6 figures, and the Pi 4's for MWCJobs and Lumen, are from 22 December with MWC 1.18. The Pi 4's sysbench and 7-Zip figures are from 8 December (MWC 0.40), and its video figures from 1 December (MWC 0.04). They haven't been measured again.
-- **"One core"** is core 0 alone, or one worker core for the BASIC and DDE C Mandelbrots. The ARMX6's 7-Zip figures for one core are from a one-thread run.
+- **"One core"** is core 0 alone, or one worker core for the BASIC and DDE C Mandelbrots.
 - **The ARMX6's clock:** its one-core runs without MWC threads are at 1020 MHz, and MWC's runs at 948 (see [the clock cap](#the-armx6s-clock-cap)). So its gains include that 7% handicap. There were no supply dips in any of these runs.
 - **Lumen's thumbnails** are nearly as fast on the ARMX6. It reads the photos from an SSD and the Pi 4 from an SD card, which probably helps.
 - **A program needs work it can split.** One that does everything in a single thread gains little or nothing, and one that keeps asking RISC OS for things (reading files, say) gains less: core 0 still does that part.
