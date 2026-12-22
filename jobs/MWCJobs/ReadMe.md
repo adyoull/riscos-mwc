@@ -9,6 +9,9 @@ Without MWC the same program does the same work on core 0.
 
 > Run this function for items 0 to n-1 on every core, and tell me when it's done.
 
+**Only one multicore module at a time.** MWCJobs uses MWC. Don't load any other
+module that uses the processor's other cores as well: RISC OS will crash.
+
 ## How it works
 
 | Your program (core 0) | The worker cores |

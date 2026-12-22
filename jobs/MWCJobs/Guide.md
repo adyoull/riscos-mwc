@@ -10,6 +10,10 @@ MWC 1.18 on 22 December 2026.
 A program written with pthreads doesn't need this: UnixLib already puts its
 threads on the worker cores when it's asked to.
 
+**Only one multicore module at a time.** MWCJobs uses MWC. Don't load any other
+module that uses the processor's other cores as well, and tell your users the
+same: RISC OS will crash.
+
 **Contents:** [What it does](#1-what-it-does) ·
 [A first job in C](#2-a-first-job-in-c) · [In a desktop program](#3-in-a-desktop-program) ·
 [Floating point](#4-floating-point-vfp-and-neon) · [Locks](#5-locks-several-items-one-total) ·

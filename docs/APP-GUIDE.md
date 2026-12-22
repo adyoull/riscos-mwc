@@ -1,5 +1,7 @@
 # Getting the most from MWC (1.18)
 
+**Only one multicore module at a time.** Don't run MWC at the same time as any other module that uses the processor's other cores. They can't share them: the hardware won't work properly, and RISC OS will crash. To change from one to another, swap them in your boot sequence and restart.
+
 **First rule:** an MWC program must still work single-cored, without MWC loaded. See "The rule" in [`DEVELOPER-GUIDE.md`](DEVELOPER-GUIDE.md). Everything below is about going faster when MWC *is* there.
 
 Worker threads run user code at full speed. Every SWI they make that isn't answered on the worker goes to core 0, so the aim is to keep them away from core 0.

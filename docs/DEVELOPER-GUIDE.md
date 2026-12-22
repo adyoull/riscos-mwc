@@ -1,398 +1,681 @@
-# Using MWC: a guide for developers
+# The MWC developer guide
 
-MWC lets a RISC OS program run threads on a multicore machine's other
-cores, on the stock ROM: the Raspberry Pi 4, i.MX6 Quad, Dual, DualLite and
-Solo boards such as the ARMX6 (MWC's A9 build), and RISC OS on Linux. RISC OS itself, the desktop and every task stay on
-core 0, as they always have. Only the threads a program sends out run on
-cores 1–3.
+Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](../LICENSE)).
 
-This guide is for anyone who wants their program to use those cores. It
-says how much work that is, how MWC decides where a thread runs, and what a
-thread on another core may and may not do.
+How to make a RISC OS program use a multicore machine's other cores with MWC
+(MultiWorkerCores). For MWC 1.18, interface level 16.
 
-It covers MWC 1.18 (interface level 16) and UnixLib 5.0.3.13 and later
-(5.0.3.15, 22 Dec 2026, is current; riscos-crossdev 1.17 carries it). The
-contract itself, every SWI and register, is in [`../INTERFACE.md`](../INTERFACE.md).
-How to keep worker threads fast (which SWIs never wait for core 0) is in
-[`APP-GUIDE.md`](APP-GUIDE.md).
+> ## Only one multicore module at a time
+>
+> **Never run MWC at the same time as another module that uses the
+> processor's other cores.** Two modules can't share them. The hardware won't
+> work properly, and RISC OS will crash.
+>
+> - **Have one or the other in your boot sequence,** not both.
+> - **Restart the machine to change over.** `*RMKill` isn't enough: the cores
+>   have already been started, and stay in the first module's hands.
+> - **MWC is the only one your programs need.** Any number of programs can use
+>   it at once.
+>
+> [Section 2](#2-one-module-runs-the-cores) says why, and what to tell your
+> users.
 
-## How hard is it?
+**Contents**
 
-For most programs, not very. If your program already uses POSIX threads,
-it's two calls and a relink:
+1. [What MWC does](#1-what-mwc-does)
+2. [One module runs the cores](#2-one-module-runs-the-cores)
+3. [Which way in?](#3-which-way-in)
+4. [Your program must still work without MWC](#4-your-program-must-still-work-without-mwc)
+5. [Is MWC there?](#5-is-mwc-there)
+6. [C and C++ with pthreads](#6-c-and-c-with-pthreads)
+7. [DDE C and BBC BASIC: MWCJobs](#7-dde-c-and-bbc-basic-mwcjobs)
+8. [The SWIs directly](#8-the-swis-directly)
+9. [What a worker thread may do](#9-what-a-worker-thread-may-do)
+10. [SWIs from a worker thread](#10-swis-from-a-worker-thread)
+11. [Desktop programs](#11-desktop-programs)
+12. [Memory, caches and generated code](#12-memory-caches-and-generated-code)
+13. [Faults](#13-faults)
+14. [Getting the speed](#14-getting-the-speed)
+15. [Differences between machines](#15-differences-between-machines)
+16. [Testing and finding problems](#16-testing-and-finding-problems)
+17. [Before you release](#17-before-you-release)
+18. [Reference](#18-reference)
 
-| What you have | What you do | Effort |
-|---|---|---|
-| A program that uses pthreads (FFmpeg, x264, dav1d, OpenBLAS, a game engine, a compressor) | Relink with UnixLib 5.0.3.13 (crossdev 1.15-mwc4 or later). Call `pthread_mwc_default_np(1)` at the start. Keep any thread that talks to the Wimp or the network at home with one attribute. | An hour. Reel's whole change is about 40 lines |
-| The same, with no source change at all | `*Set UnixLib$MWC 1` before running it | None, but every thread goes out, including ones that would be better at home |
-| A program that has no threads | Split the work into threads first (a decoder's frames, an image's strips, a level's physics). Then as above | The real work is the splitting, as on any multicore machine |
-| DDE C or BBC BASIC, no UnixLib | Use MWCJobs: it runs a function of yours on every core ([its guide](../jobs/MWCJobs/Guide.md)) | A few lines, once the work is split into pieces |
-| The same, with threads of your own | Call `MWC_ThreadCreate` and the futex SWIs yourself | A few hundred lines. `test/mwctest*.bas` are working examples |
+## 1. What MWC does
 
-The same binary runs on a machine without MWC. UnixLib asks for MWC by name
-at run time; when it isn't there, every thread runs on core 0 as before. A
-program built this way doesn't have to know whether MWC exists.
-
-### The rule: an MWC program must still work on one core
-
-Making a program MWC-compatible must not make it depend on MWC. **It must still
-run correctly, single-cored, on a machine where MWC isn't loaded**: on core 0
-alone, as it did before. MWC is something a program uses when it's there, not
-something it needs.
-
-In practice:
-- **Ask at run time.** Check for MWC (`XMWC_Info` with V set, or no
-  `MWC$Level`) and fall back when it's missing or below the level you need.
-  Never `RMEnsure MWC ... Error` in a !Run file, and never fail at start
-  because MWC is absent. UnixLib already does this for pthreads.
-- **Every MWC-only feature has a fallback.**
-  - The forward word: poll as before if `MWC_SetForwardWord` fails.
-  - `MWC_Core0Wait`: a plain wait loop or `OS_UpCall 6`.
-  - Thread names, `MWC_CacheOp`, `*MWCInfo`: skip them.
-- **Don't assume threads run at the same time.** With MWC absent, threads
-  take turns on core 0. A design that only works if two threads truly run
-  in parallel (one spins waiting for another without ever yielding) will
-  hang there. Use blocking waits (mutexes, condition variables, futexes),
-  which work both ways.
-- **Keep shared state you change yourself in step.** Anything a program sets
-  while using MWC, it puts back in every exit path, MWC or not. Reel's CPU
-  speed hold is an example: it uses Portable_Speed2 directly, works with or
-  without MWC, and restores on quit, at exit and in its crash handler.
-- **Test both ways.** Before release, run the program with MWC loaded and
-  after `*RMKill MWC` (quit the program first; MWC refuses while a task that
-  used it is running).
-
-The exception is a program that only makes sense on several cores (a
-multicore benchmark, a test of MWC itself). It should say so clearly at
-start and refuse politely when MWC is missing. That's the exception, not the
-rule.
-
-What it has given so far, on a Pi 4 (MWC against core 0 alone):
-
-| Program | Without MWC | With MWC |
-|---|---|---|
-| `ffmpeg`, AV1 1080p decode (dav1d) | 23 fps | 56 fps |
-| `ffmpeg`, VP9 decode | 39 fps | 84 fps |
-| `ffmpeg`, H.264 High 10 decode | 19 fps | 47 fps |
-| `ffmpeg`, x264 encode | 10 fps | 27 fps |
-| Reel, AV1 1080p30 in a window | 14–30 fps, 20 late | 30 fps, 0 late, core 0 75–87% idle |
-| OpenBLAS (Octave), dgemm 1024 | 4.7 GFLOP/s | 13.9 GFLOP/s |
-| OpenBLAS (Octave), sgemm 1024 | 5.5 GFLOP/s | 20.0 GFLOP/s |
-| Strada (WebKit), Octane with its main thread on a worker | 4,431–4,508 | 5,123 |
-| MWCJobs demo, DDE C (one worker core, then three) | 2.57 s | 0.86 s |
-
-Every result was checked: the FFmpeg output files' md5s matched, and the
-BLAS results were verified independently.
-
-## 1. How it works
+RISC OS uses one core of the processor. MWC is a module that starts the
+others, on the stock ROM, and runs programs' threads on them.
 
 ![How MWC works](images/mwc-how-it-works.png)
 
-- **MWC is one module.** At start-up it starts cores 1–3 itself (through
-  the HAL), gives them a small scheduler, and keeps their code in a block in
-  the RMA. Nothing in the ROM changes.
-- **A thread on a worker core** runs in user mode, in its own task's
-  memory, with its own registers, VFP/NEON state, stack and thread pointer.
-  Each worker core has a 1 ms time slice, and a thread prefers the core it
-  last ran on.
-- **RISC OS isn't re-entrant,** so a worker never runs RISC OS code. When a
-  thread calls a SWI, MWC takes it off its core and core 0 runs the SWI for
-  it, in that task's turn (see section 5). Mutexes, condition variables,
-  thread exit and the clock don't need RISC OS, so they run on the worker
-  itself.
-- **A fault** (a data abort, an undefined instruction) stops only that
-  thread. The core, the task and the machine carry on, and UnixLib turns it
-  into a signal on core 0. From level 14 a program can instead have its
-  own SIGSEGV/SIGILL handler run on the faulting thread and carry on
-  (section 4).
-- **When the task ends,** however it ends, MWC stops its threads first.
-- **When RISC OS moves a page** a thread may be using (a PMP claim, the GPU
-  or VPU taking memory), MWC holds that task's threads for the move, about
-  20 µs on a Pi 4, and cleans the page out of every cache first. Other
-  tasks' threads carry on (1.08, 1.09).
+| Word | Meaning here |
+|---|---|
+| **Core 0** | The core RISC OS, the desktop and every task run on, as always |
+| **Worker core** | One of the others: cores 1 to 3 on a four-core machine |
+| **Worker thread** | A thread a program has sent to the worker cores |
+| **Forwarded SWI** | A SWI a worker thread makes that core 0 runs for it |
 
-## 2. Where does a thread run?
+- **A worker thread runs in user mode,** in its own task's memory, with its
+  own registers, VFP and NEON state, stack and thread pointer.
+- **Each worker core gives a thread 1 ms at a time,** then looks for another.
+  A thread goes back to the core it last used when it can.
+- **RISC OS isn't built to run on two cores at once,** so its code never runs
+  on a worker. MWC passes a worker thread's SWIs to core 0, apart from the few
+  it can answer itself (section 10).
+- **Nothing moves by itself.** A thread stays a worker thread, or stays on
+  core 0, for its whole life. A program that doesn't ask for MWC runs exactly
+  as it did.
+- **When a program ends,** however it ends, MWC stops its threads first.
 
-UnixLib decides, at `pthread_create`, in the way RISC3D decides where a
-program's OpenGL calls go. The program only says what it would like; the
-machine decides what it gets.
+What it gains is in [the README's benchmarks](../README.md#benchmarks): up to
+3.0 times the speed on three worker cores, for work that splits well.
+
+## 2. One module runs the cores
+
+![Only one module can run the cores](images/mwc-one-module.png)
+
+**A core can only have one owner.** To use a core, a module starts it through
+the HAL and gives it code, page tables and interrupts of its own. The HAL can
+do that once for each core. Starting a core that is already running has no
+defined result.
+
+If a second multicore module does this while MWC is running, both think they
+own the same cores, timers and interrupts. Threads run the wrong code or none,
+memory is changed under them, and RISC OS crashes. The same goes for loading
+MWC while another such module is running. The SMP module is one example, but
+it applies to any module that starts the other cores, including an experiment
+of your own.
+
+### What users should do
+- Keep **one** multicore module in `!Boot.Choices.Boot.PreDesk`.
+- To change to another: take the old one out, put the new one in, and restart.
+  On an ARMX6, switch it off and on.
+
+### What developers should do
+- **Don't start the cores yourself.** If your program or module needs them,
+  use MWC's threads. Don't call `HAL_SMPStartup`.
+- **Don't put a multicore module of your own in your application,** or load
+  one from `!Run`.
+- **Don't put a copy of MWC in your application either.** Another copy may be
+  a different version from the one that's running. Ask users to install
+  `!Cores`, which holds the right build for each machine.
+- **Say so in your `!Help`.** For example:
+
+  > This program goes faster with MWC, which runs it on the processor's other
+  > cores. Don't load any other multicore module at the same time: the machine
+  > will crash.
+
+### What is fine
+- **Several programs using MWC at once.** They share the worker cores, up to
+  255 worker threads in all.
+- **Programs that don't use MWC,** running beside those that do.
+- **Ordinary modules,** which run on core 0. Drivers for the GPU, video or
+  sound aren't multicore modules.
+- **PThreadTicker,** which UnixLib uses for threads on core 0.
+
+## 3. Which way in?
+
+| What you have | What you use | Effort |
+|---|---|---|
+| A C or C++ program that already uses pthreads | UnixLib: one call at the start, and a relink (section 6) | An hour or so |
+| The same, just to try it | `*Set UnixLib$MWC 1` before running it | None |
+| DDE C or BBC BASIC, or GCC with no threads | MWCJobs: it runs a function of yours for each item of a job (section 7) | A few lines, once the work is in pieces |
+| Assembler, a JIT, a language's own threads | MWC's SWIs (section 8) | A few hundred lines |
+
+**The real work is splitting the job.** MWC runs threads side by side; it
+can't divide a single one. Look for:
+- the rows or tiles of a picture, the frames of a video, the blocks of a file;
+- many objects treated the same way, such as thumbnails or paths to find;
+- one long calculation that could run beside the user interface.
+
+Work that has to go in order, or that mostly waits for a disc or the network,
+gains little.
+
+## 4. Your program must still work without MWC
+
+**An MWC program must run correctly on a machine where MWC isn't loaded,** on
+core 0 alone. MWC is something it uses when it's there.
+
+- **Ask at run time,** and carry on if the answer is no. Never use
+  `RMEnsure MWC ... Error` in a `!Run` file.
+- **Give every MWC feature a fallback:**
+
+  | If this isn't there | Do this instead |
+  |---|---|
+  | The forward word (section 11) | Poll as before |
+  | `MWC_Core0Wait` | Poll, or wait with `OS_UpCall 6` |
+  | Priorities, thread names, `MWC_CacheOp` | Leave them out |
+
+- **Don't assume that threads run at the same moment.** Without MWC they take
+  turns. A thread that spins, waiting for another without giving way, hangs.
+  Mutexes, condition variables and futexes work both ways.
+- **Test both ways** before each release (section 16).
+
+UnixLib and MWCJobs follow this rule for you.
+
+## 5. Is MWC there?
+
+| From | Ask |
+|---|---|
+| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.18`) and `MWC$Cores` (worker cores + 1) |
+| C with UnixLib | `sysconf (_SC_NPROCESSORS_ONLN)`, after asking for MWC: 1 means no |
+| C or BASIC with MWCJobs | `mwcj_cores ()` or `FNmwcj_cores`: 0 means no |
+| SWIs | `XOS_SWINumberFromString` for `MWC_Info`; if V is clear, call it |
+
+`MWC_Info` gives the number of worker cores in r1 and the **interface level**
+in r8. Later levels only add things, so check that the level is at least the
+one you need, never that it equals it.
+
+    If "<MWC$Level>" = "" Then Echo MWC isn't loaded Else Echo MWC has <MWC$Cores> cores
+
+## 6. C and C++ with pthreads
+
+### What you need
+- **UnixLib 5.0.3.16 or later,** which riscos-crossdev 1.18 carries. MWC
+  support began in 5.0.3.13. Don't use 5.0.3.15: a program that carries on
+  after a SIGSEGV or SIGILL handler can crash with it.
+- **An EABI build,** which crossdev makes.
+- **Every library built with those headers too.** Code built with UnixLib
+  headers from before 5.0.3.13-rc4 uses one `errno` for all threads, which is
+  wrong on a worker. To find a shared library that needs rebuilding:
+  `nm -D --undefined-only lib.so | grep -w errno`.
+
+### A complete program
+[`examples/primes.c`](examples/primes.c) counts the primes below 3,000,000 on
+every worker core, and on core 0 without MWC. The parts that matter:
+
+```c
+/* weak, so that an older UnixLib still links */
+extern int pthread_mwc_default_np (int on) __attribute__ ((weak));
+
+static int cores (void)
+{
+  long n;
+  if (getenv ("Primes$NoMWC") || !pthread_mwc_default_np || pthread_mwc_default_np (1))
+    return 1;                                   /* every thread on core 0 */
+  n = sysconf (_SC_NPROCESSORS_ONLN);           /* ask after the call above */
+  return n > 1 ? (int) n - 1 : 1;               /* one thread for each worker core */
+}
+
+static void *worker (void *arg)
+{
+  int first, i, found;
+  for (;;)
+    {
+      pthread_mutex_lock (&lock);               /* take the next piece */
+      first = next_piece; next_piece += PIECE;
+      pthread_mutex_unlock (&lock);
+      if (first >= LIMIT) return NULL;
+      for (found = 0, i = first; i < first + PIECE && i < LIMIT; i++)
+        found += is_prime (i);                  /* the work: no lock, no SWIs */
+      pthread_mutex_lock (&lock);
+      total += found;
+      pthread_mutex_unlock (&lock);
+    }
+}
+```
+
+`main` makes the threads with `pthread_create` and joins them, as on any
+system. If it can't make any, it calls `worker` itself.
+
+- **Call `pthread_mwc_default_np (1)` before making threads,** and before
+  `sysconf`: UnixLib counts the worker cores only once the program has asked.
+- **How many threads?** One for each worker core if the main thread only waits
+  or polls. One more if it works as well.
+- **Small pieces, taken as needed,** keep every core busy to the end, even
+  when some pieces take longer.
+
+### Where does a thread run?
 
 ![Where does a new thread run?](images/mwc-where-threads-run.png)
 
-1. **No MWC** (`XMWC_Info` fails): every thread runs on core 0, time-sliced
-   by UnixLib as before. Nothing else is asked.
-2. **The thread's attribute says no** (`pthread_attr_setmwc_np(&attr, 0)`):
-   it stays on core 0. This always wins.
-3. **The program asked** (`pthread_attr_setmwc_np(&attr, 1)` for that thread,
-   `pthread_mwc_default_np(1)` for every thread from then on, or
-   `UnixLib$MWC=1` read at the first `pthread_create`): it goes to a worker.
-4. **Otherwise:** core 0. A program that doesn't ask behaves exactly as it
-   did with an older UnixLib.
+UnixLib decides at `pthread_create`, in this order:
 
-Also:
-- **A thread made by a worker thread** is always on a worker.
-- **`sysconf(_SC_NPROCESSORS_ONLN)`** returns the worker cores + 1 with MWC
-  (4 on a Pi 4), and 1 without. Use it to size thread pools.
-- **At most 255 worker threads** can exist at once, across all tasks
-  (level 11; 63 before).
+1. **MWC isn't loaded:** core 0.
+2. **The thread's attribute says no:** core 0.
+3. **The attribute says yes, or the program asked for all its threads,** with
+   `pthread_mwc_default_np (1)` or `UnixLib$MWC` set to 1: a worker.
+4. **Otherwise:** core 0.
 
-## 3. Using it from a C program
+A thread made by a worker thread is always a worker thread. The main thread is
+always on core 0.
 
-### What you need
-- **A Raspberry Pi 4, 400 or CM4, or an i.MX6 board such as the ARMX6,** on
-  the stock RISC OS 5.30/5.31 ROM, with MWC loaded: `!Cores.LoadMWC` loads
-  the build for the machine (1.16). MWC refuses to load where it can't run. A
-  second build of MWC runs under RISC OS on Linux (`rol/`), with the same
-  SWIs and version numbers, so the same program can be tested there.
-- **UnixLib 5.0.3.13 or later,** through riscos-crossdev 1.15-mwc4 or
-  later, so that every header and the library agree. (The release
-  candidates from rc9 on also work, but use the release.)
-- **An EABI build** (as the crossdev toolchain makes). For the old APCS
-  build, `pthread_attr_setmwc_np(&attr, 1)` returns ENOTSUP.
-- **Libraries rebuilt with the new headers.** Code compiled against UnixLib
-  headers older than rc4 reads a global `errno`, which on a worker is core
-  0's, not the thread's. Any library whose code runs on a worker (GLib,
-  curl, libxml2 …) must be rebuilt. To find old ones:
-  `nm -D --undefined-only lib.so | grep -w errno` (a hit means rebuild).
-
-### Turning it on for the whole program
-This is Reel's code, from reelcore. The declarations are weak, so the same
-source still links with an older UnixLib, where nothing changes:
+### Keeping a thread on core 0
+Do this for a thread that calls the Wimp, or that makes SWIs all the time,
+such as one reading a socket:
 
 ```c
-#include <pthread.h>
-#include <unistd.h>
+int pthread_attr_setmwc_np (pthread_attr_t *attr, int on) __attribute__ ((weak));
 
-/* UnixLib 5.0.3.13-rc9 and later; weak, so an older UnixLib still links */
-int pthread_mwc_default_np(int on) __attribute__((weak));
-int pthread_attr_setmwc_np(pthread_attr_t *attr, int on) __attribute__((weak));
-
-/* Call once, early in main (before making threads). Returns the cores to use. */
-int use_worker_cores(void)
+static int create_on_core0 (pthread_t *th, void *(*fn) (void *), void *arg)
 {
-    long n;
-    if (getenv("MyApp$NoMWC"))                 /* a switch for testing */
-        return 1;
-    if (!pthread_mwc_default_np || pthread_mwc_default_np(1) != 0)
-        return 1;                              /* no MWC: everything on core 0 */
-    n = sysconf(_SC_NPROCESSORS_ONLN);         /* workers + 1 with MWC, else 1 */
-    return n > 1 ? (int)n : 1;
+  pthread_attr_t attr;
+  int r;
+  if (!pthread_attr_setmwc_np || pthread_attr_init (&attr) != 0)
+    return pthread_create (th, NULL, fn, arg);
+  pthread_attr_setmwc_np (&attr, 0);
+  r = pthread_create (th, &attr, fn, arg);
+  pthread_attr_destroy (&attr);
+  return r;
 }
 ```
 
-Then size your thread pool from the result. FFmpeg's decoders take one
-thread a core (dav1d is quickest with 3).
+To send out only a few threads, leave the program's default alone and use
+`pthread_attr_setmwc_np (&attr, 1)` for those.
 
-### Keeping a thread at home
-Some threads are better on core 0: see section 4. Give them an attribute:
-
-```c
-static int create_home_thread(pthread_t *th, void *(*fn)(void *), void *arg)
-{
-    pthread_attr_t attr;
-    int r;
-    if (!pthread_attr_setmwc_np || pthread_attr_init(&attr) != 0)
-        return pthread_create(th, NULL, fn, arg);
-    pthread_attr_setmwc_np(&attr, 0);          /* stay on core 0 */
-    r = pthread_create(th, &attr, fn, arg);
-    pthread_attr_destroy(&attr);
-    return r;
-}
-```
-
-### Sending out only some threads
-If the program's default stays off, ask per thread instead, with
-`pthread_attr_setmwc_np(&attr, 1)`. Strada does this by thread name:
-WebKit's JIT and heap helpers and Skia's CPU workers go out, while its
-network, compositor and IPC threads stay home.
-
-### Naming threads
-`pthread_setname_np(thread, "decoder 2")` also names a worker thread in MWC,
-so !Cores and `*MWCInfo` show it (15 characters at most).
+### Names
+`pthread_setname_np (thread, "decoder 2")` gives a thread a name, which !Cores
+and `*MWCInfo` show. Up to 15 characters.
 
 ### Priority
-With UnixLib 5.0.3.15 and MWC 1.17 or later, `pthread_setschedparam` sets a
-worker thread's priority, from -16 to 15 with 0 normal. Higher runs first.
-`SCHED_FIFO` and `SCHED_RR` become +4 or +8, and `nice` on a worker thread
-becomes -4 or -8. From 1.18 a higher-priority thread starts at once, even with
-every worker busy. See [`APP-GUIDE.md`](APP-GUIDE.md) for when it helps.
+`pthread_setschedparam` sets a worker thread's priority, from -16 to 15, with
+0 normal. It needs MWC 1.17 or later.
+
+| You ask for | The worker thread gets |
+|---|---|
+| `SCHED_OTHER`, -16 to 15 | That |
+| `SCHED_FIFO` or `SCHED_RR`, 1 to 49 | +4 |
+| `SCHED_FIFO` or `SCHED_RR`, 50 to 99 | +8 |
+| `nice` 1 to 10, from the thread | -4 |
+| `nice` 11 to 19, from the thread | -8 |
+
+- **The highest ready thread runs first.** It takes a core from a lower one
+  at once (1.18).
+- **Nothing starves:** a thread passed over 16 times gets a turn.
+- **Threads on core 0 aren't affected.** They share it as before.
+
+Raise the thread that the user would notice, such as sound. Lower background
+work, such as indexing.
 
 ### Without changing the program
-`*Set UnixLib$MWC 1` before starting a program built with UnixLib 5.0.3.13
-sends every thread it makes to the workers. It's a quick way to try a
-program. It's worth changing the source afterwards, because a network or
-sound thread is usually better at home.
+`*Set UnixLib$MWC 1` sends every thread of programs started after it to the
+workers. It's a quick trial. A finished program should choose for itself,
+because some threads are better on core 0.
 
-## 4. What a thread on a worker core may do
+## 7. DDE C and BBC BASIC: MWCJobs
+
+MWCJobs is a small library for programs that don't use UnixLib. You give it a
+function and a number of items. It calls the function once for each item, on
+every worker core, and does the work on core 0 when there's no MWC.
+
+![How a job runs](../jobs/MWCJobs/images/mwcjobs-how-it-works.png)
+
+```c
+#include "mwcjobs.h"
+
+static void row (void *arg, int y) { /* work out row y */ }
+
+job = mwcj_start (row, &picture, height, 0);    /* returns at once */
+
+/* on null events */
+if ((left = mwcj_poll (job, 5)) <= 0)
+  { mwcj_end (job); /* 0: finished, -1: it crashed */ }
+```
+
+```
+PROCmwcj_start(row%,params%,height%,0)
+REM on null events:
+IF FNmwcj_poll(5)<=0 THEN PROCmwcj_end
+```
+
+- **The DDE** links with `MWCJobs:o.MWCJobsLib`. GCC programs add
+  `c.mwcjobs`. BASIC uses `LIBRARY`.
+- **In BASIC,** the routine that runs on the workers is in BASIC's assembler.
+- **DDE C's `float` and `double` don't work on a worker.** They use FPA
+  instructions, which RISC OS emulates on core 0 only. Use whole numbers, or
+  VFP from ObjAsm.
+
+[The MWCJobs guide](../jobs/MWCJobs/Guide.md) covers floating point, locks,
+SWIs and errors, with a tested example of each.
+
+## 8. The SWIs directly
+
+### A complete program
+[`examples/Threads.bas`](examples/Threads.bas) runs a routine on three worker
+threads from BBC BASIC, and on core 0 without MWC. In outline:
+
+```
+SYS "XOS_SWINumberFromString",,"MWC_Info" TO n%;f%
+IF f% AND 1 THEN PRINT "No MWC: core 0 does the work"
+
+SYS "MWC_ThreadCreate",work%,block%,stacktop%,0,0 TO thread%
+
+REPEAT                                       : REM or on null events
+  SYS "MWC_ThreadInfo",thread% TO state%
+UNTIL state%>=3 AND state%<=5                : REM 3 finished, 4 killed, 5 faulted
+
+SYS "MWC_ThreadFree",thread%
+SYS "XMWC_TaskExit"
+```
+
+The routine gets `block%` in R0. When it returns, the thread ends, and what it
+left in R0 is its result.
+
+### A thread's life
+
+| Step | SWI | Notes |
+|---|---|---|
+| 1. Make its stack | | Memory that is already there: a `DIM` or `malloc`. The top must be 8-byte aligned |
+| 2. Start it | `MWC_ThreadCreate` | r0 entry, r1 its argument, r2 the top of its stack, r3 0, r4 its thread pointer. Gives a handle |
+| 3. Name it, set its priority | `MWC_SetThreadName`, `MWC_SetPriority` | Both optional |
+| 4. Let it work | | It shares your memory |
+| 5. See it end | `MWC_ThreadInfo` | Only states **3, 4 and 5** mean ended. 6, 7 and 8 are still alive |
+| 6. Free it | `MWC_ThreadFree` | Then its stack can be used again |
+| 7. Before the program ends | `MWC_TaskExit` | MWC does this if you don't, but do it before you free or reuse the threads' memory |
+
+**Your error handler must stop the threads** before the language takes its
+memory back. The example's `PROCtidy` does.
+
+### Waiting and waking
+A **futex** is any aligned word in your memory that threads sleep on.
+
+- **`MWC_FutexWait`** (r0 the word's address, r1 the value you expect, r2 and
+  r3 a deadline or 0): the thread sleeps if the word still has that value.
+- **`MWC_FutexWake`** (r0 the address, r1 how many): wakes sleepers. **Change
+  the word first,** then wake.
+- **Always look at your condition again** after a wait. A wake can come early.
+- **On core 0 `MWC_FutexWait` doesn't sleep.** It returns 2 at once. There,
+  poll, or use `MWC_Core0Wait`, which sleeps until a wake or the next
+  interrupt.
+
+These run on the worker without core 0, so they're cheap. To build a lock on
+them, use LDREX and STREX with a DMB, and call the SWIs only when a thread has
+to wait. `jobs/make/mwcjobs.s` has a tested one.
+
+### Calling the SWIs
+- **Use names,** or the chunk number `MWC_Info` returns in r7 plus the offset.
+- **On a worker use the X form,** and look at V.
+- **Call SWIs from ARM code.** A SWI from Thumb code faults the thread.
+- **Registers** that a SWI doesn't return are kept.
+
+[`INTERFACE.md`](../INTERFACE.md) has every register, flag and error.
+`test/mwctest*.bas` and `tests/a9/` have more working code.
+
+## 9. What a worker thread may do
 
 | Do | Don't |
 |---|---|
-| Compute: decode, convert, compress, filter, simulate, JIT-compile | Call the Wimp (`Wimp_Poll`, `Wimp_StartTask`, `Wimp_CloseDown`, `Wimp_ReportError`). Even `Wimp_SendMessage` isn't guaranteed. Hand Wimp work to a core-0 thread |
-| Use mutexes, condition variables, semaphores, `pthread_join`, `usleep`, `clock_gettime`: no trip to core 0 | Make SWIs nonstop (a socket reader, tiny `read`s in a loop). Each one runs on core 0 (section 5); keep such threads home |
-| Read and write files in big blocks, and `malloc` | Use memory that isn't mapped yet: lazily mapped areas fault (UnixLib commits thread stacks for you) |
-| JIT-compile and run the code: `OS_SynchroniseCodeAreas` with a range is done on the worker itself, by address | Sync the whole cache when a range will do: it's broadcast to every core |
-| Read the clock directly (`clock_gettime`, CNTVCT in user mode), on workers and, from level 12, on core 0 | Poll a SWI clock in a tight loop |
-| Call SWIs in their X form; check V | Call a SWI from Thumb code (it faults the thread). Make SWIs from ARM code |
-| Use VFP and NEON freely | Depend on running beside a particular core-0 thread at the same instant |
+| Calculate: decode, compress, filter, simulate, compile | Call the Wimp or draw. Pass that to core 0 |
+| Use VFP and NEON | Use DDE C's `float` and `double` |
+| Use mutexes, condition variables, semaphores, sleeps and clocks | Spin while waiting for core 0 |
+| Read and write files in big blocks | Make small SWIs in a tight loop |
+| `malloc` and `free` (UnixLib) | Call the DDE C library: it isn't made for two cores at once |
+| Generate and run code | Call `OS_Exit`, `OS_EnterOS`, or a SWI that calls your program back |
 
-A thread that breaks a rule usually just stops with a fault. The machine
-carries on, and `*MWCInfo` shows where (section 8).
+**Two threads can now really run at once.** Bugs that never showed on one core
+will. Anything two threads share, and at least one changes, needs a lock or an
+atomic operation. That includes "it's only a counter".
 
-**Handling faults yourself (level 14):** with `*Set UnixLib$MWCFaults 1`
-(or UnixLib's call for it), a fault on a worker thread runs the program's
-own SIGSEGV/SIGILL/SIGBUS handler on that thread, and the handler can return
-and carry on. Java's null checks and stack banging rely on this. Without
-it, the faulting thread ends and the fault is reported on core 0, as
-before. Underneath are `MWC_SetFaultEntry` and `MWC_ResumeContext`.
-
-## 5. A SWI from a worker thread
+## 10. SWIs from a worker thread
 
 ![A SWI from a worker thread](images/mwc-forwarded-swi.png)
 
-- **The thread waits off its core** (state 6) while the SWI is forwarded.
-  Its core runs another thread meanwhile.
-- **Core 0 runs it in the task's turn,** with the task paged in, from a
-  callback: the doorbell asks for one, and so does the Wimp's post-filter
-  when the task gets control. So the SWI sees the right application space.
-- **Some SWIs don't wait for the task's turn (level 13):** those that need
-  no Wimp context and pass no pointer into application space are served
-  in whatever task's turn comes first. That covers the clock and system
-  variable reads, territory calls, UnixLib's dynamic-area calls and, since
-  0.46, file reads and writes on local discs (SDFS, ADFS, SCSI, RAM, HostFS,
-  FAT32, DOSFS). The full list is in [`APP-GUIDE.md`](APP-GUIDE.md).
-- **The cost:** about 3 µs of core 0 for each SWI, against a fraction of a
-  microsecond for a direct call. A few thousand a second don't matter.
-- **The budget (level 8):** core 0 spends at most 40% of each 10 ms serving
-  forwarded SWIs. The rest is kept for the program's own core-0 code and the
-  rest of the desktop. Beyond that, a stream of SWIs waits for the next
-  tick, at about 60,000 trivial SWIs a second. So batch I/O: one 64 KB read
-  costs the same as a 1-byte one.
-- **SWIs that never leave the worker:** `MWC_FutexWait`, `MWC_FutexWake`,
-  `MWC_Yield`, `MWC_ThreadExit`, `MWC_CacheOp`, `MWC_CurrentCore`,
-  `MWC_ReadCounter`, `MWC_ResumeContext`, `OS_SynchroniseCodeAreas` (a range)
-  and `OS_ReadMonotonicTime` (1.07). UnixLib's mutexes, condition variables,
-  joins and sleeps are built on these, and its clock reads the core's
-  counter directly (on the A9 build MWC answers that read itself).
-- **Refused:** `Wimp_Poll` and `Wimp_PollIdle` from a worker return an
-  error (&82441B). Poll from a core-0 thread.
+A forwarded SWI takes the thread off its core. Core 0 runs the SWI, then the
+thread carries on. Its core runs another thread meanwhile.
 
-## 6. Wimp programs whose main work is on workers
+| Kind | Which | Cost |
+|---|---|---|
+| **Answered on the worker** | MWC's futexes, Yield, ThreadExit, CacheOp, CurrentCore, ReadCounter and ResumeContext; `OS_ReadMonotonicTime`; `OS_SynchroniseCodeAreas` for a range | Small |
+| **Run in any task's turn** | Those that need no Wimp context: reading system variables, territory calls, dynamic area calls, and reading and writing open files on local discs. Only if no register points below &20000000 | About 3 µs of core 0, and a short wait |
+| **Run in your task's turn** | Everything else | The same, and a wait that can be many milliseconds when other tasks are busy |
+| **Refused** | `Wimp_Poll`, `Wimp_PollIdle`, `MWC_Core0Wait` | |
 
-A desktop program's Wimp task polls on core 0, so its worker threads' SWIs
-are served only in its turn. If the program spends most of its time in
-`Wimp_Poll`, give it a **forward word** (level 7). MWC sets the word
-whenever one of its threads forwards a SWI, so the Wimp gives the task its
-turn straight away:
+- **Use fewer, bigger calls.** Reading 64 KB takes one SWI, just as one byte
+  does.
+- **Keep buffers above &20000000** if you can. UnixLib's heap, `mmap` memory
+  and thread stacks already are.
+- **There's a limit.** Core 0 gives at most about 40% of its time to these
+  SWIs, so that the desktop stays quick. That's about 60,000 trivial SWIs a
+  second.
 
-1. Claim a word in the RMA (it must be outside application space).
-2. `MWC_SetForwardWord <address>`.
-3. Pass it to `Wimp_Poll` as the poll word (mask bit 22; bit 23 for
-   priority). Clear it after each return.
-4. `MWC_SetForwardWord 0` before freeing it, and on every exit path.
+## 11. Desktop programs
 
-Strada's experimental "stage 2" (WebKit's main thread on a worker, with a
-core-0 pump) works this way. Most programs don't need it: Reel polls often
-enough without it.
+**The usual pattern** keeps the desktop on core 0 and sends out the work:
 
-## 7. Without UnixLib: MWCJobs, or the SWIs directly
+1. The main thread calls `Wimp_Poll`, draws, and answers the user.
+2. Worker threads calculate into memory of their own.
+3. On null events, the main thread looks for finished work and shows it.
 
-For heavy calculation in a native program (DDE C, GCC or BBC BASIC), start
-with **MWCJobs** ([its developer guide](../jobs/MWCJobs/Guide.md)). You
-give it a function and a number of items, it runs them on every worker core,
-and it can set a Wimp poll word at the end. Without MWC it does the work on
-core 0. Its demo draws the Mandelbrot set 3.0 times as fast on three worker
-cores as on one, on both the Pi 4 and the ARMX6. The guide has tested examples
-of floating point (VFP), locks and SWIs in a job.
+Don't wait for a worker on the main thread. `pthread_join` or `mwcj_wait` in
+the middle of a Wimp program holds up the whole desktop.
 
-![MWCJobs](../jobs/MWCJobs/images/mwcjobs-how-it-works.png)
+**To be woken instead of polling,** use a poll word: a word in the RMA, passed
+to `Wimp_Poll` in r3 with mask bit 22 set. MWCJobs has one ready
+(`mwcj_pollword`).
 
-To do it yourself:
+**If your worker threads make many SWIs,** use the forward word. MWC sets it
+whenever one of your threads needs core 0, so the Wimp gives your task its
+turn soon:
 
-From BASIC or assembler, a thread is a function that MWC runs on a worker:
+1. Claim a word in the RMA, and set it to 0.
+2. `MWC_SetForwardWord` with its address.
+3. Pass it to `Wimp_Poll` as the poll word (mask bit 22). Set it to 0 after
+   each return.
+4. `MWC_SetForwardWord` with 0 before you free it, on every way out.
 
-1. `XMWC_Info`: if V is set, there's no MWC. r1 is the number of worker
-   cores, and r8 the interface level (16). An Obey file or BASIC program
-   can also read `MWC$Version` (`1.18`), `MWC$Level` and `MWC$Cores`,
-   which MWC sets while it is loaded.
-2. Claim and map the thread's stack on core 0 (a `DIM` in BASIC is fine).
-3. `MWC_ThreadCreate` with r0 = entry, r1 = its argument, r2 = the top of
-   its stack (8-byte aligned), r3 = 0, r4 = a thread pointer. You get a
-   handle back. The thread starts at once.
-4. Share data through memory. Sleep and wake with `MWC_FutexWait` and
-   `MWC_FutexWake` on a word.
-5. Optionally, `MWC_SetPriority` with r0 = the handle and r1 = -16 to 15
-   (level 16): higher runs first, 0 is normal, and threads don't inherit
-   it.
-6. `MWC_ThreadInfo` gives its state (3 finished, 4 killed, 5 faulted).
-   Then `MWC_ThreadFree`.
-7. `MWC_TaskExit` before the program ends (MWC does it anyway if you
-   forget).
+**Before `system`, `vfork` or starting another program in your place,** UnixLib
+parks the threads for you. With the SWIs, use `MWC_Park` and `MWC_Resume`.
 
-`test/mwctest4.bas`, `mwctest5.bas` and `mwctest8.bas` each build threads
-in BASIC's assembler and run them. They make good starting points. Every
-SWI, flag and error is in [`INTERFACE.md`](../INTERFACE.md).
+## 12. Memory, caches and generated code
 
-## 8. Checking it works
+- **Everything a thread touches must be mapped.** Commit stacks and lazily
+  mapped areas on core 0 first. UnixLib does this for its thread stacks.
+- **Growing the slot** while threads run is fine: MWC sees it.
+- **Don't shrink the slot, or free memory,** that a thread may still use.
+- **Keep threads' data apart.** Two cores writing within the same 64 bytes
+  slow each other down.
+- **Generated code:** call `OS_SynchroniseCodeAreas` with a range. It's done
+  on the worker, for every core.
+- **Memory shared with a device:** `MWC_CacheOp` cleans or invalidates a range
+  from a worker.
+- **When RISC OS moves memory,** MWC holds the threads that use it, for about
+  20 µs on a Pi 4 and 99 µs on an ARMX6. You don't have to do anything.
 
-- **`*MWCInfo`** lists the worker cores, threads made, finished, killed and
-  faulted, and SWIs forwarded and served.
-  - **The last 3 thread faults** are kept after their tasks end: pc,
-    address, lr and sp.
-  - **"core 0:"** shows which task has core 0, and for how long since its
-    `Wimp_Poll`. If one task keeps it for over a second, the pcs where it
-    is are sampled (user or SVC mode). This tells you at once if a program
-    has stopped polling.
-  - **"serving paused at the limit N"** counts when a SWI stream hit the
-    budget.
-  - **"page moves"** counts the OS's page moves, how many held only the
-    tasks concerned, and how long threads were held (1.09).
-  - **"waits for core 0"** gives how long forwarded SWIs waited, and the
-    table below it lists the most costly SWIs, each with its longest wait
-    and the pc and lr that called it. That points at the code to batch or
-    move home. `*MWCInfo reset` starts the counts again.
-- **!Cores** shows each core's load, and each thread by name, with its task,
-  core and priority (0.6: Menu on a thread to change it). Click a task in
-  the Tasks tab for its details.
+  ![A page move with threads running](images/mwc-page-move.png)
 
-  ![!Cores, Threads](../jobs/MWCJobs/images/cores-threads-mwcjobs.png)
+## 13. Faults
 
-- **Your own switch** (`MyApp$NoMWC`) lets you compare with and without on
-  the same build. Reel's log prints "N threads (MWC)" when its decoder runs
-  on the workers.
-- **Updating MWC:** quit every program that has used it first. `*RMKill MWC`
-  and an `*RMLoad` over it are refused ("MWC is in use") while one is
-  running. Then load the new build (run the new `!Cores.LoadMWC`, or
-  `*RMLoad` the module for the machine): the worker cores move to it with no
-  restart. If the load is refused with "The worker cores run a different
-  MWC", MWC still counts a thread from a killed program: load the running
-  build again to clear the count, then the new one.
-- **A stuck thread:** `*MWCKill <handle>` (from `*MWCInfo`) or
-  `*MWCKill all`.
-- **Testing in a TaskWindow:** start the TaskWindow from an Obey file
-  (double-click it, or `Filer_Run`), not with `*TaskWindow` typed from a
-  context that has another task paged in: that ends the other task.
+A data abort or undefined instruction on a worker stops **that thread only**.
+The machine and the other threads carry on. `*MWCInfo` keeps the last three,
+with their addresses.
 
-## 9. Limits and status
+- **UnixLib** reports it to the program as a signal on core 0.
+- **MWCJobs** gives -1 from `mwcj_poll`.
+- **With the SWIs,** the thread's state is 5, and `MWC_ThreadInfo` says what
+  and where. `MWC_SetFaultWord` names a word that MWC sets when it happens.
 
-- **Machines:** the Raspberry Pi 4 (`MWC`), i.MX6 Quad, Dual, DualLite and
-  Solo boards (`MWC-A9`; on the ARMX6 the clock is capped while MWC threads live: 948 MHz unless
-  `MWC$ClockCap` says otherwise, because its supply can't hold four busy cores
-  at 1020 MHz: see [the README](../README.md#the-armx6s-clock-cap)) and
-  RISC OS on Linux. Other multicore boards, other Cortex-A9 boards included,
-  need their own platform layer; MWC refuses to load on them (1.16).
-- **Numbers:** ROOL allocated the SWI chunk &5B140 and the error block
-  &824400 on 17 Dec 2026 (builds up to 100 used the placeholders &5E700 and
-  &81A500). Use SWI names, or `MWC_Info` r7 plus the offset, so a program
-  doesn't depend on either.
-- **UnixLib:** 5.0.3.13 (11 Dec 2026) was the first release with MWC
-  support; 5.0.3.15 (22 Dec 2026) is current and adds thread priorities.
-- **255 worker threads** at once, system-wide.
-- **Loading:** `!Cores` in Utilities carries all three builds in
-  `!Cores.Modules`, and `!Cores.LoadMWC` loads the one for the machine.
-  Load it from your boot sequence with MWC's `PreDesk-MWC` file
-  (`Run <Boot$Dir>.^.Utilities.!Cores.LoadMWC`). The !Cores application
-  shows each core's load and every worker thread.
-- **What changed in each version:** [`../CHANGELOG.md`](../CHANGELOG.md).
+**To handle faults on the thread itself,** as a language runtime might, set
+`UnixLib$MWCFaults` to 1. Your SIGSEGV or SIGILL handler then runs on the
+faulting thread, and can return and carry on. Underneath are
+`MWC_SetFaultEntry` and `MWC_ResumeContext`.
 
----
-Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](../LICENSE)).
+## 14. Getting the speed
+
+1. **Give each thread enough to do.** Starting a thread costs 10 to 36 µs, and
+   a whole small job up to about 50 µs. Make pieces take much longer than that,
+   and keep threads for reuse.
+2. **Cut the work into more pieces than there are cores.** The cores then
+   finish together.
+3. **Hold locks briefly.** Work outside the lock, and add up inside it.
+4. **Keep SWIs out of the loop.** `*MWCInfo` lists the ones that cost most.
+5. **Work within the caches.** All the cores share one path to main memory.
+6. **Block, don't spin.** A spinning thread takes a core from one with work.
+7. **Leave the user's core alone.** The more you move off core 0, the quicker
+   the desktop feels.
+
+If a program gets **slower** with MWC, it's usually small pieces, one lock
+that everything waits for, or SWIs in the loop. Compare with your own off
+switch, then look at `*MWCInfo`.
+
+## 15. Differences between machines
+
+![Which MWC loads](images/mwc-which-build.png)
+
+| | Raspberry Pi 4, 400, CM4 | i.MX6 (ARMX6) | RISC OS on Linux |
+|---|---|---|---|
+| Worker cores | 3 | 3 on a Quad | One fewer than Linux has |
+| Tested on | One Pi 4 | One ARMX6 | An emulator only |
+| Speed on one core | 1 | About a quarter to a half of the Pi 4's in most tests | |
+| Main memory, read by core 0 | 3,792 MB/s | 393 MB/s | |
+| CPU clock with worker threads | As usual | Held at 948 MHz (`MWC$ClockCap`) | As usual |
+| Reading the counter in user mode | One instruction | A trap: use `MWC_ReadCounter` in a loop | One instruction |
+| Priority | Strict | Strict | A share, by weight |
+| Unaligned loads and stores | Allowed | Fault, so UnixLib does them slowly | Depends on the machine |
+
+- **The same program runs on all three.** The SWIs and levels are the same.
+- **Other multicore boards aren't supported.** MWC refuses to load on them.
+- **On the ARMX6,** keep loads and stores aligned, and keep loops within its
+  1 MB shared L2 cache. Its [clock cap](../README.md#the-armx6s-clock-cap)
+  matters if programs crash there.
+
+## 16. Testing and finding problems
+
+### Test both ways
+1. With MWC loaded. `*MWCInfo` should show your threads made and finished, and
+   none faulted.
+2. Without it: quit the program, then `*RMKill MWC`, and run it again.
+3. With your own switch, such as `MyApp$NoMWC`, to compare speeds.
+
+The answers must be the same each time. Run each many times: a fault in
+sharing may show once in a hundred runs.
+
+### What to look at
+- **!Cores** shows each core's load, and every worker thread with its name,
+  core, priority and time.
+
+  ![The Threads tab of !Cores](../jobs/MWCJobs/images/cores-threads-mwcjobs.png)
+
+- **`*MWCInfo`** shows threads, faults, the most costly forwarded SWIs and how
+  long they waited. `*MWCInfo reset` starts those counts again.
+- **`*MWCKill <handle>`** or **`*MWCKill all`** stops threads that are stuck.
+- **`UnixLib$LockStats`** set to a file name shows who waits longest for
+  UnixLib's main lock.
+
+### Common problems
+
+| What you see | Look for |
+|---|---|
+| **The machine crashes or locks up as MWC loads, or soon after** | **Another multicore module. Take it out of the boot sequence and restart** |
+| No faster than one core | Threads still on core 0 (`*MWCInfo` counts none); pieces too small; a SWI in the loop |
+| Only one worker core busy | One thread, or one lock held most of the time |
+| Works without MWC, wrong answers with it | Shared data without a lock |
+| Works without MWC, faults with it | DDE floating point, the C library in a job, a stack too small, or a library built with old headers |
+| Works with MWC, hangs without it | A thread spinning while it waits for another |
+| Works with MWC, "undefined instruction" without it | VFP on core 0 with no context: call `mwcj_vfp (1)` in a DDE or BASIC program |
+| The desktop is slow | Waiting for a worker on the main thread, or a flood of forwarded SWIs |
+| "MWC is in use" from `*RMKill` | A program that used MWC is still running: quit it |
+| "The worker cores run a different MWC" | A thread left over from a killed program: load the running version again, then the new one, or restart |
+
+## 17. Before you release
+
+- [ ] It works with MWC loaded, and without.
+- [ ] It gives the same results both ways.
+- [ ] It doesn't load MWC, or any other multicore module, itself.
+- [ ] `!Help` says that MWC makes it faster, that it isn't needed, and that
+      **no other multicore module may be loaded at the same time**.
+- [ ] It has a switch to turn MWC off.
+- [ ] Every way out, errors included, stops its threads.
+- [ ] Threads have names.
+- [ ] You've tried it on a Pi 4 and an i.MX6, if you say it runs on both.
+
+## 18. Reference
+
+### SWIs
+The chunk is &5B140. X forms add &20000.
+
+| Offset | SWI | Level | Purpose | From |
+|---|---|---|---|---|
+| 0 | `MWC_Info` | 1 | Version, worker cores, level | Anywhere |
+| 1 | `MWC_ThreadCreate` | 1 | Start a thread | Anywhere |
+| 2 | `MWC_ThreadExit` | 1 | End the calling thread | Worker |
+| 3 | `MWC_FutexWait` | 1 | Sleep on a word | Worker |
+| 4 | `MWC_FutexWake` | 1 | Wake sleepers | Anywhere |
+| 5 | `MWC_Yield` | 1 | Let another thread run | Worker |
+| 6 | `MWC_ThreadInfo` | 1 | A thread's state, result or fault | Anywhere |
+| 7 | `MWC_ThreadFree` | 1 | Free an ended thread | Anywhere |
+| 8 | `MWC_Kill` | 1 | Stop one thread, or all of the task's | Anywhere |
+| 9, 10 | `MWC_Park`, `MWC_Resume` | 1 | Hold and release the task's threads | Core 0 |
+| 11 | `MWC_TaskExit` | 1 | Stop and free all the task's threads | Core 0 |
+| 12 | `MWC_Refresh` | 1 | The task's memory changed | Core 0 |
+| 13 | `MWC_SetFaultWord` | 1 | A word to set when a thread faults | Core 0 |
+| 14 | `MWC_ReadCounter` | 1 | The counter, and its rate (level 15) | Anywhere |
+| 15, 16 | `MWC_ReadStats`, `MWC_EnumThreads` | 2 | For monitors | Core 0 |
+| 17, 18 | `MWC_SetThreadName`, `MWC_ReadThread` | 3 | Names and details | 17 anywhere, 18 core 0 |
+| 19 | `MWC_ReadCore0` | 4 | Core 0's time for each task | Core 0 |
+| 20 | `MWC_CacheOp` | 5 | Clean or invalidate a range | Anywhere |
+| 21 | `MWC_Core0Wait` | 5 | Core 0 sleeps until a wake or an interrupt | Core 0 |
+| 22, 23 | `MWC_ThreadSuspend`, `MWC_ThreadResume` | 6 | Stop and restart a thread | Anywhere |
+| 24 | `MWC_SetForwardWord` | 7 | A poll word for forwarded SWIs | Core 0 |
+| 25 | `MWC_CurrentCore` | 9 | Which core, which thread | Anywhere |
+| 26, 27 | `MWC_SetFaultEntry`, `MWC_ResumeContext` | 14 | Handle faults on the thread | 26 core 0, 27 worker |
+| 28 | `MWC_SetPriority` | 16 | Set or read a priority | Anywhere |
+
+### Thread states
+
+| State | Meaning | Ended? |
+|---|---|---|
+| 0 | Ready to run | No |
+| 1 | Running | No |
+| 2 | Asleep on a futex | No |
+| 3 | Finished | **Yes** |
+| 4 | Killed | **Yes** |
+| 5 | Faulted | **Yes** |
+| 6 | Waiting for core 0 to run its SWI | No |
+| 7 | Core 0 is running its SWI | No |
+| 8 | Suspended | No |
+
+### UnixLib
+
+| Call or variable | Purpose |
+|---|---|
+| `pthread_mwc_default_np (1)` | Send every thread made from now on to the workers |
+| `pthread_attr_setmwc_np (&attr, on)` | Choose for one thread: 1 a worker, 0 core 0 |
+| `pthread_attr_getmwc_np (&attr, &on)` | Read that back |
+| `pthread_setname_np`, `pthread_setschedparam` | Name and priority |
+| `sysconf (_SC_NPROCESSORS_ONLN)` | Worker cores + 1, once the program has asked for MWC |
+| `UnixLib$MWC` | 1: as `pthread_mwc_default_np (1)`, for programs started while it's set |
+| `UnixLib$MWCFaults` | 1: fault handlers run on the faulting thread |
+
+### Commands
+
+| Command | Purpose |
+|---|---|
+| `*MWCInfo [reset]` | Cores, threads, faults, forwarded SWIs |
+| `*MWCKill <handle> \| all` | Stop threads |
+| `*MWCClockCap [<MHz> \| off]` | The i.MX6's clock cap |
+| `*MWCVoltage` | The i.MX6's clock, voltages and count of supply dips |
+
+The rest are for finding faults in MWC itself: see [the README](../README.md#commands).
+
+### System variables
+
+| Variable | Set by | Meaning |
+|---|---|---|
+| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.18`, `16`, `4` |
+| `MWC$ClockCap` | You, before loading (i.MX6) | The cap in MHz, or `off` |
+
+### Limits
+- 255 worker threads at once, for the whole machine.
+- **One multicore module at once.**
+- Thread names: 15 characters.
+- `MWC_CacheOp`: 256 MB a call.
+
+### Errors
+Numbers are &824400 plus the number in [INTERFACE.md](../INTERFACE.md#errors).
+Test V, not the number. The ones you're likeliest to meet:
+
+| Error | What to do |
+|---|---|
+| MWC can't run beside the SMP module | Only one multicore module may be loaded: take one out and restart |
+| MWC is in use | Quit the programs that have used it |
+| MWC: too many threads | Fewer threads, or wait for some to end |
+| MWC: that thread hasn't finished | Wait for state 3, 4 or 5 before freeing it |
+| MWC: Wimp_Poll can't be called from a worker thread | Poll from the main thread |
+
+### More to read
+- [`INTERFACE.md`](../INTERFACE.md): the full interface, level by level.
+- [The MWCJobs guide](../jobs/MWCJobs/Guide.md): DDE C, GCC and BBC BASIC.
+- [`APP-GUIDE.md`](APP-GUIDE.md): keeping worker threads away from core 0.
+- [`WHY-SLOWER-THAN-ONE-CORE.md`](WHY-SLOWER-THAN-ONE-CORE.md): how the early
+  slow cases were found and put right.
+- [`CHANGELOG.md`](../CHANGELOG.md): what each version changed.

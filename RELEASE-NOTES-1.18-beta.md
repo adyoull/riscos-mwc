@@ -4,6 +4,11 @@
 cores, on the stock ROM.** RISC OS, the desktop and every task stay on core 0.
 Programs that ask to can run threads on cores 1 to 3.
 
+**Only one multicore module at a time.** Don't run MWC at the same time as any
+other module that uses the processor's other cores. They can't share them: the
+hardware won't work properly, and RISC OS will crash. To change from one to
+another, swap them in your boot sequence and restart.
+
 It's the result of three months of work, from late September to 22 December
 2026.
 

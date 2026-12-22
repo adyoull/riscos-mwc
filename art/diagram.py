@@ -222,4 +222,26 @@ p.center('for about as long as you tell it each time, so the same program works 
 p.center('mwcj_wait (job) instead of polling: core 0 does items too, and the desktop waits.', 895, p.fr, SOFT)
 p.center('BASIC: PROCmwcj_start, FNmwcj_poll, FNmwcj_wait and PROCmwcj_end, with row in its assembler.', 935, p.fr, SOFT)
 p.save(os.path.join('..', '..', 'jobs', 'MWCJobs', 'images', 'mwcjobs-how-it-works.png'))
+# 7. One module --------------------------------------------------------------
+p = Pic(1400, 760, 'Only one module can run the cores')
+for x, ok in ((60, True), (740, False)):
+    col = (40, 140, 80) if ok else RED
+    p.center('One multicore module: works' if ok else 'Two at once: RISC OS crashes', 82, p.fb, col, x, 600)
+    if ok:
+        p.box(x + 100, 130, 400, 100, 'MWC', ["starts the cores and runs", "every program's threads"], GREEN)
+    else:
+        p.box(x, 130, 280, 100, 'MWC', ['starts the cores'], PINK, edge=RED)
+        p.box(x + 320, 130, 280, 100, 'Another module', ['starts the same cores'], PINK, edge=RED)
+    for i in range(4):
+        cx = x + 5 + i * 150
+        p.box(cx, 420, 140, 110, 'Core %d' % i, ['RISC OS'] if i == 0 else (['threads'] if ok else ['whose?']), GREY if i == 0 else (AMB if ok else PINK), edge=NAVY if ok or i == 0 else RED)
+        if i:
+            if ok: p.arrow(x + 300, 230, cx + 70, 418, col=col)
+            else:
+                p.arrow(x + 140, 230, cx + 55, 418, col=RED, width=4); p.arrow(x + 460, 230, cx + 85, 418, col=RED, width=4)
+p.line([(700, 80), (700, 560)], col=DGREY, width=2)
+p.center('A core can be started once and has one owner. A second module that starts it breaks both.', 590, p.fr, SOFT)
+p.center('Any number of programs can share MWC. Only the modules can\'t share the cores.', 622, p.fr, SOFT)
+p.center('To change from one multicore module to another, swap them in your boot sequence and restart.', 670, p.fb, NAVY)
+p.save('mwc-one-module.png')
 print('ok')

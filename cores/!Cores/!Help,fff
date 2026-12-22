@@ -8,6 +8,11 @@ MWC (MultiWorkerCores) runs programs' threads on a multicore machine's
 other cores, with the stock ROM. Core 0 keeps running RISC OS and the
 desktop as before.
 
+ONLY ONE MULTICORE MODULE AT A TIME: don't load any other module that uses
+the processor's other cores while MWC is loaded. They can't share them: the
+hardware won't work properly and RISC OS will crash. To change from one to
+another, swap them in your boot sequence and restart.
+
 The window
 ----------
   Resources  each core's load over the last minute, MWC's counts, memory

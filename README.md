@@ -5,9 +5,11 @@ MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cor
 - **Version:** 1.18 (build 118, 22 Dec 2026), **the first beta release**: [`RELEASE-NOTES-1.18-beta.md`](RELEASE-NOTES-1.18-beta.md) says what to try, how to install it, and the known problems. Since 1.05 the version is the build number: `MWC_Info` r0 = 118.
 - **Interface:** level 16 ([`INTERFACE.md`](INTERFACE.md)): 1.17 added thread priority (`MWC_SetPriority`); 1.18 changes no interface.
 - **What changed in each version:** [`CHANGELOG.md`](CHANGELOG.md).
-- **For application writers:** [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) (how to use it) and [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) (how to keep worker threads fast). For DDE C and BBC BASIC, without UnixLib: [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md).
+- **For application writers:** [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) (the full guide, with examples) and [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) (how to keep worker threads fast). For DDE C and BBC BASIC, without UnixLib: [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md).
 - **SWI chunk &5B140 (prefix MWC) and error block &824400** were allocated by ROOL on 17 Dec 2026; builds up to 100 used the placeholders &5E700 and &81A500. ROOL also reserved the module name MWC, the app name Cores and the commands MWCInfo, MWCKill, MWCProbe and MWCWatchdog.
 - **Licence:** MIT ([`LICENSE`](LICENSE)).
+
+> **Only one multicore module at a time.** Don't run MWC at the same time as any other module that uses the processor's other cores. They can't share them: the hardware won't work properly, and RISC OS will crash. To change from one to another, swap them in your boot sequence and restart. [More](docs/DEVELOPER-GUIDE.md#2-one-module-runs-the-cores).
 
 ![How MWC works](docs/images/mwc-how-it-works.png)
 
@@ -80,6 +82,8 @@ All three have the same module name, SWIs, interface level and version number, s
 **Building the native modules:** `./build.sh` (GNU binutils, `arm-none-eabi-as/ld/objcopy`). It writes both `dist/MWC,ffa` and `dist/MWC-A9,ffa` from `mwc.s` (the A9 one with `--defsym PLAT_A9=1`), and makes the help string and `MWC$Version` from `BUILD`. The ROL module: `make` in `rol/src` (needs the riscos-crossdev toolchain).
 
 ## Installing
+
+- **Only one multicore module at a time.** Don't run MWC at the same time as any other module that uses the processor's other cores. They can't share them: the hardware won't work properly, and RISC OS will crash. To change from one to another, swap them in your boot sequence and restart.
 
 - **!Cores** (`cores/!Cores`) is the desktop monitor and the modules' home: copy it to `Utilities`. It holds all three builds in `!Cores.Modules` (`iMX6`, `Pi4`, `Linux`), and `!Cores.LoadMWC` loads the one that fits the machine (1.16). Each module checks the machine first and refuses on one that isn't its own, so the same copy works on a Pi 4, an i.MX6 board and RISC OS on Linux. !Cores 0.6.2 shows each thread's priority (Menu on a thread sets it) and, from a click in the Tasks tab, a task's details.
 
@@ -229,7 +233,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 
 ## Other documents
 
-- [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md): using MWC from a program.
+- [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md): the developer guide, from first steps to reference; its two example programs are in `docs/examples/`.
 - [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md): MWCJobs, for DDE C and BBC BASIC.
 - [`RELEASE-NOTES-1.18-beta.md`](RELEASE-NOTES-1.18-beta.md): the beta; `release.py` makes its zips.
 - [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md): what keeps worker threads fast.
