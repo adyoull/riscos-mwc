@@ -220,7 +220,7 @@ static void vfprow (void *arg, int y)
 |---|---|---|---|
 | Pi 4, DDE C and ObjAsm | 0.52 | 0.17 | 0.13 |
 | Pi 4, GCC | 0.56 | 0.18 | 0.14 |
-| ARMx6, DDE C and ObjAsm | 2.53 | 0.85 | 0.64 |
+| ARMx6 (at 996 MHz), DDE C and ObjAsm | 2.53 | 0.85 | 0.64 |
 
 ## 5. Locks: several items, one total
 

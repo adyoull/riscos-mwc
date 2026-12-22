@@ -375,8 +375,9 @@ SWI, flag and error is in [`INTERFACE.md`](../INTERFACE.md).
 ## 9. Limits and status
 
 - **Machines:** the Raspberry Pi 4 (`MWC`), i.MX6 Quad, Dual, DualLite and
-  Solo boards (`MWC-A9`; on the ARMX6 the clock is capped at 852 MHz while MWC threads
-  live, because its supply can't hold four busy cores at 1020 MHz) and
+  Solo boards (`MWC-A9`; on the ARMX6 the clock is capped while MWC threads live, at 852 MHz unless
+  `MWC$ClockCap` says otherwise, because its supply can't hold four busy cores
+  at 1020 MHz: see [the README](../README.md#the-armx6s-clock-cap)) and
   RISC OS on Linux. Other multicore boards, other Cortex-A9 boards included,
   need their own platform layer; MWC refuses to load on them (1.16).
 - **Numbers:** ROOL allocated the SWI chunk &5B140 and the error block

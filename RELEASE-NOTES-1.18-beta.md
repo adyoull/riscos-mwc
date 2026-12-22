@@ -63,8 +63,13 @@ Pi 4 and the ARMX6.
   switch it off and on.** A restart hung with 1.17. 1.18 has a fix that hasn't
   been tested.
 - **ARMX6: the CPU clock drops to 852 MHz while a program uses the other
-  cores.** Its supply can't hold four busy cores at full speed. `MWC$ClockCap`
-  changes it; higher settings are at your own risk.
+  cores.** At full speed its supply voltage dips with four busy cores, and
+  programs crash. The test machine is now set to 948 MHz, which was clean in
+  four 15-minute games but has less testing than 852. 996 MHz ran, but showed
+  a few dips. To change it, add `Set MWC$ClockCap 948` to `PreDesk-MWC`, before
+  its last line. `Docs.README/md` has the measurements and how to check yours.
+- **ARMX6: programs that don't use MWC still run at full speed,** and can crash
+  there with or without MWC.
 - **USB:** both test machines stopped inside RISC OS's USBDriver module on 22
   December, when a KVM switch they share changed over. The Pi 4 did it again
   with MWC not loaded, so MWC isn't needed to cause it.

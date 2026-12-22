@@ -7,6 +7,7 @@ The first beta release: [`RELEASE-NOTES-1.18-beta.md`](RELEASE-NOTES-1.18-beta.m
 - **MWCJobs**, a library for programs without UnixLib: DDE C, GCC C and BBC BASIC (`jobs/MWCJobs`, with a [developer guide](jobs/MWCJobs/Guide.md)). It runs a function over many items on every worker core, and on core 0 without MWC. In a job: locks (`mwcj_lock`), SWIs (`mwcj_swi`), and VFP with a context for core 0 (`mwcj_vfp`). It uses the SWIs MWC already has.
 - **Tested:** its self-tests and examples pass on the Pi 4, the ARMX6 and RISC OS on Linux (QEMU, with and without MWC). Its demos run 3.0 times as fast on three worker cores as on one, on both machines.
 - **Documents** brought up to 1.18, with new diagrams and full-size pictures.
+- **The test ARMX6's clock cap is 948 MHz,** down from 996: 996 still gave supply dips (64 to 83 in the day), and 948 gave none in four 15-minute 0 A.D. fights. MWC's default is still 852. The README explains why, and how to choose.
 
 ## 1.18 (build 118, 22 Dec 2026)
 Fixes and speed-ups from a full review of 1.17. The interface is unchanged (level 16).

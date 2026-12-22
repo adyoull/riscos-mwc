@@ -58,10 +58,34 @@ All three have the same module name, SWIs, interface level and version number, s
 
   ![A page move with threads running](docs/images/mwc-page-move.png)
 
-- **The CPU clock:** while workers have work, MWC holds Portable's 'slow' speed at 'fast', so threads don't run at the idle speed while their program sits in Wimp_Poll (build 78). On the i.MX6 it also caps the clock while any MWC thread is alive (`MWC$ClockCap`, 852 MHz unless set; `*MWCClockCap`).
+- **The CPU clock:** while workers have work, MWC holds Portable's 'slow' speed at 'fast', so threads don't run at the idle speed while their program sits in Wimp_Poll (build 78). On the i.MX6 it also caps the clock while any MWC thread is alive (`MWC$ClockCap`, 852 MHz unless set; `*MWCClockCap`): see [The ARMX6's clock cap](#the-armx6s-clock-cap).
 - **The i.MX6's memory (1.15):** the ROOL HAL leaves the L2C-310's prefetch off, so the A9 waited out the whole DRAM latency on every cache miss. MWC turns data prefetch on at load: main-memory reads on the ARMX6 went from 139 to 393 MB/s.
 - **The i.MX6's clock (1.10):** the ROOL HAL leaves the GPT (its centisecond timer) stopping in the SoC's WAIT mode, so RISC OS's clock lost the time the machine spent idle (ROOL ticket #526). MWC's A9 build sets the GPT's WAITEN bit when it loads; `*MWCInfo` shows GPT_CR before and after.
 - **Cortex-A9 specifics:** the counter is EPIT2, read through a seqlock; user-mode CNTVCT reads on core 0 and the workers are answered by MWC, so `MWC_Info` r2 is the rate as on the Pi; the A9 errata bits Linux sets are set on every core (build 95). When a big slot's threads end, the L2C-310 is cleaned by way, once, with the workers held (1.12; it needs the L2C-310 at r3p1 or later).
+
+## The ARMX6's clock cap
+
+The ARMX6 isn't reliable at the 1020 MHz RISC OS runs it at: the chip is rated for 996. With four busy cores and the GPU its supply voltage dips, and a core sometimes gets an instruction wrong and crashes a program. So while any MWC thread is alive, MWC lowers the CPU clock, and sets the regulators to match. It gives the full speed back about a second after the last thread ends. Programs that don't use MWC always run at 1020 MHz, and **the cap doesn't protect them**: ioquake3 has crashed with the same fault with MWC not loaded.
+
+The i.MX6 records each dip, and `*MWCVoltage` counts them ("ticks with a status bit set"). Measured with 0 A.D. fights on one ARMX6:
+
+| Cap | Voltage (ARM, SoC) | Result |
+|---|---|---|
+| None (1020 MHz) | 1250 mV | crashed within 30 seconds to 3 minutes |
+| 948 MHz set through RISC OS, before MWC had a cap (17 Dec) | 1225 mV | three fights crashed after 9 to 14 minutes; dips weren't counted |
+| 996 MHz | 1250 mV | 21 Dec: one 18-minute fight, no dips. 22 Dec: three clean runs, but 4 new dips |
+| **948 MHz** | 1225 mV | 21 Dec: four fights of 15 minutes or more: no dips, no faults |
+| 852 MHz (**MWC's default**) | 1175 mV | ten 15-minute fights: no dips, no faults |
+
+- **The test ARMX6 is set to 948 MHz** (22 Dec 2026; it was 996 for a day). At 996 the dip count was still rising: 64 before that day's fights, 68 after them, and 83 by the evening's other tests. No crash was seen, but the runs that crashed on 17 December at higher speeds had hundreds of dips, and the ones with none didn't crash. 948 gave none in its four fights. **It isn't proven safe:** it crashed on 17 December without MWC's cap (which also lowers the GPU's supply rail), and four fights is an hour or so. If a program using MWC crashes at 948, go back to 852.
+- **What it costs:** little in a game, about 3.0 frames a second against 3.1 in 0 A.D. Pure calculation slows with the clock, by about 5% (the MWCJobs demo: 5.37 to 5.64 s on one core, 1.79 to 1.88 s on three).
+- **The default stays at 852 MHz,** because it has the most clean hours, and only one board has been tested.
+
+To choose another speed (648 to 996), put it in `PreDesk-MWC` before the line that runs `LoadMWC`:
+
+    Set MWC$ClockCap 948
+
+`*MWCClockCap 948` changes it at once, until the next restart. After an hour or so of real use, look at `*MWCVoltage`: if the count is going up, choose a lower speed.
 
 ## SWIs (chunk &5B140 + n)
 

@@ -82,6 +82,9 @@ To build the C programs: run the DDE's `!SetPaths`, then `BuildDDE`.
 
 ## Measured, 22 December 2026 (MWC 1.18, 640 x 480, up to 2,000 steps a pixel)
 
+The ARMx6 ran at 996 MHz for these. It is now set to 948, which takes about 5%
+longer.
+
 | Seconds | 1 worker core | 3 worker cores | Faster |
 |---|---|---|---|
 | Pi 4, BASIC demo (assembler) | 1.02 | 0.34 | 3.0x |
