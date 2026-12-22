@@ -1,5 +1,10 @@
 # MWC 1.18: user-mode threads on the worker cores
 
+> [!CAUTION]
+> **Only run one multicore module at a time.** Don't load MWC together with any other module that uses the processor's other cores. They can't share them: the hardware won't work properly, and RISC OS will crash.
+>
+> To change from one to another, swap them in your boot sequence and restart.
+
 MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cores under the stock RISC OS 5 ROM, using modules only. Core 0 keeps running RISC OS, the desktop and every task, as it always has; only the threads a program sends out run on cores 1–3. UnixLib (5.0.3.13 and later) puts a program's pthreads on the workers when the program opts in; MWCJobs does the same for DDE C and BBC BASIC programs without UnixLib.
 
 - **Version:** 1.18 (build 118, 22 Dec 2026), **the first beta release**: [`RELEASE-NOTES-1.18-beta.md`](RELEASE-NOTES-1.18-beta.md) says what to try, how to install it, and the known problems. Since 1.05 the version is the build number: `MWC_Info` r0 = 118.
@@ -9,9 +14,15 @@ MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cor
 - **SWI chunk &5B140 (prefix MWC) and error block &824400** were allocated by ROOL on 17 Dec 2026; builds up to 100 used the placeholders &5E700 and &81A500. ROOL also reserved the module name MWC, the app name Cores and the commands MWCInfo, MWCKill, MWCProbe and MWCWatchdog.
 - **Licence:** MIT ([`LICENSE`](LICENSE)).
 
-> **Only one multicore module at a time.** Don't run MWC at the same time as any other module that uses the processor's other cores. They can't share them: the hardware won't work properly, and RISC OS will crash. To change from one to another, swap them in your boot sequence and restart. [More](docs/DEVELOPER-GUIDE.md#2-one-module-runs-the-cores).
-
 ![How MWC works](docs/images/mwc-how-it-works.png)
+
+## Only one multicore module
+
+![Only one module can run the cores](docs/images/mwc-one-module.png)
+
+- **One module owns the cores.** Any number of programs can share MWC, but a second multicore module can't run beside it.
+- **Programs are written for one module.** One made for a different multicore module gets no cores from MWC. An MWC program runs on one core with that module.
+- **More:** [the developer guide](docs/DEVELOPER-GUIDE.md#2-one-module-runs-the-cores).
 
 ## What it looks like
 
