@@ -2,7 +2,7 @@
 | MWC: start the worker cores at start-up (Pi 4, i.MX6 or RISC OS on Linux).
 | !Cores (in Utilities) picks the module for this machine and shows the cores.
 | If !Cores is somewhere else, change the path below.
-| On an ARMX6, this caps the CPU at 948 MHz instead of 852 while MWC is in use
-| (see the README; remove the bar to use it):
-| Set MWC$ClockCap 948
+| On an i.MX6, MWC holds the CPU at 948 MHz while a program uses the other
+| cores. If such a program crashes, take the bar off the next line:
+| Set MWC$ClockCap 852
 Run <Boot$Dir>.^.Utilities.!Cores.LoadMWC

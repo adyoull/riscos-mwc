@@ -47,8 +47,7 @@ Commands
   *MWCKill <handle>|all  stop a thread, or all of them
   *MWCWatchdog [on|off]  record a core-0 hang on screen
   *MWCClockCap [<MHz>|off]  (i.MX6) cap the clock while threads live:
-                         948 on the test ARMX6 (Set MWC$ClockCap 948 before
-                         loading), or 852 if nothing is set
+                         948 unless MWC$ClockCap is set before loading
   *MWCVoltage            (i.MX6) the clock, voltages and count of dips
   *MWCL2Prefetch [<hex>]  (i.MX6) the L2 cache's prefetch, on from
                          MWC 1.15 (*Set MWC$L2Prefetch off before

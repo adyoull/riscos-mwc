@@ -62,14 +62,12 @@ Pi 4 and the ARMX6.
 - **ARMX6: don't restart it from the desktop with MWC loaded. Shut down, then
   switch it off and on.** A restart hung with 1.17. 1.18 has a fix that hasn't
   been tested.
-- **ARMX6: the CPU clock is lowered while a program uses the other cores.** At
-  full speed its supply voltage dips with four busy cores, and programs crash.
-  - **The test machine runs at 948 MHz.** It was clean in four 15-minute games.
-    996 MHz ran, but showed a few dips. To use 948, take the bar off the
-    `Set MWC$ClockCap 948` line in `PreDesk-MWC`.
-  - **With nothing set, MWC uses 852 MHz,** which has had more testing. Go back
-    to it if a program crashes at 948.
-  - `Docs.README/md` has the measurements and how to check yours.
+- **ARMX6: the CPU runs at 948 MHz while a program uses the other cores,**
+  not 1020. At full speed its supply voltage dips with four busy cores, and
+  programs crash. 948 was clean in 15-minute games on the one board tested. If
+  a program using MWC crashes on yours, take the bar off the
+  `Set MWC$ClockCap 852` line in `PreDesk-MWC`. `Docs.README/md` has the
+  measurements and how to check for dips.
 - **ARMX6: programs that don't use MWC still run at full speed,** and can crash
   there with or without MWC.
 - **USB:** both test machines stopped inside RISC OS's USBDriver module on 22
@@ -94,7 +92,7 @@ The modules in `!Cores.Modules`, all version 1.18, interface level 16:
 | Module | MD5 |
 |---|---|
 | `Pi4` | efb6ebe78fd840deb378662e6ece6e3f |
-| `iMX6` | d2de906fc76864d2c3463f02ffb38d8b |
+| `iMX6` | 5455856a32ea95ff32df150f5c054e57 |
 | `Linux` | 59aca27494816992797e891d5d245582 |
 
 Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). There is no

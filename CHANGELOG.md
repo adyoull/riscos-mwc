@@ -3,11 +3,11 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 1.18 beta (22 Dec 2026)
-The first beta release: [`RELEASE-NOTES-1.18-beta.md`](RELEASE-NOTES-1.18-beta.md). The modules are 1.18's, unchanged.
+The first beta release: [`RELEASE-NOTES-1.18-beta.md`](RELEASE-NOTES-1.18-beta.md). The Pi 4 and Linux modules are 1.18's, unchanged. The i.MX6 module differs from the first 1.18 only in its default clock cap.
 - **MWCJobs**, a library for programs without UnixLib: DDE C, GCC C and BBC BASIC (`jobs/MWCJobs`, with a [developer guide](jobs/MWCJobs/Guide.md)). It runs a function over many items on every worker core, and on core 0 without MWC. In a job: locks (`mwcj_lock`), SWIs (`mwcj_swi`), and VFP with a context for core 0 (`mwcj_vfp`). It uses the SWIs MWC already has.
 - **Tested:** its self-tests and examples pass on the Pi 4, the ARMX6 and RISC OS on Linux (QEMU, with and without MWC). Its demos run 3.0 times as fast on three worker cores as on one, on both machines.
 - **Documents** brought up to 1.18, with new diagrams and full-size pictures.
-- **The test ARMX6's clock cap is 948 MHz,** down from 996: 996 still gave supply dips (64 to 83 in the day), and 948 gave none in four 15-minute 0 A.D. fights. With nothing set, MWC still uses 852. The README explains why, and how to choose.
+- **The i.MX6's clock cap is 948 MHz by default,** up from 852. In four 15-minute 0 A.D. fights at 948 there were no supply dips; at 996 there were still some (64 to 83 in a day). The beta's own module ran a 17-minute game, about 3 minutes of it heavy fighting, with no dips, and passes MWCJobs' tests. `MWC$ClockCap` changes the speed. The README explains why, and how to choose.
 
 ## 1.18 (build 118, 22 Dec 2026)
 Fixes and speed-ups from a full review of 1.17. The interface is unchanged (level 16).
@@ -251,7 +251,7 @@ Fixes and speed-ups from a full review of 1.17. The interface is unchanged (leve
 
 ## 1.06 (build 106, 17 Dec 2026)
 - **The clock cap is on by default on the i.MX6** (A9 build).
-  - **How:** (The test ARMX6 has used 948 MHz since 22 Dec: see 1.18 beta.) At load, a callback runs `*MWCClockCap 852` quietly. The cap holds the CPU at 852 MHz, with all three regulators at 1175 mV, while any MWC thread is alive.
+  - **How:** (The default is 948 MHz since the 1.18 beta.) At load, a callback runs `*MWCClockCap 852` quietly. The cap holds the CPU at 852 MHz, with all three regulators at 1175 mV, while any MWC thread is alive.
   - **`MWC$ClockCap`** set before loading overrides it: a speed (648–996), or `off` / `0` for no cap.
   - **On other chips** the command refuses quietly. The Pi build doesn't have it.
 - **Why:** 0 A.D. ran 10 fights out of 10 clean with the cap (r38-1 to r38-10). That's 0 brownout flags in 520,401 ticks, at the same median 4.1 fps as at 1020 MHz. Without the cap, the ARMX6 board's supply sags under four cores plus the GPU at 1020 MHz, and programs crash within minutes.
