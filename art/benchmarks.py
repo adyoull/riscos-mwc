@@ -19,29 +19,35 @@ DATA = [
     ('VP9, 1080p decoding', 'frames/s', 1, ('38.5', '83.7'), ('13.4', '26.7')),
     ('Lumen, 8 thumbnails', 's', 0, ('3.58', '1.52'), ('3.86', '1.35')),
     ('Lumen, 8 exports', 's', 0, ('9.28', '6.57'), ('24.02', '14.46'))]
-X0, SCALE, BAR = 400, 230, 30; ROW = 2 * BAR + 22
-H = 170 + ROW * len(DATA) + 50
+X0, SCALE, BAR = 390, 252, 24; ROW = 4 * BAR + 26
+LBLUE = (160, 198, 242); LGREEN = (165, 212, 180)
+BARS = ((LBLUE, 'Pi 4, one core'), (BLUE, 'Pi 4 with MWC'), (LGREEN, 'ARMX6, one core'), (GREEN, 'ARMX6 with MWC'))
+H = 166 + ROW * len(DATA) + 46
 im = Image.new('RGB', (W * S, H * S), 'white'); d = ImageDraw.Draw(im)
 def text(x, y, t, f, c, a='la'): d.text((x * S, y * S), t, font=f, fill=c, anchor=a)
-text(W / 2, 20, 'One core against three worker cores', F(34, '-Bold'), NAVY, 'ma')
-text(W / 2, 68, 'How many times as fast with MWC (3.0 is the most three workers can give by themselves)', F(18), SOFT, 'ma')
-for x, c, t in ((420, BLUE, 'Raspberry Pi 4'), (680, GREEN, 'ARMX6 (i.MX6 Quad, 948 MHz)')):
-    d.rounded_rectangle([x * S, 106 * S, (x + 26) * S, 126 * S], radius=4 * S, fill=c); text(x + 36, 116, t, F(18), NAVY, 'lm')
+text(W / 2, 20, 'With and without MWC', F(34, '-Bold'), NAVY, 'ma')
+text(W / 2, 68, 'Speed, taking the Pi 4 on one core as 1. Longer is faster.', F(18), SOFT, 'ma')
+x = 250
+for c, t in BARS:
+    d.rounded_rectangle([x * S, 104 * S, (x + 26) * S, 124 * S], radius=4 * S, fill=c); text(x + 35, 114, t, F(18), NAVY, 'lm')
+    x += 35 + d.textlength(t, font=F(18)) / S + 36
 for k in range(4):
     x = X0 + k * SCALE
-    d.line([x * S, 142 * S, x * S, (H - 42) * S], fill=NAVY if k == 0 else GRID, width=2 * S)
-    text(x, H - 36, '%dx' % k, F(17), SOFT, 'ma')
+    d.line([x * S, 140 * S, x * S, (H - 42) * S], fill=NAVY if k == 0 else GRID, width=2 * S)
+    text(x, H - 36, str(k), F(17), SOFT, 'ma')
 def num(v): return '{:,}'.format(int(v)) if '.' not in v else v
-y = 152
+y = 150
 for name, unit, up, pi, ar in DATA:
-    text(X0 - 14, y + BAR, name, F(18), NAVY, 'rm')
-    for k, (col, (a, b)) in enumerate(((BLUE, pi), (GREEN, ar))):
-        r = float(b) / float(a) if up else float(a) / float(b); n = X0 + r * SCALE; t = y + k * (BAR + 1)
-        d.rounded_rectangle([X0 * S, t * S, n * S, (t + BAR - 2) * S], radius=4 * S, fill=col)
-        text(n - 10, t + BAR / 2 - 1, '%.1fx' % r, F(17, '-Bold'), 'white', 'rm')
-        what = '%s to %s %s' % (num(a), num(b), unit); w = d.textlength(what, font=F(15)) / S
-        d.rectangle([(n + 6) * S, t * S, (n + w + 14) * S, (t + BAR - 2) * S], fill='white')   # over the grid
-        text(n + 10, t + BAR / 2 - 1, what, F(15), SOFT, 'lm')
+    text(X0 - 14, y + 2 * BAR, name, F(18), NAVY, 'rm'); base = float(pi[0])
+    for k, v in enumerate(pi + ar):
+        r = float(v) / base if up else base / float(v); n = X0 + r * SCALE; t = y + k * BAR
+        d.rounded_rectangle([X0 * S, t * S, n * S, (t + BAR - 3) * S], radius=4 * S, fill=BARS[k][0])
+        what = '%s %s' % (num(v), unit)
+        if k & 1:
+            a, b = (pi, ar)[k // 2]; g = float(b) / float(a) if up else float(a) / float(b); what += ' (%.1fx)' % g
+        f = F(15, '-Bold' if k & 1 else ''); w = d.textlength(what, font=f) / S
+        d.rectangle([(n + 5) * S, t * S, (n + w + 13) * S, (t + BAR - 3) * S], fill='white')    # over the grid
+        text(n + 9, t + BAR / 2 - 1, what, f, NAVY if k & 1 else SOFT, 'lm')
     y += ROW
 i = PngImagePlugin.PngInfo(); i.add_text('Copyright', 'Copyright (c) 2026 Andrew Youll. MIT licence.')
 im.resize((W, H), Image.LANCZOS).save(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'images', 'mwc-benchmarks.png'), pnginfo=i)

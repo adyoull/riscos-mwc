@@ -29,7 +29,7 @@ The MWCJobs demo in BBC BASIC, on a Pi 4 and on an ARMX6. The title gives the ti
 
 ## Benchmarks
 
-![One core against three worker cores](docs/images/mwc-benchmarks.png)
+![Speed on one core and with MWC, on the Pi 4 and the ARMX6](docs/images/mwc-benchmarks.png)
 
 The same programs and files on both machines. Each pair is one core, then with MWC:
 
