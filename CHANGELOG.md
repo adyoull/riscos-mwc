@@ -7,7 +7,7 @@ The first beta release: [`RELEASE-NOTES-1.18-beta.md`](RELEASE-NOTES-1.18-beta.m
 - **MWCJobs**, a library for programs without UnixLib: DDE C, GCC C and BBC BASIC (`jobs/MWCJobs`, with a [developer guide](jobs/MWCJobs/Guide.md)). It runs a function over many items on every worker core, and on core 0 without MWC. In a job: locks (`mwcj_lock`), SWIs (`mwcj_swi`), and VFP with a context for core 0 (`mwcj_vfp`). It uses the SWIs MWC already has.
 - **Tested:** its self-tests and examples pass on the Pi 4, the ARMX6 and RISC OS on Linux (QEMU, with and without MWC). Its demos run 3.0 times as fast on three worker cores as on one, on both machines.
 - **Documents** brought up to 1.18, with new diagrams and full-size pictures.
-- **The test ARMX6's clock cap is 948 MHz,** down from 996: 996 still gave supply dips (64 to 83 in the day), and 948 gave none in four 15-minute 0 A.D. fights. MWC's default is still 852. The README explains why, and how to choose.
+- **The test ARMX6's clock cap is 948 MHz,** down from 996: 996 still gave supply dips (64 to 83 in the day), and 948 gave none in four 15-minute 0 A.D. fights. With nothing set, MWC still uses 852. The README explains why, and how to choose.
 
 ## 1.18 (build 118, 22 Dec 2026)
 Fixes and speed-ups from a full review of 1.17. The interface is unchanged (level 16).
@@ -251,7 +251,7 @@ Fixes and speed-ups from a full review of 1.17. The interface is unchanged (leve
 
 ## 1.06 (build 106, 17 Dec 2026)
 - **The clock cap is on by default on the i.MX6** (A9 build).
-  - **How:** at load, a callback runs `*MWCClockCap 852` quietly. The cap holds the CPU at 852 MHz, with all three regulators at 1175 mV, while any MWC thread is alive.
+  - **How:** (The test ARMX6 has used 948 MHz since 22 Dec: see 1.18 beta.) At load, a callback runs `*MWCClockCap 852` quietly. The cap holds the CPU at 852 MHz, with all three regulators at 1175 mV, while any MWC thread is alive.
   - **`MWC$ClockCap`** set before loading overrides it: a speed (648–996), or `off` / `0` for no cap.
   - **On other chips** the command refuses quietly. The Pi build doesn't have it.
 - **Why:** 0 A.D. ran 10 fights out of 10 clean with the cap (r38-1 to r38-10). That's 0 brownout flags in 520,401 ticks, at the same median 4.1 fps as at 1020 MHz. Without the cap, the ARMX6 board's supply sags under four cores plus the GPU at 1020 MHz, and programs crash within minutes.
@@ -285,7 +285,7 @@ Fixes and speed-ups from a full review of 1.17. The interface is unchanged (leve
     - threads waiting for core 0 to run a SWI count as work, so the cap no longer flaps during SWI-heavy runs: MWCTest40 now gives 1 switch each way instead of 22, and 2.7 M worker SWIs instead of 1.4 M;
     - MWC's clock hold stands aside while the cap is on;
     - enabling no longer fails when Portable happens to be at its slow setting (the clock source is checked after the hold).
-- **`*MWCClockCap <MHz> | off`** (build 103, fixed in 104; i.MX6 A9 build only; tested on the ARMX6 17 Dec). It caps the CPU clock while MWC's workers have work, after 0 A.D.'s speed series (clean at 852 MHz and 660 MHz; faults at 948 and 1020).
+- **`*MWCClockCap <MHz> | off`** (build 103, fixed in 104; i.MX6 A9 build only; tested on the ARMX6 17 Dec). It caps the CPU clock while MWC's workers have work, after 0 A.D.'s speed series (clean at 852 MHz and 660 MHz; faults at 948 and 1020, both without the cap; with it, 948 was clean on 21 Dec).
   - **Gate:** no worker starts a thread while the clock may be above the cap.
     - An idle worker that finds work asks core 0 for the cap (doorbell, or the ticker within 2 cs) and waits.
     - `pop` refuses under the scheduler lock until core 0 says it's capped.

@@ -520,7 +520,7 @@ These change what a client sees, not what it calls.
 - **Version numbers (1.05):** the version is the build number. `MWC_Info` r0 = 118 for 1.18; `MWC$Version` is `1.18`, `MWC$Level` `16`.
 - **On the worker (1.07):** `OS_ReadMonotonicTime` is read on the worker from the kernel's own word.
 - **Page moves (1.08, 1.09):** when the OS moves a page (Service_PagesUnsafe/Safe), MWC cleans it out of every cache before the kernel copies it, so a thread's last writes move with it (1.08). From 1.09 only the threads of tasks whose tables map a moving page are held, and only for the move (about 20 µs on a Pi 4, 99 µs on the i.MX6); other tasks' threads never stop. A client needs no change. `*Set MWC$PageHold all` before loading MWC gives the old hold of every thread.
-- **Clock (i.MX6, 1.05):** the CPU clock is capped (852 MHz unless `MWC$ClockCap` says otherwise) while any MWC thread lives. The README, "The ARMX6's clock cap", says why.
+- **Clock (i.MX6, 1.05):** the CPU clock is capped while any MWC thread lives, at the speed in `MWC$ClockCap` (948 MHz on the test ARMX6), or 852 MHz if it isn't set. The README, "The ARMX6's clock cap", says why.
 - **Commands:** `*MWCKill <handle> | all` (all builds, ROL from 1.09); the rest are in the README.
 - **The i.MX6's clock (1.10):** the A9 build makes the HAL's GPT keep counting in WAIT mode, so OS_ReadMonotonicTime and the time of day no longer lose the time the machine is idle.
 - **The i.MX6's scheduling (1.11):** a worker's 1 ms slice is counted in the private timer's ticks at the CPU's current clock, which MWC reads from the CCM every 2 cs, so a slice stays 1 ms when the clock changes. Doorbells are written straight to the GIC's SGI register.
