@@ -31,24 +31,26 @@ The MWCJobs demo in BBC BASIC, on a Pi 4 and on an ARMX6. The title gives the ti
 
 ![One core against three worker cores](docs/images/mwc-benchmarks.png)
 
-| Machine | Test | One core | With MWC | Faster | Measured |
-|---|---|---|---|---|---|
-| Pi 4 | MWCJobs Mandelbrot, BBC BASIC (assembler) | 1.02 s | 0.34 s | 3.0x | 22 Dec, MWC 1.18 |
-| Pi 4 | MWCJobs Mandelbrot, DDE C | 2.57 s | 0.86 s | 3.0x | 22 Dec, MWC 1.18 |
-| Pi 4 | sysbench `cpu`, 4 threads | 130.5 events/s | 392.3 events/s | 3.0x | 8 Dec, MWC 0.40 |
-| Pi 4 | 7-Zip 26.06, decompressing, 4 threads | 2,331 MIPS | 6,103 MIPS | 2.6x | 8 Dec, MWC 0.40 |
-| Pi 4 | 7-Zip 26.06, compressing, 4 threads | 1,998 MIPS | 4,144 MIPS | 2.1x | 8 Dec, MWC 0.40 |
-| Pi 4 | x264 720p encode | 10 frames/s | 27 frames/s | 2.6x | 1 Dec, MWC 0.04 |
-| Pi 4 | AV1 1080p decode (`ffmpeg`, dav1d) | 23 frames/s | 56 frames/s | 2.4x | 1 Dec, MWC 0.04 |
-| Pi 4 | VP9 1080p decode (`ffmpeg`) | 39 frames/s | 84 frames/s | 2.2x | 1 Dec, MWC 0.04 |
-| Pi 4 | Lumen, thumbnails of 8 photos | 3.58 s | 1.52 s | 2.4x | 22 Dec, MWC 1.18 |
-| Pi 4 | Lumen, exporting 8 photos | 9.28 s | 6.57 s | 1.4x | 22 Dec, MWC 1.18 |
-| ARMX6 | MWCJobs Mandelbrot, BBC BASIC (assembler) | 3.69 s | 1.23 s | 3.0x | 22 Dec, MWC 1.18, 948 MHz |
-| ARMX6 | MWCJobs Mandelbrot, DDE C | 5.65 s | 1.88 s | 3.0x | 22 Dec, MWC 1.18, 948 MHz |
-| ARMX6 | MWCJobs Mandelbrot, VFP | 2.57 s | 0.90 s | 2.9x | 22 Dec, MWC 1.18, 948 MHz |
+The same programs and files on both machines. Each pair is one core, then with MWC:
 
-- **"One core"** is core 0 alone, or one worker core for the BASIC and DDE C Mandelbrots. A worker core does the same work as core 0 in the same time.
-- **The older figures** haven't been measured again with 1.18.
+| Test | Pi 4 | Faster | ARMX6 | Faster |
+|---|---|---|---|---|
+| MWCJobs Mandelbrot, BBC BASIC (assembler) | 1.02 to 0.34 s | 3.0x | 3.69 to 1.23 s | 3.0x |
+| MWCJobs Mandelbrot, DDE C | 2.57 to 0.86 s | 3.0x | 5.65 to 1.88 s | 3.0x |
+| MWCJobs Mandelbrot, VFP | 0.52 to 0.17 s | 3.0x | 2.57 to 0.90 s | 2.9x |
+| sysbench `cpu`, 4 threads (events a second) | 130 to 392 | 3.0x | 59 to 165 | 2.8x |
+| 7-Zip 26.06, decompressing, 4 threads (MIPS) | 2,331 to 6,103 | 2.6x | 956 to 2,322 | 2.4x |
+| 7-Zip 26.06, compressing, 4 threads (MIPS) | 1,998 to 4,144 | 2.1x | 742 to 1,642 | 2.2x |
+| x264 720p encode (frames a second) | 10 to 27 | 2.6x | 3.5 to 7.8 | 2.2x |
+| AV1 1080p decode, `ffmpeg` and dav1d (frames a second) | 23 to 56 | 2.4x | 7.9 to 17.7 | 2.2x |
+| VP9 1080p decode, `ffmpeg` (frames a second) | 39 to 84 | 2.2x | 13 to 27 | 2.0x |
+| Lumen, thumbnails of 8 photos | 3.58 to 1.52 s | 2.4x | 3.86 to 1.35 s | 2.9x |
+| Lumen, exporting 8 photos | 9.28 to 6.57 s | 1.4x | 24.0 to 14.5 s | 1.7x |
+
+- **When:** the ARMX6 figures, and the Pi 4's for MWCJobs and Lumen, are from 22 December with MWC 1.18. The Pi 4's sysbench and 7-Zip figures are from 8 December (MWC 0.40), and its video figures from 1 December (MWC 0.04). They haven't been measured again.
+- **"One core"** is core 0 alone, or one worker core for the BASIC and DDE C Mandelbrots. The ARMX6's 7-Zip figures for one core are from a one-thread run.
+- **The ARMX6's clock:** its one-core runs without MWC threads are at 1020 MHz, and MWC's runs at 948 (see [the clock cap](#the-armx6s-clock-cap)). So its gains include that 7% handicap. There were no supply dips in any of these runs.
+- **Lumen's thumbnails** are nearly as fast on the ARMX6. It reads the photos from an SSD and the Pi 4 from an SD card, which probably helps.
 - **A program needs work it can split.** One that does everything in a single thread gains little or nothing, and one that keeps asking RISC OS for things (reading files, say) gains less: core 0 still does that part.
 
 ## Three months of work

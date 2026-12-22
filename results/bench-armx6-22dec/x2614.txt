@@ -1,0 +1,76 @@
+ffmpeg version 5.1.10-riscos25 Copyright (c) 2000-2026 the FFmpeg developers
+  built with gcc 10.2.0 (GCCSDK GCC 10.2.0 Release 2 (riscos-crossdev)
+  configuration: --enable-cross-compile --cross-prefix=/opt/rcd/riscos-crossdev-toolchain-1.14-ul13rc8/bin/arm-riscos-gnueabihf- --arch=arm --cpu=armv7-a --target-os=linux --prefix=/build/mwc/stage --pkg-config=pkg-config --pkg-config-flags=--static --extra-cflags='-march=armv7-a -mfpu=neon-vfpv3 -mfloat-abi=hard -mtune=cortex-a72 -fstack-clash-protection -I/build/mwc/stage/include' --extra-ldflags='-L/build/mwc/stage/lib -static' --enable-static --disable-shared --disable-pic --enable-neon --enable-vfp --enable-armv5te --enable-armv6 --enable-armv6t2 --disable-fast-unaligned --disable-runtime-cpudetect --enable-gpl --enable-pthreads --disable-w32threads --disable-os2threads --enable-libx264 --enable-libmp3lame --enable-libopus --enable-libvorbis --enable-libdav1d --enable-zlib --enable-sdl2 --enable-ffplay --enable-riscos-egl --enable-riscos-acornssl --enable-vchiq --enable-libhevcdec --enable-decoder=hevc_hwdec --enable-hwaccel=hevc_hwdec --enable-network --disable-gnutls --disable-openssl --disable-indevs --enable-indev=lavfi --disable-outdevs --enable-outdev=egl --disable-linux-perf --disable-xlib --disable-libxcb --disable-vaapi --disable-vdpau --disable-v4l2-m2m --disable-libdrm --enable-ffmpeg --enable-ffprobe --disable-doc --disable-htmlpages --disable-manpages --disable-podpages --disable-txtpages --extra-version=riscos25
+  libavutil      57. 28.100 / 57. 28.100
+  libavcodec     59. 37.100 / 59. 37.100
+  libavformat    59. 27.100 / 59. 27.100
+  libavdevice    59.  7.100 / 59.  7.100
+  libavfilter     8. 44.100 /  8. 44.100
+  libswscale      6.  7.100 /  6.  7.100
+  libswresample   4.  7.100 /  4.  7.100
+  libpostproc    56.  6.100 / 56.  6.100
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'SCSI::HardDisc4.$.Test.Bench.src/mp4':
+  Metadata:
+    major_brand     : isom
+    minor_version   : 512
+    compatible_brands: isomiso2avc1mp41
+    encoder         : Lavf58.76.100
+  Duration: 00:00:10.00, start: 0.000000, bitrate: 6141 kb/s
+  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709/bt709/unknown, progressive), 1280x720 [SAR 1:1 DAR 16:9], 6138 kb/s, 30 fps, 30 tbr, 15360 tbn (default)
+    Metadata:
+      handler_name    : VideoHandler
+      vendor_id       : [0][0][0][0]
+Stream mapping:
+  Stream #0:0 -> #0:0 (h264 (native) -> h264 (libx264))
+[libx264 @ 0x7e208cf0] using SAR=1/1
+[libx264 @ 0x7e208cf0] using cpu capabilities: ARMv6 NEON
+[libx264 @ 0x7e208cf0] profile High, level 3.1, 4:2:0, 8-bit
+Output #0, null, to 'pipe:':
+  Metadata:
+    major_brand     : isom
+    minor_version   : 512
+    compatible_brands: isomiso2avc1mp41
+    encoder         : Lavf59.27.100
+  Stream #0:0(und): Video: h264, yuv420p(tv, bt709/bt709/unknown, progressive), 1280x720 [SAR 1:1 DAR 16:9], q=2-31, 30 fps, 30 tbn (default)
+    Metadata:
+      handler_name    : VideoHandler
+      vendor_id       : [0][0][0][0]
+      encoder         : Lavc59.37.100 libx264
+    Side data:
+      cpb: bitrate max/min/avg: 0/0/0 buffer size: 0 vbv_delay: N/A
+frame=    1 fps=0.0 q=0.0 size=N/A time=00:00:00.00 bitrate=N/A speed=   0x    
+frame=   17 fps= 15 q=0.0 size=N/A time=00:00:00.00 bitrate=N/A speed=   0x    
+frame=   22 fps= 13 q=29.0 size=N/A time=00:00:00.06 bitrate=N/A speed=0.0385x    
+frame=   27 fps= 11 q=29.0 size=N/A time=00:00:00.23 bitrate=N/A speed=0.0986x    
+frame=   33 fps= 11 q=29.0 size=N/A time=00:00:00.43 bitrate=N/A speed=0.144x    
+frame=   38 fps= 11 q=29.0 size=N/A time=00:00:00.60 bitrate=N/A speed=0.168x    
+frame=   43 fps=9.8 q=29.0 size=N/A time=00:00:00.76 bitrate=N/A speed=0.175x    
+frame=   49 fps= 10 q=29.0 size=N/A time=00:00:00.96 bitrate=N/A speed=0.198x    
+frame=   52 fps=9.6 q=29.0 size=N/A time=00:00:01.06 bitrate=N/A speed=0.198x    
+frame=   56 fps=9.4 q=29.0 size=N/A time=00:00:01.20 bitrate=N/A speed=0.202x    
+frame=   60 fps=9.3 q=29.0 size=N/A time=00:00:01.33 bitrate=N/A speed=0.207x    
+frame=   65 fps=9.3 q=29.0 size=N/A time=00:00:01.50 bitrate=N/A speed=0.214x    
+frame=   70 fps=9.3 q=29.0 size=N/A time=00:00:01.66 bitrate=N/A speed=0.221x    
+frame=   73 fps=9.0 q=29.0 size=N/A time=00:00:01.76 bitrate=N/A speed=0.218x    
+frame=   78 fps=9.0 q=29.0 size=N/A time=00:00:01.93 bitrate=N/A speed=0.224x    
+frame=   82 fps=8.9 q=29.0 size=N/A time=00:00:02.06 bitrate=N/A speed=0.224x    
+frame=   87 fps=8.9 q=29.0 size=N/A time=00:00:02.23 bitrate=N/A speed=0.228x    
+frame=   90 fps=7.8 q=-1.0 Lsize=N/A time=00:00:02.93 bitrate=N/A speed=0.253x    
+video:635kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown
+bench: utime=11.670s stime=0.000s rtime=11.671s
+bench: maxrss=0kB
+[libx264 @ 0x7e208cf0] frame I:1     Avg QP:19.58  size: 35301
+[libx264 @ 0x7e208cf0] frame P:35    Avg QP:20.00  size: 11795
+[libx264 @ 0x7e208cf0] frame B:54    Avg QP:21.55  size:  3742
+[libx264 @ 0x7e208cf0] consecutive B-frames:  1.1% 51.1% 16.7% 31.1%
+[libx264 @ 0x7e208cf0] mb I  I16..4: 49.6% 26.0% 24.4%
+[libx264 @ 0x7e208cf0] mb P  I16..4: 22.7%  3.9%  0.6%  P16..4: 25.1% 12.5%  5.8%  0.0%  0.0%    skip:29.3%
+[libx264 @ 0x7e208cf0] mb B  I16..4:  1.3%  0.1%  0.0%  B16..8: 19.4%  8.1%  0.2%  direct: 7.1%  skip:63.8%  L0:33.7% L1:35.4% BI:30.9%
+[libx264 @ 0x7e208cf0] 8x8 transform intra:14.8% inter:0.6%
+[libx264 @ 0x7e208cf0] coded y,uvDC,uvAC intra: 11.2% 52.9% 15.9% inter: 2.7% 16.1% 1.2%
+[libx264 @ 0x7e208cf0] i16 v,h,dc,p: 77% 14%  7%  2%
+[libx264 @ 0x7e208cf0] i8 v,h,dc,ddl,ddr,vr,hd,vl,hu: 11%  9% 78%  1%  0%  0%  0%  0%  0%
+[libx264 @ 0x7e208cf0] i4 v,h,dc,ddl,ddr,vr,hd,vl,hu: 22% 18% 44%  2%  5%  2%  2%  2%  3%
+[libx264 @ 0x7e208cf0] i8c dc,h,v,p: 52% 19% 21%  8%
+[libx264 @ 0x7e208cf0] Weighted P-Frames: Y:0.0% UV:0.0%
+[libx264 @ 0x7e208cf0] kb/s:1733.78

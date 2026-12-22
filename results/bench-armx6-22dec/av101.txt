@@ -1,0 +1,70 @@
+ffmpeg version 5.1.10-riscos25 Copyright (c) 2000-2026 the FFmpeg developers
+  built with gcc 10.2.0 (GCCSDK GCC 10.2.0 Release 2 (riscos-crossdev)
+  configuration: --enable-cross-compile --cross-prefix=/opt/rcd/riscos-crossdev-toolchain-1.14-ul13rc8/bin/arm-riscos-gnueabihf- --arch=arm --cpu=armv7-a --target-os=linux --prefix=/build/mwc/stage --pkg-config=pkg-config --pkg-config-flags=--static --extra-cflags='-march=armv7-a -mfpu=neon-vfpv3 -mfloat-abi=hard -mtune=cortex-a72 -fstack-clash-protection -I/build/mwc/stage/include' --extra-ldflags='-L/build/mwc/stage/lib -static' --enable-static --disable-shared --disable-pic --enable-neon --enable-vfp --enable-armv5te --enable-armv6 --enable-armv6t2 --disable-fast-unaligned --disable-runtime-cpudetect --enable-gpl --enable-pthreads --disable-w32threads --disable-os2threads --enable-libx264 --enable-libmp3lame --enable-libopus --enable-libvorbis --enable-libdav1d --enable-zlib --enable-sdl2 --enable-ffplay --enable-riscos-egl --enable-riscos-acornssl --enable-vchiq --enable-libhevcdec --enable-decoder=hevc_hwdec --enable-hwaccel=hevc_hwdec --enable-network --disable-gnutls --disable-openssl --disable-indevs --enable-indev=lavfi --disable-outdevs --enable-outdev=egl --disable-linux-perf --disable-xlib --disable-libxcb --disable-vaapi --disable-vdpau --disable-v4l2-m2m --disable-libdrm --enable-ffmpeg --enable-ffprobe --disable-doc --disable-htmlpages --disable-manpages --disable-podpages --disable-txtpages --extra-version=riscos25
+  libavutil      57. 28.100 / 57. 28.100
+  libavcodec     59. 37.100 / 59. 37.100
+  libavformat    59. 27.100 / 59. 27.100
+  libavdevice    59.  7.100 / 59.  7.100
+  libavfilter     8. 44.100 /  8. 44.100
+  libswscale      6.  7.100 /  6.  7.100
+  libswresample   4.  7.100 /  4.  7.100
+  libpostproc    56.  6.100 / 56.  6.100
+[libdav1d @ 0x7e204fb0] libdav1d 1.5.4
+[libdav1d @ 0x7e204fb0] Frame size limit reduced from 2147483647 to 67108864.
+Input #0, matroska,webm, from 'SCSI::HardDisc4.$.Test.Bench.av1/mkv':
+  Metadata:
+    MINOR_VERSION   : 512
+    COMPATIBLE_BRANDS: isomiso2mp41
+    MAJOR_BRAND     : isom
+    ENCODER         : Lavf58.76.100
+  Duration: 00:00:10.00, start: 0.000000, bitrate: 2069 kb/s
+  Stream #0:0: Video: av1 (Main), yuv420p(tv, bt709/bt709/unknown, progressive), 1920x1080 [SAR 1:1 DAR 16:9], 30 fps, 30 tbr, 1k tbn (default)
+    Metadata:
+      HANDLER_NAME    : VideoHandler
+      VENDOR_ID       : [0][0][0][0]
+      ENCODER         : Lavc58.134.100 libaom-av1
+      DURATION        : 00:00:10.000000000
+[libdav1d @ 0x7e206500] libdav1d 1.5.4
+[libdav1d @ 0x7e206500] Frame size limit reduced from 2147483647 to 67108864.
+Stream mapping:
+  Stream #0:0 -> #0:0 (av1 (libdav1d) -> wrapped_avframe (native))
+Output #0, null, to 'pipe:':
+  Metadata:
+    MINOR_VERSION   : 512
+    COMPATIBLE_BRANDS: isomiso2mp41
+    MAJOR_BRAND     : isom
+    encoder         : Lavf59.27.100
+  Stream #0:0: Video: wrapped_avframe, yuv420p(tv, bt709/bt709/unknown, progressive), 1920x1080 [SAR 1:1 DAR 16:9], q=2-31, 200 kb/s, 30 fps, 30 tbn (default)
+    Metadata:
+      HANDLER_NAME    : VideoHandler
+      VENDOR_ID       : [0][0][0][0]
+      DURATION        : 00:00:10.000000000
+      encoder         : Lavc59.37.100 wrapped_avframe
+frame=    1 fps=0.0 q=-0.0 size=N/A time=00:00:00.03 bitrate=N/A speed=1.11e+04x    
+frame=    3 fps=2.5 q=-0.0 size=N/A time=00:00:00.10 bitrate=N/A speed=0.084x    
+frame=   11 fps=5.8 q=-0.0 size=N/A time=00:00:00.36 bitrate=N/A speed=0.193x    
+frame=   19 fps=6.9 q=-0.0 size=N/A time=00:00:00.63 bitrate=N/A speed=0.229x    
+frame=   27 fps=7.8 q=-0.0 size=N/A time=00:00:00.90 bitrate=N/A speed=0.26x    
+frame=   35 fps=7.4 q=-0.0 size=N/A time=00:00:01.16 bitrate=N/A speed=0.245x    
+frame=   43 fps=7.9 q=-0.0 size=N/A time=00:00:01.43 bitrate=N/A speed=0.263x    
+frame=   51 fps=8.1 q=-0.0 size=N/A time=00:00:01.70 bitrate=N/A speed=0.27x    
+frame=   59 fps=8.4 q=-0.0 size=N/A time=00:00:01.96 bitrate=N/A speed=0.28x    
+frame=   67 fps=8.0 q=-0.0 size=N/A time=00:00:02.23 bitrate=N/A speed=0.265x    
+frame=   75 fps=8.2 q=-0.0 size=N/A time=00:00:02.50 bitrate=N/A speed=0.273x    
+frame=   81 fps=8.4 q=-0.0 size=N/A time=00:00:02.70 bitrate=N/A speed=0.279x    
+frame=   83 fps=8.1 q=-0.0 size=N/A time=00:00:02.76 bitrate=N/A speed=0.27x    
+frame=   91 fps=8.2 q=-0.0 size=N/A time=00:00:03.03 bitrate=N/A speed=0.272x    
+frame=   98 fps=8.4 q=-0.0 size=N/A time=00:00:03.26 bitrate=N/A speed=0.28x    
+frame=   99 fps=7.9 q=-0.0 size=N/A time=00:00:03.30 bitrate=N/A speed=0.262x    
+frame=  106 fps=8.0 q=-0.0 size=N/A time=00:00:03.53 bitrate=N/A speed=0.265x    
+frame=  113 fps=7.9 q=-0.0 size=N/A time=00:00:03.76 bitrate=N/A speed=0.264x    
+frame=  120 fps=8.0 q=-0.0 size=N/A time=00:00:04.00 bitrate=N/A speed=0.267x    
+frame=  126 fps=8.1 q=-0.0 size=N/A time=00:00:04.20 bitrate=N/A speed=0.271x    
+frame=  127 fps=7.8 q=-0.0 size=N/A time=00:00:04.23 bitrate=N/A speed=0.26x    
+frame=  134 fps=7.9 q=-0.0 size=N/A time=00:00:04.46 bitrate=N/A speed=0.262x    
+frame=  141 fps=7.7 q=-0.0 size=N/A time=00:00:04.70 bitrate=N/A speed=0.258x    
+frame=  147 fps=7.8 q=-0.0 size=N/A time=00:00:04.90 bitrate=N/A speed=0.261x    
+frame=  150 fps=7.9 q=-0.0 Lsize=N/A time=00:00:05.00 bitrate=N/A speed=0.263x    
+video:52kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: unknown
+bench: utime=19.010s stime=0.000s rtime=19.010s
+bench: maxrss=0kB

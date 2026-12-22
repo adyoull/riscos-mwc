@@ -1,0 +1,26 @@
+
+7-Zip (z) 26.06 (arm) : Copyright (c) 1999-2026 Igor Pavlov : 2026-11-06
+ 32-bit arm_v:7-A thumb:2 locale=en-GB UTF8=- use-UTF8=- Threads:4 OPEN_MAX:64
+
+ d22 mt4
+Compiler:  ver:10.2.0 GCC 10.2.0 : FP SIMD32
+RISC OS : 5.31 : 1.0 : armv7l
+PageSize:4KB
+arm
+
+1T CPU Freq (MHz):   914  1066  1066   984  1024  1013  1013
+2T CPU Freq (MHz): 100% 914   100% 935  
+4T CPU Freq (MHz): 100% 616   100% 624  
+
+RAM size:    2043 MB,  # CPU hardware threads:   4
+RAM usage:    130 MB,  # Benchmark threads:      4
+
+                       Compressing  |                  Decompressing
+Dict     Speed Usage    R/U Rating  |      Speed Usage    R/U Rating
+         KiB/s     %   MIPS   MIPS  |      KiB/s     %   MIPS   MIPS
+
+22:       1689   100   1644   1644  |      27195   100   2320   2320
+22:       1685   100   1640   1640  |      27241   100   2324   2324
+----------------------------------  | ------------------------------
+Avr:      1687   100   1642   1642  |      27218   100   2322   2322
+Tot:             100   1982   1982

@@ -1,0 +1,9 @@
+mtbench: 3 worker threads
+8 files
+thumbnails, core 0 alone: 8 in 3.86 s
+thumbnails, 3 workers: 8 in 1.35 s; each on its worker: 0.28 0.32 0.34 0.28 0.28 0.29 0.27 0.27 s
+thumbnails, 1 workers: 8 in 2.90 s; each on its worker: 0.27 0.27 0.27 0.27 0.27 0.27 0.27 0.27 s
+mtbench: 3 worker threads
+8 files
+exports, core 0 alone: 8 in 24.02 s
+exports, 3 workers: 8 in 14.46 s
