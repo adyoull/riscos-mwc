@@ -86,6 +86,23 @@ MWC while another such module is running. The SMP module is one example, but
 it applies to any module that starts the other cores, including an experiment
 of your own.
 
+### Programs belong to one module or the other
+**A program written for one multicore module can't use another's cores.** Each
+module has its own SWIs and its own rules for threads.
+
+| The program | With MWC loaded | With another multicore module instead | With neither |
+|---|---|---|---|
+| Written for MWC | Uses the other cores | Runs on core 0 | Runs on core 0 |
+| Written for another module | Gets no cores from MWC. Whether it runs at all is up to that program | Uses the other cores | Up to that program |
+| Ordinary, one core | Runs as always | Up to that module | Runs as always |
+
+- **The top row holds for programs that follow section 4.** One that insists on
+  MWC won't start without it.
+- **Don't load the other module to make its programs work** while MWC is
+  loaded. Change over, and restart.
+- **To support both,** a program needs code for each. Ask which module is
+  loaded, use that one, and never load either.
+
 ### What users should do
 - Keep **one** multicore module in `!Boot.Choices.Boot.PreDesk`.
 - To change to another: take the old one out, put the new one in, and restart.

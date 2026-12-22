@@ -9,6 +9,9 @@ other module that uses the processor's other cores. They can't share them: the
 hardware won't work properly, and RISC OS will crash. To change from one to
 another, swap them in your boot sequence and restart.
 
+A program written for a different multicore module gets no cores from MWC. An
+MWC program still runs with that module, but on one core.
+
 It's the result of three months of work, from late September to 22 December
 2026.
 
