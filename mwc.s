@@ -1,4 +1,4 @@
-@ MWC (MultiWorkerCores) 1.18 (build 118, 22 Dec 2026), interface level 16:
+@ MWC (MultiWorkerCores) 1.19 (build 119, 23 Dec 2026), interface level 16:
 @ user-mode threads on the other cores of a multicore RISC OS machine, as a
 @ relocatable module on the stock ROM. Native builds for the Raspberry Pi 4
 @ (generic timer, GIC PPIs numbered by the BCM2711 HAL) and, with
@@ -112,7 +112,7 @@
         .endif
         .endm
 
-        .equ BUILD,      118               @ test build number (worker image)
+        .equ BUILD,      119               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -1027,6 +1027,7 @@ syn_kill:
         ERR e_layout, 6, "MWC: unlucky memory layout: try again"
         ERR e_noapp, 7, "MWC: no application is running"
         ERR e_badth, 8, "MWC: no such thread"
+        ERR e_notpi, 38, "MWC: this build is only for the Raspberry Pi 2, 3, 4 and their relatives: this machine isn't one"
         ERR e_badprio, 37, "MWC: a priority must be -16 to 15"
         ERR e_running, 9, "MWC: that thread hasn't finished"
         ERR e_toomany, 10, "MWC: too many threads"
@@ -1067,6 +1068,26 @@ str_pfreg:   .asciz "Filter_RegisterPreFilter"
 str_pfdereg: .asciz "Filter_DeRegisterPreFilter"
 str_fname:   .asciz "MWC"
         .balign 4
+
+        .ifndef PLAT_A9
+@ (b119) -> r0: 1 a Cortex-A72, 2 a Cortex-A53, 3 a Cortex-A7, 0 anything
+@ else, from the MIDR (Z as for a comparison with nothing). Only r0 changes.
+pi_kind:
+        push    {r1, r2, lr}
+        mrc     p15, 0, r1, c0, c0, 0
+        ubfx    r1, r1, #4, #12
+        mov     r0, #0
+        movw    r2, #0xD08
+        cmp     r1, r2
+        moveq   r0, #1
+        movw    r2, #0xD03
+        cmp     r1, r2
+        moveq   r0, #2
+        movw    r2, #0xC07
+        cmp     r1, r2
+        moveq   r0, #3
+        pop     {r1, r2, pc}
+        .endif
 
 @ =========================================================================
 @ Initialisation
@@ -1145,6 +1166,13 @@ mod_init:
         mrc     p15, 0, r0, c0, c1, 1     @ ID_PFR1
         tst     r0, #0xF0000
         adrleq  r0, e_notimer
+        beq     init_err
+        @ (b119) and a Pi's CPU: a Cortex-A72 (Pi 4, 400, CM4), A53 (Pi 3,
+        @ Zero 2, late Pi 2) or A7 (Pi 2). Other boards have these too, so
+        @ the doorbell device is checked as well, below, once it's found.
+        bl      pi_kind
+        cmp     r0, #0
+        adrleq  r0, e_notpi
         beq     init_err
         .endif
         mrc     p15, 0, r0, c2, c0, 2     @ TTBCR
@@ -1304,6 +1332,12 @@ mod_init:
         cmn     r1, #1
         adrleq  r0, e_nodb
         beq     init_err_free
+        .ifndef PLAT_A9
+        ldrh    r0, [r2, #2]              @ (b119) the BCM2836's mailboxes (ID
+        cmp     r0, #0                    @ 0): every Pi from the 2 on has them
+        adrlne  r0, e_notpi
+        bne     init_err_free
+        .endif
         str     r2, [r11, #MW_DB]
         mov     r0, r2
         mov     r1, #0
@@ -2478,8 +2512,14 @@ build_block:
         mov     r1, #157                  @ HAL numbers core n's (n > 0) own
         add     r1, r1, r6, lsl #5        @ interrupts 128 + 32n + ID (probe6:
         .else                             @ the doorbells, SGI 0, are 160/192/224)
-        mov     r1, #222                  @ timer PPI 30: 192 + 32*core + 30 (BCM2711 HAL)
-        add     r1, r1, r6, lsl #5
+        push    {r0, lr}                  @ (b119) the timer (CNTP, non-secure):
+        bl      pi_kind
+        cmp     r0, #1
+        moveq   r1, #222                  @ Pi 4, GIC: PPI 30, 192 + 32*core + 30
+        addeq   r1, r1, r6, lsl #5
+        movne   r1, #89                   @ Pi 2/3, BCM2836: iDev_QA7_CNTPNSIRQ +
+        addne   r1, r1, r6                @ core, (64 + 21) + 4 + core
+        pop     {r0, lr}
         .endif
         str     r1, [r8, #D2_TIMERDEV]
         .ifdef  PLAT_A9
@@ -14771,7 +14811,12 @@ s1_start:
         bne     1f
         mov     r0, #1
         str     r0, [r12, #D1_STEP]
-        mrrc    p15, 1, r0, r1, c15       @ CPUECTLR (Cortex-A72)
+        mrc     p15, 0, r0, c0, c0, 0     @ (b119) a Cortex-A7 (Pi 2) has no
+        ubfx    r0, r0, #4, #12           @ CPUECTLR: its SMP bit is ACTLR's
+        movw    r1, #0xC07
+        cmp     r0, r1
+        beq     5f
+        mrrc    p15, 1, r0, r1, c15       @ CPUECTLR (Cortex-A72, A53)
         str     r0, [r12, #D1_ECTLR]
         str     r1, [r12, #D1_ECTLRH]
         mrc     p15, 0, r2, c1, c0, 1
@@ -14787,7 +14832,14 @@ s1_start:
         str     r2, [r12, #D1_STEP]
 3:      mrrc    p15, 1, r0, r1, c15
         str     r0, [r12, #D1_ECTLR2]
-        mov     r0, #0
+        b       6f
+5:      mrc     p15, 0, r0, c1, c0, 1     @ (b119) Cortex-A7: ACTLR.SMP
+        str     r0, [r12, #D1_ACTLR]
+        tst     r0, #0x40
+        orreq   r0, r0, #0x40
+        mcreq   p15, 0, r0, c1, c0, 1
+        isb
+6:      mov     r0, #0
         mcr     p15, 4, r0, c1, c1, 0     @ HCR = 0
         movw    r0, #0x33ff
         mcr     p15, 4, r0, c1, c1, 2     @ HCPTR: no CP10/11 traps

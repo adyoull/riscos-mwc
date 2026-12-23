@@ -1,0 +1,54 @@
+10 REM Slice: do MWC's threads take turns on this machine? Six busy threads on
+20 REM the worker cores. All must get somewhere at once: that needs each core's
+30 REM timer, the part that's new for the Pi 2 and 3.
+40 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+50 ON ERROR PROCtidy : REPORT : PRINT " at line ";ERL : PRINT "FAIL" : END
+60 jobs%=6 : mwc%=FALSE : bad%=0
+70 DIM code% 256, block% 16*jobs%, stack% 4096*jobs%+8, thread%(jobs%), a%(jobs%)
+80 FOR pass%=0 TO 2 STEP 2
+90 P%=code%
+100 [ OPT pass%
+110 .work%
+120 LDR R2,[R0,#4]
+130 .loop
+140 LDR R1,[R0]
+150 ADD R1,R1,#1
+160 STR R1,[R0]
+170 LDR R2,[R0,#4]
+180 CMP R2,#0
+190 BEQ loop
+200 MOV PC,R14
+210 ]
+220 NEXT
+230 SYS "OS_SynchroniseCodeAreas",1,code%,P%-4
+240 SYS "XOS_SWINumberFromString",,"MWC_Info" TO n%;f%
+250 IF f% AND 1 THEN PRINT "MWC isn't loaded" : PRINT "FAIL" : END
+260 SYS "MWC_Info" TO ver%,cores%,freq%,,,,,,level%
+270 PRINT "MWC ";ver%;", level ";level%;", ";cores%;" worker cores, counter ";freq%;" Hz"
+280 mwc%=TRUE
+290 FOR j%=0 TO jobs%-1 : block%!(j%*16)=0 : block%!(j%*16+4)=0 : NEXT
+300 FOR j%=0 TO jobs%-1
+310   SYS "MWC_ThreadCreate",work%,block%+j%*16,(stack%+4096*(j%+1)) AND NOT 7,0,0 TO thread%(j%)
+320 NEXT
+330 t%=TIME : REPEAT UNTIL TIME-t%>=50
+340 FOR j%=0 TO jobs%-1 : a%(j%)=block%!(j%*16) : NEXT
+350 t%=TIME : REPEAT UNTIL TIME-t%>=50
+360 FOR j%=0 TO jobs%-1
+370   d%=block%!(j%*16)-a%(j%)
+380   PRINT "thread ";j%+1;": ";a%(j%);" in the first half second, ";d%;" in the next"
+390   IF a%(j%)=0 OR d%=0 THEN bad%+=1
+400 NEXT
+410 FOR j%=0 TO jobs%-1 : block%!(j%*16+4)=1 : NEXT
+420 t%=TIME : REPEAT
+430   busy%=0
+440   FOR j%=0 TO jobs%-1
+450     SYS "MWC_ThreadInfo",thread%(j%) TO s% : IF s%<3 OR s%>5 THEN busy%+=1
+460   NEXT
+470 UNTIL busy%=0 OR TIME-t%>300
+480 PRINT "still running 3 seconds after being told to stop: ";busy% : IF busy% THEN bad%+=1
+490 PROCtidy
+500 IF bad% THEN PRINT "FAIL" ELSE PRINT "PASS"
+510 END
+520 DEF PROCtidy
+530 IF mwc% THEN mwc%=FALSE : SYS "XMWC_TaskExit"
+540 ENDPROC
