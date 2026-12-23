@@ -191,9 +191,11 @@ one you need, never that it equals it.
 ## 6. C and C++ with pthreads
 
 ### What you need
-- **UnixLib 5.0.3.17 or later** if you can. It mends two faults that can stop
-  a program: `pthread_join` could wait for ever, and a worker reading files
-  without a pause could keep the main thread waiting. **Link your program
+- **UnixLib 5.0.3.17 or later** if you can, from
+  [its releases](https://github.com/adyoull/riscos-unixlib/releases). Before it,
+  `pthread_join` could wait for ever, a worker reading files without a pause
+  could keep the main thread waiting, and `poll` and `select` on a worker could
+  come back about 20 ms late. **Link your program
   again** to get them; a newer MWC doesn't change what's in your program.
 - **5.0.3.16,** in riscos-crossdev 1.18, is the oldest to use. MWC support
   began in 5.0.3.13, but with 5.0.3.15 a program that carries on after a
@@ -615,6 +617,7 @@ sharing may show once in a hundred runs.
 | Works with MWC, "undefined instruction" without it | VFP on core 0 with no context: call `mwcj_vfp (1)` in a DDE or BASIC program |
 | The desktop is slow | Waiting for a worker on the main thread, or a flood of forwarded SWIs |
 | The desktop stops while a worker reads files | MWC before 1.19, or a program linked with UnixLib before 5.0.3.17 |
+| `poll` or `select` on a worker is about 20 ms late | A program linked with UnixLib before 5.0.3.17 |
 | `pthread_join` never returns | A program linked with UnixLib before 5.0.3.17 |
 | On RISC OS on Linux, a thread stops with an "undefined instruction" at an `MRS CPSR` | RISC OS on Linux rewrites that instruction for core 0. Test V, C, N or Z with conditional instructions instead |
 | On RISC OS on Linux, no more threads after many have come and gone | RISC OS before 5.31-50: update it, and restart |

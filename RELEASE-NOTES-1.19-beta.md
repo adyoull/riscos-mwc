@@ -97,10 +97,13 @@ Pi 4 and the ARMX6.
 
 ## Known problems
 
-- **Programs linked with UnixLib before 5.0.3.17** have two faults that a newer
-  MWC can't mend. `pthread_join` can wait for ever, and a thread reading files
-  without a pause can hold up the program's main thread, and the desktop with
-  it. The program has to be linked again with 5.0.3.17 or later.
+- **Programs linked with UnixLib before 5.0.3.17** have faults that a newer MWC
+  can't mend. They have to be linked again with
+  [5.0.3.17](https://github.com/adyoull/riscos-unixlib/releases) or later:
+  - `pthread_join` can wait for ever;
+  - a thread reading files without a pause can hold up the program's main
+    thread, and the desktop with it;
+  - `poll` and `select` on a worker core can come back about 20 ms late.
 - **RISC OS on Linux before RISC OS 5.31-50:** after a few dozen threads have
   come and gone, no program can make more until RISC OS is restarted. It happens
   with or without MWC. Updating RISC OS on Linux mends it.

@@ -1,0 +1,9 @@
+polltime: on a worker core: yes
+poll for 1 ms: 1.05 on average, 1.15 at worst
+poll for 11 ms: 11.08 on average, 11.17 at worst
+an eventfd's write seen after 0.01 ms on average, 0.01 at worst
+a pipe's write seen after 0.15 ms on average, 12.83 at worst
+beside another eventfd's writes, with a socket: poll for 11 ms: 11.02 on average, 11.02 at worst
+(640589 writes meanwhile)
+three waiters, 20 times: seen by 60
+polltime: PASS

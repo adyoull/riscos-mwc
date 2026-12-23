@@ -1,0 +1,5 @@
+sigsustest: outside the desktop
+sigsuspend with the signal pending: 200 times, 0 wrong
+usleep, 200 times, and nanosleep, 30 times: 1380 cs
+usleep in two threads: 200 here, 199 there: 1200 cs
+sigsustest: PASS

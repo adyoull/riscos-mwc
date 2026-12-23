@@ -1,0 +1,18 @@
+MWC present: version 119, 3 worker cores, counter 66000000 Hz, chunk &5B140, level 16
+joingap: 200 joins in the gap, 0 wrong
+joingap: 2000 more joins at different moments: 0 wrong, 0 bytes more in use after
+PASS
+MWC present: version 119, 3 worker cores, counter 66000000 Hz, chunk &5B140, level 16
+mainjoin 0: pthread_join gave 0, value 42; again 22
+PASS
+MWC present: version 119, 3 worker cores, counter 66000000 Hz, chunk &5B140, level 16
+mainjoin 1: pthread_join gave 0, value 42; again 22
+PASS
+MWC present: version 119, 3 worker cores, counter 66000000 Hz, chunk &5B140, level 16
+mainjoin 2: pthread_join gave 0, value 42; again 22
+PASS
+jointest: 30 s, 4 short-lived thread(s) at once; feeder, sleeper and watchdog on worker cores
+10 s: 40680 threads made and joined
+20 s: 84960 threads made and joined
+30 s: 129228 threads made and joined
+PASS: 129228 threads made and joined, 613833 batches, 7095 sleeps
