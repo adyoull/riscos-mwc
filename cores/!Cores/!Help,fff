@@ -1,7 +1,7 @@
 !Cores: what the cores are doing
 ================================
 
-!Cores 0.6.2 shows each core's load and every thread MWC is running on the
+!Cores 0.6.3 shows each core's load and every thread MWC is running on the
 worker cores: its name, task, core, priority and time.
 
 MWC (MultiWorkerCores) runs programs' threads on a multicore machine's
@@ -15,7 +15,8 @@ another, swap them in your boot sequence and restart.
 
 The window
 ----------
-  Resources  each core's load over the last minute, MWC's counts, memory
+  Resources  each core's load over the last minute, MWC's counts, memory.
+             Up to 16 cores: with more than four, each has a small card.
   Tasks      every task: memory, core 0 and worker-core use, polls.
              Click a task to open its details: its handle, memory, CPU,
              its threads on the worker cores, and the dynamic areas named
@@ -30,7 +31,8 @@ The window
 Menu on the icon bar icon has About (the version and copyright) and Quit.
 
 In the Tasks, Threads and Memory tabs the heading stays put and the list
-scrolls in its own pane.
+scrolls in its own pane. In the Resources tab the cores scroll if they don't
+all fit, and the memory bar stays at the bottom.
 
 The module
 ----------

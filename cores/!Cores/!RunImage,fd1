@@ -1,4 +1,4 @@
-1 REM !Cores 0.6.2: a system monitor for multicore RISC OS with MWC. It looks
+1 REM !Cores 0.6.3: a system monitor for multicore RISC OS with MWC. It looks
 2 REM like RISC OS (grey window, bevelled groups, white wells, Homerton) and
 3 REM works like the Linux System Monitor and RISC3D's stats panel.
 4 REM  Resources: a 60 s CPU history (core 0 and each worker), a card per
@@ -19,1306 +19,1419 @@
 19 REM    tab could be clicked; the priority menu checks it's still the same
 20 REM    thread; windows size freely; only the rows in view are drawn.
 21 REM 0.6.2 (22 Dec 2026): About on the icon bar menu.
-22 REM Multicore project, 2026-12-01.
-23 ON ERROR PROCerror : END
-24 MAXT%=256 : HN%=60 : W%=1200 : RH%=34 : DW%=1000 : sbw%=40
-25 DIM b% 1024, gw% 64, st% 2048, ttl% 64, mb% 128, rt% 256, ab% 512
-26 DIM th%(MAXT%), tid%(MAXT%), twi%(MAXT%), tst%(MAXT%), tco%(MAXT%), tpar%(MAXT%), ttag%(MAXT%), tmv%(MAXT%), tborn%(MAXT%)
-27 DIM tt(MAXT%), tct(MAXT%,4), tcpu(MAXT%), tn$(MAXT%), tdone%(MAXT%)
-28 DIM ph%(MAXT%), pborn%(MAXT%), pt(MAXT%), pct(MAXT%,4)
-29 DIM kid%(32), kwi%(32), klive%(32), kon%(32), kcpu(32), ktot(32), kn$(32), ksh(32,4)
-30 DIM prevb(4), pct1(4), cur%(4), cfl%(4), hist(4,HN%), cr%(4), cg%(4), cb%(4)
-31 DIM tagl%(16)
-32 REM (0.6) the list pane's rows: where each is and what it is; thread priorities
-33 DIM rowy%(400), rowh%(400), tpri%(MAXT%), pm% 400, pmt% 200, pb% 64, dtl% 80, dblk% 64, ttop%(MAXT%)
-34 DIM dln$(200), dlo$(200), dm%(12)
-35 $(pmt%)="High (+8)" : $(pmt%+40)="Above normal (+4)" : $(pmt%+80)="Normal (0)" : $(pmt%+120)="Below normal (-4)" : $(pmt%+160)="Low (-8)"
-36 REM core 0, per Wimp task (MWC_ReadCore0): handle, time, polls, and last time's
-37 DIM c0b% 1200, c0h%(64), c0t(64), c0p%(64), c0n$(64), c0cpu(64), c0pr(64)
-38 DIM q0h%(64), q0t(64), q0p%(64)
-39 REM the Tasks tab: merged list, sorted
-40 DIM xh%(96), xn$(96), xc0(96), xw(96), xth%(96), xt0(96), xtw(96), xpr(96), xo%(96), xm(96), xk(96)
-41 REM memory: the Wimp's tasks and their slots; dynamic areas
-42 DIM eb% 1024, mh%(80), mn$(80), ms(80), dn$(200), ds(200), dm(200), dno%(200), dso%(200), memh(HN%), blk% 32
-43 cr%(0)=85 : cg%(0)=85 : cb%(0)=85
-44 cr%(1)=221 : cg%(1)=0 : cb%(1)=0
-45 cr%(2)=0 : cg%(2)=68 : cb%(2)=153
-46 cr%(3)=0 : cg%(3)=153 : cb%(3)=0
-47 cr%(4)=238 : cg%(4)=119 : cb%(4)=0
-48 SYS "Wimp_Initialise",310,&4B534154,"Cores",0 TO ,task%
-49 SYS "Font_FindFont",,"Homerton.Bold",10*16,10*16,0,0 TO fb%
-50 SYS "Font_FindFont",,"Homerton.Medium",10*16,10*16,0,0 TO fm%
-51 SYS "Font_FindFont",,"Corpus.Medium",9*16,9*16,0,0 TO fc%
-52 SYS "Font_FindFont",,"Homerton.Bold",18*16,18*16,0,0 TO fbig%
-53 idle0=0 : mwc%=FALSE : lvl%=0 : nw%=0 : nt%=0 : nk%=0 : pn%=0 : prevnow=0 : msg$="" : fwdr=0 : waitr=0 : waker=0 : live%=0 : made%=0 : prevfwd=0 : prevwait=0 : prevwake=0 : hp%=0 : hn%=0 : ver%=0 : fr=1
-54 pvh%=0 : poy%=0 : pane%=0 : popen%=FALSE : pext%=0 : curh%=0 : menuth%=0 : curmenu%=0 : dwin%=0 : dopen%=FALSE : dh%=0 : dname$="" : dext%=2000 : dconH%=900
-55 menub%=0 : throws%=0 : vis%=TRUE : vlo%=0 : vhi%=0 : ndo%=-1 : nxo%=-1
-56 tab%=0 : rows%=0 : visH%=1600 : sized%=FALSE : nm%=0 : nd%=0 : mp%=0 : mn%=0 : conH%=1600 : ext%=0 : rx%=0 : totalmem=0 : freemem=0 : appmem=0 : rmamem=0 : damem=0 : sysmem=0 : nc0%=0 : nq0%=0 : c0cur%=0 : idlep=0 : c0ok%=FALSE : nx%=0
-57 PROCbufinit
-58 PROCmeminit
-59 PROCiconbar
-60 PROCwindow
-61 PROCpanewin
-62 PROCdetwin
-63 PROCaboutwin
-64 PROCmenu
-65 open%=FALSE : quit%=FALSE
-66 SYS "OS_ReadMonotonicTime" TO next%
-67 REPEAT
-68   SYS "Wimp_PollIdle",0,b%,next% TO r%
-69   CASE r% OF
-70   WHEN 0 : PROCnull
-71   WHEN 1 : PROCredraw
-72   WHEN 2 : PROCopenreq
-73   WHEN 3 : PROCclosereq
-74   WHEN 6 : PROCclick
-75   WHEN 9 : PROCmenusel
-76   WHEN 17 : PROCmsg
-77   WHEN 18 : PROCmsg
-78   ENDCASE
-79 UNTIL quit%
-80 SYS "Font_LoseFont",fb% : SYS "Font_LoseFont",fm% : SYS "Font_LoseFont",fc% : SYS "Font_LoseFont",fbig%
-81 SYS "Wimp_CloseDown",task%,&4B534154
-82 END
-83 
-84 DEF PROCnull
-85 SYS "OS_ReadMonotonicTime" TO now%
-86 IF now%-next%<0 THEN ENDPROC
-87 next%=now%+100
-88 IF open% OR dopen% THEN PROCmem : PROCsample : PROCupdate
-89 IF open% THEN PROCextent
-90 ENDPROC
-91 
-92 DEF PROCmsg
-93 IF b%!16=0 THEN quit%=TRUE
-94 IF b%!16=&400C1 THEN PROCbufmake
-95 ENDPROC
-96 
-97 DEF PROCiconbar
-98 b%!0=-1 : b%!4=0 : b%!8=0 : b%!12=68 : b%!16=68 : b%!20=&3002
-99 $(b%+24)="!cores"
-100 SYS "Wimp_CreateIcon",,b% TO ibar%
-101 ENDPROC
-102 
-103 DEF PROCwindow
-104 $ttl%="Cores"
-105 b%!0=160 : b%!4=1000 : b%!8=160+W% : b%!12=1000+1000 : b%!16=0 : b%!20=0 : b%!24=-1
-106 b%!28=&BF008002
-107 b%?32=7 : b%?33=2 : b%?34=7 : b%?35=1 : b%?36=3 : b%?37=1 : b%?38=12 : b%?39=0
-108 b%!40=0 : b%!44=-3200 : b%!48=W% : b%!52=0
-109 b%!56=&119 : b%!60=&3000 : b%!64=1 : b%!68=W%+(300<<16)
-110 b%!72=ttl% : b%!76=-1 : b%!80=64 : b%!84=0
-111 SYS "Wimp_CreateWindow",,b% TO win%
-112 ENDPROC
-113 
-114 DEF PROCmenu
-115 $mb%="Cores" : mb%?12=7 : mb%?13=2 : mb%?14=7 : mb%?15=0
-116 mb%!16=160 : mb%!20=44 : mb%!24=0
-117 mb%!28=0 : mb%!32=awin% : mb%!36=&07000021 : $(mb%+40)="About"
-118 mb%!52=&80 : mb%!56=-1 : mb%!60=&07000021 : $(mb%+64)="Quit"
-119 ENDPROC
-120 
-121 REM the About box: a menu dialogue, which the Wimp draws and closes itself
-122 DEF PROCaboutwin
-123 LOCAL i%,p%,q%,y%,a%,c$,l$,v$
-124 SYS "OS_Byte",71,127 TO ,a%
-125 c$=CHR$169 : IF a%=111 THEN c$=CHR$194+CHR$169 : REM the (C) sign, in UTF-8
-126 $ab%="About Cores" : $(ab%+16)="R2" : $(ab%+20)="" : q%=ab%+24
-127 b%!0=0 : b%!4=0 : b%!8=704 : b%!12=272 : b%!16=0 : b%!20=0 : b%!24=-1
-128 b%!28=&84000012
-129 b%?32=7 : b%?33=2 : b%?34=7 : b%?35=1 : b%?36=3 : b%?37=1 : b%?38=12 : b%?39=0
-130 b%!40=0 : b%!44=-272 : b%!48=704 : b%!52=0
-131 b%!56=&119 : b%!60=0 : b%!64=1 : b%!68=0
-132 b%!72=ab% : b%!76=-1 : b%!80=16 : b%!84=10
-133 RESTORE +0
-134 DATA Name,"!Cores",Purpose,"Shows what each core is doing",Author,"Andrew Youll",Licence,"MIT",Version,"0.6.2 (22 Dec 2026)"
-135 FOR i%=0 TO 4
-136   READ l$,v$ : IF i%=2 THEN v$=c$+" 2026 "+v$
-137   y%=-12-i%*52 : p%=b%+88+i%*64
-138   p%!0=8 : p%!4=y%-44 : p%!8=164 : p%!12=y% : p%!16=&17000311
-139   p%!20=q% : p%!24=ab%+20 : p%!28=LEN l$+1 : $q%=l$ : q%+=LEN l$+1
-140   p%!32=176 : p%!36=y%-44 : p%!40=692 : p%!44=y% : p%!48=&1700013D
-141   p%!52=q% : p%!56=ab%+16 : p%!60=LEN v$+1 : $q%=v$ : q%+=LEN v$+1
-142 NEXT
-143 SYS "Wimp_CreateWindow",,b% TO awin%
-144 ENDPROC
-145 
-146 DEF PROCclick
-147 LOCAL x%,y%,ok%
-148 IF b%!12=-2 THEN
-149   IF b%!8=2 THEN curmenu%=1 : SYS "Wimp_CreateMenu",,mb%,b%!0-64,96+88 ELSE PROCopen
-150   ENDPROC
-151 ENDIF
-152 IF b%!12=pane% AND pane%<>0 THEN PROCpaneclick : ENDPROC
-153 IF b%!12<>win% THEN ENDPROC
-154 x%=b%!0 : y%=b%!4
-155 b%!0=win% : SYS "Wimp_GetWindowState",,b%
-156 x%-=b%!4-b%!20 : y%-=b%!16-b%!24
-157 IF y%>-56 AND y%<-12 THEN
-158   IF x%>=16 AND x%<156 THEN tab%=0
-159   IF x%>=162 AND x%<262 THEN tab%=1
-160   IF x%>=268 AND x%<388 THEN tab%=2
-161   IF x%>=394 AND x%<514 THEN tab%=3
-162   PROCmem
-163   SYS "Wimp_ForceRedraw",win%,0,-3200,W%,0
-164   ok%=FNrender(win%) : PROCextent : PROCpanepos(TRUE)
-165 ENDIF
-166 ENDPROC
-167 
-168 DEF PROCopen
-169 LOCAL ok%
-170 b%!0=win% : SYS "Wimp_GetWindowState",,b%
-171 b%!28=-1 : SYS "Wimp_OpenWindow",,b%
-172 open%=TRUE : PROCmem : PROCsample : ok%=FNrender(win%)
-173 IF NOT sized% AND tab%=0 THEN PROCfit : sized%=TRUE
-174 PROCextent : PROCpanepos(FALSE)
+22 REM 0.6.3 (23 Dec 2026): up to 16 cores (RISC OS on Linux uses all that Linux
+23 REM    has); with more than four they get small cards on the Resources tab. If
+24 REM    the cards don't all fit they scroll, between the history above and MWC
+25 REM    and Memory, which stay at the bottom.
+26 REM Multicore project, 2026-12-01.
+27 ON ERROR PROCerror : END
+28 NC%=15 : REM the most worker cores shown
+29 MAXT%=256 : HN%=60 : W%=1200 : RH%=34 : DW%=1000 : sbw%=40
+30 DIM b% 1024, gw% 64, st% 2048, ttl% 64, mb% 128, rt% 512, ab% 512
+31 DIM th%(MAXT%), tid%(MAXT%), twi%(MAXT%), tst%(MAXT%), tco%(MAXT%), tpar%(MAXT%), ttag%(MAXT%), tmv%(MAXT%), tborn%(MAXT%)
+32 DIM tt(MAXT%), tct(MAXT%,NC%), tcpu(MAXT%), tn$(MAXT%), tdone%(MAXT%)
+33 DIM ph%(MAXT%), pborn%(MAXT%), pt(MAXT%), pct(MAXT%,NC%)
+34 DIM kid%(32), kwi%(32), klive%(32), kon%(32), kcpu(32), ktot(32), kn$(32), ksh(32,NC%)
+35 DIM prevb(NC%), pct1(NC%), cur%(NC%), cfl%(NC%), hist(NC%,HN%), cr%(NC%), cg%(NC%), cb%(NC%)
+36 DIM tagl%(16)
+37 REM (0.6) the list pane's rows: where each is and what it is; thread priorities
+38 DIM rowy%(400), rowh%(400), tpri%(MAXT%), pm% 400, pmt% 200, pb% 64, dtl% 80, dblk% 64, ttop%(MAXT%)
+39 DIM dln$(200), dlo$(200), dm%(12)
+40 $(pmt%)="High (+8)" : $(pmt%+40)="Above normal (+4)" : $(pmt%+80)="Normal (0)" : $(pmt%+120)="Below normal (-4)" : $(pmt%+160)="Low (-8)"
+41 REM core 0, per Wimp task (MWC_ReadCore0): handle, time, polls, and last time's
+42 DIM c0b% 1200, c0h%(64), c0t(64), c0p%(64), c0n$(64), c0cpu(64), c0pr(64)
+43 DIM q0h%(64), q0t(64), q0p%(64)
+44 REM the Tasks tab: merged list, sorted
+45 DIM xh%(96), xn$(96), xc0(96), xw(96), xth%(96), xt0(96), xtw(96), xpr(96), xo%(96), xm(96), xk(96)
+46 REM memory: the Wimp's tasks and their slots; dynamic areas
+47 DIM eb% 1024, mh%(80), mn$(80), ms(80), dn$(200), ds(200), dm(200), dno%(200), dso%(200), memh(HN%), blk% 32
+48 cr%(0)=85 : cg%(0)=85 : cb%(0)=85
+49 cr%(1)=221 : cg%(1)=0 : cb%(1)=0
+50 cr%(2)=0 : cg%(2)=68 : cb%(2)=153
+51 cr%(3)=0 : cg%(3)=153 : cb%(3)=0
+52 cr%(4)=238 : cg%(4)=119 : cb%(4)=0
+53 RESTORE +0
+54 DATA 136,34,170, 0,153,170, 136,85,0, 238,85,170, 119,136,0, 68,153,238
+55 DATA 136,0,34, 102,204,51, 85,85,204, 221,170,0, 34,68,85
+56 FOR c%=5 TO NC% : READ cr%(c%),cg%(c%),cb%(c%) : NEXT
+57 SYS "Wimp_Initialise",310,&4B534154,"Cores",0 TO ,task%
+58 SYS "Font_FindFont",,"Homerton.Bold",10*16,10*16,0,0 TO fb%
+59 SYS "Font_FindFont",,"Homerton.Medium",10*16,10*16,0,0 TO fm%
+60 SYS "Font_FindFont",,"Corpus.Medium",9*16,9*16,0,0 TO fc%
+61 SYS "Font_FindFont",,"Homerton.Bold",18*16,18*16,0,0 TO fbig%
+62 idle0=0 : mwc%=FALSE : lvl%=0 : nw%=0 : nwall%=0 : nt%=0 : nk%=0 : pn%=0 : prevnow=0 : msg$="" : fwdr=0 : waitr=0 : waker=0 : live%=0 : made%=0 : prevfwd=0 : prevwait=0 : prevwake=0 : hp%=0 : hn%=0 : ver%=0 : fr=1
+63 pvh%=0 : poy%=0 : pane%=0 : popen%=FALSE : pext%=0 : curh%=0 : menuth%=0 : curmenu%=0 : dwin%=0 : dopen%=FALSE : dh%=0 : dname$="" : dext%=2000 : dconH%=900 : cw%=576
+64 menub%=0 : throws%=0 : vis%=TRUE : vlo%=0 : vhi%=0 : ndo%=-1 : nxo%=-1
+65 tab%=0 : rows%=0 : visH%=1600 : sized%=FALSE : nm%=0 : nd%=0 : mp%=0 : mn%=0 : conH%=1600 : ext%=0 : rx%=0 : totalmem=0 : freemem=0 : appmem=0 : rmamem=0 : damem=0 : sysmem=0 : nc0%=0 : nq0%=0 : c0cur%=0 : idlep=0 : c0ok%=FALSE : nx%=0
+66 PROCbufinit
+67 PROCmeminit
+68 PROCiconbar
+69 PROCwindow
+70 PROCpanewin
+71 PROCdetwin
+72 PROCaboutwin
+73 PROCmenu
+74 open%=FALSE : quit%=FALSE
+75 SYS "OS_ReadMonotonicTime" TO next%
+76 REPEAT
+77   SYS "Wimp_PollIdle",0,b%,next% TO r%
+78   CASE r% OF
+79   WHEN 0 : PROCnull
+80   WHEN 1 : PROCredraw
+81   WHEN 2 : PROCopenreq
+82   WHEN 3 : PROCclosereq
+83   WHEN 6 : PROCclick
+84   WHEN 9 : PROCmenusel
+85   WHEN 17 : PROCmsg
+86   WHEN 18 : PROCmsg
+87   ENDCASE
+88 UNTIL quit%
+89 SYS "Font_LoseFont",fb% : SYS "Font_LoseFont",fm% : SYS "Font_LoseFont",fc% : SYS "Font_LoseFont",fbig%
+90 SYS "Wimp_CloseDown",task%,&4B534154
+91 END
+92 
+93 DEF PROCnull
+94 SYS "OS_ReadMonotonicTime" TO now%
+95 IF now%-next%<0 THEN ENDPROC
+96 next%=now%+100
+97 IF open% OR dopen% THEN PROCmem : PROCsample : PROCupdate
+98 IF open% THEN PROCextent : IF tab%=0 AND popen%<>FNrespane THEN PROCpanepos(FALSE) : PROCupdate
+99 ENDPROC
+100 
+101 DEF PROCmsg
+102 IF b%!16=0 THEN quit%=TRUE
+103 IF b%!16=&400C1 THEN PROCbufmake
+104 ENDPROC
+105 
+106 DEF PROCiconbar
+107 b%!0=-1 : b%!4=0 : b%!8=0 : b%!12=68 : b%!16=68 : b%!20=&3002
+108 $(b%+24)="!cores"
+109 SYS "Wimp_CreateIcon",,b% TO ibar%
+110 ENDPROC
+111 
+112 DEF PROCwindow
+113 $ttl%="Cores"
+114 b%!0=160 : b%!4=1000 : b%!8=160+W% : b%!12=1000+1000 : b%!16=0 : b%!20=0 : b%!24=-1
+115 b%!28=&BF008002
+116 b%?32=7 : b%?33=2 : b%?34=7 : b%?35=1 : b%?36=3 : b%?37=1 : b%?38=12 : b%?39=0
+117 b%!40=0 : b%!44=-3200 : b%!48=W% : b%!52=0
+118 b%!56=&119 : b%!60=&3000 : b%!64=1 : b%!68=W%+(300<<16)
+119 b%!72=ttl% : b%!76=-1 : b%!80=64 : b%!84=0
+120 SYS "Wimp_CreateWindow",,b% TO win%
+121 ENDPROC
+122 
+123 DEF PROCmenu
+124 $mb%="Cores" : mb%?12=7 : mb%?13=2 : mb%?14=7 : mb%?15=0
+125 mb%!16=160 : mb%!20=44 : mb%!24=0
+126 mb%!28=0 : mb%!32=awin% : mb%!36=&07000021 : $(mb%+40)="About"
+127 mb%!52=&80 : mb%!56=-1 : mb%!60=&07000021 : $(mb%+64)="Quit"
+128 ENDPROC
+129 
+130 REM the About box: a menu dialogue, which the Wimp draws and closes itself
+131 DEF PROCaboutwin
+132 LOCAL i%,p%,q%,y%,a%,c$,l$,v$
+133 SYS "OS_Byte",71,127 TO ,a%
+134 c$=CHR$169 : IF a%=111 THEN c$=CHR$194+CHR$169 : REM the (C) sign, in UTF-8
+135 $ab%="About Cores" : $(ab%+16)="R2" : $(ab%+20)="" : q%=ab%+24
+136 b%!0=0 : b%!4=0 : b%!8=704 : b%!12=272 : b%!16=0 : b%!20=0 : b%!24=-1
+137 b%!28=&84000012
+138 b%?32=7 : b%?33=2 : b%?34=7 : b%?35=1 : b%?36=3 : b%?37=1 : b%?38=12 : b%?39=0
+139 b%!40=0 : b%!44=-272 : b%!48=704 : b%!52=0
+140 b%!56=&119 : b%!60=0 : b%!64=1 : b%!68=0
+141 b%!72=ab% : b%!76=-1 : b%!80=16 : b%!84=10
+142 RESTORE +0
+143 DATA Name,"!Cores",Purpose,"Shows what each core is doing",Author,"Andrew Youll",Licence,"MIT",Version,"0.6.3 (23 Dec 2026)"
+144 FOR i%=0 TO 4
+145   READ l$,v$ : IF i%=2 THEN v$=c$+" 2026 "+v$
+146   y%=-12-i%*52 : p%=b%+88+i%*64
+147   p%!0=8 : p%!4=y%-44 : p%!8=164 : p%!12=y% : p%!16=&17000311
+148   p%!20=q% : p%!24=ab%+20 : p%!28=LEN l$+1 : $q%=l$ : q%+=LEN l$+1
+149   p%!32=176 : p%!36=y%-44 : p%!40=692 : p%!44=y% : p%!48=&1700013D
+150   p%!52=q% : p%!56=ab%+16 : p%!60=LEN v$+1 : $q%=v$ : q%+=LEN v$+1
+151 NEXT
+152 SYS "Wimp_CreateWindow",,b% TO awin%
+153 ENDPROC
+154 
+155 DEF PROCclick
+156 LOCAL x%,y%,ok%
+157 IF b%!12=-2 THEN
+158   IF b%!8=2 THEN curmenu%=1 : SYS "Wimp_CreateMenu",,mb%,b%!0-64,96+88 ELSE PROCopen
+159   ENDPROC
+160 ENDIF
+161 IF b%!12=pane% AND pane%<>0 THEN PROCpaneclick : ENDPROC
+162 IF b%!12<>win% THEN ENDPROC
+163 x%=b%!0 : y%=b%!4
+164 b%!0=win% : SYS "Wimp_GetWindowState",,b%
+165 x%-=b%!4-b%!20 : y%-=b%!16-b%!24
+166 IF y%>-56 AND y%<-12 THEN
+167   IF x%>=16 AND x%<156 THEN tab%=0
+168   IF x%>=162 AND x%<262 THEN tab%=1
+169   IF x%>=268 AND x%<388 THEN tab%=2
+170   IF x%>=394 AND x%<514 THEN tab%=3
+171   PROCmem
+172   SYS "Wimp_ForceRedraw",win%,0,-3200,W%,0
+173   ok%=FNrender(win%) : PROCextent : PROCpanepos(TRUE)
+174 ENDIF
 175 ENDPROC
 176 
-177 REM the first time it opens: as tall as the Resources tab (which then has no
-178 REM spare space); after that the window keeps whatever size it's given
-179 DEF PROCfit
-180 LOCAL h%
-181 h%=conH%
-182 blk%!0=0 : blk%!4=-h% : blk%!8=W% : blk%!12=0
-183 SYS "Wimp_SetExtent",win%,blk%
-184 gw%!0=win% : SYS "Wimp_GetWindowState",,gw%
-185 gw%!8=gw%!16-h% : IF gw%!8<140 THEN gw%!8=140
-186 gw%!24=0 : SYS "Wimp_OpenWindow",,gw%
-187 visH%=gw%!16-gw%!8 : ext%=h%
-188 ENDPROC
-189 
-190 DEF PROCmenusel
-191 LOCAL p%,f%,n%,x%,y%
-192 IF curmenu%=1 AND b%!0=1 THEN quit%=TRUE
-193 IF curmenu%=1 AND b%!0=0 THEN
-194   SYS "Wimp_GetPointerInfo",,blk% : x%=blk%!0 : y%=blk%!4
-195   SYS "Wimp_CreateMenu",,awin%,x%-64,y%+136
-196 ENDIF
-197 IF curmenu%=2 AND b%!0>=0 AND b%!0<=4 AND menuth%<>0 THEN
-198   p%=VAL(MID$("+8+4 0-4-8",b%!0*2+1,2))
-199   REM still the thread the menu was opened on? (a handle can be used again)
-200   SYS "XMWC_ReadThread",menuth%,rt%,256 TO n% ;f%
-201   IF (f% AND 1)=0 THEN IF rt%!40=menub% AND (rt%!12<3 OR rt%!12>5) THEN SYS "XMWC_SetPriority",menuth%,p% TO ;f%
-202   PROCsample : PROCupdate
-203 ENDIF
-204 ENDPROC
-205 
-206 REM a count's change; 0 if it went back (MWC was reloaded)
-207 DEF FNpos(x%) : IF x%<0 THEN =0
-208 =x%
-209 
-210 DEF FNu(x%) : IF x%<0 THEN =x%+2^32
-211 =x%
-212 DEF FNu64(p%) =FNu(p%!0)+FNu(p%!4)*2^32
-213 DEF FNz(p%)
-214 LOCAL z$ : z$=""
-215 WHILE ?p%<>0 AND LEN z$<15 : z$+=CHR$?p% : p%+=1 : ENDWHILE
-216 =z$
-217 DEF FNf1(x) : LOCAL c% : c%=INT(x*10+0.5)
-218 =STR$(c% DIV 10)+"."+STR$(c% MOD 10)
-219 DEF FNtime(s)
-220 IF s<60 THEN =FNf1(s)+" s"
-221 =STR$(INT(s/60))+":"+RIGHT$("0"+STR$(INT(s) MOD 60),2)
-222 
-223 REM ---- sampling ----
-224 DEF PROCsample
-225 LOCAL n%,f%,now,dt,c%,o%,busy,h%,i%,j%,k%,d,s%,a1%,a2%,a3%,a4%,lo%,hi%,mv%
-226 SYS "XOS_SWINumberFromString",,"MWC_ReadStats" TO ;f% : IF (f% AND 1)=0 THEN SYS "XMWC_ReadStats",st%,2048 TO n% ;f%
-227 IF (f% AND 1)<>0 OR n%>2048 THEN mwc%=FALSE : msg$="MWC 0.03 or later isn't loaded" : ENDPROC
-228 IF st%!0<2 THEN mwc%=FALSE : msg$="This MWC is too old (interface level 2 needed)" : ENDPROC
-229 SYS "XMWC_Info" TO ver% ;f%
-230 mwc%=TRUE : lvl%=st%!0 : nw%=st%!4 : fr=st%!8 : now=FNu64(st%+12)
-231 IF nw%>4 THEN nw%=4
-232 dt=now-prevnow : IF prevnow=0 OR dt<=0 THEN dt=0
-233 FOR c%=1 TO nw%
-234   o%=st%+80+(c%-1)*32
-235   cfl%(c%)=o%!0 : cur%(c%)=o%!4 : busy=FNu64(o%+8)
-236   IF dt>0 THEN pct1(c%)=(busy-prevb(c%))*100/dt ELSE pct1(c%)=0
-237   IF pct1(c%)>100 THEN pct1(c%)=100
-238   IF pct1(c%)<0 THEN pct1(c%)=0
-239   prevb(c%)=busy
-240 NEXT
-241 IF dt>0 THEN
-242   FOR c%=1 TO nw% : hist(c%,hp%)=pct1(c%) : NEXT
-243   hp%=(hp%+1) MOD HN% : IF hn%<HN% THEN hn%+=1
-244 ENDIF
-245 IF lvl%>=4 THEN PROCcore0(dt) ELSE c0ok%=FALSE
-246 IF dt>0 THEN hist(0,(hp%-1+HN%) MOD HN%)=100-idlep
-247 live%=st%!20 : made%=st%!24
-248 IF dt>0 THEN fwdr=FNpos(st%!52-prevfwd)*fr/dt : waitr=FNpos(st%!40-prevwait)*fr/dt : waker=FNpos(st%!44-prevwake)*fr/dt
-249 prevfwd=st%!52 : prevwait=st%!40 : prevwake=st%!44
-250 REM every thread
-251 nt%=0 : h%=0
-252 REPEAT
-253   SYS "XMWC_EnumThreads",h% TO h%,a1%,a2%,a3%,a4%,lo%,hi%,mv% ;f%
-254   IF f% AND 1 THEN h%=0
-255   IF h%<>0 AND nt%<MAXT% THEN th%(nt%)=h% : tid%(nt%)=a1% : twi%(nt%)=a2% : tst%(nt%)=a3% : tco%(nt%)=a4% : tt(nt%)=FNu(lo%)+FNu(hi%)*2^32 : tmv%(nt%)=mv% : PROCreadth(nt%) : nt%+=1
-256 UNTIL h%=0 OR nt%>=MAXT%
-257 REM CPU now, from the last sample
-258 nk%=0
-259 IF nt%>0 THEN
-260 FOR i%=0 TO nt%-1
-261   tcpu(i%)=0
-262   k%=-1
-263   IF pn%>0 THEN FOR j%=0 TO pn%-1 : IF ph%(j%)=th%(i%) AND pborn%(j%)=tborn%(i%) THEN k%=j%
-264   IF pn%>0 THEN NEXT
-265   IF k%>=0 AND dt>0 THEN tcpu(i%)=(tt(i%)-pt(k%))*100/dt
-266   tdone%(i%)=k%
-267 NEXT
-268 REM by task
+177 DEF PROCopen
+178 LOCAL ok%
+179 b%!0=win% : SYS "Wimp_GetWindowState",,b%
+180 b%!28=-1 : SYS "Wimp_OpenWindow",,b%
+181 open%=TRUE : PROCmem : PROCsample : ok%=FNrender(win%)
+182 IF NOT sized% AND tab%=0 THEN PROCfit : sized%=TRUE
+183 PROCextent : PROCpanepos(FALSE)
+184 ENDPROC
+185 
+186 REM the first time it opens: as tall as the Resources tab (which then has no
+187 REM spare space); after that the window keeps whatever size it's given
+188 DEF PROCfit
+189 LOCAL h%
+190 h%=conH%
+191 blk%!0=0 : blk%!4=-h% : blk%!8=W% : blk%!12=0
+192 SYS "Wimp_SetExtent",win%,blk%
+193 gw%!0=win% : SYS "Wimp_GetWindowState",,gw%
+194 gw%!8=gw%!16-h% : IF gw%!8<140 THEN gw%!8=140
+195 gw%!24=0 : SYS "Wimp_OpenWindow",,gw%
+196 visH%=gw%!16-gw%!8 : ext%=h%
+197 ENDPROC
+198 
+199 DEF PROCmenusel
+200 LOCAL p%,f%,n%,x%,y%
+201 IF curmenu%=1 AND b%!0=1 THEN quit%=TRUE
+202 IF curmenu%=1 AND b%!0=0 THEN
+203   SYS "Wimp_GetPointerInfo",,blk% : x%=blk%!0 : y%=blk%!4
+204   SYS "Wimp_CreateMenu",,awin%,x%-64,y%+136
+205 ENDIF
+206 IF curmenu%=2 AND b%!0>=0 AND b%!0<=4 AND menuth%<>0 THEN
+207   p%=VAL(MID$("+8+4 0-4-8",b%!0*2+1,2))
+208   REM still the thread the menu was opened on? (a handle can be used again)
+209   SYS "XMWC_ReadThread",menuth%,rt%,256 TO n% ;f%
+210   IF (f% AND 1)=0 THEN IF rt%!40=menub% AND (rt%!12<3 OR rt%!12>5) THEN SYS "XMWC_SetPriority",menuth%,p% TO ;f%
+211   PROCsample : PROCupdate
+212 ENDIF
+213 ENDPROC
+214 
+215 REM a count's change; 0 if it went back (MWC was reloaded)
+216 DEF FNpos(x%) : IF x%<0 THEN =0
+217 =x%
+218 
+219 DEF FNu(x%) : IF x%<0 THEN =x%+2^32
+220 =x%
+221 DEF FNu64(p%) =FNu(p%!0)+FNu(p%!4)*2^32
+222 DEF FNz(p%)
+223 LOCAL z$ : z$=""
+224 WHILE ?p%<>0 AND LEN z$<15 : z$+=CHR$?p% : p%+=1 : ENDWHILE
+225 =z$
+226 DEF FNf1(x) : LOCAL c% : c%=INT(x*10+0.5)
+227 =STR$(c% DIV 10)+"."+STR$(c% MOD 10)
+228 DEF FNtime(s)
+229 IF s<60 THEN =FNf1(s)+" s"
+230 =STR$(INT(s/60))+":"+RIGHT$("0"+STR$(INT(s) MOD 60),2)
+231 
+232 REM ---- sampling ----
+233 DEF PROCsample
+234 LOCAL n%,f%,now,dt,c%,o%,busy,h%,i%,j%,k%,d,s%,a1%,a2%,a3%,a4%,lo%,hi%,mv%
+235 SYS "XOS_SWINumberFromString",,"MWC_ReadStats" TO ;f% : IF (f% AND 1)=0 THEN SYS "XMWC_ReadStats",st%,2048 TO n% ;f%
+236 IF (f% AND 1)<>0 OR n%>2048 THEN mwc%=FALSE : msg$="MWC 0.03 or later isn't loaded" : ENDPROC
+237 IF st%!0<2 THEN mwc%=FALSE : msg$="This MWC is too old (interface level 2 needed)" : ENDPROC
+238 SYS "XMWC_Info" TO ver% ;f%
+239 mwc%=TRUE : lvl%=st%!0 : nw%=st%!4 : nwall%=nw% : fr=st%!8 : now=FNu64(st%+12)
+240 IF nw%>NC% THEN nw%=NC%
+241 dt=now-prevnow : IF prevnow=0 OR dt<=0 THEN dt=0
+242 FOR c%=1 TO nw%
+243   o%=st%+80+(c%-1)*32
+244   cfl%(c%)=o%!0 : cur%(c%)=o%!4 : busy=FNu64(o%+8)
+245   IF dt>0 THEN pct1(c%)=(busy-prevb(c%))*100/dt ELSE pct1(c%)=0
+246   IF pct1(c%)>100 THEN pct1(c%)=100
+247   IF pct1(c%)<0 THEN pct1(c%)=0
+248   prevb(c%)=busy
+249 NEXT
+250 IF dt>0 THEN
+251   FOR c%=1 TO nw% : hist(c%,hp%)=pct1(c%) : NEXT
+252   hp%=(hp%+1) MOD HN% : IF hn%<HN% THEN hn%+=1
+253 ENDIF
+254 IF lvl%>=4 THEN PROCcore0(dt) ELSE c0ok%=FALSE
+255 IF dt>0 THEN hist(0,(hp%-1+HN%) MOD HN%)=100-idlep
+256 live%=st%!20 : made%=st%!24
+257 IF dt>0 THEN fwdr=FNpos(st%!52-prevfwd)*fr/dt : waitr=FNpos(st%!40-prevwait)*fr/dt : waker=FNpos(st%!44-prevwake)*fr/dt
+258 prevfwd=st%!52 : prevwait=st%!40 : prevwake=st%!44
+259 REM every thread
+260 nt%=0 : h%=0
+261 REPEAT
+262   SYS "XMWC_EnumThreads",h% TO h%,a1%,a2%,a3%,a4%,lo%,hi%,mv% ;f%
+263   IF f% AND 1 THEN h%=0
+264   IF h%<>0 AND nt%<MAXT% THEN th%(nt%)=h% : tid%(nt%)=a1% : twi%(nt%)=a2% : tst%(nt%)=a3% : tco%(nt%)=a4% : tt(nt%)=FNu(lo%)+FNu(hi%)*2^32 : tmv%(nt%)=mv% : PROCreadth(nt%) : nt%+=1
+265 UNTIL h%=0 OR nt%>=MAXT%
+266 REM CPU now, from the last sample
+267 nk%=0
+268 IF nt%>0 THEN
 269 FOR i%=0 TO nt%-1
-270   k%=-1
-271   IF nk%>0 THEN FOR j%=0 TO nk%-1 : IF kid%(j%)=tid%(i%) THEN k%=j%
-272   IF nk%>0 THEN NEXT
-273   IF k%<0 AND nk%<32 THEN k%=nk% : nk%+=1 : kid%(k%)=tid%(i%) : kwi%(k%)=twi%(i%) : klive%(k%)=0 : kon%(k%)=0 : kcpu(k%)=0 : ktot(k%)=0 : kn$(k%)=FNname(twi%(i%),tid%(i%)) : FOR c%=1 TO nw% : ksh(k%,c%)=0 : NEXT
-274   IF k%>=0 THEN
-275     IF tst%(i%)<3 OR tst%(i%)>=6 THEN klive%(k%)+=1
-276     IF tst%(i%)=1 THEN kon%(k%)+=1
-277     kcpu(k%)+=tcpu(i%) : ktot(k%)+=tt(i%)/fr
-278     j%=tdone%(i%)
-279     IF j%>=0 AND dt>0 THEN FOR c%=1 TO nw% : ksh(k%,c%)+=(tct(i%,c%)-pct(j%,c%))*100/dt : NEXT
-280   ENDIF
-281 NEXT
-282 REM keep this sample
-283 FOR i%=0 TO nt%-1 : ph%(i%)=th%(i%) : pborn%(i%)=tborn%(i%) : pt(i%)=tt(i%) : FOR c%=1 TO nw% : pct(i%,c%)=tct(i%,c%) : NEXT : NEXT
-284 ENDIF
-285 pn%=nt% : prevnow=now
-286 REM the tree's tops and its number of rows, once a sample
-287 IF nt%>0 THEN FOR i%=0 TO nt%-1 : ttop%(i%)=FNtop(i%) : NEXT
-288 throws%=FNthrows
-289 PROCmerge
-290 ENDPROC
-291 
-292 REM core 0's time per Wimp task, from the Wimp filters (MWC level 4)
-293 DEF PROCcore0(dt)
-294 LOCAL n%,f%,i%,j%,o%,now,st,idle
-295 SYS "XMWC_ReadCore0",c0b%,1200 TO n% ;f%
-296 IF (f% AND 1)<>0 OR n%>1200 THEN c0ok%=FALSE : ENDPROC
-297 c0ok%=TRUE
-298 now=FNu64(c0b%+8) : st=FNu64(c0b%+24) : c0cur%=c0b%!4
-299 idle=FNu64(c0b%+16) : IF c0cur%=0 AND st>0 THEN idle+=now-st
-300 nc0%=c0b%!0 : IF nc0%>64 THEN nc0%=64
-301 IF nc0%>0 THEN
-302 FOR i%=0 TO nc0%-1
-303   o%=c0b%+32+i%*16
-304   c0h%(i%)=o%!0 : c0t(i%)=FNu64(o%+4) : c0p%(i%)=o%!12
-305   IF c0h%(i%)=c0cur% AND st>0 THEN c0t(i%)+=now-st
-306   c0cpu(i%)=0 : c0pr(i%)=0
-307   IF nq0%>0 THEN FOR j%=0 TO nq0%-1 : IF q0h%(j%)=c0h%(i%) AND dt>0 THEN c0cpu(i%)=(c0t(i%)-q0t(j%))*100/dt : c0pr(i%)=(c0p%(i%)-q0p%(j%))*fr/dt
-308   IF nq0%>0 THEN NEXT
-309   IF c0cpu(i%)<0 THEN c0cpu(i%)=0
-310   c0n$(i%)=FNname(c0h%(i%),-1)
-311 NEXT
-312 FOR i%=0 TO nc0%-1 : q0h%(i%)=c0h%(i%) : q0t(i%)=c0t(i%) : q0p%(i%)=c0p%(i%) : NEXT
-313 ENDIF
-314 IF dt>0 AND idle0>0 THEN idlep=(idle-idle0)*100/dt ELSE idlep=100
-315 IF idlep>100 THEN idlep=100
-316 IF idlep<0 THEN idlep=0
-317 idle0=idle : nq0%=nc0%
-318 ENDPROC
-319 
-320 REM the Tasks tab's list: every Wimp task core 0 has seen, with its worker
-321 REM threads, then tasks with threads that aren't Wimp tasks; busiest first
-322 DEF PROCmerge
-323 LOCAL i%,k%,j%,t%,done%
-324 nx%=0
-325 REM every Wimp task (TaskManager's list), with its slot and its core-0 time
-326 IF nm%>0 THEN
-327   FOR i%=0 TO nm%-1
-328     IF nx%<96 THEN xh%(nx%)=mh%(i%) : xn$(nx%)=mn$(i%) : xm(nx%)=ms(i%) : xc0(nx%)=-1 : xt0(nx%)=-1 : xpr(nx%)=-1 : xw(nx%)=0 : xtw(nx%)=0 : xth%(nx%)=0 : nx%+=1
-329   NEXT
-330 ENDIF
-331 IF c0ok% AND nc0%>0 AND nx%>0 THEN
-332   FOR i%=0 TO nc0%-1
-333     FOR j%=0 TO nx%-1
-334       IF (xh%(j%) AND &FFFF)=(c0h%(i%) AND &FFFF) THEN xc0(j%)=c0cpu(i%) : xt0(j%)=c0t(i%)/fr : xpr(j%)=c0pr(i%)
-335     NEXT
-336   NEXT
-337 ENDIF
-338 REM tasks with threads on the workers
-339 IF nk%>0 THEN
-340   FOR k%=0 TO nk%-1
-341     j%=-1
-342     IF nx%>0 AND kwi%(k%)<>0 THEN FOR i%=0 TO nx%-1 : IF (xh%(i%) AND &FFFF)=(kwi%(k%) AND &FFFF) THEN j%=i%
-343     IF nx%>0 AND kwi%(k%)<>0 THEN NEXT
-344     IF j%<0 AND nx%<96 THEN j%=nx% : nx%+=1 : xh%(j%)=kwi%(k%) : xn$(j%)=kn$(k%) : xm(j%)=-1 : xc0(j%)=-1 : xt0(j%)=-1 : xpr(j%)=-1
-345     IF j%>=0 THEN xw(j%)=kcpu(k%) : xtw(j%)=ktot(k%) : xth%(j%)=klive%(k%)
-346   NEXT
-347 ENDIF
-348 REM busiest first, then the most memory
-349 IF nx%>0 THEN
-350   IF nx%<>nxo% THEN FOR i%=0 TO nx%-1 : xo%(i%)=i% : NEXT
-351   nxo%=nx%
-352   FOR i%=0 TO nx%-1 : xk(i%)=INT(FNtot(i%)*10+0.5)*1E7+FNpos(xm(i%)/1024) : NEXT
-353   REPEAT
-354     done%=TRUE
-355     IF nx%>1 THEN FOR i%=0 TO nx%-2 : IF xk(xo%(i%))<xk(xo%(i%+1)) THEN t%=xo%(i%) : xo%(i%)=xo%(i%+1) : xo%(i%+1)=t% : done%=FALSE
-356     IF nx%>1 THEN NEXT
-357   UNTIL done%
-358 ENDIF
-359 ENDPROC
-360 
-361 DEF FNtot(i%)
-362 IF xc0(i%)<0 THEN =xw(i%)
-363 =xc0(i%)+xw(i%)
-364 
-365 REM ---- memory ----
-366 DEF PROCmeminit
-367 LOCAL pg%,ps%,f%
-368 SYS "XOS_Memory",8+(1<<8) TO ,pg%,ps% ;f%
-369 IF (f% AND 1)=0 THEN totalmem=FNu(pg%)*ps%
-370 IF totalmem<=0 THEN SYS "XOS_ReadMemMapInfo" TO ps%,pg% ;f% : IF (f% AND 1)=0 THEN totalmem=FNu(pg%)*ps%
-371 ENDPROC
-372 REM RAM: TaskManager's tasks and slots, every dynamic area, the free pool
-373 DEF PROCmem
-374 LOCAL r0%,e%,p%,f%,a%,sz%,mx%,np%,i%,j%,t%,done%
-375 SYS "XOS_ReadDynamicArea",6 TO ,freemem ;f%
-376 IF f% AND 1 THEN freemem=0
-377 freemem=FNu(freemem)
-378 nm%=0 : appmem=0 : r0%=0
-379 REPEAT
-380   SYS "XTaskManager_EnumerateTasks",r0%,eb%,1024 TO r0%,e% ;f%
-381   IF f% AND 1 THEN r0%=-1 : e%=eb%
-382   p%=eb%
-383   WHILE p%<e% AND nm%<80
-384     mh%(nm%)=!p% : mn$(nm%)=FNctl(p%!4) : ms(nm%)=FNu(p%!8) : appmem+=ms(nm%) : nm%+=1 : p%+=16
-385   ENDWHILE
-386 UNTIL r0%<0
-387 REM the areas: for the Resources and Memory tabs' bar and list, and a task's
-388 REM details; not while only the Tasks or Threads tab shows
-389 IF nd%>0 AND tab%>=1 AND tab%<=2 AND NOT dopen% THEN PROCmemsum : ENDPROC
-390 nd%=0 : damem=0 : rmamem=0 : a%=-1
-391 REPEAT
-392   SYS "XOS_DynamicArea",3,a% TO ,a% ;f%
-393   IF f% AND 1 THEN a%=-1
-394   IF a%<>-1 AND nd%<200 THEN
-395     SYS "XOS_DynamicArea",2,a% TO ,,sz%,,,mx%,,,np% ;f%
-396     IF (f% AND 1)=0 THEN dno%(nd%)=a% : ds(nd%)=FNu(sz%) : dm(nd%)=FNu(mx%) : dn$(nd%)=FNctl(np%) : nd%+=1
-397   ENDIF
-398 UNTIL a%=-1
-399 IF nd%>0 THEN
-400   IF nd%<>ndo% THEN FOR i%=0 TO nd%-1 : dso%(i%)=i% : NEXT
-401   ndo%=nd%
-402   FOR i%=0 TO nd%-1
-403     IF dno%(i%)=1 THEN rmamem=ds(i%)
-404     IF dno%(i%)<>6 AND dno%(i%)<>1 THEN damem+=ds(i%)
-405   NEXT
-406   REPEAT
-407     done%=TRUE
-408     IF nd%>1 THEN FOR i%=0 TO nd%-2 : IF ds(dso%(i%))<ds(dso%(i%+1)) THEN t%=dso%(i%) : dso%(i%)=dso%(i%+1) : dso%(i%+1)=t% : done%=FALSE
-409     IF nd%>1 THEN NEXT
-410   UNTIL done%
-411 ENDIF
-412 PROCmemsum
-413 ENDPROC
-414 
-415 DEF PROCmemsum
-416 sysmem=totalmem-freemem-appmem-rmamem-damem : IF sysmem<0 THEN sysmem=0
-417 IF totalmem>0 THEN memh(mp%)=(totalmem-freemem)*100/totalmem
-418 mp%=(mp%+1) MOD HN% : IF mn%<HN% THEN mn%+=1
-419 ENDPROC
-420 
-421 DEF FNctl(p%)
-422 LOCAL z$ : z$=""
-423 IF p%=0 THEN =""
-424 WHILE ?p%>=32 AND LEN z$<40 : z$+=CHR$?p% : p%+=1 : ENDWHILE
-425 =z$
-426 
-427 DEF FNmb(b)
-428 IF b<0 THEN =""
-429 IF b>=1024*1024*1024 THEN =FNf1(b/1024/1024/1024)+" GB"
-430 IF b>=1024*1024 THEN =STR$INT(b/1024/1024+0.5)+" MB"
-431 =STR$INT(b/1024+0.5)+" KB"
-432 
-433 REM the window's height follows what the tab shows, so it scrolls only when
-434 REM it has to
-435 REM the window's size is the user's; the extent is what the tab shows, but
-436 REM never less than the window (lists fill the window, so there's no spare
-437 REM space, and only scroll when they're longer)
-438 DEF PROCextent
-439 LOCAL h%
-440 gw%!0=win% : SYS "Wimp_GetWindowState",,gw%
-441 visH%=gw%!16-gw%!8
-442 h%=conH% : IF h%<visH% THEN h%=visH%
-443 IF tab%>=1 THEN h%=visH%
-444 IF h%=ext% THEN ENDPROC
-445 REM the scroll first: an extent that leaves out what's in view is an error
-446 IF gw%!24<visH%-h% THEN gw%!24=visH%-h% : IF gw%!32 AND (1<<16) THEN SYS "Wimp_OpenWindow",,gw%
-447 ext%=h%
-448 blk%!0=0 : blk%!4=-h% : blk%!8=W% : blk%!12=0
-449 SYS "Wimp_SetExtent",win%,blk%
-450 IF gw%!32 AND (1<<16) THEN SYS "Wimp_OpenWindow",,gw%
-451 ENDPROC
-452 
-453 REM one thread's details: MWC_ReadThread (level 3), or what EnumThreads gave
-454 DEF PROCreadth(i%)
-455 LOCAL n%,f%,c%
-456 tpar%(i%)=0 : ttag%(i%)=0 : tn$(i%)="" : tborn%(i%)=0
-457 FOR c%=1 TO 4 : tct(i%,c%)=0 : NEXT
-458 IF lvl%>=3 THEN
-459   SYS "XMWC_ReadThread",th%(i%),rt%,256 TO n% ;f%
-460   IF (f% AND 1)=0 AND n%<=256 THEN
-461     tst%(i%)=rt%!12 : tco%(i%)=rt%!16 : tpar%(i%)=rt%!20 : ttag%(i%)=rt%!24
-462     tt(i%)=FNu64(rt%+32) : tborn%(i%)=rt%!40 : tmv%(i%)=rt%!48 : tn$(i%)=FNz(rt%+64)
-463     FOR c%=1 TO nw% : tct(i%,c%)=FNu64(rt%+80+(c%-1)*8) : NEXT
-464   ENDIF
-465 ENDIF
-466 tpri%(i%)=0
-467 IF lvl%>=16 THEN SYS "XMWC_SetPriority",th%(i%),&80000000 TO n% ;f% : IF (f% AND 1)=0 THEN tpri%(i%)=n%
-468 ENDPROC
-469 
-470 DEF FNname(wi%,id%)
-471 LOCAL p%,f%,n$
-472 IF wi%=0 THEN ="(not a Wimp task) &"+STR$~id%
-473 SYS "XTaskManager_TaskNameFromHandle",wi% TO p% ;f%
-474 IF (f% AND 1) AND id%=-1 THEN ="(ended) &"+STR$~(wi% AND &FFFF)
-475 IF f% AND 1 THEN ="task &"+STR$~wi%
-476 n$="" : WHILE ?p%>=32 AND LEN n$<40 : n$+=CHR$?p% : p%+=1 : ENDWHILE
-477 =n$
-478 
-479 DEF FNthr(i%)
-480 IF tn$(i%)<>"" THEN =tn$(i%)
-481 ="thread"
-482 
-483 DEF FNtaskof(h%)
-484 LOCAL i%,k%
-485 IF nt%=0 THEN ="thread &"+STR$~h%
-486 FOR i%=0 TO nt%-1
-487   IF th%(i%)=h% THEN
-488     FOR k%=0 TO nk%-1 : IF kid%(k%)=tid%(i%) THEN =FNthr(i%)+"   ("+kn$(k%)+", &"+STR$~h%+")"
-489     NEXT
-490   ENDIF
-491 NEXT
-492 ="thread &"+STR$~h%
-493 
-494 DEF FNstate(s%)
-495 IF s%=0 THEN ="queued"
-496 IF s%=1 THEN ="running"
-497 IF s%=2 THEN ="waiting"
-498 IF s%=3 THEN ="finished"
-499 IF s%=4 THEN ="killed"
-500 IF s%=5 THEN ="FAULTED"
-501 ="SWI on core 0"
-502 
-503 REM ---- (0.6) the list pane, the details window ----
-504 REM The Tasks, Threads and Memory tabs keep their heading (and the Memory
-505 REM tab its bar) still: the window doesn't scroll for them, and their list
-506 REM is a pane, a child window (the Wimp's nested windows) over the table.
-507 DEF PROCpanewin
-508 b%!0=0 : b%!4=0 : b%!8=400 : b%!12=400 : b%!16=0 : b%!20=0 : b%!24=-1
-509 b%!28=&90000020
-510 b%?32=7 : b%?33=2 : b%?34=7 : b%?35=0 : b%?36=3 : b%?37=1 : b%?38=12 : b%?39=0
-511 b%!40=0 : b%!44=-3200 : b%!48=W% : b%!52=0
-512 b%!56=0 : b%!60=&3000 : b%!64=1 : b%!68=0
-513 b%!72=0 : b%!76=0 : b%!80=0 : b%!84=0
-514 SYS "Wimp_CreateWindow",,b% TO pane%
-515 ENDPROC
+270   tcpu(i%)=0
+271   k%=-1
+272   IF pn%>0 THEN FOR j%=0 TO pn%-1 : IF ph%(j%)=th%(i%) AND pborn%(j%)=tborn%(i%) THEN k%=j%
+273   IF pn%>0 THEN NEXT
+274   IF k%>=0 AND dt>0 THEN tcpu(i%)=(tt(i%)-pt(k%))*100/dt
+275   tdone%(i%)=k%
+276 NEXT
+277 REM by task
+278 FOR i%=0 TO nt%-1
+279   k%=-1
+280   IF nk%>0 THEN FOR j%=0 TO nk%-1 : IF kid%(j%)=tid%(i%) THEN k%=j%
+281   IF nk%>0 THEN NEXT
+282   IF k%<0 AND nk%<32 THEN k%=nk% : nk%+=1 : kid%(k%)=tid%(i%) : kwi%(k%)=twi%(i%) : klive%(k%)=0 : kon%(k%)=0 : kcpu(k%)=0 : ktot(k%)=0 : kn$(k%)=FNname(twi%(i%),tid%(i%)) : FOR c%=1 TO nw% : ksh(k%,c%)=0 : NEXT
+283   IF k%>=0 THEN
+284     IF tst%(i%)<3 OR tst%(i%)>=6 THEN klive%(k%)+=1
+285     IF tst%(i%)=1 THEN kon%(k%)+=1
+286     kcpu(k%)+=tcpu(i%) : ktot(k%)+=tt(i%)/fr
+287     j%=tdone%(i%)
+288     IF j%>=0 AND dt>0 THEN PROCshare(k%,i%,j%,dt)
+289   ENDIF
+290 NEXT
+291 REM keep this sample
+292 FOR i%=0 TO nt%-1 : ph%(i%)=th%(i%) : pborn%(i%)=tborn%(i%) : pt(i%)=tt(i%) : FOR c%=1 TO nw% : pct(i%,c%)=tct(i%,c%) : NEXT : NEXT
+293 ENDIF
+294 pn%=nt% : prevnow=now
+295 REM the tree's tops and its number of rows, once a sample
+296 IF nt%>0 THEN FOR i%=0 TO nt%-1 : ttop%(i%)=FNtop(i%) : NEXT
+297 throws%=FNthrows
+298 PROCmerge
+299 ENDPROC
+300 
+301 REM add thread i%'s time on each core since the last sample (j%) to task k%'s.
+302 REM On RISC OS on Linux all of a thread's time is given to the core it's on
+303 REM now, so when it moves, a core's time goes down: count what's new there
+304 DEF PROCshare(k%,i%,j%,dt)
+305 LOCAL c%,mv%
+306 FOR c%=1 TO nw% : IF tct(i%,c%)<pct(j%,c%) THEN mv%=TRUE
+307 NEXT
+308 IF mv% THEN
+309   IF tco%(i%)>=1 AND tco%(i%)<=nw% THEN ksh(k%,tco%(i%))+=tcpu(i%)
+310 ELSE
+311   FOR c%=1 TO nw% : ksh(k%,c%)+=(tct(i%,c%)-pct(j%,c%))*100/dt : NEXT
+312 ENDIF
+313 ENDPROC
+314 
+315 REM core 0's time per Wimp task, from the Wimp filters (MWC level 4)
+316 DEF PROCcore0(dt)
+317 LOCAL n%,f%,i%,j%,o%,now,st,idle
+318 SYS "XMWC_ReadCore0",c0b%,1200 TO n% ;f%
+319 IF (f% AND 1)<>0 OR n%>1200 THEN c0ok%=FALSE : ENDPROC
+320 c0ok%=TRUE
+321 now=FNu64(c0b%+8) : st=FNu64(c0b%+24) : c0cur%=c0b%!4
+322 idle=FNu64(c0b%+16) : IF c0cur%=0 AND st>0 THEN idle+=now-st
+323 nc0%=c0b%!0 : IF nc0%>64 THEN nc0%=64
+324 IF nc0%>0 THEN
+325 FOR i%=0 TO nc0%-1
+326   o%=c0b%+32+i%*16
+327   c0h%(i%)=o%!0 : c0t(i%)=FNu64(o%+4) : c0p%(i%)=o%!12
+328   IF c0h%(i%)=c0cur% AND st>0 THEN c0t(i%)+=now-st
+329   c0cpu(i%)=0 : c0pr(i%)=0
+330   IF nq0%>0 THEN FOR j%=0 TO nq0%-1 : IF q0h%(j%)=c0h%(i%) AND dt>0 THEN c0cpu(i%)=(c0t(i%)-q0t(j%))*100/dt : c0pr(i%)=(c0p%(i%)-q0p%(j%))*fr/dt
+331   IF nq0%>0 THEN NEXT
+332   IF c0cpu(i%)<0 THEN c0cpu(i%)=0
+333   c0n$(i%)=FNname(c0h%(i%),-1)
+334 NEXT
+335 FOR i%=0 TO nc0%-1 : q0h%(i%)=c0h%(i%) : q0t(i%)=c0t(i%) : q0p%(i%)=c0p%(i%) : NEXT
+336 ENDIF
+337 IF dt>0 AND idle0>0 THEN idlep=(idle-idle0)*100/dt ELSE idlep=100
+338 IF idlep>100 THEN idlep=100
+339 IF idlep<0 THEN idlep=0
+340 idle0=idle : nq0%=nc0%
+341 ENDPROC
+342 
+343 REM the Tasks tab's list: every Wimp task core 0 has seen, with its worker
+344 REM threads, then tasks with threads that aren't Wimp tasks; busiest first
+345 DEF PROCmerge
+346 LOCAL i%,k%,j%,t%,done%
+347 nx%=0
+348 REM every Wimp task (TaskManager's list), with its slot and its core-0 time
+349 IF nm%>0 THEN
+350   FOR i%=0 TO nm%-1
+351     IF nx%<96 THEN xh%(nx%)=mh%(i%) : xn$(nx%)=mn$(i%) : xm(nx%)=ms(i%) : xc0(nx%)=-1 : xt0(nx%)=-1 : xpr(nx%)=-1 : xw(nx%)=0 : xtw(nx%)=0 : xth%(nx%)=0 : nx%+=1
+352   NEXT
+353 ENDIF
+354 IF c0ok% AND nc0%>0 AND nx%>0 THEN
+355   FOR i%=0 TO nc0%-1
+356     FOR j%=0 TO nx%-1
+357       IF (xh%(j%) AND &FFFF)=(c0h%(i%) AND &FFFF) THEN xc0(j%)=c0cpu(i%) : xt0(j%)=c0t(i%)/fr : xpr(j%)=c0pr(i%)
+358     NEXT
+359   NEXT
+360 ENDIF
+361 REM tasks with threads on the workers
+362 IF nk%>0 THEN
+363   FOR k%=0 TO nk%-1
+364     j%=-1
+365     IF nx%>0 AND kwi%(k%)<>0 THEN FOR i%=0 TO nx%-1 : IF (xh%(i%) AND &FFFF)=(kwi%(k%) AND &FFFF) THEN j%=i%
+366     IF nx%>0 AND kwi%(k%)<>0 THEN NEXT
+367     IF j%<0 AND nx%<96 THEN j%=nx% : nx%+=1 : xh%(j%)=kwi%(k%) : xn$(j%)=kn$(k%) : xm(j%)=-1 : xc0(j%)=-1 : xt0(j%)=-1 : xpr(j%)=-1
+368     IF j%>=0 THEN xw(j%)=kcpu(k%) : xtw(j%)=ktot(k%) : xth%(j%)=klive%(k%)
+369   NEXT
+370 ENDIF
+371 REM busiest first, then the most memory
+372 IF nx%>0 THEN
+373   IF nx%<>nxo% THEN FOR i%=0 TO nx%-1 : xo%(i%)=i% : NEXT
+374   nxo%=nx%
+375   FOR i%=0 TO nx%-1 : xk(i%)=INT(FNtot(i%)*10+0.5)*1E7+FNpos(xm(i%)/1024) : NEXT
+376   REPEAT
+377     done%=TRUE
+378     IF nx%>1 THEN FOR i%=0 TO nx%-2 : IF xk(xo%(i%))<xk(xo%(i%+1)) THEN t%=xo%(i%) : xo%(i%)=xo%(i%+1) : xo%(i%+1)=t% : done%=FALSE
+379     IF nx%>1 THEN NEXT
+380   UNTIL done%
+381 ENDIF
+382 ENDPROC
+383 
+384 DEF FNtot(i%)
+385 IF xc0(i%)<0 THEN =xw(i%)
+386 =xc0(i%)+xw(i%)
+387 
+388 REM ---- memory ----
+389 DEF PROCmeminit
+390 LOCAL pg%,ps%,f%
+391 SYS "XOS_Memory",8+(1<<8) TO ,pg%,ps% ;f%
+392 IF (f% AND 1)=0 THEN totalmem=FNu(pg%)*ps%
+393 IF totalmem<=0 THEN SYS "XOS_ReadMemMapInfo" TO ps%,pg% ;f% : IF (f% AND 1)=0 THEN totalmem=FNu(pg%)*ps%
+394 ENDPROC
+395 REM RAM: TaskManager's tasks and slots, every dynamic area, the free pool
+396 DEF PROCmem
+397 LOCAL r0%,e%,p%,f%,a%,sz%,mx%,np%,i%,j%,t%,done%
+398 SYS "XOS_ReadDynamicArea",6 TO ,freemem ;f%
+399 IF f% AND 1 THEN freemem=0
+400 freemem=FNu(freemem)
+401 nm%=0 : appmem=0 : r0%=0
+402 REPEAT
+403   SYS "XTaskManager_EnumerateTasks",r0%,eb%,1024 TO r0%,e% ;f%
+404   IF f% AND 1 THEN r0%=-1 : e%=eb%
+405   p%=eb%
+406   WHILE p%<e% AND nm%<80
+407     mh%(nm%)=!p% : mn$(nm%)=FNctl(p%!4) : ms(nm%)=FNu(p%!8) : appmem+=ms(nm%) : nm%+=1 : p%+=16
+408   ENDWHILE
+409 UNTIL r0%<0
+410 REM the areas: for the Resources and Memory tabs' bar and list, and a task's
+411 REM details; not while only the Tasks or Threads tab shows
+412 IF nd%>0 AND tab%>=1 AND tab%<=2 AND NOT dopen% THEN PROCmemsum : ENDPROC
+413 nd%=0 : damem=0 : rmamem=0 : a%=-1
+414 REPEAT
+415   SYS "XOS_DynamicArea",3,a% TO ,a% ;f%
+416   IF f% AND 1 THEN a%=-1
+417   IF a%<>-1 AND nd%<200 THEN
+418     SYS "XOS_DynamicArea",2,a% TO ,,sz%,,,mx%,,,np% ;f%
+419     IF (f% AND 1)=0 THEN dno%(nd%)=a% : ds(nd%)=FNu(sz%) : dm(nd%)=FNu(mx%) : dn$(nd%)=FNctl(np%) : nd%+=1
+420   ENDIF
+421 UNTIL a%=-1
+422 IF nd%>0 THEN
+423   IF nd%<>ndo% THEN FOR i%=0 TO nd%-1 : dso%(i%)=i% : NEXT
+424   ndo%=nd%
+425   FOR i%=0 TO nd%-1
+426     IF dno%(i%)=1 THEN rmamem=ds(i%)
+427     IF dno%(i%)<>6 AND dno%(i%)<>1 THEN damem+=ds(i%)
+428   NEXT
+429   REPEAT
+430     done%=TRUE
+431     IF nd%>1 THEN FOR i%=0 TO nd%-2 : IF ds(dso%(i%))<ds(dso%(i%+1)) THEN t%=dso%(i%) : dso%(i%)=dso%(i%+1) : dso%(i%+1)=t% : done%=FALSE
+432     IF nd%>1 THEN NEXT
+433   UNTIL done%
+434 ENDIF
+435 PROCmemsum
+436 ENDPROC
+437 
+438 DEF PROCmemsum
+439 sysmem=totalmem-freemem-appmem-rmamem-damem : IF sysmem<0 THEN sysmem=0
+440 IF totalmem>0 THEN memh(mp%)=(totalmem-freemem)*100/totalmem
+441 mp%=(mp%+1) MOD HN% : IF mn%<HN% THEN mn%+=1
+442 ENDPROC
+443 
+444 DEF FNctl(p%)
+445 LOCAL z$ : z$=""
+446 IF p%=0 THEN =""
+447 WHILE ?p%>=32 AND LEN z$<40 : z$+=CHR$?p% : p%+=1 : ENDWHILE
+448 =z$
+449 
+450 DEF FNmb(b)
+451 IF b<0 THEN =""
+452 IF b>=1024*1024*1024 THEN =FNf1(b/1024/1024/1024)+" GB"
+453 IF b>=1024*1024 THEN =STR$INT(b/1024/1024+0.5)+" MB"
+454 =STR$INT(b/1024+0.5)+" KB"
+455 
+456 REM the window's height follows what the tab shows, so it scrolls only when
+457 REM it has to
+458 REM the window's size is the user's; the extent is what the tab shows, but
+459 REM never less than the window (lists fill the window, so there's no spare
+460 REM space, and only scroll when they're longer)
+461 DEF PROCextent
+462 LOCAL h%
+463 gw%!0=win% : SYS "Wimp_GetWindowState",,gw%
+464 visH%=gw%!16-gw%!8
+465 h%=visH%
+466 IF tab%=0 AND mwc% THEN h%=FNresH
+467 IF h%=ext% THEN ENDPROC
+468 REM the scroll first: an extent that leaves out what's in view is an error
+469 IF gw%!24<visH%-h% THEN gw%!24=visH%-h% : IF gw%!32 AND (1<<16) THEN SYS "Wimp_OpenWindow",,gw%
+470 ext%=h%
+471 blk%!0=0 : blk%!4=-h% : blk%!8=W% : blk%!12=0
+472 SYS "Wimp_SetExtent",win%,blk%
+473 IF gw%!32 AND (1<<16) THEN SYS "Wimp_OpenWindow",,gw%
+474 ENDPROC
+475 
+476 REM one thread's details: MWC_ReadThread (level 3), or what EnumThreads gave
+477 DEF PROCreadth(i%)
+478 LOCAL n%,f%,c%
+479 tpar%(i%)=0 : ttag%(i%)=0 : tn$(i%)="" : tborn%(i%)=0
+480 FOR c%=1 TO NC% : tct(i%,c%)=0 : NEXT
+481 IF lvl%>=3 THEN
+482   SYS "XMWC_ReadThread",th%(i%),rt%,512 TO n% ;f%
+483   IF (f% AND 1)=0 AND n%<=512 THEN
+484     tst%(i%)=rt%!12 : tco%(i%)=rt%!16 : tpar%(i%)=rt%!20 : ttag%(i%)=rt%!24
+485     tt(i%)=FNu64(rt%+32) : tborn%(i%)=rt%!40 : tmv%(i%)=rt%!48 : tn$(i%)=FNz(rt%+64)
+486     FOR c%=1 TO nw% : tct(i%,c%)=FNu64(rt%+80+(c%-1)*8) : NEXT
+487   ENDIF
+488 ENDIF
+489 tpri%(i%)=0
+490 IF lvl%>=16 THEN SYS "XMWC_SetPriority",th%(i%),&80000000 TO n% ;f% : IF (f% AND 1)=0 THEN tpri%(i%)=n%
+491 ENDPROC
+492 
+493 DEF FNname(wi%,id%)
+494 LOCAL p%,f%,n$
+495 IF wi%=0 THEN ="(not a Wimp task) &"+STR$~id%
+496 SYS "XTaskManager_TaskNameFromHandle",wi% TO p% ;f%
+497 IF (f% AND 1) AND id%=-1 THEN ="(ended) &"+STR$~(wi% AND &FFFF)
+498 IF f% AND 1 THEN ="task &"+STR$~wi%
+499 n$="" : WHILE ?p%>=32 AND LEN n$<40 : n$+=CHR$?p% : p%+=1 : ENDWHILE
+500 =n$
+501 
+502 DEF FNthr(i%)
+503 IF tn$(i%)<>"" THEN =tn$(i%)
+504 ="thread"
+505 
+506 DEF FNtaskof(h%)
+507 LOCAL i%,k%
+508 IF nt%=0 THEN ="thread &"+STR$~h%
+509 FOR i%=0 TO nt%-1
+510   IF th%(i%)=h% THEN
+511     FOR k%=0 TO nk%-1 : IF kid%(k%)=tid%(i%) THEN =FNthr(i%)+"   ("+kn$(k%)+", &"+STR$~h%+")"
+512     NEXT
+513   ENDIF
+514 NEXT
+515 ="thread &"+STR$~h%
 516 
-517 DEF PROCdetwin
-518 $dtl%="Task"
-519 b%!0=260 : b%!4=360 : b%!8=260+DW% : b%!12=360+900 : b%!16=0 : b%!20=0 : b%!24=-1
-520 b%!28=&BF008002
-521 b%?32=7 : b%?33=2 : b%?34=7 : b%?35=1 : b%?36=3 : b%?37=1 : b%?38=12 : b%?39=0
-522 b%!40=0 : b%!44=-2000 : b%!48=DW% : b%!52=0
-523 b%!56=&119 : b%!60=&3000 : b%!64=1 : b%!68=DW%+(300<<16)
-524 b%!72=dtl% : b%!76=-1 : b%!80=80 : b%!84=0
-525 SYS "Wimp_CreateWindow",,b% TO dwin%
-526 ENDPROC
-527 
-528 DEF PROCopenreq
-529 LOCAL h%
-530 h%=b%!16-b%!8
-531 IF b%!0=win% AND h%>ext% THEN ext%=h% : blk%!0=0 : blk%!4=-h% : blk%!8=W% : blk%!12=0 : SYS "Wimp_SetExtent",win%,blk%
-532 IF b%!0=dwin% AND h%>dext% THEN dext%=h% : blk%!0=0 : blk%!4=-h% : blk%!8=DW% : blk%!12=0 : SYS "Wimp_SetExtent",dwin%,blk%
-533 IF b%!0=win% THEN SYS "Wimp_OpenWindow",,b% : PROCextent : PROCpanepos(FALSE) : ENDPROC
-534 IF b%!0=pane% THEN SYS "Wimp_OpenWindow",,b%,&4B534154,win%,0 : ENDPROC
-535 SYS "Wimp_OpenWindow",,b%
-536 ENDPROC
-537 
-538 DEF PROCclosereq
-539 IF b%!0=win% THEN
-540   IF popen% THEN pb%!0=pane% : SYS "Wimp_CloseWindow",,pb% : popen%=FALSE
-541   SYS "Wimp_CloseWindow",,b% : open%=FALSE : ENDPROC
-542 ENDIF
-543 IF b%!0=dwin% THEN SYS "Wimp_CloseWindow",,b% : dopen%=FALSE : ENDPROC
-544 SYS "Wimp_CloseWindow",,b%
-545 ENDPROC
-546 
-547 REM where the pane goes: over the table, under its heading bar; force%: a
-548 REM new tab (back to its top)
-549 DEF PROCpanepos(force%)
-550 LOCAL t%,bt%,l%,r%,top%,bot%,sy%,h%
-551 IF pane%=0 THEN ENDPROC
-552 IF NOT open% OR tab%=0 OR (tab%<3 AND NOT mwc%) THEN PROCpaneshut : ENDPROC
-553 gw%!0=win% : SYS "Wimp_GetWindowState",,gw%
-554 IF tab%=3 THEN t%=240+36 : bt%=18 ELSE t%=76+36 : bt%=58
-555 l%=gw%!4+18 : r%=gw%!4+W%-18-sbw% : IF r%>gw%!12-18-sbw% THEN r%=gw%!12-18-sbw%
-556 top%=gw%!16-t% : bot%=gw%!8+bt%
-557 IF top%-bot%<40 OR r%-l%<100 THEN PROCpaneshut : ENDPROC
-558 sy%=0
-559 IF popen% AND NOT force% THEN pb%!0=pane% : SYS "Wimp_GetWindowState",,pb% : sy%=pb%!24
-560 pvh%=top%-bot%
-561 h%=FNpaneh
-562 IF sy%<pvh%-h% THEN sy%=pvh%-h%
-563 IF h%>pext% THEN PROCpanext(h%)
-564 pb%!0=pane% : pb%!4=l% : pb%!8=bot% : pb%!12=r% : pb%!16=top% : pb%!20=0 : pb%!24=sy% : pb%!28=-1
-565 SYS "Wimp_OpenWindow",,pb%,&4B534154,win%,0
-566 popen%=TRUE
-567 IF h%<pext% THEN PROCpanext(h%)
-568 IF force% THEN rows%=0 : SYS "Wimp_ForceRedraw",pane%,0,-20000,W%,0
-569 ENDPROC
-570 
-571 DEF PROCpaneshut
-572 IF popen% THEN pb%!0=pane% : SYS "Wimp_CloseWindow",,pb%
-573 popen%=FALSE
+517 DEF FNstate(s%)
+518 IF s%=0 THEN ="queued"
+519 IF s%=1 THEN ="running"
+520 IF s%=2 THEN ="waiting"
+521 IF s%=3 THEN ="finished"
+522 IF s%=4 THEN ="killed"
+523 IF s%=5 THEN ="FAULTED"
+524 ="SWI on core 0"
+525 
+526 REM ---- (0.6) the list pane, the details window ----
+527 REM The Tasks, Threads and Memory tabs keep their heading (and the Memory
+528 REM tab its bar) still: the window doesn't scroll for them, and their list
+529 REM is a pane, a child window (the Wimp's nested windows) over the table.
+530 REM (0.6.3) The Resources tab's cards are in it too, when they don't all fit.
+531 DEF PROCpanewin
+532 b%!0=0 : b%!4=0 : b%!8=400 : b%!12=400 : b%!16=0 : b%!20=0 : b%!24=-1
+533 b%!28=&90000020
+534 b%?32=7 : b%?33=2 : b%?34=7 : b%?35=0 : b%?36=3 : b%?37=1 : b%?38=12 : b%?39=0
+535 b%!40=0 : b%!44=-3200 : b%!48=W% : b%!52=0
+536 b%!56=0 : b%!60=&3000 : b%!64=1 : b%!68=0
+537 b%!72=0 : b%!76=0 : b%!80=0 : b%!84=0
+538 SYS "Wimp_CreateWindow",,b% TO pane%
+539 ENDPROC
+540 
+541 DEF PROCdetwin
+542 $dtl%="Task"
+543 b%!0=260 : b%!4=360 : b%!8=260+DW% : b%!12=360+900 : b%!16=0 : b%!20=0 : b%!24=-1
+544 b%!28=&BF008002
+545 b%?32=7 : b%?33=2 : b%?34=7 : b%?35=1 : b%?36=3 : b%?37=1 : b%?38=12 : b%?39=0
+546 b%!40=0 : b%!44=-2000 : b%!48=DW% : b%!52=0
+547 b%!56=&119 : b%!60=&3000 : b%!64=1 : b%!68=DW%+(300<<16)
+548 b%!72=dtl% : b%!76=-1 : b%!80=80 : b%!84=0
+549 SYS "Wimp_CreateWindow",,b% TO dwin%
+550 ENDPROC
+551 
+552 DEF PROCopenreq
+553 LOCAL h%,v%
+554 h%=b%!16-b%!8 : v%=visH%
+555 IF b%!0=win% AND h%>ext% THEN ext%=h% : blk%!0=0 : blk%!4=-h% : blk%!8=W% : blk%!12=0 : SYS "Wimp_SetExtent",win%,blk%
+556 IF b%!0=dwin% AND h%>dext% THEN dext%=h% : blk%!0=0 : blk%!4=-h% : blk%!8=DW% : blk%!12=0 : SYS "Wimp_SetExtent",dwin%,blk%
+557 IF b%!0=win% THEN
+558   SYS "Wimp_OpenWindow",,b% : PROCextent : PROCpanepos(FALSE)
+559   REM MWC and Memory are at the bottom of the Resources tab: they've moved
+560   IF tab%=0 AND h%<>v% THEN SYS "Wimp_ForceRedraw",win%,0,-ext%,W%,0
+561   ENDPROC
+562 ENDIF
+563 IF b%!0=pane% THEN SYS "Wimp_OpenWindow",,b%,&4B534154,win%,0 : ENDPROC
+564 SYS "Wimp_OpenWindow",,b%
+565 ENDPROC
+566 
+567 DEF PROCclosereq
+568 IF b%!0=win% THEN
+569   IF popen% THEN pb%!0=pane% : SYS "Wimp_CloseWindow",,pb% : popen%=FALSE
+570   SYS "Wimp_CloseWindow",,b% : open%=FALSE : ENDPROC
+571 ENDIF
+572 IF b%!0=dwin% THEN SYS "Wimp_CloseWindow",,b% : dopen%=FALSE : ENDPROC
+573 SYS "Wimp_CloseWindow",,b%
 574 ENDPROC
 575 
-576 REM how tall the pane's list is, but never less than its visible height
-577 DEF FNpaneh
-578 LOCAL h%
-579 h%=64
-580 IF tab%=3 THEN h%=nd%*RH%+16
-581 IF tab%=1 THEN h%=nx%*RH%+16
-582 IF tab%=2 THEN h%=throws%*RH%+nk%*8+16
-583 IF h%<pvh% THEN h%=pvh%
-584 =h%
-585 
-586 DEF PROCpanext(h%)
-587 pext%=h%
-588 blk%!0=0 : blk%!4=-h% : blk%!8=W% : blk%!12=0
-589 SYS "Wimp_SetExtent",pane%,blk%
-590 ENDPROC
-591 
-592 REM the pane's extent for the list as it is now, its scroll put right first
-593 DEF PROCpaneext
-594 LOCAL h%
-595 h%=FNpaneh
-596 IF h%=pext% THEN ENDPROC
-597 pb%!0=pane% : SYS "Wimp_GetWindowState",,pb%
-598 IF pb%!24<pvh%-h% THEN pb%!24=pvh%-h% : SYS "Wimp_OpenWindow",,pb%,&4B534154,win%,0
-599 PROCpanext(h%)
+576 REM where the pane goes: over the table, under its heading bar; force%: a
+577 REM new tab (back to its top)
+578 DEF PROCpanepos(force%)
+579 LOCAL t%,bt%,l%,r%,top%,bot%,sy%,h%
+580 IF pane%=0 THEN ENDPROC
+581 IF NOT open% OR (tab%<3 AND NOT mwc%) THEN PROCpaneshut : ENDPROC
+582 IF tab%=0 AND NOT FNrespane THEN PROCpaneshut : ENDPROC
+583 gw%!0=win% : SYS "Wimp_GetWindowState",,gw%
+584 IF tab%=3 THEN t%=240+36 : bt%=18 ELSE t%=76+36 : bt%=58
+585 IF tab%=0 THEN t%=FNrestop-6 : bt%=304
+586 l%=gw%!4+18 : r%=gw%!4+W%-18-sbw% : IF r%>gw%!12-18-sbw% THEN r%=gw%!12-18-sbw%
+587 top%=gw%!16-gw%!24-t% : bot%=gw%!16-gw%!24-ext%+bt%
+588 IF top%-bot%<40 OR r%-l%<100 THEN PROCpaneshut : ENDPROC
+589 sy%=0
+590 IF popen% AND NOT force% THEN pb%!0=pane% : SYS "Wimp_GetWindowState",,pb% : sy%=pb%!24
+591 pvh%=top%-bot%
+592 h%=FNpaneh
+593 IF sy%<pvh%-h% THEN sy%=pvh%-h%
+594 IF h%>pext% THEN PROCpanext(h%)
+595 pb%!0=pane% : pb%!4=l% : pb%!8=bot% : pb%!12=r% : pb%!16=top% : pb%!20=0 : pb%!24=sy% : pb%!28=-1
+596 SYS "Wimp_OpenWindow",,pb%,&4B534154,win%,0
+597 popen%=TRUE
+598 IF h%<pext% THEN PROCpanext(h%)
+599 IF force% THEN rows%=0 : SYS "Wimp_ForceRedraw",pane%,0,-20000,W%,0
 600 ENDPROC
 601 
-602 REM the details window's extent, from what it showed last
-603 DEF PROCdetext
-604 LOCAL h%,v%
-605 dblk%!0=dwin% : SYS "Wimp_GetWindowState",,dblk%
-606 v%=dblk%!16-dblk%!8 : h%=dconH% : IF h%<v% THEN h%=v%
-607 IF h%=dext% THEN ENDPROC
-608 IF dblk%!24<v%-h% THEN dblk%!24=v%-h% : SYS "Wimp_OpenWindow",,dblk%
-609 dext%=h%
-610 blk%!0=0 : blk%!4=-h% : blk%!8=DW% : blk%!12=0
-611 SYS "Wimp_SetExtent",dwin%,blk%
-612 ENDPROC
-613 
-614 DEF PROCdrawpane(ox%,oy%)
-615 bg%=&FFFFFF00
-616 PROCbox(ox%,oy%-pext%-400,W%,pext%+400,255,255,255)
-617 rows%=0 : poy%=oy% : rx%=ox%+W%-36-sbw%
-618 IF tab%=3 THEN PROCmemrows(ox%-18,oy%-22)
-619 IF tab%=1 THEN PROCtaskrows(ox%-18,oy%-22)
-620 IF tab%=2 THEN PROCthreadrows(ox%-18,oy%-22)
-621 bg%=&DDDDDD00
+602 DEF PROCpaneshut
+603 IF popen% THEN pb%!0=pane% : SYS "Wimp_CloseWindow",,pb%
+604 popen%=FALSE
+605 ENDPROC
+606 
+607 REM how tall the pane's list is, but never less than its visible height
+608 DEF FNpaneh
+609 LOCAL h%
+610 h%=64
+611 IF tab%=0 THEN h%=FNcardsh+22
+612 IF tab%=3 THEN h%=nd%*RH%+16
+613 IF tab%=1 THEN h%=nx%*RH%+16
+614 IF tab%=2 THEN h%=throws%*RH%+nk%*8+16
+615 IF h%<pvh% THEN h%=pvh%
+616 =h%
+617 
+618 DEF PROCpanext(h%)
+619 pext%=h%
+620 blk%!0=0 : blk%!4=-h% : blk%!8=W% : blk%!12=0
+621 SYS "Wimp_SetExtent",pane%,blk%
 622 ENDPROC
 623 
-624 REM a click in the pane: Select on a task opens its details; Menu on a
-625 REM thread sets its priority
-626 DEF PROCpaneclick
-627 LOCAL wy%,i%,r%
-628 pb%!0=pane% : SYS "Wimp_GetWindowState",,pb%
-629 wy%=b%!4-(pb%!16-pb%!24)
-630 r%=-1
-631 IF rows%>0 THEN FOR i%=0 TO rows%-1 : IF wy%>=rowy%(i%)-10 AND wy%<rowy%(i%)-10+RH% THEN r%=i%
-632 IF rows%>0 THEN NEXT
-633 IF r%<0 OR r%>=400 THEN ENDPROC
-634 IF tab%=1 AND rowh%(r%)>0 AND (b%!8 AND 5)<>0 THEN PROCdetopen(rowh%(r%)-1)
-635 IF tab%=2 AND rowh%(r%)<>0 AND b%!8=2 THEN PROCprimenu(rowh%(r%),b%!0,b%!4)
-636 ENDPROC
-637 
-638 DEF PROCprimenu(h%,x%,y%)
-639 LOCAL i%,p%,v%,cur%,f%,n%
-640 IF lvl%<16 THEN ENDPROC
-641 SYS "XMWC_ReadThread",h%,rt%,256 TO n% ;f% : IF f% AND 1 THEN ENDPROC
-642 IF rt%!12>=3 AND rt%!12<=5 THEN ENDPROC : REM it has ended
-643 menuth%=h% : menub%=rt%!40 : cur%=0
-644 SYS "XMWC_SetPriority",h%,&80000000 TO cur% ;f% : IF f% AND 1 THEN ENDPROC
-645 $pm%="Priority" : pm%?12=7 : pm%?13=2 : pm%?14=7 : pm%?15=0
-646 pm%!16=340 : pm%!20=44 : pm%!24=0
-647 FOR i%=0 TO 4
-648   p%=pm%+28+i%*24
-649   v%=VAL(MID$("+8+4 0-4-8",i%*2+1,2))
-650   p%!0=0 : IF v%=cur% THEN p%!0=1
-651   IF i%=4 THEN p%!0=p%!0 OR &80
-652   p%!4=-1 : p%!8=&07000121 : p%!12=pmt%+i%*40 : p%!16=-1 : p%!20=40
-653 NEXT
-654 curmenu%=2
-655 SYS "Wimp_CreateMenu",,pm%,x%-64,y%
-656 ENDPROC
-657 
-658 REM a task's details: open (or switch) the window to task j% of the Tasks list
-659 DEF PROCdetopen(j%)
-660 IF j%<0 OR j%>=nx% THEN ENDPROC
-661 dh%=xh%(j%) : dname$=xn$(j%)
-662 $dtl%=LEFT$("Task: "+dname$,70)
-663 dblk%!0=dwin% : SYS "Wimp_GetWindowState",,dblk%
-664 dblk%!28=-1 : SYS "Wimp_OpenWindow",,dblk%
-665 SYS "Wimp_ForceRedraw",dwin%,&4B534154,3
-666 SYS "Wimp_ForceRedraw",dwin%,0,-2000,DW%,0
-667 dopen%=TRUE : IF nd%=0 OR tab%=1 THEN PROCmem : PROCmerge
-668 ENDPROC
-669 
-670 DEF FNlc(a$)
-671 LOCAL i%,c%,z$ : z$=""
-672 IF a$="" THEN =""
-673 FOR i%=1 TO LEN a$ : c%=ASC MID$(a$,i%,1) : IF c%>=65 AND c%<=90 THEN c%+=32
-674 z$+=CHR$c% : NEXT
-675 =z$
-676 
-677 REM the details window: what RISC OS and MWC know about one task
-678 DEF PROCdrawdet(ox%,oy%)
-679 LOCAL j%,i%,y%,n%,h%,k$,d$,o%,dth%,ga%
-680 bg%=&DDDDDD00
-681 PROCbox(ox%,oy%-dext%-400,DW%,dext%+400,221,221,221)
-682 rx%=ox%+DW%-16
-683 j%=-1
-684 IF nx%>0 THEN FOR i%=0 TO nx%-1 : IF (xh%(i%) AND &FFFF)=(dh% AND &FFFF) AND xn$(i%)=dname$ THEN j%=i%
-685 IF nx%>0 THEN NEXT
-686 PROCt(fbig%,0,0,0,ox%+24,oy%-48,dname$)
-687 IF j%<0 THEN PROCtg(ox%+24,oy%-90,"This task has ended.") : dconH%=300 : ENDPROC
-688 PROCgroup(ox%+16,oy%-76,DW%-32,190,"Task")
-689 PROCtg(ox%+32,oy%-120,"Wimp handle") : PROCtx(ox%+220,oy%-120,"&"+STR$~xh%(j%))
-690 PROCtg(ox%+500,oy%-120,"Memory (slot)") : IF xm(j%)>0 THEN PROCtx(ox%+700,oy%-120,FNmb(xm(j%))) ELSE PROCtg(ox%+700,oy%-120,"-")
-691 PROCtg(ox%+32,oy%-154,"Core 0 now") : IF xc0(j%)>=0 THEN PROCtx(ox%+220,oy%-154,FNf1(xc0(j%))+"%") ELSE PROCtg(ox%+220,oy%-154,"-")
-692 PROCtg(ox%+500,oy%-154,"Core 0 time") : IF xt0(j%)>=0 THEN PROCtx(ox%+700,oy%-154,FNtime(xt0(j%))) ELSE PROCtg(ox%+700,oy%-154,"-")
-693 PROCtg(ox%+32,oy%-188,"Workers now") : PROCtx(ox%+220,oy%-188,FNf1(xw(j%))+"%,  "+STR$xth%(j%)+" threads live")
-694 PROCtg(ox%+500,oy%-188,"Worker time") : PROCtx(ox%+700,oy%-188,FNtime(xtw(j%)))
-695 PROCtg(ox%+32,oy%-222,"Wimp polls") : IF xpr(j%)>=0 THEN PROCtx(ox%+220,oy%-222,STR$INT(xpr(j%)+0.5)+" a second") ELSE PROCtg(ox%+220,oy%-222,"-")
-696 REM its threads on the worker cores
-697 y%=oy%-300 : n%=0
-698 IF nt%>0 THEN FOR i%=0 TO nt%-1 : IF twi%(i%)<>0 AND (twi%(i%) AND &FFFF)=(dh% AND &FFFF) THEN n%+=1
-699 IF nt%>0 THEN NEXT
-700 h%=n%*RH%+70 : IF n%=0 THEN h%=80
-701 dth%=h%
-702 PROCgroup(ox%+16,y%,DW%-32,h%,"Threads on the worker cores")
-703 IF n%=0 THEN
-704   PROCtg(ox%+32,y%-48,"None")
-705 ELSE
-706   PROCth(ox%+32,y%-44,"Name") : PROCth(ox%+300,y%-44,"Handle") : PROCth(ox%+464,y%-44,"Prio")
-707   PROCth(ox%+530,y%-44,"Core") : PROCth(ox%+600,y%-44,"State") : PROCth(ox%+760,y%-44,"CPU") : PROCth(ox%+840,y%-44,"Time")
-708   y%-=78
-709   FOR i%=0 TO nt%-1
-710     IF twi%(i%)<>0 AND (twi%(i%) AND &FFFF)=(dh% AND &FFFF) THEN
-711       PROCcell(fm%,0,0,0,ox%+32,y%,FNthr(i%),ox%+300)
-712       PROCcell(fc%,85,85,85,ox%+300,y%,"&"+STR$~th%(i%),ox%+464)
-713       PROCprio(ox%+464,y%,i%)
-714       IF tco%(i%)>=1 THEN PROCtx(ox%+530,y%,STR$tco%(i%)) ELSE PROCtg(ox%+530,y%,"-")
-715       PROCcell(fm%,0,0,0,ox%+600,y%,FNstate(tst%(i%)),ox%+760)
-716       PROCtx(ox%+760,y%,STR$INT(tcpu(i%)+0.5)+"%") : PROCtx(ox%+840,y%,FNtime(tt(i%)/fr))
-717       y%-=RH%
-718     ENDIF
-719   NEXT
-720 ENDIF
-721 y%=oy%-300-dth%-40 : ga%=y%
-722 REM dynamic areas whose name has the task's (RISC OS doesn't record who made one)
-723 k$=FNlc(dname$) : IF LEFT$(k$,1)="!" THEN k$=MID$(k$,2)
-724 i%=INSTR(k$," ") : IF i%>0 THEN k$=LEFT$(k$,i%-1)
-725 n%=0
-726 IF LEN k$>=3 AND nd%>0 THEN
-727   FOR i%=0 TO nd%-1
-728     IF dln$(i%)<>dn$(i%) THEN dln$(i%)=dn$(i%) : dlo$(i%)=FNlc(dn$(i%))
-729     IF n%<12 THEN IF INSTR(dlo$(i%),k$)>0 THEN dm%(n%)=i% : n%+=1
-730   NEXT
-731 ENDIF
-732 h%=n%*RH%+70 : IF n%=0 THEN h%=80
-733 PROCgroup(ox%+16,y%,DW%-32,h%,"Dynamic areas named like it")
-734 IF n%=0 THEN
-735   PROCtg(ox%+32,y%-48,"None found")
-736 ELSE
-737   y%-=48
-738   FOR o%=0 TO n%-1
-739     i%=dm%(o%)
-740     PROCcell(fm%,0,0,0,ox%+32,y%,dn$(i%),ox%+600) : PROCtx(ox%+600,y%,FNmb(ds(i%))) : y%-=RH%
-741   NEXT
-742 ENDIF
-743 y%=ga%-h%-36
-744 PROCtg(ox%+24,y%,"RISC OS doesn't record which task opened a file or made a dynamic area,")
-745 PROCtg(ox%+24,y%-34,"so its open files can't be listed, and these areas are matched by name.")
-746 dconH%=oy%-y%+34+30
-747 ENDPROC
-748 
-749 REM ---- drawing ----
-750 REM No flicker: the window's picture is drawn off the screen, into a sprite
-751 REM the size of the visible area, then put on the screen in one go.
-752 DEF PROCbufinit
-753 spw%=640 : sph%=1150
-754 spz%=spw%*sph%*4+256
-755 DIM spa% spz%
-756 PROCbufmake
-757 ENDPROC
-758 
-759 REM the sprite, for the mode as it is now (at the start, and after a change)
-760 DEF PROCbufmake
-761 LOCAL l2%,xe%,ye%,ty%,f%
-762 buf%=FALSE
-763 SYS "OS_ReadModeVariable",-1,9 TO ,,l2%
-764 SYS "OS_ReadModeVariable",-1,4 TO ,,xe%
-765 SYS "OS_ReadModeVariable",-1,5 TO ,,ye%
-766 IF l2%=5 THEN ty%=6 ELSE IF l2%=4 THEN ty%=5 ELSE ENDPROC
-767 spx%=xe% : spy%=ye%
-768 !spa%=spz% : spa%!8=16
-769 SYS "OS_SpriteOp",256+9,spa%
-770 SYS "XOS_SpriteOp",256+15,spa%,"buf",0,spw%,sph%,(ty%<<27)+((180>>ye%)<<14)+((180>>xe%)<<1)+1 TO ;f%
-771 IF (f% AND 1)=0 THEN buf%=TRUE
-772 ENDPROC
-773 
-774 DEF PROCupdate
-775 IF open% THEN PROCupd(win%) : IF popen% THEN PROCpaneext : PROCupd(pane%)
-776 IF dopen% THEN PROCupd(dwin%) : PROCdetext
-777 ENDPROC
-778 
-779 DEF PROCupd(w%)
-780 LOCAL more%,ok%
-781 ok%=FNrender(w%)
-782 b%!0=w% : b%!4=0 : b%!8=-20000 : b%!12=4000 : b%!16=0
-783 SYS "Wimp_UpdateWindow",,b% TO more%
-784 PROCpaint(more%,ok%,w%)
-785 ENDPROC
-786 
-787 DEF PROCredraw
-788 LOCAL more%,ok%,w%
-789 w%=b%!0
-790 ok%=FNrender(w%)
-791 b%!0=w%
-792 SYS "Wimp_RedrawWindow",,b% TO more%
-793 PROCpaint(more%,ok%,w%)
+624 REM the pane's extent for the list as it is now, its scroll put right first
+625 DEF PROCpaneext
+626 LOCAL h%
+627 h%=FNpaneh
+628 IF h%=pext% THEN ENDPROC
+629 pb%!0=pane% : SYS "Wimp_GetWindowState",,pb%
+630 IF pb%!24<pvh%-h% THEN pb%!24=pvh%-h% : SYS "Wimp_OpenWindow",,pb%,&4B534154,win%,0
+631 PROCpanext(h%)
+632 ENDPROC
+633 
+634 REM the details window's extent, from what it showed last
+635 DEF PROCdetext
+636 LOCAL h%,v%
+637 dblk%!0=dwin% : SYS "Wimp_GetWindowState",,dblk%
+638 v%=dblk%!16-dblk%!8 : h%=dconH% : IF h%<v% THEN h%=v%
+639 IF h%=dext% THEN ENDPROC
+640 IF dblk%!24<v%-h% THEN dblk%!24=v%-h% : SYS "Wimp_OpenWindow",,dblk%
+641 dext%=h%
+642 blk%!0=0 : blk%!4=-h% : blk%!8=DW% : blk%!12=0
+643 SYS "Wimp_SetExtent",dwin%,blk%
+644 ENDPROC
+645 
+646 DEF PROCdrawpane(ox%,oy%)
+647 bg%=&FFFFFF00
+648 PROCbox(ox%,oy%-pext%-400,W%,pext%+400,255,255,255)
+649 rows%=0 : poy%=oy% : rx%=ox%+W%-36-sbw%
+650 IF tab%=0 THEN
+651   PROCbox(ox%,oy%-pext%-400,W%,pext%+400,221,221,221) : bg%=&DDDDDD00
+652   IF nw%>3 THEN PROCcards(ox%+8,oy%-22,268,12) ELSE PROCcards(ox%+8,oy%-22,548,12)
+653   ENDPROC
+654 ENDIF
+655 IF tab%=3 THEN PROCmemrows(ox%-18,oy%-22)
+656 IF tab%=1 THEN PROCtaskrows(ox%-18,oy%-22)
+657 IF tab%=2 THEN PROCthreadrows(ox%-18,oy%-22)
+658 bg%=&DDDDDD00
+659 ENDPROC
+660 
+661 REM a click in the pane: Select on a task opens its details; Menu on a
+662 REM thread sets its priority
+663 DEF PROCpaneclick
+664 LOCAL wy%,i%,r%
+665 pb%!0=pane% : SYS "Wimp_GetWindowState",,pb%
+666 wy%=b%!4-(pb%!16-pb%!24)
+667 r%=-1
+668 IF rows%>0 THEN FOR i%=0 TO rows%-1 : IF wy%>=rowy%(i%)-10 AND wy%<rowy%(i%)-10+RH% THEN r%=i%
+669 IF rows%>0 THEN NEXT
+670 IF r%<0 OR r%>=400 THEN ENDPROC
+671 IF tab%=1 AND rowh%(r%)>0 AND (b%!8 AND 5)<>0 THEN PROCdetopen(rowh%(r%)-1)
+672 IF tab%=2 AND rowh%(r%)<>0 AND b%!8=2 THEN PROCprimenu(rowh%(r%),b%!0,b%!4)
+673 ENDPROC
+674 
+675 DEF PROCprimenu(h%,x%,y%)
+676 LOCAL i%,p%,v%,cur%,f%,n%
+677 IF lvl%<16 THEN ENDPROC
+678 SYS "XMWC_ReadThread",h%,rt%,512 TO n% ;f% : IF f% AND 1 THEN ENDPROC
+679 IF rt%!12>=3 AND rt%!12<=5 THEN ENDPROC : REM it has ended
+680 menuth%=h% : menub%=rt%!40 : cur%=0
+681 SYS "XMWC_SetPriority",h%,&80000000 TO cur% ;f% : IF f% AND 1 THEN ENDPROC
+682 $pm%="Priority" : pm%?12=7 : pm%?13=2 : pm%?14=7 : pm%?15=0
+683 pm%!16=340 : pm%!20=44 : pm%!24=0
+684 FOR i%=0 TO 4
+685   p%=pm%+28+i%*24
+686   v%=VAL(MID$("+8+4 0-4-8",i%*2+1,2))
+687   p%!0=0 : IF v%=cur% THEN p%!0=1
+688   IF i%=4 THEN p%!0=p%!0 OR &80
+689   p%!4=-1 : p%!8=&07000121 : p%!12=pmt%+i%*40 : p%!16=-1 : p%!20=40
+690 NEXT
+691 curmenu%=2
+692 SYS "Wimp_CreateMenu",,pm%,x%-64,y%
+693 ENDPROC
+694 
+695 REM a task's details: open (or switch) the window to task j% of the Tasks list
+696 DEF PROCdetopen(j%)
+697 IF j%<0 OR j%>=nx% THEN ENDPROC
+698 dh%=xh%(j%) : dname$=xn$(j%)
+699 $dtl%=LEFT$("Task: "+dname$,70)
+700 dblk%!0=dwin% : SYS "Wimp_GetWindowState",,dblk%
+701 dblk%!28=-1 : SYS "Wimp_OpenWindow",,dblk%
+702 SYS "Wimp_ForceRedraw",dwin%,&4B534154,3
+703 SYS "Wimp_ForceRedraw",dwin%,0,-2000,DW%,0
+704 dopen%=TRUE : IF nd%=0 OR tab%=1 THEN PROCmem : PROCmerge
+705 ENDPROC
+706 
+707 DEF FNlc(a$)
+708 LOCAL i%,c%,z$ : z$=""
+709 IF a$="" THEN =""
+710 FOR i%=1 TO LEN a$ : c%=ASC MID$(a$,i%,1) : IF c%>=65 AND c%<=90 THEN c%+=32
+711 z$+=CHR$c% : NEXT
+712 =z$
+713 
+714 REM the details window: what RISC OS and MWC know about one task
+715 DEF PROCdrawdet(ox%,oy%)
+716 LOCAL j%,i%,y%,n%,h%,k$,d$,o%,dth%,ga%
+717 bg%=&DDDDDD00
+718 PROCbox(ox%,oy%-dext%-400,DW%,dext%+400,221,221,221)
+719 rx%=ox%+DW%-16
+720 j%=-1
+721 IF nx%>0 THEN FOR i%=0 TO nx%-1 : IF (xh%(i%) AND &FFFF)=(dh% AND &FFFF) AND xn$(i%)=dname$ THEN j%=i%
+722 IF nx%>0 THEN NEXT
+723 PROCt(fbig%,0,0,0,ox%+24,oy%-48,dname$)
+724 IF j%<0 THEN PROCtg(ox%+24,oy%-90,"This task has ended.") : dconH%=300 : ENDPROC
+725 PROCgroup(ox%+16,oy%-76,DW%-32,190,"Task")
+726 PROCtg(ox%+32,oy%-120,"Wimp handle") : PROCtx(ox%+220,oy%-120,"&"+STR$~xh%(j%))
+727 PROCtg(ox%+500,oy%-120,"Memory (slot)") : IF xm(j%)>0 THEN PROCtx(ox%+700,oy%-120,FNmb(xm(j%))) ELSE PROCtg(ox%+700,oy%-120,"-")
+728 PROCtg(ox%+32,oy%-154,"Core 0 now") : IF xc0(j%)>=0 THEN PROCtx(ox%+220,oy%-154,FNf1(xc0(j%))+"%") ELSE PROCtg(ox%+220,oy%-154,"-")
+729 PROCtg(ox%+500,oy%-154,"Core 0 time") : IF xt0(j%)>=0 THEN PROCtx(ox%+700,oy%-154,FNtime(xt0(j%))) ELSE PROCtg(ox%+700,oy%-154,"-")
+730 PROCtg(ox%+32,oy%-188,"Workers now") : PROCtx(ox%+220,oy%-188,FNf1(xw(j%))+"%,  "+STR$xth%(j%)+" threads live")
+731 PROCtg(ox%+500,oy%-188,"Worker time") : PROCtx(ox%+700,oy%-188,FNtime(xtw(j%)))
+732 PROCtg(ox%+32,oy%-222,"Wimp polls") : IF xpr(j%)>=0 THEN PROCtx(ox%+220,oy%-222,STR$INT(xpr(j%)+0.5)+" a second") ELSE PROCtg(ox%+220,oy%-222,"-")
+733 REM its threads on the worker cores
+734 y%=oy%-300 : n%=0
+735 IF nt%>0 THEN FOR i%=0 TO nt%-1 : IF twi%(i%)<>0 AND (twi%(i%) AND &FFFF)=(dh% AND &FFFF) THEN n%+=1
+736 IF nt%>0 THEN NEXT
+737 h%=n%*RH%+70 : IF n%=0 THEN h%=80
+738 dth%=h%
+739 PROCgroup(ox%+16,y%,DW%-32,h%,"Threads on the worker cores")
+740 IF n%=0 THEN
+741   PROCtg(ox%+32,y%-48,"None")
+742 ELSE
+743   PROCth(ox%+32,y%-44,"Name") : PROCth(ox%+300,y%-44,"Handle") : PROCth(ox%+464,y%-44,"Prio")
+744   PROCth(ox%+530,y%-44,"Core") : PROCth(ox%+600,y%-44,"State") : PROCth(ox%+760,y%-44,"CPU") : PROCth(ox%+840,y%-44,"Time")
+745   y%-=78
+746   FOR i%=0 TO nt%-1
+747     IF twi%(i%)<>0 AND (twi%(i%) AND &FFFF)=(dh% AND &FFFF) THEN
+748       PROCcell(fm%,0,0,0,ox%+32,y%,FNthr(i%),ox%+300)
+749       PROCcell(fc%,85,85,85,ox%+300,y%,"&"+STR$~th%(i%),ox%+464)
+750       PROCprio(ox%+464,y%,i%)
+751       IF tco%(i%)>=1 THEN PROCtx(ox%+530,y%,STR$tco%(i%)) ELSE PROCtg(ox%+530,y%,"-")
+752       PROCcell(fm%,0,0,0,ox%+600,y%,FNstate(tst%(i%)),ox%+760)
+753       PROCtx(ox%+760,y%,STR$INT(tcpu(i%)+0.5)+"%") : PROCtx(ox%+840,y%,FNtime(tt(i%)/fr))
+754       y%-=RH%
+755     ENDIF
+756   NEXT
+757 ENDIF
+758 y%=oy%-300-dth%-40 : ga%=y%
+759 REM dynamic areas whose name has the task's (RISC OS doesn't record who made one)
+760 k$=FNlc(dname$) : IF LEFT$(k$,1)="!" THEN k$=MID$(k$,2)
+761 i%=INSTR(k$," ") : IF i%>0 THEN k$=LEFT$(k$,i%-1)
+762 n%=0
+763 IF LEN k$>=3 AND nd%>0 THEN
+764   FOR i%=0 TO nd%-1
+765     IF dln$(i%)<>dn$(i%) THEN dln$(i%)=dn$(i%) : dlo$(i%)=FNlc(dn$(i%))
+766     IF n%<12 THEN IF INSTR(dlo$(i%),k$)>0 THEN dm%(n%)=i% : n%+=1
+767   NEXT
+768 ENDIF
+769 h%=n%*RH%+70 : IF n%=0 THEN h%=80
+770 PROCgroup(ox%+16,y%,DW%-32,h%,"Dynamic areas named like it")
+771 IF n%=0 THEN
+772   PROCtg(ox%+32,y%-48,"None found")
+773 ELSE
+774   y%-=48
+775   FOR o%=0 TO n%-1
+776     i%=dm%(o%)
+777     PROCcell(fm%,0,0,0,ox%+32,y%,dn$(i%),ox%+600) : PROCtx(ox%+600,y%,FNmb(ds(i%))) : y%-=RH%
+778   NEXT
+779 ENDIF
+780 y%=ga%-h%-36
+781 PROCtg(ox%+24,y%,"RISC OS doesn't record which task opened a file or made a dynamic area,")
+782 PROCtg(ox%+24,y%-34,"so its open files can't be listed, and these areas are matched by name.")
+783 dconH%=oy%-y%+34+30
+784 ENDPROC
+785 
+786 REM ---- drawing ----
+787 REM No flicker: the window's picture is drawn off the screen, into a sprite
+788 REM the size of the visible area, then put on the screen in one go.
+789 DEF PROCbufinit
+790 spw%=640 : sph%=1150
+791 spz%=spw%*sph%*4+256
+792 DIM spa% spz%
+793 PROCbufmake
 794 ENDPROC
 795 
-796 REM draw the visible part of the window into the sprite (before the Wimp's
-797 REM redraw starts, so the graphics window it sets isn't disturbed)
-798 DEF FNrender(w%)
-799 LOCAL ox%,oy%,vx%,vy%,vw%,vh%,s0%,s1%,s2%,s3%
-800 IF NOT buf% THEN =FALSE
-801 gw%!0=w% : SYS "Wimp_GetWindowState",,gw%
-802 vx%=gw%!4 : vy%=gw%!8 : vw%=gw%!12-vx% : vh%=gw%!16-vy%
-803 IF w%=win% THEN visH%=vh%
-804 IF (vw%>>spx%)>spw% OR (vh%>>spy%)>sph% THEN =FALSE
-805 ox%=vx%-gw%!20 : oy%=gw%!16-gw%!24
-806 SYS "OS_SpriteOp",256+60,spa%,"buf",0 TO s0%,s1%,s2%,s3%
-807 vlo%=0 : vhi%=vh%
-808 PROCdrawany(w%,ox%-vx%,oy%-vy%)
-809 SYS "OS_SpriteOp",s0%,s1%,s2%,s3%
-810 =TRUE
-811 
-812 DEF PROCdrawany(w%,ox%,oy%)
-813 IF w%=win% THEN PROCdraw(ox%,oy%)
-814 IF w%=pane% THEN PROCdrawpane(ox%,oy%)
-815 IF w%=dwin% THEN PROCdrawdet(ox%,oy%)
-816 ENDPROC
-817 
-818 REM b% holds the redraw block: the visible area at 4-16, scroll at 20, 24
-819 DEF PROCpaint(more%,ok%,w%)
-820 LOCAL ox%,oy%
-821 ox%=b%!4-b%!20 : oy%=b%!16-b%!24
-822 WHILE more%
-823   vlo%=b%!32 : vhi%=b%!40
-824   IF ok% THEN SYS "OS_SpriteOp",256+34,spa%,"buf",b%!4,b%!8,0 ELSE PROCdrawany(w%,ox%,oy%)
-825   SYS "Wimp_GetRectangle",,b% TO more%
-826 ENDWHILE
-827 ENDPROC
-828 
-829 DEF PROCcol(r%,g%,b2%)
-830 SYS "ColourTrans_SetGCOL",(b2%<<24)+(g%<<16)+(r%<<8),,,0,0
+796 REM the sprite, for the mode as it is now (at the start, and after a change)
+797 DEF PROCbufmake
+798 LOCAL l2%,xe%,ye%,ty%,f%
+799 buf%=FALSE
+800 SYS "OS_ReadModeVariable",-1,9 TO ,,l2%
+801 SYS "OS_ReadModeVariable",-1,4 TO ,,xe%
+802 SYS "OS_ReadModeVariable",-1,5 TO ,,ye%
+803 IF l2%=5 THEN ty%=6 ELSE IF l2%=4 THEN ty%=5 ELSE ENDPROC
+804 spx%=xe% : spy%=ye%
+805 !spa%=spz% : spa%!8=16
+806 SYS "OS_SpriteOp",256+9,spa%
+807 SYS "XOS_SpriteOp",256+15,spa%,"buf",0,spw%,sph%,(ty%<<27)+((180>>ye%)<<14)+((180>>xe%)<<1)+1 TO ;f%
+808 IF (f% AND 1)=0 THEN buf%=TRUE
+809 ENDPROC
+810 
+811 DEF PROCupdate
+812 IF open% THEN PROCupd(win%) : IF popen% THEN PROCpaneext : PROCupd(pane%)
+813 IF dopen% THEN PROCupd(dwin%) : PROCdetext
+814 ENDPROC
+815 
+816 DEF PROCupd(w%)
+817 LOCAL more%,ok%
+818 ok%=FNrender(w%)
+819 b%!0=w% : b%!4=0 : b%!8=-20000 : b%!12=4000 : b%!16=0
+820 SYS "Wimp_UpdateWindow",,b% TO more%
+821 PROCpaint(more%,ok%,w%)
+822 ENDPROC
+823 
+824 DEF PROCredraw
+825 LOCAL more%,ok%,w%
+826 w%=b%!0
+827 ok%=FNrender(w%)
+828 b%!0=w%
+829 SYS "Wimp_RedrawWindow",,b% TO more%
+830 PROCpaint(more%,ok%,w%)
 831 ENDPROC
 832 
-833 REM text in an outline font, over background colour bg% (for its anti-aliasing)
-834 DEF PROCt(f%,r%,g%,b2%,x%,y%,t$)
-835 IF rx%>x% THEN t$=FNfit(f%,t$,rx%-x%)
-836 SYS "ColourTrans_SetFontColours",f%,bg%,(b2%<<24)+(g%<<16)+(r%<<8),14
-837 SYS "Font_Paint",f%,t$,&10,x%,y%
-838 ENDPROC
-839 
-840 REM black text in the desktop font
-841 DEF PROCtx(x%,y%,t$) : PROCt(fm%,0,0,0,x%,y%,t$) : ENDPROC
-842 REM grey text (labels)
-843 DEF PROCtg(x%,y%,t$) : PROCt(fm%,85,85,85,x%,y%,t$) : ENDPROC
-844 
-845 DEF PROCbox(x%,y%,w%,h%,r%,g%,b2%)
-846 PROCcol(r%,g%,b2%) : RECTANGLE FILL x%,y%,w%,h%
-847 ENDPROC
+833 REM draw the visible part of the window into the sprite (before the Wimp's
+834 REM redraw starts, so the graphics window it sets isn't disturbed)
+835 DEF FNrender(w%)
+836 LOCAL ox%,oy%,vx%,vy%,vw%,vh%,s0%,s1%,s2%,s3%
+837 IF NOT buf% THEN =FALSE
+838 gw%!0=w% : SYS "Wimp_GetWindowState",,gw%
+839 vx%=gw%!4 : vy%=gw%!8 : vw%=gw%!12-vx% : vh%=gw%!16-vy%
+840 IF w%=win% THEN visH%=vh%
+841 IF (vw%>>spx%)>spw% OR (vh%>>spy%)>sph% THEN =FALSE
+842 ox%=vx%-gw%!20 : oy%=gw%!16-gw%!24
+843 SYS "OS_SpriteOp",256+60,spa%,"buf",0 TO s0%,s1%,s2%,s3%
+844 vlo%=0 : vhi%=vh%
+845 PROCdrawany(w%,ox%-vx%,oy%-vy%)
+846 SYS "OS_SpriteOp",s0%,s1%,s2%,s3%
+847 =TRUE
 848 
-849 REM RISC OS 3D edges: raised (in%=FALSE) or sunk (in%=TRUE)
-850 DEF PROCbevel(x%,y%,w%,h%,in%)
-851 IF in% THEN PROCcol(119,119,119) ELSE PROCcol(255,255,255)
-852 RECTANGLE FILL x%,y%+h%-2,w%,2 : RECTANGLE FILL x%,y%,2,h%
-853 IF in% THEN PROCcol(255,255,255) ELSE PROCcol(119,119,119)
-854 RECTANGLE FILL x%,y%,w%,2 : RECTANGLE FILL x%+w%-2,y%,2,h%
-855 ENDPROC
-856 
-857 REM a white well, sunk
-858 DEF PROCwell(x%,y%,w%,h%)
-859 PROCbox(x%,y%,w%,h%,255,255,255) : PROCbevel(x%-2,y%-2,w%+4,h%+4,TRUE)
-860 ENDPROC
-861 
-862 REM a group box: a groove, with its title over the top edge
-863 DEF PROCgroup(x%,y%,w%,h%,t$)
-864 LOCAL tw%
-865 PROCcol(153,153,153) : RECTANGLE x%,y%-h%,w%,h%
-866 PROCcol(255,255,255) : RECTANGLE x%+2,y%-h%-2,w%,h%
-867 tw%=FNwidth(fb%,t$)
-868 PROCbox(x%+12,y%-12,tw%+20,26,221,221,221)
-869 bg%=&DDDDDD00 : PROCt(fb%,0,0,0,x%+22,y%-7,t$)
-870 ENDPROC
-871 
-872 REM a button: raised, or pressed in (the chosen tab)
-873 DEF PROCbutton(x%,y%,w%,h%,t$,sel%)
-874 IF sel% THEN PROCbox(x%,y%,w%,h%,187,187,187) ELSE PROCbox(x%,y%,w%,h%,221,221,221)
-875 PROCbevel(x%,y%,w%,h%,sel%)
-876 IF sel% THEN bg%=&BBBBBB00 ELSE bg%=&DDDDDD00
-877 PROCt(fb%,0,0,0,x%+(w%-FNwidth(fb%,t$)) DIV 2,y%+h% DIV 2-6,t$)
-878 bg%=&DDDDDD00
-879 ENDPROC
-880 
-881 REM t$, cut to fit w% OS units (with "..." when it's cut)
-882 DEF FNfit(f%,t$,w%)
-883 LOCAL n%,tw%
-884 tw%=FNwidth(f%,t$)
-885 IF tw%<=w% THEN =t$
-886 n%=LEN t$*w% DIV tw%
-887 WHILE n%>0 AND FNwidth(f%,LEFT$(t$,n%)+"...")>w% : n%-=1 : ENDWHILE
-888 IF n%<=0 THEN =""
-889 =LEFT$(t$,n%)+"..."
-890 
-891 REM a table cell: text that stops before the next column (r%: its x)
-892 DEF PROCcell(f%,r%,g%,b2%,x%,y%,t$,e%)
-893 LOCAL o%
-894 o%=rx% : rx%=e%-12 : PROCt(f%,r%,g%,b2%,x%,y%,t$) : rx%=o%
-895 ENDPROC
-896 
-897 DEF FNwidth(f%,t$)
-898 LOCAL w%
-899 SYS "Font_ScanString",f%,t$,&100,&7FFFFFFF,&7FFFFFFF TO ,,,w%
-900 SYS "Font_ConverttoOS",,w%,0 TO ,w%
-901 =w%
-902 
-903 REM a Task Manager style bar in a well: filled to pc%
-904 DEF PROCbar(x%,y%,w%,h%,pc,r%,g%,b2%)
-905 LOCAL f%
-906 PROCwell(x%,y%,w%,h%)
-907 f%=INT((w%-4)*pc/100+0.5) : IF f%>w%-4 THEN f%=w%-4
-908 IF f%>0 THEN PROCbox(x%+2,y%+2,f%,h%-4,r%,g%,b2%)
-909 ENDPROC
-910 
-911 DEF PROCdraw(ox%,oy%)
-912 bg%=&DDDDDD00
-913 PROCbox(ox%,oy%-3200,W%,3200,221,221,221)
-914 PROCbutton(ox%+16,oy%-56,140,44,"Resources",tab%=0)
-915 PROCbutton(ox%+162,oy%-56,100,44,"Tasks",tab%=1)
-916 PROCbutton(ox%+268,oy%-56,120,44,"Threads",tab%=2)
-917 PROCbutton(ox%+394,oy%-56,120,44,"Memory",tab%=3)
-918 rx%=ox%+W%-16
-919 IF mwc% THEN PROCtg(ox%+560,oy%-42,"MWC "+FNver+",  "+STR$nw%+" worker cores") ELSE PROCtg(ox%+560,oy%-42,"MWC isn't loaded")
-920 IF tab%=3 THEN PROCmemory(ox%,oy%) : ENDPROC
-921 IF NOT mwc% THEN PROCtx(ox%+24,oy%-100,msg$) : conH%=300 : ENDPROC
-922 IF tab%=0 THEN PROCresources(ox%,oy%)
-923 IF tab%=1 THEN PROCtasks(ox%,oy%)
-924 IF tab%=2 THEN PROCthreads(ox%,oy%)
-925 ENDPROC
-926 
-927 DEF FNver
-928 IF ver%<=0 THEN ="?"
-929 =STR$(ver% DIV 100)+"."+RIGHT$("0"+STR$(ver% MOD 100),2)
-930 
-931 REM the Resources tab
-932 DEF PROCresources(ox%,oy%)
-933 LOCAL gx%,gy%,gw%,gh%,c%,c1%,i%,k%,x%,y%,v
-934 PROCgroup(ox%+16,oy%-76,W%-32,300,"CPU, the last 60 seconds")
-935 gx%=ox%+32 : gw%=1060 : gh%=180 : gy%=oy%-110-gh%
-936 PROCwell(gx%,gy%,gw%,gh%)
-937 FOR i%=1 TO 3 : PROCbox(gx%,gy%+gh%*i%/4,gw%,2,221,221,221) : NEXT
-938 FOR i%=1 TO 5 : PROCbox(gx%+gw%*i%/6,gy%,2,gh%,231,231,231) : NEXT
-939 FOR i%=0 TO 4 STEP 2 : PROCtg(gx%+gw%+12,gy%+gh%*i%/4-6,STR$(i%*25)+"%") : NEXT
-940 PROCtg(gx%,gy%-28,"60 s") : PROCtg(gx%+gw%/2-12,gy%-28,"30") : PROCtg(gx%+gw%-10,gy%-28,"0")
-941 IF c0ok% THEN c1%=0 ELSE c1%=1
-942 IF hn%>1 THEN
-943   FOR c%=c1% TO nw%
-944     PROCcol(cr%(c%),cg%(c%),cb%(c%))
-945     FOR k%=0 TO 2 STEP 2
-946       FOR i%=0 TO hn%-1
-947         v=hist(c%,(hp%-hn%+i%+HN%) MOD HN%)
-948         x%=gx%+gw%-(hn%-1-i%)*gw%/(HN%-1) : y%=gy%+2+k%+v*(gh%-6)/100
-949         IF i%=0 THEN MOVE x%,y% ELSE DRAW x%,y%
-950       NEXT
-951     NEXT
-952   NEXT
-953 ENDIF
-954 y%=gy%-64
-955 FOR c%=0 TO nw%
-956   x%=ox%+32+c%*228
-957   PROCbox(x%,y%-2,28,20,cr%(c%),cg%(c%),cb%(c%)) : PROCbevel(x%,y%-2,28,20,TRUE)
-958   IF c%=0 AND NOT c0ok% THEN PROCtx(x%+38,y%,"Core 0  ?") ELSE PROCtx(x%+38,y%,"Core "+STR$c%+"  "+FNf1(FNload(c%))+"%")
-959 NEXT
-960 REM a card per core, two to a row
-961 y%=oy%-392
-962 FOR c%=0 TO nw%
-963   x%=ox%+16+(c% MOD 2)*592
-964   IF c%=0 THEN PROCcard0(x%,y%) ELSE PROCcard(x%,y%,c%)
-965   IF c% MOD 2=1 THEN y%-=162
-966 NEXT
-967 IF nw% MOD 2=0 THEN y%-=162
-968 PROCsystem(ox%+16,y%-8)
-969 PROCmemgroup(ox%+16,y%-120)
-970 conH%=oy%-(y%-120-150)+16
-971 ENDPROC
-972 
-973 REM RAM as one bar, split: applications, RMA, other dynamic areas, the
-974 REM system (kernel, HAL, the rest), free
-975 DEF PROCmemgroup(x%,y%)
-976 LOCAL bx%,bw%
-977 PROCgroup(x%,y%,W%-32,150,"Memory")
-978 IF totalmem<=0 THEN PROCtg(x%+16,y%-50,"The amount of RAM can't be read here") : ENDPROC
-979 bx%=x%+16 : bw%=W%-64
-980 PROCwell(bx%,y%-56,bw%,24)
-981 PROCmseg(bx%+2,y%-54,bw%-4,appmem,0)
-982 PROCmseg(0,y%-54,bw%-4,rmamem,1)
-983 PROCmseg(0,y%-54,bw%-4,damem,2)
-984 PROCmseg(0,y%-54,bw%-4,sysmem,3)
-985 PROCmkey(x%+16,y%-92,0,"Applications",appmem)
-986 PROCmkey(x%+400,y%-92,1,"RMA",rmamem)
-987 PROCmkey(x%+784,y%-92,2,"Dynamic areas",damem)
-988 PROCmkey(x%+16,y%-126,3,"System, other",sysmem)
-989 PROCmkey(x%+400,y%-126,4,"Free",freemem)
-990 PROCtg(x%+784,y%-126,"Total") : PROCtx(x%+880,y%-126,FNmb(totalmem)+",  "+STR$INT((totalmem-freemem)*100/totalmem+0.5)+"% used")
-991 ENDPROC
-992 
-993 REM one part of the memory bar: from where the last stopped (x%=0), w% for all of RAM
-994 DEF PROCmseg(x%,y%,w%,b,k%)
-995 LOCAL n%
-996 IF x%>0 THEN mx%=x%
-997 n%=INT(w%*b/totalmem+0.5)
-998 IF n%>0 THEN PROCbox(mx%,y%,n%,20,FNmr(k%),FNmg(k%),FNmbl(k%)) : mx%+=n%
-999 ENDPROC
-1000 
-1001 DEF PROCmkey(x%,y%,k%,t$,b)
-1002 PROCbox(x%,y%-2,28,20,FNmr(k%),FNmg(k%),FNmbl(k%)) : PROCbevel(x%,y%-2,28,20,TRUE)
-1003 PROCtg(x%+38,y%,t$) : PROCtx(x%+236,y%,FNmb(b))
-1004 ENDPROC
-1005 
-1006 REM memory colours: applications green, RMA orange, dynamic areas blue,
-1007 REM system grey, free white
-1008 DEF FNmr(k%) =VAL(MID$("000238000153255",k%*3+1,3))
-1009 DEF FNmg(k%) =VAL(MID$("153119068153255",k%*3+1,3))
-1010 DEF FNmbl(k%) =VAL(MID$("000000153153255",k%*3+1,3))
-1011 
-1012 REM a table: its well, from y% down h%, with a header bar
-1013 DEF PROCtable(ox%,y%,h%)
-1014 PROCwell(ox%+16,y%-h%,W%-32,h%)
-1015 PROCbox(ox%+18,y%-34,W%-36,32,221,221,221) : PROCbevel(ox%+18,y%-34,W%-36,32,FALSE)
-1016 bg%=&DDDDDD00
-1017 ENDPROC
-1018 
-1019 DEF PROCth(x%,y%,t$) : PROCt(fb%,0,0,0,x%,y%,t$) : ENDPROC
-1020 
-1021 REM the Memory tab: the bar, then every dynamic area, largest first
-1022 DEF PROCmemory(ox%,oy%)
-1023 LOCAL y%,h%
-1024 PROCmemgroup(ox%+16,oy%-76)
-1025 h%=visH%-240-16 : IF h%<80 THEN h%=80
-1026 y%=oy%-240
-1027 PROCtable(ox%,y%,h%)
-1028 PROCth(ox%+32,y%-24,"Dynamic area") : PROCth(ox%+520,y%-24,"Number")
-1029 PROCth(ox%+630,y%-24,"Size") : PROCth(ox%+980,y%-24,"Maximum")
-1030 bg%=&DDDDDD00
-1031 conH%=visH%
-1032 ENDPROC
-1033 
-1034 REM (0.6) the Memory tab's list, in the pane: every dynamic area, largest
-1035 REM first. ox% is where the window's own columns start (the pane's left -18)
-1036 DEF PROCmemrows(ox%,y%)
-1037 LOCAL i%,big
-1038 big=1 : IF nd%>0 THEN big=ds(dso%(0)) : IF big<1 THEN big=1
-1039 IF nd%>0 THEN
-1040   FOR i%=0 TO nd%-1
-1041     curh%=0 : PROCrowbg(ox%,y%)
-1042     IF vis% THEN PROCmemrow(ox%,y%,dso%(i%),big)
-1043     y%-=RH%
-1044   NEXT
-1045 ENDIF
-1046 ENDPROC
-1047 
-1048 DEF PROCmemrow(ox%,y%,j%,big)
-1049 PROCcell(fm%,0,0,0,ox%+32,y%,dn$(j%),ox%+520)
-1050 IF dno%(j%)>=0 AND dno%(j%)<100000 THEN PROCtx(ox%+520,y%,STR$dno%(j%)) ELSE PROCcell(fc%,85,85,85,ox%+520,y%,"&"+STR$~dno%(j%),ox%+630)
-1051 PROCbar(ox%+630,y%-4,160,18,ds(j%)*100/big,FNmr(2),FNmg(2),FNmbl(2))
-1052 PROCcell(fm%,0,0,0,ox%+802,y%,FNmb(ds(j%)),ox%+980)
-1053 IF dm(j%)>=&7FFFFFFF THEN PROCtg(ox%+980,y%,"no limit") ELSE PROCtx(ox%+980,y%,FNmb(dm(j%)))
-1054 ENDPROC
-1055 
-1056 DEF FNload(c%)
-1057 IF c%=0 THEN =100-idlep
-1058 =pct1(c%)
-1059 
-1060 REM the sparkline: a bar a second (as RISC3D's frame-time graph)
-1061 DEF PROCspark(x%,y%,c%)
-1062 LOCAL i%,k%,v
-1063 PROCwell(x%,y%,HN%*6+4,48)
-1064 IF hn%>0 THEN
-1065   FOR i%=0 TO hn%-1
-1066     v=hist(c%,(hp%-hn%+i%+HN%) MOD HN%)
-1067     k%=INT(v*44/100+0.5) : IF k%<2 THEN k%=2
-1068     PROCbox(x%+2+(HN%-hn%+i%)*6,y%+2,5,k%,cr%(c%),cg%(c%),cb%(c%))
-1069   NEXT
-1070 ENDIF
-1071 ENDPROC
-1072 
-1073 DEF PROCcardtop(x%,y%,c%,t$)
-1074 PROCgroup(x%,y%,576,150,t$)
-1075 PROCbox(x%+16+FNwidth(fb%,t$)+30,y%-6,16,14,cr%(c%),cg%(c%),cb%(c%))
-1076 bg%=&DDDDDD00
-1077 PROCt(fbig%,0,0,0,x%+16,y%-62,FNf1(FNload(c%))+"%")
-1078 PROCspark(x%+196,y%-74,c%)
-1079 ENDPROC
-1080 
-1081 DEF PROCcard(x%,y%,c%)
-1082 LOCAL t$,k%,s$,n%,o%
-1083 o%=rx% : rx%=x%+564
-1084 PROCcardtop(x%,y%,c%,"Core "+STR$c%)
-1085 IF cfl%(c%) AND 2 THEN t$="STOPPED (a core fault)" ELSE IF cur%(c%)<>0 THEN t$=FNtaskof(cur%(c%)) ELSE t$="idle"
-1086 PROCtg(x%+16,y%-104,"Running") : PROCtx(x%+170,y%-104,t$)
-1087 s$="" : n%=0
-1088 IF nk%>0 THEN
-1089   FOR k%=0 TO nk%-1
-1090     IF ksh(k%,c%)>=0.5 AND n%<3 THEN IF s$<>"" THEN s$+=",  "
-1091     IF ksh(k%,c%)>=0.5 AND n%<3 THEN s$+=LEFT$(kn$(k%),20)+" "+STR$INT(ksh(k%,c%)+0.5)+"%" : n%+=1
-1092   NEXT
-1093 ENDIF
-1094 IF s$="" THEN s$="nothing"
-1095 PROCtg(x%+16,y%-134,"Last second") : PROCtx(x%+170,y%-134,s$)
-1096 rx%=o%
-1097 ENDPROC
-1098 
-1099 REM core 0: RISC OS, the desktop and every task's own code
-1100 DEF PROCcard0(x%,y%)
-1101 LOCAL i%,j%,n%,s$,b,o%
-1102 o%=rx% : rx%=x%+564
-1103 PROCcardtop(x%,y%,0,"Core 0")
-1104 IF NOT c0ok% THEN
-1105   PROCtg(x%+16,y%-104,"RISC OS and the desktop run here.")
-1106   PROCtg(x%+16,y%-134,"MWC 0.05 shows their tasks.")
-1107   rx%=o% : ENDPROC
-1108 ENDIF
-1109 PROCtg(x%+16,y%-104,"Idle") : PROCtx(x%+170,y%-104,FNf1(idlep)+"%  (the Wimp, nothing to do)")
-1110 s$="" : n%=0
-1111 IF nx%>0 THEN
-1112   FOR i%=0 TO nx%-1
-1113     j%=xo%(i%)
-1114     IF xc0(j%)>=0.5 AND n%<3 THEN IF s$<>"" THEN s$+=",  "
-1115     IF xc0(j%)>=0.5 AND n%<3 THEN s$+=LEFT$(xn$(j%),20)+" "+STR$INT(xc0(j%)+0.5)+"%" : n%+=1
-1116   NEXT
-1117 ENDIF
-1118 IF s$="" THEN s$="nothing busy"
-1119 PROCtg(x%+16,y%-134,"Last second") : PROCtx(x%+170,y%-134,s$)
-1120 rx%=o%
-1121 ENDPROC
-1122 
-1123 DEF PROCsystem(x%,y%)
-1124 PROCgroup(x%,y%,W%-32,100,"MWC")
-1125 PROCtg(x%+16,y%-44,"Threads") : PROCtx(x%+136,y%-44,STR$live%+" live,  "+STR$made%+" made,  "+STR$nk%+" tasks;  "+STR$INT(fwdr+0.5)+" SWIs a second sent to core 0")
-1126 PROCtg(x%+16,y%-78,"Futexes") : PROCtx(x%+136,y%-78,STR$INT(waitr+0.5)+" sleeps and "+STR$INT(waker+0.5)+" wakes a second;  "+STR$FNu(st%!48)+" timeouts, "+STR$FNu(st%!36)+" faults in all")
-1127 ENDPROC
-1128 
-1129 REM the Tasks tab: like the Task Manager, with each task's CPU on core 0 and
-1130 REM on the worker cores
-1131 DEF PROCtasks(ox%,oy%)
-1132 LOCAL y%,h%
-1133 h%=visH%-76-16-40 : IF h%<80 THEN h%=80
-1134 y%=oy%-76
-1135 PROCtable(ox%,y%,h%)
-1136 PROCth(ox%+32,y%-24,"Task") : PROCth(ox%+300,y%-24,"Memory")
-1137 PROCth(ox%+420,y%-24,"Core 0") : PROCth(ox%+560,y%-24,"Workers")
-1138 PROCth(ox%+690,y%-24,"Threads") : PROCth(ox%+800,y%-24,"Core 0 time")
-1139 PROCth(ox%+950,y%-24,"Worker time") : PROCth(ox%+1096,y%-24,"Polls")
-1140 bg%=&DDDDDD00
-1141 y%=oy%-76-h%-28
-1142 IF c0ok% THEN PROCtg(ox%+16,y%,"Click a task for its details.  Core 0: Wimp_Poll to Wimp_Poll.  Workers: 100% is one core.") ELSE PROCtg(ox%+16,y%,"Click a task for its details.  Core 0's columns need MWC 0.05.  Workers: 100% is one core.")
-1143 conH%=visH%
-1144 ENDPROC
-1145 
-1146 REM (0.6) the Tasks tab's list, in the pane
-1147 DEF PROCtaskrows(ox%,y%)
-1148 LOCAL i%
-1149 IF nx%=0 THEN PROCtg(ox%+32,y%,"No tasks") : ENDPROC
-1150 FOR i%=0 TO nx%-1
-1151   curh%=xo%(i%)+1 : PROCrowbg(ox%,y%)
-1152   IF vis% THEN PROCtaskrow(ox%,y%,xo%(i%))
-1153   y%-=RH%
-1154 NEXT
-1155 curh%=0
-1156 ENDPROC
-1157 
-1158 DEF PROCtaskrow(ox%,y%,j%)
-1159 PROCcell(fm%,0,0,0,ox%+32,y%,xn$(j%),ox%+300)
-1160 IF xm(j%)>0 THEN PROCcell(fm%,0,0,0,ox%+300,y%,FNmb(xm(j%)),ox%+420)
-1161 IF xc0(j%)>=0 THEN PROCbar(ox%+420,y%-4,56,18,xc0(j%),cr%(0),cg%(0),cb%(0)) : PROCtx(ox%+484,y%,STR$INT(xc0(j%)+0.5)+"%")
-1162 IF xth%(j%)>0 THEN PROCbar(ox%+560,y%-4,56,18,xw(j%)/nw%,cr%(1),cg%(1),cb%(1)) : PROCtx(ox%+624,y%,STR$INT(xw(j%)+0.5)+"%")
-1163 IF xth%(j%)>0 THEN PROCtx(ox%+710,y%,STR$xth%(j%))
-1164 IF xt0(j%)>=0 THEN PROCtx(ox%+800,y%,FNtime(xt0(j%)))
-1165 IF xth%(j%)>0 THEN PROCtx(ox%+950,y%,FNtime(xtw(j%)))
-1166 IF xpr(j%)>=0 THEN PROCtx(ox%+1096,y%,STR$INT(xpr(j%)+0.5))
-1167 ENDPROC
-1168 
-1169 REM the Threads tab: its heading; the list is in the pane
-1170 DEF PROCthreads(ox%,oy%)
-1171 LOCAL y%,h%
-1172 h%=visH%-76-16-40 : IF h%<80 THEN h%=80
-1173 y%=oy%-76
-1174 PROCtable(ox%,y%,h%)
-1175 PROCth(ox%+32,y%-24,"Name") : PROCth(ox%+360,y%-24,"Handle")
-1176 PROCth(ox%+520,y%-24,"Prio") : PROCth(ox%+584,y%-24,"Core")
-1177 PROCth(ox%+650,y%-24,"State") : PROCth(ox%+780,y%-24,"CPU")
-1178 PROCth(ox%+850,y%-24,"Time") : PROCth(ox%+930,y%-24,"Moves")
-1179 PROCth(ox%+1010,y%-24,"Cores")
-1180 bg%=&DDDDDD00
-1181 y%=oy%-76-h%-28
-1182 IF lvl%>=16 THEN PROCtg(ox%+16,y%,"Menu on a thread sets its priority: higher runs first, 0 is normal.") ELSE PROCtg(ox%+16,y%,"Priorities need MWC 1.17 (interface level 16).")
-1183 conH%=visH%
-1184 ENDPROC
-1185 
-1186 REM (0.6) the Threads tab's list, in the pane: each task, its core-0
-1187 REM parents, and its threads as a tree
-1188 DEF PROCthreadrows(ox%,y%)
-1189 LOCAL k%,i%,j%,n%,tg%,found%
-1190 IF nk%=0 THEN PROCtg(ox%+32,y%,"No threads on the worker cores") : ENDPROC
-1191 FOR k%=0 TO nk%-1
-1192   curh%=0 : PROCrowbg(ox%,y%)
-1193   IF vis% THEN
-1194     PROCtri(ox%+28,y%+6)
-1195     PROCcell(fb%,0,0,0,ox%+52,y%,kn$(k%),ox%+584)
-1196     PROCtg(ox%+584,y%,"0") : PROCtg(ox%+650,y%,STR$klive%(k%)+" threads")
-1197     PROCtx(ox%+780,y%,STR$INT(kcpu(k%)+0.5)+"%") : PROCtx(ox%+850,y%,FNtime(ktot(k%)))
-1198   ENDIF
-1199   y%-=RH%
-1200   n%=0
-1201   FOR i%=0 TO nt%-1
-1202     IF tid%(i%)=kid%(k%) AND ttop%(i%) THEN
-1203       found%=FALSE : IF n%>0 THEN FOR j%=0 TO n%-1 : IF tagl%(j%)=ttag%(i%) THEN found%=TRUE
-1204       IF n%>0 THEN NEXT
-1205       IF NOT found% AND n%<16 THEN tagl%(n%)=ttag%(i%) : n%+=1
-1206     ENDIF
-1207   NEXT
-1208   IF n%>0 THEN
-1209     FOR j%=0 TO n%-1
-1210       tg%=tagl%(j%)
-1211       curh%=0 : PROCrowbg(ox%,y%)
-1212       IF vis% THEN PROCtri(ox%+58,y%+6)
-1213       IF vis% AND tg%<>0 THEN PROCcell(fm%,0,68,153,ox%+82,y%,"core-0 thread &"+STR$~tg%,ox%+584)
-1214       IF vis% AND tg%=0 THEN PROCcell(fm%,0,68,153,ox%+82,y%,"core 0 (no parent given)",ox%+584)
-1215       IF vis% THEN PROCtg(ox%+584,y%,"0") : PROCtg(ox%+650,y%,"on core 0")
-1216       y%-=RH%
-1217       FOR i%=0 TO nt%-1
-1218         IF tid%(i%)=kid%(k%) AND ttag%(i%)=tg% THEN IF ttop%(i%) THEN PROCthrow(ox%,y%,i%,2)
-1219       NEXT
-1220     NEXT
-1221   ENDIF
-1222   y%-=8
-1223 NEXT
-1224 curh%=0
-1225 ENDPROC
-1226 
-1227 REM the Threads tab's rows: each task, its core-0 parents, its threads
-1228 DEF FNthrows
-1229 LOCAL k%,i%,j%,n%,found%,r%
-1230 r%=nk%+nt%
-1231 IF nk%=0 OR nt%=0 THEN =r%
-1232 FOR k%=0 TO nk%-1
-1233   n%=0
-1234   FOR i%=0 TO nt%-1
-1235     IF tid%(i%)=kid%(k%) AND ttop%(i%) THEN
-1236       found%=FALSE : IF n%>0 THEN FOR j%=0 TO n%-1 : IF tagl%(j%)=ttag%(i%) THEN found%=TRUE
-1237       IF n%>0 THEN NEXT
-1238       IF NOT found% AND n%<16 THEN tagl%(n%)=ttag%(i%) : n%+=1
-1239     ENDIF
-1240   NEXT
-1241   r%+=n%
-1242 NEXT
-1243 =r%
-1244 
-1245 REM (0.6) a thread's priority: above normal in bold, normal in grey
-1246 DEF PROCprio(x%,y%,i%)
-1247 IF lvl%<16 THEN PROCtg(x%,y%,"-") : ENDPROC
-1248 IF tpri%(i%)>0 THEN PROCt(fb%,0,0,0,x%,y%,"+"+STR$tpri%(i%)) : ENDPROC
-1249 IF tpri%(i%)<0 THEN PROCtx(x%,y%,STR$tpri%(i%)) : ENDPROC
-1250 PROCtg(x%,y%,"0")
-1251 ENDPROC
-1252 
-1253 REM a thread's row, then the threads it made (nested)
-1254 DEF PROCthrow(ox%,RETURN y%,i%,d%)
-1255 LOCAL j%
-1256 curh%=th%(i%) : PROCrowbg(ox%,y%) : curh%=0
-1257 IF vis% THEN PROCthrow1(ox%,y%,i%,d%)
-1258 y%-=RH%
-1259 IF d%<6 THEN
-1260   FOR j%=0 TO nt%-1
-1261     IF tpar%(j%)=th%(i%) THEN PROCthrow(ox%,y%,j%,d%+1)
-1262   NEXT
-1263 ENDIF
-1264 ENDPROC
-1265 
-1266 DEF PROCthrow1(ox%,y%,i%,d%)
-1267 LOCAL x%
-1268 x%=ox%+40+d%*30
-1269 PROCbox(x%-20,y%+6,12,2,153,153,153)
-1270 PROCbox(x%-20,y%+6,2,24,153,153,153)
-1271 PROCcell(fm%,0,0,0,x%,y%,FNthr(i%),ox%+360)
-1272 PROCcell(fc%,85,85,85,ox%+360,y%,"&"+STR$~th%(i%),ox%+520)
-1273 PROCprio(ox%+520,y%,i%)
-1274 IF tco%(i%)>=1 AND tco%(i%)<=4 THEN PROCbox(ox%+584,y%-2,16,18,cr%(tco%(i%)),cg%(tco%(i%)),cb%(tco%(i%)))
-1275 IF tco%(i%)>=1 THEN PROCtx(ox%+608,y%,STR$tco%(i%)) ELSE PROCtg(ox%+584,y%,"-")
-1276 IF tst%(i%)=5 THEN PROCcell(fm%,221,0,0,ox%+650,y%,FNstate(tst%(i%)),ox%+780) ELSE PROCcell(fm%,0,0,0,ox%+650,y%,FNstate(tst%(i%)),ox%+780)
-1277 PROCtx(ox%+780,y%,STR$INT(tcpu(i%)+0.5)+"%")
-1278 PROCtx(ox%+850,y%,FNtime(tt(i%)/fr))
-1279 PROCtx(ox%+930,y%,STR$tmv%(i%))
-1280 PROCcoresplit(ox%+1010,y%-2,i%)
-1281 ENDPROC
-1282 
-1283 REM made on core 0, or its aux parent has gone
-1284 DEF FNtop(i%)
-1285 LOCAL j%
-1286 IF tpar%(i%)=0 THEN =TRUE
-1287 FOR j%=0 TO nt%-1 : IF th%(j%)=tpar%(i%) THEN =FALSE
-1288 NEXT
-1289 =TRUE
-1290 
-1291 REM time on each worker core, as a bar split in the cores' colours
-1292 DEF PROCcoresplit(x%,y%,i%)
-1293 LOCAL c%,t,w%,x2%
-1294 t=0 : FOR c%=1 TO nw% : t+=tct(i%,c%) : NEXT
-1295 PROCwell(x%,y%,96,16)
-1296 IF t<=0 THEN ENDPROC
-1297 x2%=x%
-1298 FOR c%=1 TO nw%
-1299   w%=INT(96*tct(i%,c%)/t+0.5)
-1300   IF w%>0 THEN PROCbox(x2%,y%,w%,16,cr%(c%),cg%(c%),cb%(c%)) : x2%+=w%
-1301 NEXT
-1302 ENDPROC
-1303 
-1304 DEF PROCrowbg(ox%,y%)
-1305 IF rows%<400 THEN rowy%(rows%)=y%-poy% : rowh%(rows%)=curh%
-1306 rows%+=1
-1307 vis%=(y%-10<=vhi%) AND (y%-10+RH%>=vlo%)
-1308 IF NOT vis% THEN ENDPROC
-1309 IF rows% AND 1 THEN PROCbox(ox%+18,y%-10,W%-36,RH%,238,238,238) : bg%=&EEEEEE00 ELSE bg%=&FFFFFF00
-1310 ENDPROC
-1311 
-1312 DEF PROCtri(x%,y%)
-1313 PROCcol(85,85,85)
-1314 MOVE x%,y%+8 : MOVE x%+16,y%+8 : PLOT 85,x%+8,y%-4
-1315 ENDPROC
-1316 
-1317 DEF PROCerror
-1318 LOCAL e%
-1319 e%=b%+512 : !e%=ERR : $(e%+4)=REPORT$+" (line "+STR$ERL+")"
-1320 SYS "Wimp_ReportError",e%,2,"Cores"
-1321 SYS "Wimp_CloseDown"
-1322 END
-1323 ENDPROC
-1324 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+849 DEF PROCdrawany(w%,ox%,oy%)
+850 IF w%=win% THEN PROCdraw(ox%,oy%)
+851 IF w%=pane% THEN PROCdrawpane(ox%,oy%)
+852 IF w%=dwin% THEN PROCdrawdet(ox%,oy%)
+853 ENDPROC
+854 
+855 REM b% holds the redraw block: the visible area at 4-16, scroll at 20, 24
+856 DEF PROCpaint(more%,ok%,w%)
+857 LOCAL ox%,oy%
+858 ox%=b%!4-b%!20 : oy%=b%!16-b%!24
+859 WHILE more%
+860   vlo%=b%!32 : vhi%=b%!40
+861   IF ok% THEN SYS "OS_SpriteOp",256+34,spa%,"buf",b%!4,b%!8,0 ELSE PROCdrawany(w%,ox%,oy%)
+862   SYS "Wimp_GetRectangle",,b% TO more%
+863 ENDWHILE
+864 ENDPROC
+865 
+866 DEF PROCcol(r%,g%,b2%)
+867 SYS "ColourTrans_SetGCOL",(b2%<<24)+(g%<<16)+(r%<<8),,,0,0
+868 ENDPROC
+869 
+870 REM text in an outline font, over background colour bg% (for its anti-aliasing)
+871 DEF PROCt(f%,r%,g%,b2%,x%,y%,t$)
+872 IF rx%>x% THEN t$=FNfit(f%,t$,rx%-x%)
+873 SYS "ColourTrans_SetFontColours",f%,bg%,(b2%<<24)+(g%<<16)+(r%<<8),14
+874 SYS "Font_Paint",f%,t$,&10,x%,y%
+875 ENDPROC
+876 
+877 REM black text in the desktop font
+878 DEF PROCtx(x%,y%,t$) : PROCt(fm%,0,0,0,x%,y%,t$) : ENDPROC
+879 REM grey text (labels)
+880 DEF PROCtg(x%,y%,t$) : PROCt(fm%,85,85,85,x%,y%,t$) : ENDPROC
+881 
+882 DEF PROCbox(x%,y%,w%,h%,r%,g%,b2%)
+883 PROCcol(r%,g%,b2%) : RECTANGLE FILL x%,y%,w%,h%
+884 ENDPROC
+885 
+886 REM RISC OS 3D edges: raised (in%=FALSE) or sunk (in%=TRUE)
+887 DEF PROCbevel(x%,y%,w%,h%,in%)
+888 IF in% THEN PROCcol(119,119,119) ELSE PROCcol(255,255,255)
+889 RECTANGLE FILL x%,y%+h%-2,w%,2 : RECTANGLE FILL x%,y%,2,h%
+890 IF in% THEN PROCcol(255,255,255) ELSE PROCcol(119,119,119)
+891 RECTANGLE FILL x%,y%,w%,2 : RECTANGLE FILL x%+w%-2,y%,2,h%
+892 ENDPROC
+893 
+894 REM a white well, sunk
+895 DEF PROCwell(x%,y%,w%,h%)
+896 PROCbox(x%,y%,w%,h%,255,255,255) : PROCbevel(x%-2,y%-2,w%+4,h%+4,TRUE)
+897 ENDPROC
+898 
+899 REM a group box: a groove, with its title over the top edge
+900 DEF PROCgroup(x%,y%,w%,h%,t$)
+901 LOCAL tw%
+902 PROCcol(153,153,153) : RECTANGLE x%,y%-h%,w%,h%
+903 PROCcol(255,255,255) : RECTANGLE x%+2,y%-h%-2,w%,h%
+904 tw%=FNwidth(fb%,t$)
+905 PROCbox(x%+12,y%-12,tw%+20,26,221,221,221)
+906 bg%=&DDDDDD00 : PROCt(fb%,0,0,0,x%+22,y%-7,t$)
+907 ENDPROC
+908 
+909 REM a button: raised, or pressed in (the chosen tab)
+910 DEF PROCbutton(x%,y%,w%,h%,t$,sel%)
+911 IF sel% THEN PROCbox(x%,y%,w%,h%,187,187,187) ELSE PROCbox(x%,y%,w%,h%,221,221,221)
+912 PROCbevel(x%,y%,w%,h%,sel%)
+913 IF sel% THEN bg%=&BBBBBB00 ELSE bg%=&DDDDDD00
+914 PROCt(fb%,0,0,0,x%+(w%-FNwidth(fb%,t$)) DIV 2,y%+h% DIV 2-6,t$)
+915 bg%=&DDDDDD00
+916 ENDPROC
+917 
+918 REM t$, cut to fit w% OS units (with "..." when it's cut)
+919 DEF FNfit(f%,t$,w%)
+920 LOCAL n%,tw%
+921 tw%=FNwidth(f%,t$)
+922 IF tw%<=w% THEN =t$
+923 n%=LEN t$*w% DIV tw%
+924 WHILE n%>0 AND FNwidth(f%,LEFT$(t$,n%)+"...")>w% : n%-=1 : ENDWHILE
+925 IF n%<=0 THEN =""
+926 =LEFT$(t$,n%)+"..."
+927 
+928 REM a table cell: text that stops before the next column (r%: its x)
+929 DEF PROCcell(f%,r%,g%,b2%,x%,y%,t$,e%)
+930 LOCAL o%
+931 o%=rx% : rx%=e%-12 : PROCt(f%,r%,g%,b2%,x%,y%,t$) : rx%=o%
+932 ENDPROC
+933 
+934 DEF FNwidth(f%,t$)
+935 LOCAL w%
+936 SYS "Font_ScanString",f%,t$,&100,&7FFFFFFF,&7FFFFFFF TO ,,,w%
+937 SYS "Font_ConverttoOS",,w%,0 TO ,w%
+938 =w%
+939 
+940 REM a Task Manager style bar in a well: filled to pc%
+941 DEF PROCbar(x%,y%,w%,h%,pc,r%,g%,b2%)
+942 LOCAL f%
+943 PROCwell(x%,y%,w%,h%)
+944 f%=INT((w%-4)*pc/100+0.5) : IF f%>w%-4 THEN f%=w%-4
+945 IF f%>0 THEN PROCbox(x%+2,y%+2,f%,h%-4,r%,g%,b2%)
+946 ENDPROC
+947 
+948 DEF PROCdraw(ox%,oy%)
+949 bg%=&DDDDDD00
+950 PROCbox(ox%,oy%-3200,W%,3200,221,221,221)
+951 PROCbutton(ox%+16,oy%-56,140,44,"Resources",tab%=0)
+952 PROCbutton(ox%+162,oy%-56,100,44,"Tasks",tab%=1)
+953 PROCbutton(ox%+268,oy%-56,120,44,"Threads",tab%=2)
+954 PROCbutton(ox%+394,oy%-56,120,44,"Memory",tab%=3)
+955 rx%=ox%+W%-16
+956 IF mwc% THEN PROCtg(ox%+560,oy%-42,"MWC "+FNver+",  "+STR$nwall%+" worker cores"+FNshown) ELSE PROCtg(ox%+560,oy%-42,"MWC isn't loaded")
+957 IF tab%=3 THEN PROCmemory(ox%,oy%) : ENDPROC
+958 IF NOT mwc% THEN PROCtx(ox%+24,oy%-100,msg$) : conH%=300 : ENDPROC
+959 IF tab%=0 THEN PROCresources(ox%,oy%)
+960 IF tab%=1 THEN PROCtasks(ox%,oy%)
+961 IF tab%=2 THEN PROCthreads(ox%,oy%)
+962 ENDPROC
+963 
+964 DEF FNshown
+965 IF nwall%>nw% THEN ="  ("+STR$nw%+" shown)"
+966 =""
+967 
+968 DEF FNver
+969 IF ver%<=0 THEN ="?"
+970 =STR$(ver% DIV 100)+"."+RIGHT$("0"+STR$(ver% MOD 100),2)
+971 
+972 REM the Resources tab
+973 DEF PROCresources(ox%,oy%)
+974 LOCAL gx%,gy%,gw%,gh%,c%,c1%,i%,k%,x%,y%,v,h%
+975 PROCgroup(ox%+16,oy%-76,W%-32,FNrestop-92,"CPU, the last 60 seconds")
+976 gx%=ox%+32 : gw%=1060 : gh%=180 : gy%=oy%-110-gh%
+977 PROCwell(gx%,gy%,gw%,gh%)
+978 FOR i%=1 TO 3 : PROCbox(gx%,gy%+gh%*i%/4,gw%,2,221,221,221) : NEXT
+979 FOR i%=1 TO 5 : PROCbox(gx%+gw%*i%/6,gy%,2,gh%,231,231,231) : NEXT
+980 FOR i%=0 TO 4 STEP 2 : PROCtg(gx%+gw%+12,gy%+gh%*i%/4-6,STR$(i%*25)+"%") : NEXT
+981 PROCtg(gx%,gy%-28,"60 s") : PROCtg(gx%+gw%/2-12,gy%-28,"30") : PROCtg(gx%+gw%-10,gy%-28,"0")
+982 IF c0ok% THEN c1%=0 ELSE c1%=1
+983 IF hn%>1 THEN
+984   FOR c%=c1% TO nw%
+985     PROCcol(cr%(c%),cg%(c%),cb%(c%))
+986     FOR k%=0 TO 2 STEP 2
+987       FOR i%=0 TO hn%-1
+988         v=hist(c%,(hp%-hn%+i%+HN%) MOD HN%)
+989         x%=gx%+gw%-(hn%-1-i%)*gw%/(HN%-1) : y%=gy%+2+k%+v*(gh%-6)/100
+990         IF i%=0 THEN MOVE x%,y% ELSE DRAW x%,y%
+991       NEXT
+992     NEXT
+993   NEXT
+994 ENDIF
+995 REM the key, for up to four workers: small cards show their colours themselves
+996 y%=gy%-64
+997 IF nw%<=3 THEN
+998   FOR c%=0 TO nw% : PROCkey(ox%+32+c%*228,y%,c%) : NEXT
+999 ENDIF
+1000 REM the cards: here if they fit, else in the pane, in a sunk frame
+1001 h%=FNresH : y%=oy%-h%+286
+1002 IF FNrespane THEN PROCbevel(ox%+16,y%+16,W%-32,h%-286-16-FNrestop+8,TRUE) ELSE IF nw%>3 THEN PROCcards(ox%+16,oy%-FNrestop,283,12) ELSE PROCcards(ox%+16,oy%-FNrestop,576,16)
+1003 REM and at the bottom, always
+1004 PROCsystem(ox%+16,y%-8)
+1005 PROCmemgroup(ox%+16,y%-120)
+1006 conH%=FNrestop+FNcardsh+286
+1007 ENDPROC
+1008 
+1009 DEF PROCkey(x%,y%,c%)
+1010 PROCbox(x%,y%-2,28,20,cr%(c%),cg%(c%),cb%(c%)) : PROCbevel(x%,y%-2,28,20,TRUE)
+1011 IF c%=0 AND NOT c0ok% THEN PROCtx(x%+38,y%,"Core 0  ?") ELSE PROCtx(x%+38,y%,"Core "+STR$c%+"  "+FNf1(FNload(c%))+"%")
+1012 ENDPROC
+1013 
+1014 REM (0.6.3) the Resources tab, from the top: the history, FNrestop high; the
+1015 REM cards, FNcardsh (two to a row, or four small ones); MWC and Memory, 286
+1016 DEF FNrestop
+1017 IF nw%>3 THEN =360
+1018 =392
+1019 DEF FNcardsh
+1020 IF nw%>3 THEN =(nw% DIV 4+1)*126
+1021 =(nw% DIV 2+1)*162
+1022 
+1023 REM the tab's height: the window's, but always room for one row of cards
+1024 DEF FNresH
+1025 LOCAL h%
+1026 h%=FNrestop+286+190 : IF nw%>3 THEN h%-=44
+1027 IF nw%<2 THEN h%=FNrestop+286+162
+1028 IF visH%>h% THEN h%=visH%
+1029 =h%
+1030 
+1031 REM TRUE if the cards don't all fit, so they scroll in the pane
+1032 DEF FNrespane
+1033 IF NOT mwc% THEN =FALSE
+1034 =FNrestop+FNcardsh+286>FNresH
+1035 
+1036 REM a card per core, each cw% wide; only the ones in view are drawn
+1037 DEF PROCcards(x0%,y%,w%,g%)
+1038 LOCAL c%,x%,n%,p%
+1039 cw%=w% : n%=2 : p%=162 : IF nw%>3 THEN n%=4 : p%=126
+1040 FOR c%=0 TO nw%
+1041   x%=x0%+(c% MOD n%)*(w%+g%)
+1042   IF y%+20>=vlo% AND y%-154<=vhi% THEN
+1043     IF nw%>3 THEN PROCsmall(x%,y%,c%) ELSE IF c%=0 THEN PROCcard0(x%,y%) ELSE PROCcard(x%,y%,c%)
+1044   ENDIF
+1045   IF c% MOD n%=n%-1 THEN y%-=p%
+1046 NEXT
+1047 ENDPROC
+1048 
+1049 REM a small card: the load, what used the core most in the last second, and
+1050 REM its last minute
+1051 DEF PROCsmall(x%,y%,c%)
+1052 LOCAL o%,t$
+1053 o%=rx% : rx%=x%+cw%-10
+1054 PROCgroup(x%,y%,cw%,108,"Core "+STR$c%)
+1055 PROCbox(x%+46+FNwidth(fb%,"Core "+STR$c%),y%-6,16,14,cr%(c%),cg%(c%),cb%(c%))
+1056 bg%=&DDDDDD00
+1057 IF c%=0 AND NOT c0ok% THEN t$="?" ELSE t$=STR$INT(FNload(c%)+0.5)+"%"
+1058 PROCt(fb%,0,0,0,x%+12,y%-42,t$)
+1059 IF cfl%(c%) AND 2 THEN t$="STOPPED" ELSE t$=FNtopof(c%)
+1060 PROCtg(x%+88,y%-42,t$)
+1061 PROCsparkw(x%+(cw%-244) DIV 2,y%-96,c%,4,38)
+1062 rx%=o%
+1063 ENDPROC
+1064 
+1065 REM the task that used core c% most in the last second ("" if none did)
+1066 DEF FNtopof(c%)
+1067 LOCAL k%,m,b$
+1068 m=0.5 : b$=""
+1069 IF c%=0 THEN
+1070   IF nx%>0 THEN FOR k%=0 TO nx%-1 : IF xc0(k%)>m THEN m=xc0(k%) : b$=xn$(k%)
+1071   IF nx%>0 THEN NEXT
+1072 ELSE
+1073   IF nk%>0 THEN FOR k%=0 TO nk%-1 : IF ksh(k%,c%)>m THEN m=ksh(k%,c%) : b$=kn$(k%)
+1074   IF nk%>0 THEN NEXT
+1075   IF b$="" AND cur%(c%)<>0 THEN b$=FNtaskof(cur%(c%))
+1076 ENDIF
+1077 k%=INSTR(b$,"   (") : IF k%>0 THEN b$=LEFT$(b$,k%-1)
+1078 =b$
+1079 
+1080 REM RAM as one bar, split: applications, RMA, other dynamic areas, the
+1081 REM system (kernel, HAL, the rest), free
+1082 DEF PROCmemgroup(x%,y%)
+1083 LOCAL bx%,bw%
+1084 PROCgroup(x%,y%,W%-32,150,"Memory")
+1085 IF totalmem<=0 THEN PROCtg(x%+16,y%-50,"The amount of RAM can't be read here") : ENDPROC
+1086 bx%=x%+16 : bw%=W%-64
+1087 PROCwell(bx%,y%-56,bw%,24)
+1088 PROCmseg(bx%+2,y%-54,bw%-4,appmem,0)
+1089 PROCmseg(0,y%-54,bw%-4,rmamem,1)
+1090 PROCmseg(0,y%-54,bw%-4,damem,2)
+1091 PROCmseg(0,y%-54,bw%-4,sysmem,3)
+1092 PROCmkey(x%+16,y%-92,0,"Applications",appmem)
+1093 PROCmkey(x%+400,y%-92,1,"RMA",rmamem)
+1094 PROCmkey(x%+784,y%-92,2,"Dynamic areas",damem)
+1095 PROCmkey(x%+16,y%-126,3,"System, other",sysmem)
+1096 PROCmkey(x%+400,y%-126,4,"Free",freemem)
+1097 PROCtg(x%+784,y%-126,"Total") : PROCtx(x%+880,y%-126,FNmb(totalmem)+",  "+STR$INT((totalmem-freemem)*100/totalmem+0.5)+"% used")
+1098 ENDPROC
+1099 
+1100 REM one part of the memory bar: from where the last stopped (x%=0), w% for all of RAM
+1101 DEF PROCmseg(x%,y%,w%,b,k%)
+1102 LOCAL n%
+1103 IF x%>0 THEN mx%=x%
+1104 n%=INT(w%*b/totalmem+0.5)
+1105 IF n%>0 THEN PROCbox(mx%,y%,n%,20,FNmr(k%),FNmg(k%),FNmbl(k%)) : mx%+=n%
+1106 ENDPROC
+1107 
+1108 DEF PROCmkey(x%,y%,k%,t$,b)
+1109 PROCbox(x%,y%-2,28,20,FNmr(k%),FNmg(k%),FNmbl(k%)) : PROCbevel(x%,y%-2,28,20,TRUE)
+1110 PROCtg(x%+38,y%,t$) : PROCtx(x%+236,y%,FNmb(b))
+1111 ENDPROC
+1112 
+1113 REM memory colours: applications green, RMA orange, dynamic areas blue,
+1114 REM system grey, free white
+1115 DEF FNmr(k%) =VAL(MID$("000238000153255",k%*3+1,3))
+1116 DEF FNmg(k%) =VAL(MID$("153119068153255",k%*3+1,3))
+1117 DEF FNmbl(k%) =VAL(MID$("000000153153255",k%*3+1,3))
+1118 
+1119 REM a table: its well, from y% down h%, with a header bar
+1120 DEF PROCtable(ox%,y%,h%)
+1121 PROCwell(ox%+16,y%-h%,W%-32,h%)
+1122 PROCbox(ox%+18,y%-34,W%-36,32,221,221,221) : PROCbevel(ox%+18,y%-34,W%-36,32,FALSE)
+1123 bg%=&DDDDDD00
+1124 ENDPROC
+1125 
+1126 DEF PROCth(x%,y%,t$) : PROCt(fb%,0,0,0,x%,y%,t$) : ENDPROC
+1127 
+1128 REM the Memory tab: the bar, then every dynamic area, largest first
+1129 DEF PROCmemory(ox%,oy%)
+1130 LOCAL y%,h%
+1131 PROCmemgroup(ox%+16,oy%-76)
+1132 h%=visH%-240-16 : IF h%<80 THEN h%=80
+1133 y%=oy%-240
+1134 PROCtable(ox%,y%,h%)
+1135 PROCth(ox%+32,y%-24,"Dynamic area") : PROCth(ox%+520,y%-24,"Number")
+1136 PROCth(ox%+630,y%-24,"Size") : PROCth(ox%+980,y%-24,"Maximum")
+1137 bg%=&DDDDDD00
+1138 conH%=visH%
+1139 ENDPROC
+1140 
+1141 REM (0.6) the Memory tab's list, in the pane: every dynamic area, largest
+1142 REM first. ox% is where the window's own columns start (the pane's left -18)
+1143 DEF PROCmemrows(ox%,y%)
+1144 LOCAL i%,big
+1145 big=1 : IF nd%>0 THEN big=ds(dso%(0)) : IF big<1 THEN big=1
+1146 IF nd%>0 THEN
+1147   FOR i%=0 TO nd%-1
+1148     curh%=0 : PROCrowbg(ox%,y%)
+1149     IF vis% THEN PROCmemrow(ox%,y%,dso%(i%),big)
+1150     y%-=RH%
+1151   NEXT
+1152 ENDIF
+1153 ENDPROC
+1154 
+1155 DEF PROCmemrow(ox%,y%,j%,big)
+1156 PROCcell(fm%,0,0,0,ox%+32,y%,dn$(j%),ox%+520)
+1157 IF dno%(j%)>=0 AND dno%(j%)<100000 THEN PROCtx(ox%+520,y%,STR$dno%(j%)) ELSE PROCcell(fc%,85,85,85,ox%+520,y%,"&"+STR$~dno%(j%),ox%+630)
+1158 PROCbar(ox%+630,y%-4,160,18,ds(j%)*100/big,FNmr(2),FNmg(2),FNmbl(2))
+1159 PROCcell(fm%,0,0,0,ox%+802,y%,FNmb(ds(j%)),ox%+980)
+1160 IF dm(j%)>=&7FFFFFFF THEN PROCtg(ox%+980,y%,"no limit") ELSE PROCtx(ox%+980,y%,FNmb(dm(j%)))
+1161 ENDPROC
+1162 
+1163 DEF FNload(c%)
+1164 IF c%=0 THEN =100-idlep
+1165 =pct1(c%)
+1166 
+1167 REM the sparkline: a bar a second (as RISC3D's frame-time graph)
+1168 DEF PROCspark(x%,y%,c%) : PROCsparkw(x%,y%,c%,6,48) : ENDPROC
+1169 
+1170 REM s%: OS units a second; t%: how tall
+1171 DEF PROCsparkw(x%,y%,c%,s%,t%)
+1172 LOCAL i%,k%,v,w%
+1173 w%=5 : IF s%<6 THEN w%=s%-1
+1174 PROCwell(x%,y%,HN%*s%+4,t%)
+1175 IF hn%>0 THEN
+1176   FOR i%=0 TO hn%-1
+1177     v=hist(c%,(hp%-hn%+i%+HN%) MOD HN%)
+1178     k%=INT(v*(t%-4)/100+0.5) : IF k%<2 THEN k%=2
+1179     PROCbox(x%+2+(HN%-hn%+i%)*s%,y%+2,w%,k%,cr%(c%),cg%(c%),cb%(c%))
+1180   NEXT
+1181 ENDIF
+1182 ENDPROC
+1183 
+1184 DEF PROCcardtop(x%,y%,c%,t$)
+1185 LOCAL s%
+1186 PROCgroup(x%,y%,cw%,150,t$)
+1187 PROCbox(x%+16+FNwidth(fb%,t$)+30,y%-6,16,14,cr%(c%),cg%(c%),cb%(c%))
+1188 bg%=&DDDDDD00
+1189 PROCt(fbig%,0,0,0,x%+16,y%-62,FNf1(FNload(c%))+"%")
+1190 s%=cw%-372 : IF s%>196 THEN s%=196
+1191 PROCspark(x%+s%,y%-74,c%)
+1192 ENDPROC
+1193 
+1194 DEF PROCcard(x%,y%,c%)
+1195 LOCAL t$,k%,s$,n%,o%
+1196 o%=rx% : rx%=x%+cw%-12
+1197 PROCcardtop(x%,y%,c%,"Core "+STR$c%)
+1198 IF cfl%(c%) AND 2 THEN t$="STOPPED (a core fault)" ELSE IF cur%(c%)<>0 THEN t$=FNtaskof(cur%(c%)) ELSE t$="idle"
+1199 PROCtg(x%+16,y%-104,"Running") : PROCtx(x%+170,y%-104,t$)
+1200 s$="" : n%=0
+1201 IF nk%>0 THEN
+1202   FOR k%=0 TO nk%-1
+1203     IF ksh(k%,c%)>=0.5 AND n%<3 THEN IF s$<>"" THEN s$+=",  "
+1204     IF ksh(k%,c%)>=0.5 AND n%<3 THEN s$+=LEFT$(kn$(k%),20)+" "+STR$INT(ksh(k%,c%)+0.5)+"%" : n%+=1
+1205   NEXT
+1206 ENDIF
+1207 IF s$="" THEN s$="nothing"
+1208 PROCtg(x%+16,y%-134,"Last second") : PROCtx(x%+170,y%-134,s$)
+1209 rx%=o%
+1210 ENDPROC
+1211 
+1212 REM core 0: RISC OS, the desktop and every task's own code
+1213 DEF PROCcard0(x%,y%)
+1214 LOCAL i%,j%,n%,s$,b,o%
+1215 o%=rx% : rx%=x%+cw%-12
+1216 PROCcardtop(x%,y%,0,"Core 0")
+1217 IF NOT c0ok% THEN
+1218   PROCtg(x%+16,y%-104,"RISC OS and the desktop run here.")
+1219   PROCtg(x%+16,y%-134,"MWC 0.05 shows their tasks.")
+1220   rx%=o% : ENDPROC
+1221 ENDIF
+1222 PROCtg(x%+16,y%-104,"Idle") : PROCtx(x%+170,y%-104,FNf1(idlep)+"%  (the Wimp, nothing to do)")
+1223 s$="" : n%=0
+1224 IF nx%>0 THEN
+1225   FOR i%=0 TO nx%-1
+1226     j%=xo%(i%)
+1227     IF xc0(j%)>=0.5 AND n%<3 THEN IF s$<>"" THEN s$+=",  "
+1228     IF xc0(j%)>=0.5 AND n%<3 THEN s$+=LEFT$(xn$(j%),20)+" "+STR$INT(xc0(j%)+0.5)+"%" : n%+=1
+1229   NEXT
+1230 ENDIF
+1231 IF s$="" THEN s$="nothing busy"
+1232 PROCtg(x%+16,y%-134,"Last second") : PROCtx(x%+170,y%-134,s$)
+1233 rx%=o%
+1234 ENDPROC
+1235 
+1236 DEF PROCsystem(x%,y%)
+1237 PROCgroup(x%,y%,W%-32,100,"MWC")
+1238 PROCtg(x%+16,y%-44,"Threads") : PROCtx(x%+136,y%-44,STR$live%+" live,  "+STR$made%+" made,  "+STR$nk%+" tasks;  "+STR$INT(fwdr+0.5)+" SWIs a second sent to core 0")
+1239 PROCtg(x%+16,y%-78,"Futexes") : PROCtx(x%+136,y%-78,STR$INT(waitr+0.5)+" sleeps and "+STR$INT(waker+0.5)+" wakes a second;  "+STR$FNu(st%!48)+" timeouts, "+STR$FNu(st%!36)+" faults in all")
+1240 ENDPROC
+1241 
+1242 REM the Tasks tab: like the Task Manager, with each task's CPU on core 0 and
+1243 REM on the worker cores
+1244 DEF PROCtasks(ox%,oy%)
+1245 LOCAL y%,h%
+1246 h%=visH%-76-16-40 : IF h%<80 THEN h%=80
+1247 y%=oy%-76
+1248 PROCtable(ox%,y%,h%)
+1249 PROCth(ox%+32,y%-24,"Task") : PROCth(ox%+300,y%-24,"Memory")
+1250 PROCth(ox%+420,y%-24,"Core 0") : PROCth(ox%+560,y%-24,"Workers")
+1251 PROCth(ox%+690,y%-24,"Threads") : PROCth(ox%+800,y%-24,"Core 0 time")
+1252 PROCth(ox%+950,y%-24,"Worker time") : PROCth(ox%+1096,y%-24,"Polls")
+1253 bg%=&DDDDDD00
+1254 y%=oy%-76-h%-28
+1255 IF c0ok% THEN PROCtg(ox%+16,y%,"Click a task for its details.  Core 0: Wimp_Poll to Wimp_Poll.  Workers: 100% is one core.") ELSE PROCtg(ox%+16,y%,"Click a task for its details.  Core 0's columns need MWC 0.05.  Workers: 100% is one core.")
+1256 conH%=visH%
+1257 ENDPROC
+1258 
+1259 REM (0.6) the Tasks tab's list, in the pane
+1260 DEF PROCtaskrows(ox%,y%)
+1261 LOCAL i%
+1262 IF nx%=0 THEN PROCtg(ox%+32,y%,"No tasks") : ENDPROC
+1263 FOR i%=0 TO nx%-1
+1264   curh%=xo%(i%)+1 : PROCrowbg(ox%,y%)
+1265   IF vis% THEN PROCtaskrow(ox%,y%,xo%(i%))
+1266   y%-=RH%
+1267 NEXT
+1268 curh%=0
+1269 ENDPROC
+1270 
+1271 DEF PROCtaskrow(ox%,y%,j%)
+1272 PROCcell(fm%,0,0,0,ox%+32,y%,xn$(j%),ox%+300)
+1273 IF xm(j%)>0 THEN PROCcell(fm%,0,0,0,ox%+300,y%,FNmb(xm(j%)),ox%+420)
+1274 IF xc0(j%)>=0 THEN PROCbar(ox%+420,y%-4,56,18,xc0(j%),cr%(0),cg%(0),cb%(0)) : PROCtx(ox%+484,y%,STR$INT(xc0(j%)+0.5)+"%")
+1275 IF xth%(j%)>0 THEN PROCbar(ox%+560,y%-4,56,18,xw(j%)/nw%,cr%(1),cg%(1),cb%(1)) : PROCtx(ox%+624,y%,STR$INT(xw(j%)+0.5)+"%")
+1276 IF xth%(j%)>0 THEN PROCtx(ox%+710,y%,STR$xth%(j%))
+1277 IF xt0(j%)>=0 THEN PROCtx(ox%+800,y%,FNtime(xt0(j%)))
+1278 IF xth%(j%)>0 THEN PROCtx(ox%+950,y%,FNtime(xtw(j%)))
+1279 IF xpr(j%)>=0 THEN PROCtx(ox%+1096,y%,STR$INT(xpr(j%)+0.5))
+1280 ENDPROC
+1281 
+1282 REM the Threads tab: its heading; the list is in the pane
+1283 DEF PROCthreads(ox%,oy%)
+1284 LOCAL y%,h%
+1285 h%=visH%-76-16-40 : IF h%<80 THEN h%=80
+1286 y%=oy%-76
+1287 PROCtable(ox%,y%,h%)
+1288 PROCth(ox%+32,y%-24,"Name") : PROCth(ox%+360,y%-24,"Handle")
+1289 PROCth(ox%+520,y%-24,"Prio") : PROCth(ox%+584,y%-24,"Core")
+1290 PROCth(ox%+650,y%-24,"State") : PROCth(ox%+780,y%-24,"CPU")
+1291 PROCth(ox%+850,y%-24,"Time") : PROCth(ox%+930,y%-24,"Moves")
+1292 PROCth(ox%+1010,y%-24,"Cores")
+1293 bg%=&DDDDDD00
+1294 y%=oy%-76-h%-28
+1295 IF lvl%>=16 THEN PROCtg(ox%+16,y%,"Menu on a thread sets its priority: higher runs first, 0 is normal.") ELSE PROCtg(ox%+16,y%,"Priorities need MWC 1.17 (interface level 16).")
+1296 conH%=visH%
+1297 ENDPROC
+1298 
+1299 REM (0.6) the Threads tab's list, in the pane: each task, its core-0
+1300 REM parents, and its threads as a tree
+1301 DEF PROCthreadrows(ox%,y%)
+1302 LOCAL k%,i%,j%,n%,tg%,found%
+1303 IF nk%=0 THEN PROCtg(ox%+32,y%,"No threads on the worker cores") : ENDPROC
+1304 FOR k%=0 TO nk%-1
+1305   curh%=0 : PROCrowbg(ox%,y%)
+1306   IF vis% THEN
+1307     PROCtri(ox%+28,y%+6)
+1308     PROCcell(fb%,0,0,0,ox%+52,y%,kn$(k%),ox%+584)
+1309     PROCtg(ox%+584,y%,"0") : PROCtg(ox%+650,y%,STR$klive%(k%)+" threads")
+1310     PROCtx(ox%+780,y%,STR$INT(kcpu(k%)+0.5)+"%") : PROCtx(ox%+850,y%,FNtime(ktot(k%)))
+1311   ENDIF
+1312   y%-=RH%
+1313   n%=0
+1314   FOR i%=0 TO nt%-1
+1315     IF tid%(i%)=kid%(k%) AND ttop%(i%) THEN
+1316       found%=FALSE : IF n%>0 THEN FOR j%=0 TO n%-1 : IF tagl%(j%)=ttag%(i%) THEN found%=TRUE
+1317       IF n%>0 THEN NEXT
+1318       IF NOT found% AND n%<16 THEN tagl%(n%)=ttag%(i%) : n%+=1
+1319     ENDIF
+1320   NEXT
+1321   IF n%>0 THEN
+1322     FOR j%=0 TO n%-1
+1323       tg%=tagl%(j%)
+1324       curh%=0 : PROCrowbg(ox%,y%)
+1325       IF vis% THEN PROCtri(ox%+58,y%+6)
+1326       IF vis% AND tg%<>0 THEN PROCcell(fm%,0,68,153,ox%+82,y%,"core-0 thread &"+STR$~tg%,ox%+584)
+1327       IF vis% AND tg%=0 THEN PROCcell(fm%,0,68,153,ox%+82,y%,"core 0 (no parent given)",ox%+584)
+1328       IF vis% THEN PROCtg(ox%+584,y%,"0") : PROCtg(ox%+650,y%,"on core 0")
+1329       y%-=RH%
+1330       FOR i%=0 TO nt%-1
+1331         IF tid%(i%)=kid%(k%) AND ttag%(i%)=tg% THEN IF ttop%(i%) THEN PROCthrow(ox%,y%,i%,2)
+1332       NEXT
+1333     NEXT
+1334   ENDIF
+1335   y%-=8
+1336 NEXT
+1337 curh%=0
+1338 ENDPROC
+1339 
+1340 REM the Threads tab's rows: each task, its core-0 parents, its threads
+1341 DEF FNthrows
+1342 LOCAL k%,i%,j%,n%,found%,r%
+1343 r%=nk%+nt%
+1344 IF nk%=0 OR nt%=0 THEN =r%
+1345 FOR k%=0 TO nk%-1
+1346   n%=0
+1347   FOR i%=0 TO nt%-1
+1348     IF tid%(i%)=kid%(k%) AND ttop%(i%) THEN
+1349       found%=FALSE : IF n%>0 THEN FOR j%=0 TO n%-1 : IF tagl%(j%)=ttag%(i%) THEN found%=TRUE
+1350       IF n%>0 THEN NEXT
+1351       IF NOT found% AND n%<16 THEN tagl%(n%)=ttag%(i%) : n%+=1
+1352     ENDIF
+1353   NEXT
+1354   r%+=n%
+1355 NEXT
+1356 =r%
+1357 
+1358 REM (0.6) a thread's priority: above normal in bold, normal in grey
+1359 DEF PROCprio(x%,y%,i%)
+1360 IF lvl%<16 THEN PROCtg(x%,y%,"-") : ENDPROC
+1361 IF tpri%(i%)>0 THEN PROCt(fb%,0,0,0,x%,y%,"+"+STR$tpri%(i%)) : ENDPROC
+1362 IF tpri%(i%)<0 THEN PROCtx(x%,y%,STR$tpri%(i%)) : ENDPROC
+1363 PROCtg(x%,y%,"0")
+1364 ENDPROC
+1365 
+1366 REM a thread's row, then the threads it made (nested)
+1367 DEF PROCthrow(ox%,RETURN y%,i%,d%)
+1368 LOCAL j%
+1369 curh%=th%(i%) : PROCrowbg(ox%,y%) : curh%=0
+1370 IF vis% THEN PROCthrow1(ox%,y%,i%,d%)
+1371 y%-=RH%
+1372 IF d%<6 THEN
+1373   FOR j%=0 TO nt%-1
+1374     IF tpar%(j%)=th%(i%) THEN PROCthrow(ox%,y%,j%,d%+1)
+1375   NEXT
+1376 ENDIF
+1377 ENDPROC
+1378 
+1379 DEF PROCthrow1(ox%,y%,i%,d%)
+1380 LOCAL x%
+1381 x%=ox%+40+d%*30
+1382 PROCbox(x%-20,y%+6,12,2,153,153,153)
+1383 PROCbox(x%-20,y%+6,2,24,153,153,153)
+1384 PROCcell(fm%,0,0,0,x%,y%,FNthr(i%),ox%+360)
+1385 PROCcell(fc%,85,85,85,ox%+360,y%,"&"+STR$~th%(i%),ox%+520)
+1386 PROCprio(ox%+520,y%,i%)
+1387 IF tco%(i%)>=1 AND tco%(i%)<=NC% THEN PROCbox(ox%+584,y%-2,16,18,cr%(tco%(i%)),cg%(tco%(i%)),cb%(tco%(i%)))
+1388 IF tco%(i%)>=1 THEN PROCtx(ox%+608,y%,STR$tco%(i%)) ELSE PROCtg(ox%+584,y%,"-")
+1389 IF tst%(i%)=5 THEN PROCcell(fm%,221,0,0,ox%+650,y%,FNstate(tst%(i%)),ox%+780) ELSE PROCcell(fm%,0,0,0,ox%+650,y%,FNstate(tst%(i%)),ox%+780)
+1390 PROCtx(ox%+780,y%,STR$INT(tcpu(i%)+0.5)+"%")
+1391 PROCtx(ox%+850,y%,FNtime(tt(i%)/fr))
+1392 PROCtx(ox%+930,y%,STR$tmv%(i%))
+1393 PROCcoresplit(ox%+1010,y%-2,i%)
+1394 ENDPROC
+1395 
+1396 REM made on core 0, or its aux parent has gone
+1397 DEF FNtop(i%)
+1398 LOCAL j%
+1399 IF tpar%(i%)=0 THEN =TRUE
+1400 FOR j%=0 TO nt%-1 : IF th%(j%)=tpar%(i%) THEN =FALSE
+1401 NEXT
+1402 =TRUE
+1403 
+1404 REM time on each worker core, as a bar split in the cores' colours
+1405 DEF PROCcoresplit(x%,y%,i%)
+1406 LOCAL c%,t,w%,x2%
+1407 t=0 : FOR c%=1 TO nw% : t+=tct(i%,c%) : NEXT
+1408 PROCwell(x%,y%,96,16)
+1409 IF t<=0 THEN ENDPROC
+1410 x2%=x%
+1411 FOR c%=1 TO nw%
+1412   w%=INT(96*tct(i%,c%)/t+0.5)
+1413   IF w%>0 THEN PROCbox(x2%,y%,w%,16,cr%(c%),cg%(c%),cb%(c%)) : x2%+=w%
+1414 NEXT
+1415 ENDPROC
+1416 
+1417 DEF PROCrowbg(ox%,y%)
+1418 IF rows%<400 THEN rowy%(rows%)=y%-poy% : rowh%(rows%)=curh%
+1419 rows%+=1
+1420 vis%=(y%-10<=vhi%) AND (y%-10+RH%>=vlo%)
+1421 IF NOT vis% THEN ENDPROC
+1422 IF rows% AND 1 THEN PROCbox(ox%+18,y%-10,W%-36,RH%,238,238,238) : bg%=&EEEEEE00 ELSE bg%=&FFFFFF00
+1423 ENDPROC
+1424 
+1425 DEF PROCtri(x%,y%)
+1426 PROCcol(85,85,85)
+1427 MOVE x%,y%+8 : MOVE x%+16,y%+8 : PLOT 85,x%+8,y%-4
+1428 ENDPROC
+1429 
+1430 DEF PROCerror
+1431 LOCAL e%
+1432 e%=b%+512 : !e%=ERR : $(e%+4)=REPORT$+" (line "+STR$ERL+")"
+1433 SYS "Wimp_ReportError",e%,2,"Cores"
+1434 SYS "Wimp_CloseDown"
+1435 END
+1436 ENDPROC
+1437 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).

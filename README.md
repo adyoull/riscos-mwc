@@ -35,6 +35,10 @@ Its Threads tab shows each program's threads, the core each is on and its priori
 
 ![The Threads tab of !Cores](jobs/MWCJobs/images/cores-threads-mwcjobs.png)
 
+With more than four cores, as RISC OS on Linux can have, each core gets a small card. This is eight cores in an emulator:
+
+![!Cores showing eight cores](docs/images/cores-8-cores.png)
+
 The MWCJobs demo in BBC BASIC, on a Pi 4 and on an ARMX6. The title gives the time on one worker core and then on all three:
 
 ![The BASIC demo on a Pi 4](jobs/MWCJobs/images/mwcjobs-basic-pi4.png)
@@ -98,7 +102,7 @@ All three have the same module name, SWIs, interface level and version number, s
 - **Programs are written for one multicore module.** One made for a different module gets no cores from MWC, and an MWC program runs on one core with that module. [More](docs/DEVELOPER-GUIDE.md#programs-belong-to-one-module-or-the-other).
 - **Only one multicore module at a time.** Don't run MWC at the same time as any other module that uses the processor's other cores. They can't share them: the hardware won't work properly, and RISC OS will crash. To change from one to another, swap them in your boot sequence and restart.
 
-- **!Cores** (`cores/!Cores`) is the desktop monitor and the modules' home: copy it to `Utilities`. It holds all three builds in `!Cores.Modules` (`iMX6`, `Pi4`, `Linux`), and `!Cores.LoadMWC` loads the one that fits the machine (1.16). Each module checks the machine first and refuses on one that isn't its own, so the same copy works on a Pi 4, an i.MX6 board and RISC OS on Linux. !Cores 0.6.2 shows each thread's priority (Menu on a thread sets it) and, from a click in the Tasks tab, a task's details.
+- **!Cores** (`cores/!Cores`) is the desktop monitor and the modules' home: copy it to `Utilities`. It holds all three builds in `!Cores.Modules` (`iMX6`, `Pi4`, `Linux`), and `!Cores.LoadMWC` loads the one that fits the machine (1.16). Each module checks the machine first and refuses on one that isn't its own, so the same copy works on a Pi 4, an i.MX6 board and RISC OS on Linux. !Cores 0.6.3 shows up to 16 cores, each thread's priority (Menu on a thread sets it) and, from a click in the Tasks tab, a task's details.
 
 - **At start-up:** copy `cores/PreDesk-MWC` to `!Boot.Choices.Boot.PreDesk`. It runs `<Boot$Dir>.^.Utilities.!Cores.LoadMWC`; change the path if `!Cores` is elsewhere.
 

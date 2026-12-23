@@ -2,6 +2,13 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## !Cores 0.6.3 (23 Dec 2026), after the 1.18 beta
+The modules are the beta's, unchanged.
+- **Up to 16 cores,** where it showed five. RISC OS on Linux uses all the cores Linux has but one for its threads. With more than four cores the Resources tab gives each a small card, four to a row.
+- **The Resources tab** scrolls only the cores' cards, and only when they don't all fit. MWC's counts and the memory bar stay at the bottom.
+- **RISC OS on Linux:** a thread that moved to another core could show as using several hundred per cent of it.
+- **Tested** in the emulator (QEMU) with 4, 8 and 16 cores, and on a Pi 4.
+
 ## 1.18 beta (22 Dec 2026)
 The first beta release: [`RELEASE-NOTES-1.18-beta.md`](RELEASE-NOTES-1.18-beta.md). The modules are 1.18's, with the copyright added to their help text (`*Help MWC`). The i.MX6 module's default clock cap has changed as well.
 - **MWCJobs**, a library for programs without UnixLib: DDE C, GCC C and BBC BASIC (`jobs/MWCJobs`, with a [developer guide](jobs/MWCJobs/Guide.md)). It runs a function over many items on every worker core, and on core 0 without MWC. In a job: locks (`mwcj_lock`), SWIs (`mwcj_swi`), and VFP with a context for core 0 (`mwcj_vfp`). DDE programs can link with a ready-made library, `o.MWCJobsLib`. It uses the SWIs MWC already has.
