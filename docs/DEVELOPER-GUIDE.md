@@ -543,7 +543,9 @@ switch, then look at `*MWCInfo`.
 | Unaligned loads and stores | Allowed | Fault, so UnixLib does them slowly | Depends on the machine |
 
 - **The same program runs on all three.** The SWIs and levels are the same.
-- **Other multicore boards aren't supported.** MWC refuses to load on them.
+- **Other multicore boards aren't supported.** Don't load MWC 1.18 on a Pi 2, Pi 3
+  or Zero 2: it doesn't check, and would start the cores without a working
+  timer.
 - **On the ARMX6,** keep loads and stores aligned, and keep loops within its
   1 MB shared L2 cache. Its [clock cap](../README.md#the-armx6s-clock-cap)
   matters if programs crash there.

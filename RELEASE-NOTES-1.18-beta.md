@@ -29,7 +29,9 @@ restart the machine.
 | i.MX6 Quad, Dual, DualLite and Solo boards | One ARMX6 (i.MX6 Quad) |
 | RISC OS on Linux | A Pi 4, and in an emulator (QEMU) |
 
-MWC refuses to load on any other machine.
+**Don't load the beta on a Raspberry Pi 2 or 3, or a Zero 2.** It isn't written for
+them, and it doesn't check: it would start the other cores without a working
+timer. It isn't for any other board either.
 
 ## What's in the zip
 
