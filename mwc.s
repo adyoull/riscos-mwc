@@ -506,7 +506,12 @@
         .equ EX_USBN,    420              @ ... 1 while MWC's callback runs inside USBDriver's wait
         .equ EX_USBHELD, 424              @ ... 1: a file SWI was left for the next tick
         .equ EX_USBHC,   428              @ ... times one was left
-        .equ EX_END,     432              @ (the first word not used)
+        .equ EX_RESTT,   432              @ (b119) counter (low) when serving last paused: core 0's rest began
+        .equ EX_RESTN,   436              @ ... the least it lasts (ticks): a quarter of the serving, 2.5-10 ms
+        .equ EX_RTASK,   440              @ ... the first task back from Wimp_Poll in this rest (0: none yet)
+        .equ EX_RTIME,   444              @ ... counter (low) when it last came back
+        .equ EX_RIDLE,   448              @ ... rests ended early, the tasks having nothing to do
+        .equ EX_END,     452              @ (the first word not used)
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
 @ (b112) Layout checks: the blocks' fields stay inside them.
@@ -2829,6 +2834,9 @@ filter_off:
 @ If threads of the task now paged in are waiting for core 0, serve them.
 filt:   push    {r0-r3, r11, lr}
         mov     r11, r12
+        ldr     r0, [r11, #MW_DEFER]      @ (b119) paused: is everyone idle?
+        cmp     r0, #0
+        blne    idle_rnd
         bl      addcb
         push    {r4-r6}                   @ core 0's time: task r2 runs from now
         add     r4, r11, #MW_C0
@@ -6355,10 +6363,10 @@ serve_body:
         sev
         bl      overbudget                @ (level 8) over budget? Let core 0's
         blo     1b                        @ own code run until the next tick
-8:      ldr     r0, [r11, #MW_SC]
-        ldr     r0, [r0, #SC_FWDHEAD]
-        cmp     r0, #0
-        blne    defer
+8:      bl      defer                     @ (b119) even with nothing waiting now:
+@ the thread just served asks again within microseconds, and after a SWI of
+@ over 10 ms the window has passed, so its next was served at once and core 0's
+@ own code never ran (256 KB reads on a worker: the desktop stopped).
 9:      RDCNT    r0, r1       @ (level 8) charge this callback to
         ldr     r1, [r11, #MW_SRVST]      @ the window
         sub     r0, r0, r1
@@ -6576,10 +6584,26 @@ latrec: push    {r0, r1, lr}
 
 @ (level 8) Pause serving until the next centisecond tick. SVC mode, r11 = MW.
 @ Corrupts r0-r2.
-defer:  push    {lr}
+@ (b119) Core 0's own code then has a rest from us, from now: at least a
+@ quarter of the time this callback served, 2.5 ms or more, 10 at most.
+defer:  push    {r3, lr}
         ldr     r0, [r11, #MW_DEFER]
         cmp     r0, #0
-        popne   {pc}
+        popne   {r3, pc}
+        RDCNT   r0, r1
+        ldr     r1, [r11, #MW_SRVST]
+        sub     r1, r0, r1
+        add     r2, r11, #MW_EXT
+        str     r0, [r2, #EX_RESTT]
+        mov     r0, #0
+        str     r0, [r2, #EX_RTASK]
+        ldr     r3, [r11, #MW_TPCS]
+        lsr     r1, r1, #2
+        cmp     r1, r3
+        movhi   r1, r3
+        cmp     r1, r3, lsr #2
+        movlo   r1, r3, lsr #2
+        str     r1, [r2, #EX_RESTN]
         mov     r0, #1
         str     r0, [r11, #MW_DEFER]
         ldr     r0, [r11, #MW_DEFERS]
@@ -6587,7 +6611,7 @@ defer:  push    {lr}
         str     r0, [r11, #MW_DEFERS]
         ldr     r0, [r11, #MW_TICKV]      @ (b73) TickerV resumes it
         cmp     r0, #0
-        popne   {pc}
+        popne   {r3, pc}
         mov     r0, #1
         adrl    r1, hub_after
         mov     r2, r11
@@ -6595,7 +6619,34 @@ defer:  push    {lr}
         movvs   r0, #0                    @ (couldn't: ask for a callback now)
         strvs   r0, [r11, #MW_DEFER]
         blvs    addcb
-        pop     {pc}
+        pop     {r3, pc}
+
+@ (b119) A task (r2) is back from Wimp_Poll while serving is paused. If the
+@ same task comes back twice within 0.3 ms, every task that wanted a turn has
+@ had one and none had anything to do: end the rest now, not at the tick.
+@ r11 = r12 = MW. Keeps every register.
+idle_rnd:
+        push    {r0-r4, lr}
+        add     r4, r11, #MW_EXT
+        RDCNT   r0, r1
+        ldr     r3, [r4, #EX_RTASK]
+        cmp     r3, r2
+        beq     1f
+        cmp     r3, #0
+        streq   r2, [r4, #EX_RTASK]
+        streq   r0, [r4, #EX_RTIME]
+        b       9f
+1:      ldr     r1, [r4, #EX_RTIME]
+        str     r0, [r4, #EX_RTIME]
+        sub     r0, r0, r1
+        ldr     r1, [r11, #MW_TPCS]
+        cmp     r0, r1, lsr #5
+        bhs     9f
+        ldr     r0, [r4, #EX_RIDLE]
+        add     r0, r0, #1
+        str     r0, [r4, #EX_RIDLE]
+        bl      hub_after
+9:      pop     {r0-r4, pc}
 
 @ (b78) The ARMX6 drops the whole chip to its 'slow' CPU speed (324 MHz
 @ against 1 GHz) once the desktop has idled a while: it sees core 0's
@@ -6798,6 +6849,14 @@ tick_h: push    {r0, r1, lr}
         ldr     r1, [r12, #MW_TPCS]
         sub     r1, r1, r1, lsr #2
         cmp     r0, r1
+        blo     .Ltk9
+        RDCNT   r0, r1                    @ (b119) and core 0's rest (a tick due
+        add     r1, r12, #MW_EXT          @ since the SWI ran comes in at once)
+        ldr     r1, [r1, #EX_RESTT]
+        sub     r0, r0, r1
+        add     r1, r12, #MW_EXT
+        ldr     r1, [r1, #EX_RESTN]
+        cmp     r0, r1
         blhs    hub_after
 .Ltk9:  pop     {r0, r1, lr}
         mov     pc, lr
@@ -6981,6 +7040,11 @@ swi_c0wait:
         str     r0, [r11, #MW_C0WID]
         RDCNT   r5, r6
         str     r5, [r11, #MW_C0WT]
+        ldr     r0, [r11, #MW_DEFER]      @ (b119) it only waits for its threads:
+        cmp     r0, #0                    @ no rest from serving them
+        movne   r0, #0
+        strne   r0, [r11, #MW_DEFER]
+        blne    addcb
         pop     {r0, r1}
         ldr     r4, [r11, #MW_SC]
         mrs     r7, cpsr
@@ -8368,6 +8432,8 @@ cmd_info:
         cmp     r1, r2
         blo     5b
         str     r0, [r11, #MW_FREEN]      @ (b80) with "serving paused"
+        add     r1, r11, #MW_EXT
+        str     r0, [r1, #EX_RIDLE]       @ (b119)
         str     r0, [r11, #MW_BOOSTN]     @ and the clock holds
         PS      "MWC: forwarded SWI table and page-move holds cleared"
         bl      pnl
@@ -8688,7 +8754,11 @@ cmd_info:
         PS      ", serving paused at the limit "
         ldr     r0, [r11, #MW_DEFERS]
         bl      pdec
-        PS      " (serves with no limit, core 0's task waiting for its threads: "
+        PS      " (ended early, core 0 idle: "
+        add     r0, r11, #MW_EXT          @ (b119)
+        ldr     r0, [r0, #EX_RIDLE]
+        bl      pdec
+        PS      "; serves with no limit, core 0's task waiting for its threads: "
         ldr     r0, [r11, #MW_FREEN]
         bl      pdec
         PS      ")"
