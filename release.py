@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 # Makes the release zips, with RISC OS file types: python3 release.py OUTDIR
 import hashlib, os, struct, sys, time, zipfile
-TOP = os.path.dirname(os.path.abspath(__file__)); OUT = sys.argv[1]; NAME = '1.18-beta'
+TOP = os.path.dirname(os.path.abspath(__file__)); OUT = sys.argv[1]; NAME = '1.19-beta'
 STAMP = time.localtime()[:6]; CS = int((time.time() + 2208988800) * 100)
 TYPES = {'.md': 'fff', '.png': 'b60'}
 
@@ -23,6 +23,25 @@ def tree(z, src, name):
             p = os.path.relpath(os.path.join(d, f), TOP)
             add(z, p, name + '/' + os.path.relpath(p, src))
 
+def check_diagrams():
+    """Every diagram is on the README's front page, is what art/diagram.py makes now, and shows this version."""
+    import subprocess, tempfile
+    from PIL import Image, ImageChops
+    readme = open(os.path.join(TOP, 'README.md'), encoding='utf-8').read(); bad = []
+    source = open(os.path.join(TOP, 'art/diagram.py'), encoding='utf-8').read()
+    if 'How MWC works (%s)' % NAME.split('-')[0] not in source: bad.append('art/diagram.py: "How MWC works" is not for ' + NAME)
+    with tempfile.TemporaryDirectory() as t:
+        new = os.path.join(t, 'docs', 'images'); os.makedirs(new); os.makedirs(os.path.join(t, 'jobs', 'MWCJobs', 'images'))
+        subprocess.run([sys.executable, os.path.join(TOP, 'art/diagram.py')], check=True, stdout=subprocess.DEVNULL, env=dict(os.environ, MWC_ART_OUT=new))
+        made = [os.path.relpath(os.path.join(d, f), t) for d, _, fs in os.walk(t) for f in fs]
+        for f in made:
+            a, b = Image.open(os.path.join(t, f)).convert('RGB'), Image.open(os.path.join(TOP, f)).convert('RGB')
+            if a.size != b.size or ImageChops.difference(a, b).getbbox(): bad.append(f + ': out of date, run art/diagram.py and art/stamp.py')
+    for f in made + ['docs/images/mwc-benchmarks.png']:
+        if '](%s)' % f not in readme: bad.append(f + ': not in README.md')
+    if bad: sys.exit('release.py stopped:\n  ' + '\n  '.join(bad))
+
+check_diagrams()
 os.makedirs(OUT, exist_ok=True)
 a = os.path.join(OUT, 'MWC-%s.zip' % NAME); b = os.path.join(OUT, 'MWCJobs-%s.zip' % NAME)
 with zipfile.ZipFile(a, 'w') as z:

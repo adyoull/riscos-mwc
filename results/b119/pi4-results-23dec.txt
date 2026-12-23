@@ -1,0 +1,25 @@
+SDFS::ePic.$.Test.Strada.CodeP0, 32 MB; 3 worker cores
+SHA-256 on core 0: 64.9 MB/s
+idle, only polling                     0K    0.00 MB/s  step avg   0.02 max   22.5 ms, over 20 ms:   2 of 102248
+core 0: a read each poll               4K    1.00 MB/s  step avg   3.91 max   50.1 ms, over 20 ms:   4 of  640  a call: avg     519 max   42949 us
+core 0: a read each poll              16K   12.91 MB/s  step avg   1.21 max   18.3 ms, over 20 ms:   0 of 2066  a call: avg     980 max    7177 us
+core 0: a read each poll              64K   19.74 MB/s  step avg   3.17 max    9.6 ms, over 20 ms:   0 of  790  a call: avg    3146 max    9626 us
+core 0: a read each poll             256K   21.72 MB/s  step avg  11.51 max   25.8 ms, over 20 ms:   2 of  218  a call: avg   11365 max   17403 us
+core 0: a read each poll            1024K   22.32 MB/s  step avg  44.80 max   58.5 ms, over 20 ms:  56 of   56  a call: avg   44177 max   50099 us
+core 0: flat out, no polling           4K   11.12 MB/s  step avg 1000.23 max 1000.2 ms, over 20 ms:   1 of    1  a call: avg     351 max    6578 us
+core 0: flat out, no polling          16K   16.32 MB/s  step avg 1000.47 max 1000.5 ms, over 20 ms:   1 of    1  a call: avg     957 max    7188 us
+core 0: flat out, no polling          64K   19.95 MB/s  step avg 1002.37 max 1002.4 ms, over 20 ms:   1 of    1  a call: avg    3132 max    9423 us
+core 0: flat out, no polling         256K   22.05 MB/s  step avg 1008.99 max 1009.0 ms, over 20 ms:   1 of    1  a call: avg   11336 max   17363 us
+core 0: flat out, no polling        1024K   22.68 MB/s  step avg 1013.97 max 1014.0 ms, over 20 ms:   1 of    1  a call: avg   44083 max   46631 us
+read+hash: both on core 0             64K   15.16 MB/s  step avg   4.12 max   15.9 ms, over 20 ms:   0 of  607
+worker: reads, core 0 polls            4K    4.74 MB/s  step avg   0.01 max   25.2 ms, over 20 ms:   2 of 183743
+worker: reads, core 0 polls           16K    7.51 MB/s  step avg   3.12 max   26.6 ms, over 20 ms:   5 of  798
+worker: reads, core 0 polls           64K   12.38 MB/s  step avg   3.36 max   38.1 ms, over 20 ms:   3 of  745
+worker: reads, core 0 polls          256K   22.02 MB/s  step avg   0.00 max    0.0 ms, over 20 ms:   0 of    0
+worker: reads, core 0 polls         1024K   22.60 MB/s  step avg   0.00 max    0.0 ms, over 20 ms:   0 of    0
+read+hash: one worker does both       64K   12.24 MB/s  step avg   0.02 max   18.3 ms, over 20 ms:   0 of 153501
+read+hash: a worker for each          64K   12.47 MB/s  step avg   0.02 max   16.0 ms, over 20 ms:   0 of 153091
+read+hash: a worker for each         256K   21.77 MB/s  step avg  28.71 max 2193.3 ms, over 20 ms:   3 of  122
+read core 0, hash on a worker         64K   19.66 MB/s  step avg   3.17 max   20.0 ms, over 20 ms:   1 of  788
+worker: pread () in UnixLib           64K   12.49 MB/s  step avg   1.01 max 1696.2 ms, over 20 ms:   2 of 1990
+END

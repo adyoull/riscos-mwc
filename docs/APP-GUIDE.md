@@ -1,4 +1,4 @@
-# Getting the most from MWC (1.18)
+# Getting the most from MWC (1.19)
 
 **Only one multicore module at a time.** Don't run MWC at the same time as any other module that uses the processor's other cores. They can't share them: the hardware won't work properly, and RISC OS will crash. To change from one to another, swap them in your boot sequence and restart.
 
@@ -8,7 +8,7 @@ Worker threads run user code at full speed. Every SWI they make that isn't answe
 
 ## Is MWC there?
 - **Obey, !Run files, launchers and BASIC:** while MWC is loaded it sets three variables, removed when it goes:
-  - `MWC$Version`, e.g. `1.18`;
+  - `MWC$Version`, e.g. `1.19`;
   - `MWC$Level`, e.g. `16`;
   - `MWC$Cores`, worker cores + 1, e.g. `4`.
 
@@ -50,7 +50,8 @@ These SWIs are served without waiting for your task's turn, but only if none of 
 UnixLib's heap, mmap memory and thread stacks are all above &20000000. Other file SWIs (OS_File, OS_Find, and any on a network or image filing system) wait for your task's turn.
 
 ## Everything else waits for your task's turn
-- **Batch the calls:** core 0 spends at most about 40% of its time serving, which is about 61,000 trivial SWIs a second, so use fewer, bigger calls.
+- **Batch the calls:** core 0 spends at most about 40% of its time serving, which is about 61,000 trivial SWIs a second, so use fewer, bigger calls. From 1.19 a long call no longer gets round that limit, and the limit is lifted when every task is idle.
+- **Files:** the fastest way measured is for core 0 to read a big block at each poll (64 KB from an SD card, 256 KB from an SSD) and workers to do the work on it. See "Reading files" in the [developer guide](DEVELOPER-GUIDE.md#reading-files).
 - **Wimp tasks:** set `MWC_SetForwardWord` and use the word as Wimp_Poll's poll word, so your task gets its turn as soon as a worker forwards a SWI.
 - **Single-tasking (outside the desktop or a TaskWindow):** the desktop is frozen while you run. Use a TaskWindow for long jobs.
 

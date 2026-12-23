@@ -32,7 +32,7 @@ typedef struct { unsigned r[4]; int v, c; } R;
   register unsigned r2 __asm__ ("r2") = (R_)->r[2]; \
   register unsigned r3 __asm__ ("r3") = (R_)->r[3]; \
   unsigned f_; \
-  __asm__ volatile ("svc %5\n\tmrs %4, apsr" : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3), "=&r" (f_) \
+  __asm__ volatile ("svc %5\n\tmov %4, #0\n\torrvs %4, %4, #0x10000000\n\torrcs %4, %4, #0x20000000" : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3), "=&r" (f_) \
                     : "i" (num) : "lr", "cc", "memory"); \
   (R_)->r[0] = r0; (R_)->r[1] = r1; (R_)->r[2] = r2; (R_)->r[3] = r3; \
   (R_)->v = (f_ >> 28) & 1; (R_)->c = (f_ >> 29) & 1; } while (0)

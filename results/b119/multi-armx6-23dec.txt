@@ -1,0 +1,14 @@
+SCSI::HardDisc4.$.Test.FFmpeg.ffnew, 30 MB; 3 worker cores
+SHA-256 on core 0: 22.1 MB/s
+read+hash: both on core 0             64K   13.63 MB/s  step avg   4.58 max   14.0 ms, over 20 ms:   0 of  546
+core 0 reads, 1 hash                  64K   17.90 MB/s  step avg   0.02 max   58.0 ms, over 20 ms:   1 of 121479
+core 0 reads, 2 hash                  64K   34.46 MB/s  step avg   1.81 max   15.5 ms, over 20 ms:   0 of 1381
+core 0 reads, 3 hash                  64K   34.05 MB/s  step avg   1.83 max   16.8 ms, over 20 ms:   0 of 1364
+a worker reads, 1 hash                64K   18.15 MB/s  step avg   0.02 max   19.3 ms, over 20 ms:   0 of 129066
+a worker reads, 2 hash                64K   18.60 MB/s  step avg   0.02 max   20.1 ms, over 20 ms:   1 of 127296
+core 0 reads, 1 hash                 256K   18.10 MB/s  step avg   0.03 max   22.8 ms, over 20 ms:   1 of 91524
+core 0 reads, 2 hash                 256K   35.18 MB/s  step avg   0.05 max   11.8 ms, over 20 ms:   0 of 50944
+core 0 reads, 3 hash                 256K   44.16 MB/s  step avg   5.62 max   10.8 ms, over 20 ms:   0 of  445
+a worker reads, 1 hash               256K   18.15 MB/s  step avg   0.03 max   28.8 ms, over 20 ms:   1 of 83666
+a worker reads, 2 hash               256K   24.66 MB/s  step avg   0.03 max   21.8 ms, over 20 ms:   4 of 82512
+END

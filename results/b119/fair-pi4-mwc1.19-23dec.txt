@@ -1,0 +1,23 @@
+SDFS::ePic.$.Test.Strada.CodeP0, 32 MB; 3 worker cores
+SHA-256 on core 0: 61.4 MB/s
+-- core 0 only polls
+worker reads                           4K    9.91 MB/s  step avg   0.06 max   11.6 ms, over 20 ms:   0 of 43077
+worker reads                          16K   14.49 MB/s  step avg   0.06 max    9.5 ms, over 20 ms:   0 of 38734
+worker reads                          64K   18.14 MB/s  step avg   0.07 max   13.8 ms, over 20 ms:   0 of 34756
+worker reads                         256K   19.10 MB/s  step avg   0.05 max   36.0 ms, over 20 ms:   3 of 49391
+worker reads                        1024K   18.60 MB/s  step avg   0.04 max   60.6 ms, over 20 ms:  46 of 56081
+a worker reads, one hashes            64K   17.80 MB/s  step avg   0.09 max   24.7 ms, over 20 ms:   2 of 29301
+a worker reads, one hashes           256K   19.10 MB/s  step avg   0.06 max   22.6 ms, over 20 ms:   2 of 41887
+worker: UnixLib pread                 64K   12.44 MB/s  step avg   0.00 max    0.0 ms, over 20 ms:   0 of    0
+-- core 0 works 2 ms a turn
+worker reads                          64K   12.10 MB/s  step avg   5.22 max   32.0 ms, over 20 ms:   2 of  479
+    core 0's own work: 38% of the time
+worker reads                         256K   12.56 MB/s  step avg   4.74 max   38.2 ms, over 20 ms:   3 of  525
+    core 0's own work: 42% of the time
+worker reads                        1024K   16.79 MB/s  step avg   7.90 max   58.3 ms, over 20 ms:  41 of  311
+    core 0's own work: 25% of the time
+-- core 0 sleeps in Wimp_PollIdle, 1 cs
+worker reads                          64K   12.31 MB/s  step avg  10.65 max   31.8 ms, over 20 ms:   7 of  235
+worker reads                         256K   12.50 MB/s  step avg  20.30 max   40.6 ms, over 20 ms:  63 of  123
+worker reads                        1024K   17.18 MB/s  step avg  32.50 max   96.7 ms, over 20 ms:  41 of   77
+END

@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 # MWC developer-guide diagrams, in the style of RISC3D's art/diagram.py.
-# Brought up to MWC 1.18 (22 Dec 2026).
+# Brought up to MWC 1.19 (23 Dec 2026).
 # python3 art/diagram.py  ->  docs/images/mwc-*.png, jobs/MWCJobs/images/mwcjobs-how-it-works.png
 import math, os
 from PIL import Image, ImageDraw, ImageFont
@@ -12,7 +12,7 @@ NAVY = (10, 18, 48); BLUE = (30, 110, 215); TEXT = (40, 48, 70); SOFT = (70, 80,
 LBLUE = (225, 238, 255); CYAN = (214, 246, 255); GREY = (242, 242, 245)
 GREEN = (228, 246, 232); AMB = (255, 243, 222); PINK = (252, 232, 236)
 DGREY = (150, 150, 160); RED = (200, 60, 70)
-OUT = os.path.join(os.path.dirname(__file__), '..', 'docs', 'images')
+OUT = os.environ.get('MWC_ART_OUT') or os.path.join(os.path.dirname(__file__), '..', 'docs', 'images')
 
 
 class Pic:
@@ -66,7 +66,7 @@ class Pic:
 
 
 # 1. How MWC works -------------------------------------------------------
-p = Pic(1400, 1060, 'How MWC works (1.18)')
+p = Pic(1400, 1060, 'How MWC works (1.19)')
 p.box(400, 75, 600, 105, 'A program', ['Reel, FFmpeg, Strada ... written with pthreads,',
                                         'as on Linux'], GREY)
 p.box(400, 215, 600, 130, 'UnixLib 5.0.3.13 and later', ['pthread_create: on a worker if MWC is loaded',
@@ -141,7 +141,7 @@ steps_w = [(120, 'The thread calls a SWI', ['(say OS_File, or malloc growing the
            (620, 'Back on the run queue', ['with the SWI\'s results in its registers;', 'it carries on where it was'])]
 steps_c = [(270, 'The doorbell rings', ['a callback is asked for (and the', 'forward word set, for a pump)']),
            (420, 'In the task\'s turn', ['the callback runs the SWI (X form) with the', 'task paged in (any turn if no Wimp context)']),
-           (570, 'Within the budget', ['40% of each 10 ms (level 8), lifted while', 'the task only waits for its threads'])]
+           (570, 'Within the budget', ['40% of each 10 ms, then core 0 has a rest', '(1.19); no limit when every task is idle'])]
 for y, t, l in steps_w:
     p.box(80, y, 520, 115, t, l, AMB)
 for y, t, l in steps_c:
@@ -179,17 +179,17 @@ p.center('RISC OS on Linux needs none of this: Linux moves the pages and keeps t
 p.save('mwc-page-move.png')
 
 # 5. Which MWC loads (1.16) -------------------------------------------------
-p = Pic(1400, 1120, 'Which MWC loads? (since 1.16)')
+p = Pic(1400, 1120, 'Which MWC loads? (1.19)')
 p.box(450, 75, 500, 90, '!Cores.LoadMWC', ['from PreDesk-MWC at start-up'], GREY)
 p.diamond(700, 250, 440, 120, ['Is IXSupport loaded?', '(RISC OS on Linux)'])
 p.arrow(700, 165, 700, 188)
 p.box(1010, 205, 360, 90, 'Modules.Linux', ['Linux threads in a helper'], CYAN)
 p.arrow(920, 250, 1008, 250, 'yes', lx=-20, ly=-28, font=p.fl, lcol=BLUE)
-p.diamond(700, 440, 520, 140, ['Modules.iMX6: a Cortex-A9,', "the i.MX6's CBAR (&00A00000)", 'and its ID (DIGPROG &63 or &61)?'])
+p.diamond(700, 440, 520, 140, ['Modules.iMX6: a Cortex-A9,', "the i.MX6's CBAR (&00A00000)", 'and its DIGPROG ID?'])
 p.arrow(700, 310, 700, 368, 'no', lx=14, ly=-12, font=p.fl, lcol=RED)
 p.box(1010, 395, 360, 90, 'MWC-A9 loads', ['EPIT2, GPT WAITEN, L2 prefetch'], CYAN)
 p.arrow(960, 440, 1008, 440, 'yes', lx=-26, ly=-28, font=p.fl, lcol=BLUE)
-p.diamond(700, 650, 520, 130, ['Modules.Pi4: a CPU with', 'the ARM generic timer?'])
+p.diamond(700, 650, 520, 130, ['Modules.Pi4: a Cortex-A72,', "and a Pi's doorbells? (1.19)"])
 p.arrow(700, 510, 700, 583, 'no: it refuses', lx=14, ly=-12, font=p.fl, lcol=RED)
 p.box(1010, 605, 360, 90, 'MWC loads', ['generic timer, HAL doorbells'], CYAN)
 p.arrow(960, 650, 1008, 650, 'yes', lx=-26, ly=-28, font=p.fl, lcol=BLUE)
@@ -197,7 +197,7 @@ p.box(450, 800, 500, 100, 'No MWC', ['programs run on core 0, as before'], GREY,
 p.arrow(700, 715, 700, 798, 'no: it refuses', lx=14, ly=-12, font=p.fl, lcol=RED)
 p.center('Each module checks before it touches any hardware, and refuses with an error on a machine', 950, p.fr, SOFT)
 p.center("that isn't its own: native builds on RISC OS on Linux (35), the A9 build on other boards (36),", 980, p.fr, SOFT)
-p.center('the RISC OS on Linux build on native hardware (0). LoadMWC hides those errors.', 1010, p.fr, SOFT)
+p.center('the Pi 4 build on a Pi 2 or 3 (39) or another board (38). LoadMWC hides those errors.', 1010, p.fr, SOFT)
 p.center('One !Cores, with all three builds in !Cores.Modules, serves every machine.', 1050, p.fr, SOFT)
 p.save('mwc-which-build.png')
 

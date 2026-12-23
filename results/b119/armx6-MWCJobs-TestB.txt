@@ -1,0 +1,10 @@
+MWCJobs for BASIC: 3 worker cores
+  core 0: 140 ms, result 0
+  1 worker: 10 ms, result 0
+  all workers: 0 ms, result 0
+  all and core 0 (wait): 0 ms, result 0
+  items not done exactly once each time: 0
+  stopped early, polled after: 0
+  a job that crashes gives -1
+PASS
+

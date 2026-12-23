@@ -1,0 +1,23 @@
+SCSI::HardDisc4.$.Test.FFmpeg.ffnew, 30 MB; 3 worker cores
+SHA-256 on core 0: 22.1 MB/s
+-- core 0 only polls
+worker reads                           4K    2.45 MB/s  step avg   0.02 max   61.9 ms, over 20 ms:   3 of 150346
+worker reads                          16K    7.73 MB/s  step avg   0.02 max   22.9 ms, over 20 ms:   2 of 153161
+worker reads                          64K   18.64 MB/s  step avg   0.02 max   23.5 ms, over 20 ms:   1 of 135416
+worker reads                         256K   25.06 MB/s  step avg   0.02 max    8.3 ms, over 20 ms:   0 of 132791
+worker reads                        1024K   54.06 MB/s  step avg   0.00 max    0.0 ms, over 20 ms:   0 of    0
+a worker reads, one hashes            64K   18.20 MB/s  step avg   0.02 max   17.0 ms, over 20 ms:   0 of 134053
+a worker reads, one hashes           256K   18.30 MB/s  step avg   0.02 max   25.9 ms, over 20 ms:   2 of 163598
+worker: UnixLib pread                 64K   18.70 MB/s  step avg   2.49 max  111.7 ms, over 20 ms:  38 of 1009
+-- core 0 works 2 ms a turn
+worker reads                          64K   18.58 MB/s  step avg   4.60 max   28.2 ms, over 20 ms:   3 of  544
+    core 0's own work: 43% of the time
+worker reads                         256K   24.75 MB/s  step avg   4.63 max   29.7 ms, over 20 ms:   2 of  540
+    core 0's own work: 43% of the time
+worker reads                        1024K   54.13 MB/s  step avg   0.00 max    0.0 ms, over 20 ms:   0 of    0
+    core 0's own work: 0% of the time
+-- core 0 sleeps in Wimp_PollIdle, 1 cs
+worker reads                          64K   18.52 MB/s  step avg  10.36 max   27.4 ms, over 20 ms:   7 of  241
+worker reads                         256K   24.85 MB/s  step avg  10.33 max   34.0 ms, over 20 ms:   5 of  242
+worker reads                        1024K   54.11 MB/s  step avg   0.00 max    0.0 ms, over 20 ms:   0 of    0
+END

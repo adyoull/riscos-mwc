@@ -1,0 +1,20 @@
+SCSI::HardDisc4.$.Test.FFmpeg.ffnew, 30 MB; 3 worker cores
+SHA-256 on core 0: 22.0 MB/s
+-- core 0 only polls
+UnixLib pread                          4K    5.39 MB/s  step avg   0.27 max   62.0 ms, over 20 ms:   1 of 9215
+UnixLib pread                         16K   16.83 MB/s  step avg   0.21 max   12.1 ms, over 20 ms:   0 of 12054
+UnixLib pread                         64K   36.20 MB/s  step avg   0.22 max   17.4 ms, over 20 ms:   0 of 11515
+UnixLib pread                        256K   46.80 MB/s  step avg   0.17 max   63.7 ms, over 20 ms:  36 of 15026
+UnixLib pread                       1024K   50.92 MB/s  step avg   0.17 max   75.3 ms, over 20 ms:  37 of 14521
+OS_GBPB, no lock                      64K   34.34 MB/s  step avg   0.11 max   21.8 ms, over 20 ms:   2 of 22456
+-- core 0 works 2 ms a turn
+UnixLib pread                         64K   23.39 MB/s  step avg   5.74 max   33.4 ms, over 20 ms:   5 of  436
+    core 0's own work: 35% of the time
+UnixLib pread                        256K   39.68 MB/s  step avg  10.81 max  100.2 ms, over 20 ms:  50 of  232
+    core 0's own work: 19% of the time
+OS_GBPB, no lock                      64K   18.64 MB/s  step avg   4.32 max   29.8 ms, over 20 ms:   1 of  580
+    core 0's own work: 46% of the time
+-- core 0 sleeps in Wimp_PollIdle, 1 cs
+UnixLib pread                         64K   22.77 MB/s  step avg  11.44 max   21.0 ms, over 20 ms:   2 of  219
+UnixLib pread                        256K   36.76 MB/s  step avg  18.45 max   60.7 ms, over 20 ms:  58 of  136
+END

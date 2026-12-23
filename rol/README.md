@@ -1,6 +1,6 @@
 # MWC for RISC OS on Linux: prototypes and the module
 
-**Now (22 Dec 2026): ROL MWC 1.18, interface level 16**, the same version and level as native. 1.18 fixes thread control (suspend, kill, exit) and forwarded SWIs: see `src/README.md` and `../results/b118/`. 1.17 added thread priority, which here becomes each Linux thread's nice value (4 nice steps a priority step, weighted, not strict; above 0 needs CAP_SYS_NICE or RLIMIT_NICE): see `../INTERFACE.md`, "Level 16", and `../results/b117/`. 
+**Now (23 Dec 2026): ROL MWC 1.19, interface level 16**, the same version and level as native. 1.19 is 1.18 with the new number. 1.18 fixes thread control (suspend, kill, exit) and forwarded SWIs: see `src/README.md` and `../results/b118/`. 1.17 added thread priority, which here becomes each Linux thread's nice value (4 nice steps a priority step, weighted, not strict; above 0 needs CAP_SYS_NICE or RLIMIT_NICE): see `../INTERFACE.md`, "Level 16", and `../results/b117/`. 
 
 The module is `MWC,ffa` here, and `!Cores` carries it as `Modules.Linux`. `!Cores.LoadMWC` loads it when the IXSupport module is there, and since 1.16 it refuses to load on native hardware. It has been tested on a Pi 4 and under QEMU. [`src/README.md`](src/README.md) says how it works and how it differs from native.
 

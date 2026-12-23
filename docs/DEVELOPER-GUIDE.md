@@ -3,7 +3,7 @@
 Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](../LICENSE)).
 
 How to make a RISC OS program use a multicore machine's other cores with MWC
-(MultiWorkerCores). For MWC 1.18, interface level 16.
+(MultiWorkerCores). For MWC 1.19, interface level 16.
 
 > ## Only one multicore module at a time
 >
@@ -177,7 +177,7 @@ UnixLib and MWCJobs follow this rule for you.
 
 | From | Ask |
 |---|---|
-| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.18`) and `MWC$Cores` (worker cores + 1) |
+| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.19`) and `MWC$Cores` (worker cores + 1) |
 | C with UnixLib | `sysconf (_SC_NPROCESSORS_ONLN)`, after asking for MWC: 1 means no |
 | C or BASIC with MWCJobs | `mwcj_cores ()` or `FNmwcj_cores`: 0 means no |
 | SWIs | `XOS_SWINumberFromString` for `MWC_Info`; if V is clear, call it |
@@ -191,9 +191,13 @@ one you need, never that it equals it.
 ## 6. C and C++ with pthreads
 
 ### What you need
-- **UnixLib 5.0.3.16 or later,** which riscos-crossdev 1.18 carries. MWC
-  support began in 5.0.3.13. Don't use 5.0.3.15: a program that carries on
-  after a SIGSEGV or SIGILL handler can crash with it.
+- **UnixLib 5.0.3.17 or later** if you can. It mends two faults that can stop
+  a program: `pthread_join` could wait for ever, and a worker reading files
+  without a pause could keep the main thread waiting. **Link your program
+  again** to get them; a newer MWC doesn't change what's in your program.
+- **5.0.3.16,** in riscos-crossdev 1.18, is the oldest to use. MWC support
+  began in 5.0.3.13, but with 5.0.3.15 a program that carries on after a
+  SIGSEGV or SIGILL handler can crash.
 - **An EABI build,** which crossdev makes.
 - **Every library built with those headers too.** Code built with UnixLib
   headers from before 5.0.3.13-rc4 uses one `errno` for all threads, which is
@@ -420,7 +424,7 @@ to wait. `jobs/make/mwcjobs.s` has a tested one.
 | Use mutexes, condition variables, semaphores, sleeps and clocks | Spin while waiting for core 0 |
 | Read and write files in big blocks | Make small SWIs in a tight loop |
 | `malloc` and `free` (UnixLib) | Call the DDE C library: it isn't made for two cores at once |
-| Generate and run code | Call `OS_Exit`, `OS_EnterOS`, or a SWI that calls your program back |
+| Generate and run code | Call `OS_Exit` (MWC refuses it from 1.19), `OS_EnterOS`, or a SWI that calls your program back |
 
 **Two threads can now really run at once.** Bugs that never showed on one core
 will. Anything two threads share, and at least one changes, needs a lock or an
@@ -446,7 +450,32 @@ thread carries on. Its core runs another thread meanwhile.
   and thread stacks already are.
 - **There's a limit.** Core 0 gives at most about 40% of its time to these
   SWIs, so that the desktop stays quick. That's about 60,000 trivial SWIs a
-  second.
+  second. When every task is idle, they get more (1.19).
+
+### Reading files
+Core 0 does the reading either way, so other cores don't make a disc faster.
+What they can do is the work that follows: unpacking, decoding, checking.
+
+**The fastest pattern measured:** the main thread reads a big block at each
+`Wimp_Poll`, and hands it to the workers. Reading a file and working out its
+SHA-256:
+
+| | Pi 4 (SD card) | ARMX6 (SSD) |
+|---|---|---|
+| Read and hash on core 0, 64 KB at a time | 15.2 MB/s | 13.6 MB/s |
+| Core 0 reads 64 KB, one worker hashes | 19.7 MB/s | 17.9 MB/s |
+| Core 0 reads 256 KB, three workers hash | Not run: the card gives 22 MB/s | **44.2 MB/s** |
+| A worker reads 64 KB, one worker hashes (1.18) | 12.5 MB/s | 18.2 MB/s |
+
+- **Size:** 64 KB a poll suits an SD card, and 256 KB an SSD. The desktop
+  waits while each block is read: 26 ms for 256 KB from the Pi's card.
+- **Reading on a worker is simpler,** and fine when speed isn't the point.
+  With 1.19 it no longer stops the desktop, whatever the size. While the
+  program only polls, 64 KB reads went from 12.5 to 18.1 MB/s on the Pi 4,
+  and from 18.6 to 34.9 on the ARMX6. If it's busy, or sleeps in
+  `Wimp_PollIdle`, they're no faster than before.
+- **Without MWC** the same program must read and work on core 0, a block at a
+  time.
 
 ## 11. Desktop programs
 
@@ -543,9 +572,9 @@ switch, then look at `*MWCInfo`.
 | Unaligned loads and stores | Allowed | Fault, so UnixLib does them slowly | Depends on the machine |
 
 - **The same program runs on all three.** The SWIs and levels are the same.
-- **Other multicore boards aren't supported.** Don't load MWC 1.18 on a Pi 2, Pi 3
-  or Zero 2: it doesn't check, and would start the cores without a working
-  timer.
+- **Other multicore boards aren't supported.** From 1.19, MWC refuses to
+  load on a Pi 2, Pi 3 or Zero 2, or a board that isn't a Pi or an i.MX6. 1.18
+  didn't check, so don't load that one there.
 - **On the ARMX6,** keep loads and stores aligned, and keep loops within its
   1 MB shared L2 cache. Its [clock cap](../README.md#the-armx6s-clock-cap)
   matters if programs crash there.
@@ -585,6 +614,10 @@ sharing may show once in a hundred runs.
 | Works with MWC, hangs without it | A thread spinning while it waits for another |
 | Works with MWC, "undefined instruction" without it | VFP on core 0 with no context: call `mwcj_vfp (1)` in a DDE or BASIC program |
 | The desktop is slow | Waiting for a worker on the main thread, or a flood of forwarded SWIs |
+| The desktop stops while a worker reads files | MWC before 1.19, or a program linked with UnixLib before 5.0.3.17 |
+| `pthread_join` never returns | A program linked with UnixLib before 5.0.3.17 |
+| On RISC OS on Linux, a thread stops with an "undefined instruction" at an `MRS CPSR` | RISC OS on Linux rewrites that instruction for core 0. Test V, C, N or Z with conditional instructions instead |
+| On RISC OS on Linux, no more threads after many have come and gone | RISC OS before 5.31-50: update it, and restart |
 | "MWC is in use" from `*RMKill` | A program that used MWC is still running: quit it |
 | "The worker cores run a different MWC" | A thread left over from a killed program: load the running version again, then the new one, or restart |
 
@@ -673,7 +706,7 @@ The rest are for finding faults in MWC itself: see [the README](../README.md#com
 
 | Variable | Set by | Meaning |
 |---|---|---|
-| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.18`, `16`, `4` |
+| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.19`, `16`, `4` |
 | `MWC$ClockCap` | You, before loading (i.MX6) | The cap in MHz, or `off` |
 
 ### Limits
@@ -693,6 +726,8 @@ Test V, not the number. The ones you're likeliest to meet:
 | MWC: too many threads | Fewer threads, or wait for some to end |
 | MWC: that thread hasn't finished | Wait for state 3, 4 or 5 before freeing it |
 | MWC: Wimp_Poll can't be called from a worker thread | Poll from the main thread |
+| MWC: a thread can't end its own task | `OS_Exit` on a worker: tell the main thread, and end there |
+| MWC: the Raspberry Pi 2, 3 and Zero 2 aren't supported yet | Use a machine from section 15 |
 
 ### More to read
 - [`AI-GUIDE.md`](AI-GUIDE.md): the rules and recipes for an AI coding agent, in

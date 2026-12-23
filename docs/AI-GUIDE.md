@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 Andrew Youll. MIT licence.
 
-For MWC 1.18, interface level 16. **People:** copy this file into your
+For MWC 1.19, interface level 16. **People:** copy this file into your
 project, and tell your agent to read it before it touches threads. In many
 tools that means naming it in `AGENTS.md` or your agent's own instructions
 file. The full guide is
@@ -58,7 +58,8 @@ OS will crash.
 - MUST NOT free memory, make the slot smaller or end the program while a thread
   may still use that memory. Stop or join the threads first.
 - SHOULD avoid SWIs in loops. Core 0 runs nearly all of them, one at a time.
-  Read and write files in blocks of 64 KB or so.
+  Read and write files in blocks of 64 KB or so. SHOULD read on core 0, a block
+  at each poll, and give the workers what follows.
 - MUST put back anything shared that the program changes, such as the CPU
   speed, on every way out, with MWC or without.
 - MUST NOT wait for a worker on the main thread of a desktop program: that
@@ -78,7 +79,9 @@ don't add threads.
 
 ## Recipe A: C or C++ with pthreads
 
-Needs UnixLib 5.0.3.16 or later (riscos-crossdev 1.18). Don't use 5.0.3.15.
+Needs UnixLib 5.0.3.16 or later (riscos-crossdev 1.18). Use 5.0.3.17 or later
+if it's there: it stops `pthread_join` waiting for ever, and a worker's file
+reads holding up the main thread. Don't use 5.0.3.15.
 
 ```c
 #include <pthread.h>

@@ -1,11 +1,11 @@
-# MWC 1.18 for RISC OS on Linux (module source), interface level 16
+# MWC 1.19 for RISC OS on Linux (module source), interface level 16
 
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
 
 - the same SWI chunk (&5B140, ROOL's allocation; &5E700 before build 101) and names;
 - the same interface level (16);
-- the same version number (1.18, as native 1.18; since native 1.05 the version is the build number).
+- the same version number (1.19, as native 1.19; since native 1.05 the version is the build number).
 
 The aim is that programs behave the same on both.
 
@@ -26,6 +26,13 @@ The aim is that programs behave the same on both.
 - **Kill / suspend / faults** use tgkill SIGUSR1 / SIGUSR2 and SEGV/BUS/ILL handlers.
   - The suspended context is saved like native: r0–r15, CPSR, FPSCR and D0–D31.
   - Fault records use native's kinds.
+
+## 1.19 (23 Dec 2026): version only
+Native 1.19 limits long SWIs, refuses `OS_Exit` from a worker, and refuses on a Pi 2 or 3. This build has no serving limit, has refused `OS_Exit` since 1.18, and needs IXSupport, so none of it applies here.
+
+**Threads that couldn't be made after many had come and gone** were RISC OS on Linux's fault, with MWC loaded or not: each thread stack or `mmap` block given back left its 100 MB of addresses reserved, until none were left. RISC OS 5.31-50 mends it.
+
+**`MRS CPSR` in a program can stop a worker thread** (fault kind 1). NativeSupport rewrites it as the program loads, to a trap or to a branch that reads core 0's mode, and the helper has no handler for that. It leaves `_swix`'s form alone (only the flags used). MWCTest48 and 49 no longer use it; with the old ones, 1.18 and 1.19 fail alike.
 
 ## 1.18 (22 Dec 2026): thread control and forwarded SWIs
 A review of 1.17 found most of these by reading; `MWCTest49` then reproduced the first three on 1.17 in QEMU.

@@ -2,8 +2,19 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
-## !Cores 0.6.3 (23 Dec 2026), after the 1.18 beta
-The modules are the beta's, unchanged.
+## 1.19 beta (build 119, 23 Dec 2026)
+The second beta: [`RELEASE-NOTES-1.19-beta.md`](RELEASE-NOTES-1.19-beta.md). The interface is unchanged (level 16).
+- **Long SWIs from a worker no longer stop the desktop (native builds).** Core 0 gives forwarded SWIs at most 40% of each 10 ms. A SWI that took longer than that ended in a new window, so the thread's next one was served at once, and core 0's own program never ran: a worker reading a file 256 KB (Pi 4) or 1 MB (ARMX6) at a time stopped the desktop until it had finished. Core 0 now rests from serving after a long one, for a quarter of the time it took (2.5 to 10 ms).
+- **Faster when nothing else is happening (native builds).** The rest ends as soon as every task is idle. A worker reading 64 KB at a time while its program only polls went from 12.5 to 18.1 MB/s on the Pi 4, and from 18.6 to 34.9 on the ARMX6. A program that is busy, or sleeps in `Wimp_PollIdle`, sees no change. `*MWCInfo` counts these ("ended early, core 0 idle").
+- **`OS_Exit`, `OS_ExitAndDie` and `OS_LeaveOS` from a worker are refused (native builds),** as they are on RISC OS on Linux since 1.18: error &824411, or without the X bit the thread ends. Before, they ended whichever program core 0 was running at that moment.
+- **The Pi 4 build refuses to load on a Pi 2, Pi 3 or Zero 2,** and on a board that isn't a Raspberry Pi (errors 39 and 38). 1.18 didn't check. The source has the start of support for the Pi 2 and 3, which has never been run on one; `--defsym PI3TEST=1` lets such a build load.
+- **RISC OS on Linux:** the new version number only.
+- **!Cores 0.6.3** (below) is in the beta's zip.
+- **Documents:** reading files, with measurements, in the developer guide.
+- **Tested** on a Pi 4 and an ARMX6: file reading from a worker at five block sizes, `OS_Exit` from a worker, and `pthread_join` 540,628 and 280,704 times in a minute with UnixLib 5.0.3.17-rc4. Reel and Strada ran on the ARMX6 and OpenTTD on the Pi 4 with the first 1.19 build, which had the file reading change but not the `OS_Exit` and Pi 2 and 3 ones. Results: `results/b119/`; programs: `tests/io/`, `tests/exit/`. The beta's own modules then passed MWCTest44, 46 and 49 and the `OS_Exit` test on both machines, and MWCJobs' self-test on the ARMX6. In the emulator, the release zip's `LoadMWC` loads the RISC OS on Linux build, and MWCTest48 and 49, the `OS_Exit` test and MWCJobs' tests pass.
+- **MWCTest48 and 49** no longer use `MRS CPSR`, which can stop a worker thread on current RISC OS on Linux (see the release notes).
+
+## !Cores 0.6.3 (23 Dec 2026)
 - **Up to 16 cores,** where it showed five. RISC OS on Linux uses all the cores Linux has but one for its threads. With more than four cores the Resources tab gives each a small card, four to a row.
 - **The Resources tab** scrolls only the cores' cards, and only when they don't all fit. MWC's counts and the memory bar stay at the bottom.
 - **RISC OS on Linux:** a thread that moved to another core could show as using several hundred per cent of it.

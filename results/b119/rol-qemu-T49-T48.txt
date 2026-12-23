@@ -1,0 +1,15 @@
+RISC OS on Linux 1.0.0098 in QEMU, 3 cores; MWCTest48 and 49 without MRS CPSR
+MWCTest49: MWC 1.19 (RISC OS on Linux)
+  1 suspended 1000 times: 0 never came, moved while suspended 0; longest 16281 us
+  2 priority set to -3, 0, 2: reported -3, -3, -3
+  3 killed during forwarded SWIs 200 times (1722 SWIs): 0 stuck, 0 didn't stay ended
+  4 finished 1000 times: 0 stuck, 0 wrong result or stack written after
+  5 OS_Exit on a worker: error &824411, state 3
+PASS
+MWCTest48: MWC 1.19, 2 worker cores, counter 62500000 Hz
+  1 wake delay of a high thread, every core busy: average 1891.1 us, median 670.3, 95% under 7590.6, longest 17799.8
+  2 passes a second: no timed wait 332096, 416924 (after one); with one pending 401953, 364425: +2.32%
+  3 wake order: aHbc (asleep in the order aHbc, H at +2; right: Habc)
+  4 OS_BGet on a worker: C 0 for a byte, 1 at the end of the file (right: 0, 1)
+  5 cache clean and invalidate of 4 MB on a worker: 0.3 ms, 0 bytes wrong
+PASS

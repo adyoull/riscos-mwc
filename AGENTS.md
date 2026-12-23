@@ -14,3 +14,8 @@ follow it. The two rules that matter most:
 **Changing MWC itself?** Read [`README.md`](README.md) and
 [`INTERFACE.md`](INTERFACE.md) first. A mistake here crashes the whole machine,
 so don't say a change works until it has run on RISC OS.
+
+**Diagrams:** every diagram that `art/diagram.py` makes, and the benchmark chart,
+stays on the front page (`README.md`). When a change makes one wrong, update it
+in the same change, then run `art/diagram.py` and `art/stamp.py`. `release.py`
+stops if a diagram is missing from the README or out of date.

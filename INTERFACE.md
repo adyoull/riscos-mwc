@@ -1,4 +1,4 @@
-# MWC interface, level 16 (MWC 1.17 and 1.18, 22 Dec 2026)
+# MWC interface, level 16 (MWC 1.17 to 1.19, 23 Dec 2026)
 
 The contract between MWC and its clients (UnixLib first). It is the same for every build: the Pi 4 (`MWC`), Cortex-A9 / i.MX6 (`MWC-A9`) and RISC OS on Linux (`rol/MWC`). `!Cores` carries all three, as `Modules.Pi4`, `Modules.iMX6` and `Modules.Linux`, and its `LoadMWC` loads the one that fits (1.16). Level 1 was frozen on 1 Dec 2026. Every addition since raised the interface level (`MWC_Info` r8), and nothing in a lower level has changed meaning, so a client written for level 1 needs no change on level 16. Check r8 before using anything a level added.
 
@@ -21,7 +21,7 @@ The contract between MWC and its clients (UnixLib first). It is the same for eve
 | 15 | 0.47 | `MWC_ReadCounter` gives the rate in r2 and is answered on the worker |
 | 16 | 1.17 | thread priority (`MWC_SetPriority`) |
 
-Builds 1.05 to 1.16, and 1.18, changed no interface (1.17 added level 16): see "Behaviour since 1.05" at the end.
+Builds 1.05 to 1.16, 1.18 and 1.19 changed no interface (1.17 added level 16): see "Behaviour since 1.05" at the end.
 
 ## SWI numbers
 SWIs are fixed by **offset** in MWC's chunk. The chunk is
@@ -74,7 +74,7 @@ Every MWC SWI keeps every register it doesn't return (r1–r3 included), as
 RISC OS SWIs do. (0.01 changed r1–r3 in some core-0 SWIs: fixed in 0.02.)
 
 ## The SWIs
-**MWC_Info** → r0 module version × 100 (1 = 0.01 ... 47 = 0.47; from build 105 the version is the build, so 118 = 1.18), r1 worker cores, r2 counter
+**MWC_Info** → r0 module version × 100 (1 = 0.01 ... 47 = 0.47; from build 105 the version is the build, so 119 = 1.19), r1 worker cores, r2 counter
 frequency (Hz), r3/r4 the counter at MWC's start (low, high), r5
 `OS_ReadMonotonicTime` at the same moment (cs), r6 the thread-pointer
 register (0 = TPIDRURO; 1 = TPIDRURW, reserved for RISC OS on Linux), r7 SWI
@@ -476,6 +476,8 @@ The error block is &824400 + n (allocated by ROOL on 17 Dec 2026; builds up to 1
 | 17 | a thread can't end its own task | 35 | a native build on RISC OS on Linux (1.16) |
 | | | 36 | the A9 build on a Cortex-A9 that isn't an i.MX6 Quad, Dual, DualLite or Solo (1.16) |
 | | | 37 | a priority must be -16 to 15 (level 16) |
+| | | 38 | the Pi 4 build on a board that isn't a Raspberry Pi (1.19) |
+| | | 39 | the Pi 4 build on a Pi 2, Pi 3 or Zero 2 (1.19) |
 
 **The RISC OS on Linux build** uses the same block, but a few numbers mean something else there: 0 is "this build is for RISC OS on Linux" (no IXSupport), 16 "couldn't start a helper process", 19 "no memory for the shared block" and 25 "the thread's stack is in memory that can't be shared with threads".
 
@@ -517,7 +519,7 @@ Core 0 lets user mode read CNTVCT as the workers do, so one routine can read the
 
 ## Behaviour since 1.05 (no interface change)
 These change what a client sees, not what it calls.
-- **Version numbers (1.05):** the version is the build number. `MWC_Info` r0 = 118 for 1.18; `MWC$Version` is `1.18`, `MWC$Level` `16`.
+- **Version numbers (1.05):** the version is the build number. `MWC_Info` r0 = 119 for 1.19; `MWC$Version` is `1.19`, `MWC$Level` `16`.
 - **On the worker (1.07):** `OS_ReadMonotonicTime` is read on the worker from the kernel's own word.
 - **Page moves (1.08, 1.09):** when the OS moves a page (Service_PagesUnsafe/Safe), MWC cleans it out of every cache before the kernel copies it, so a thread's last writes move with it (1.08). From 1.09 only the threads of tasks whose tables map a moving page are held, and only for the move (about 20 µs on a Pi 4, 99 µs on the i.MX6); other tasks' threads never stop. A client needs no change. `*Set MWC$PageHold all` before loading MWC gives the old hold of every thread.
 - **Clock (i.MX6, 1.05):** the CPU clock is capped while any MWC thread lives, at 948 MHz (852 before the 1.18 beta) unless `MWC$ClockCap` says otherwise. The README, "The ARMX6's clock cap", says why.
@@ -530,8 +532,10 @@ These change what a client sees, not what it calls.
 - **Forwarded SWIs keep their flags (1.18):** a SWI made on a worker gets the caller's flags, and the C flag it returns comes back (OS_BGet's end of file, OS_ReadC's Escape). Before, C came back wrong.
 - **File SWIs while USB waits (1.18, native builds):** while USBDriver waits inside its own callback (a device coming or going), OS_File, OS_Args, OS_BGet, OS_BPut, OS_GBPB, OS_Find, OS_FSControl, OS_CLI and OS_Module from a worker stay queued until it's done, plus up to 10 ms. Other SWIs are served as ever.
 - **Wake order (1.18, native builds):** `MWC_FutexWake` with a count of 1 to 4 wakes the highest priority first, and of those the one that has slept longest. On RISC OS on Linux the order is Linux's own: the longest asleep first.
-- **OS_Exit, OS_ExitAndDie and OS_LeaveOS on a worker, RISC OS on Linux (1.18):** refused (error &824411); without the X bit, the thread ends.
-- **RISC OS on Linux 1.18:** the same version and level as native.
+- **OS_Exit, OS_ExitAndDie and OS_LeaveOS on a worker (RISC OS on Linux from 1.18, native builds from 1.19):** refused (error &824411); without the X bit, the thread ends, with result 0. Native builds before 1.19 passed them to core 0, where they ended whichever program it was running.
+- **Long SWIs (1.19, native builds):** core 0 gives forwarded SWIs at most 40% of each 10 ms while it has other work. Before 1.19, SWIs longer than 10 ms, one after another (256 KB file reads, say), got round that, and core 0's own program had no time at all. Now core 0 has a rest after serving for that long: a quarter of the time served, 2.5 to 10 ms. The rest ends early when the same task comes back from Wimp_Poll twice within 0.3 ms, or a task calls `MWC_Core0Wait`. The RISC OS on Linux build has no limit.
+- **Which Pi (1.19):** the Pi 4 build refuses to load on a Pi 2, Pi 3 or Zero 2 (error 39), and on a board that isn't a Raspberry Pi (error 38).
+- **RISC OS on Linux 1.18 and 1.19:** the same version and level as native.
 
 ---
 Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](LICENSE)).

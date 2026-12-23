@@ -1,0 +1,25 @@
+SCSI::HardDisc4.$.Test.FFmpeg.ffnew, 30 MB; 3 worker cores
+SHA-256 on core 0: 21.9 MB/s
+idle, only polling                     0K    0.00 MB/s  step avg   0.01 max   11.2 ms, over 20 ms:   0 of 327049
+core 0: a read each poll               4K    5.81 MB/s  step avg   0.67 max   13.9 ms, over 20 ms:   0 of 3721  a call: avg     640 max     945 us
+core 0: a read each poll              16K   18.11 MB/s  step avg   0.86 max   15.2 ms, over 20 ms:   0 of 2899  a call: avg     830 max    1153 us
+core 0: a read each poll              64K   38.81 MB/s  step avg   1.61 max   18.2 ms, over 20 ms:   0 of 1553  a call: avg    1554 max    2298 us
+core 0: a read each poll             256K   51.04 MB/s  step avg   4.90 max   23.0 ms, over 20 ms:   2 of  511  a call: avg    4789 max    5486 us
+core 0: a read each poll            1024K   55.37 MB/s  step avg  18.06 max   34.6 ms, over 20 ms:   3 of  139  a call: avg   17766 max   18791 us
+core 0: flat out, no polling           4K    6.13 MB/s  step avg 1000.17 max 1000.2 ms, over 20 ms:   1 of    1  a call: avg     635 max     900 us
+core 0: flat out, no polling          16K   18.89 MB/s  step avg 1000.04 max 1000.0 ms, over 20 ms:   1 of    1  a call: avg     825 max    1072 us
+core 0: flat out, no polling          64K   40.31 MB/s  step avg 1000.14 max 1000.1 ms, over 20 ms:   1 of    1  a call: avg    1548 max    1858 us
+core 0: flat out, no polling         256K   52.16 MB/s  step avg 1001.72 max 1001.7 ms, over 20 ms:   1 of    1  a call: avg    4790 max    5505 us
+core 0: flat out, no polling        1024K   56.47 MB/s  step avg 1009.39 max 1009.4 ms, over 20 ms:   1 of    1  a call: avg   17706 max   18811 us
+read+hash: both on core 0             64K   13.72 MB/s  step avg   4.56 max   12.8 ms, over 20 ms:   0 of  549
+worker: reads, core 0 polls            4K    2.48 MB/s  step avg   0.02 max   64.2 ms, over 20 ms:   1 of 150006
+worker: reads, core 0 polls           16K    7.73 MB/s  step avg   0.02 max   14.6 ms, over 20 ms:   0 of 155052
+worker: reads, core 0 polls           64K   18.59 MB/s  step avg   0.02 max   16.7 ms, over 20 ms:   0 of 141824
+worker: reads, core 0 polls          256K   25.06 MB/s  step avg   0.02 max   25.9 ms, over 20 ms:   3 of 136346
+worker: reads, core 0 polls         1024K   54.83 MB/s  step avg 3519.89 max 3519.9 ms, over 20 ms:   1 of    1
+read+hash: one worker does both       64K   12.69 MB/s  step avg   0.01 max    6.6 ms, over 20 ms:   0 of 183524
+read+hash: a worker for each          64K   18.07 MB/s  step avg   0.03 max   23.1 ms, over 20 ms:   1 of 83981
+read+hash: a worker for each         256K   18.42 MB/s  step avg   0.03 max   18.0 ms, over 20 ms:   0 of 94221
+read core 0, hash on a worker         64K   16.30 MB/s  step avg   0.03 max   18.1 ms, over 20 ms:   0 of 91343
+worker: pread () in UnixLib           64K   18.67 MB/s  step avg   0.02 max   15.1 ms, over 20 ms:   0 of 124369
+END

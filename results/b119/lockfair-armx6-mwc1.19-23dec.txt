@@ -1,0 +1,4 @@
+MWC present: version 119, 3 worker cores, counter 66000000 Hz, chunk &5B140, level 16
+lockfair: 4 KB reads on another core: 3650 in 2500 ms; core 0: 812 calls, 1233 us each, longest 8702 us, 0 over 20 ms
+lockfair: 64 KB reads on another core: 1607 in 2500 ms; core 0: 266 calls, 4655 us each, longest 18414 us, 0 over 20 ms
+PASS

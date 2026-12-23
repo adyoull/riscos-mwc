@@ -9,8 +9,8 @@
 #include "mwtypes.h"
 #include "cmodule.h"
 
-#define MWC_VERSION	118		/* aligned with native MWC 1.18 (build 118;
-				   since 1.05 the version is the build: 118 = 1.18) */
+#define MWC_VERSION	119		/* aligned with native MWC 1.19 (build 119;
+				   since 1.05 the version is the build: 119 = 1.19) */
 #define MWC_LEVEL	16
 #define MWC_CHUNK	0x5B140u
 

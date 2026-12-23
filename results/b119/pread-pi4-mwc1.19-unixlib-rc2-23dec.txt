@@ -1,0 +1,20 @@
+SDFS::ePic.$.Test.Strada.CodeP0, 32 MB; 3 worker cores
+SHA-256 on core 0: 64.4 MB/s
+-- core 0 only polls
+UnixLib pread                          4K    9.96 MB/s  step avg   0.07 max   34.6 ms, over 20 ms:  34 of 37723
+UnixLib pread                         16K   14.69 MB/s  step avg   0.07 max   27.8 ms, over 20 ms:  39 of 34401
+UnixLib pread                         64K   18.20 MB/s  step avg   0.08 max   32.3 ms, over 20 ms:  36 of 31639
+UnixLib pread                        256K   19.55 MB/s  step avg   0.06 max   35.9 ms, over 20 ms:  54 of 39638
+UnixLib pread                       1024K   21.97 MB/s  step avg   0.09 max  142.6 ms, over 20 ms:  25 of 28025
+OS_GBPB, no lock                      64K   18.03 MB/s  step avg   0.07 max   25.2 ms, over 20 ms:   2 of 34750
+-- core 0 works 2 ms a turn
+UnixLib pread                         64K   14.88 MB/s  step avg   8.21 max   45.7 ms, over 20 ms:  48 of  303
+    core 0's own work: 24% of the time
+UnixLib pread                        256K   18.00 MB/s  step avg  10.29 max   84.9 ms, over 20 ms:  50 of  243
+    core 0's own work: 19% of the time
+OS_GBPB, no lock                      64K   12.24 MB/s  step avg   5.30 max   32.4 ms, over 20 ms:   2 of  472
+    core 0's own work: 38% of the time
+-- core 0 sleeps in Wimp_PollIdle, 1 cs
+UnixLib pread                         64K   13.91 MB/s  step avg  16.00 max   38.4 ms, over 20 ms:  40 of  156
+UnixLib pread                        256K   16.26 MB/s  step avg  28.48 max   49.4 ms, over 20 ms:  51 of   88
+END

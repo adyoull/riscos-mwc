@@ -27,7 +27,7 @@ typedef struct { unsigned r[7]; int v; } R;
   register unsigned r4 __asm__ ("r4") = (R_)->r[4]; register unsigned r5 __asm__ ("r5") = (R_)->r[5]; \
   register unsigned r6 __asm__ ("r6") = (R_)->r[6]; register unsigned r7 __asm__ ("r7") = 0; \
   register unsigned r8 __asm__ ("r8") = 0; register unsigned r9 __asm__ ("r9") = 0; unsigned f_; \
-  __asm__ volatile ("svc %11\n\tmrs %10, apsr" : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3), "+r" (r4), "+r" (r5), "+r" (r6), "+r" (r7), "+r" (r8), "+r" (r9), "=&r" (f_) \
+  __asm__ volatile ("svc %11\n\tmov %10, #0\n\torrvs %10, %10, #0x10000000\n\torrcs %10, %10, #0x20000000" : "+r" (r0), "+r" (r1), "+r" (r2), "+r" (r3), "+r" (r4), "+r" (r5), "+r" (r6), "+r" (r7), "+r" (r8), "+r" (r9), "=&r" (f_) \
                     : "i" (num) : "lr", "cc", "memory"); \
   (R_)->r[0] = r0; (R_)->r[1] = r1; (R_)->r[2] = r2; (R_)->v = (f_ >> 28) & 1; } while (0)
 static unsigned rate;
