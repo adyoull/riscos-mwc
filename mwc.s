@@ -1033,6 +1033,11 @@ syn_kill:
         ERR e_noapp, 7, "MWC: no application is running"
         ERR e_badth, 8, "MWC: no such thread"
         ERR e_notpi, 38, "MWC: this build is only for the Raspberry Pi 2, 3, 4 and their relatives: this machine isn't one"
+        .ifndef PLAT_A9
+        .ifndef PI3TEST
+        ERR e_pi23, 39, "MWC: the Raspberry Pi 2, 3 and Zero 2 aren't supported yet: this build is for the Pi 4, 400 and CM4"
+        .endif
+        .endif
         ERR e_badprio, 37, "MWC: a priority must be -16 to 15"
         ERR e_running, 9, "MWC: that thread hasn't finished"
         ERR e_toomany, 10, "MWC: too many threads"
@@ -1179,6 +1184,11 @@ mod_init:
         cmp     r0, #0
         adrleq  r0, e_notpi
         beq     init_err
+        .ifndef PI3TEST                   @ the Pi 2 and 3 code has never run on
+        cmp     r0, #1                    @ one: refused, but in a test build
+        adrlne  r0, e_pi23                @ (--defsym PI3TEST=1)
+        bne     init_err
+        .endif
         .endif
         mrc     p15, 0, r0, c2, c0, 2     @ TTBCR
         cmp     r0, #0
@@ -12781,6 +12791,10 @@ v_svc:  cpsid   af                        @ (0.45) no SError or FIQ in MWC's cod
         cmp     r9, #0xC7                 @ from a worker: refused. Served in a
         cmpne   r9, #0xE1                 @ callback they'd switch tasks there
         beq     f_nopoll                  @ and stall the program
+        cmp     r11, #0x11                @ (b119) OS_Exit, OS_ExitAndDie and
+        cmpne   r11, #0x50                @ OS_LeaveOS: on core 0 they'd end
+        cmpne   r11, #0x7C                @ whichever program it is running
+        beq     f_noexit
         ldr     r9, [r12, #D2_SWIBASE]
         sub     r9, r11, r9
         cmp     r9, #64
@@ -12920,6 +12934,25 @@ f_nopoll:                                 @ (0.47)
         b       1f
 f_c0only:
         adr     r0, e_c0only
+        b       1f
+@ (b119) OS_Exit and its like from a worker thread: an error for the X form;
+@ without the X the caller expects no return, so the thread ends (as the
+@ Linux build has done since 1.18). lr is still the SVC's.
+f_noexit:
+        ldr     r9, [lr, #-4]
+        bic     r8, r9, #0xff000000
+        bic     r8, r8, #0x20000
+        mov     r0, #0
+        cmp     r8, #0x71                 @ through OS_CallASWIR12 or OS_CallASWI:
+        ldreq   r0, [sp, #48]             @ either's X will do
+        cmp     r8, #0x6F
+        ldreq   r0, [sp, #40]
+        orr     r9, r9, r0
+        tst     r9, #0x20000
+        moveq   r0, #0                    @ its result
+        streq   r0, [sp]
+        beq     t_exit
+        adr     r0, e_noexit
 1:
         str     r0, [sp]
         mrs     r9, spsr
@@ -13144,6 +13177,10 @@ e_c0only:
 e_nopoll:                                 @ (0.47: in the worker image)
         .word   ERRBASE + 27
         .asciz  "MWC: Wimp_Poll can't be called from a worker thread (poll from a core-0 thread)"
+        .balign 4
+e_noexit:                                 @ (b119) the number of e_fromaux
+        .word   ERRBASE + 17
+        .asciz  "MWC: a thread can't end its own task"
         .balign 4
 wd_zero:                                  @ (0.45) stands in for the IRQ stack
         .space  96                        @ when there's no MW_IRQTOP
