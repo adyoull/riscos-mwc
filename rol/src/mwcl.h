@@ -9,9 +9,9 @@
 #include "mwtypes.h"
 #include "cmodule.h"
 
-#define MWC_VERSION	119		/* aligned with native MWC 1.19 (build 119;
-				   since 1.05 the version is the build: 119 = 1.19) */
-#define MWC_LEVEL	16
+#define MWC_VERSION	120		/* aligned with native MWC 1.20 (build 120;
+				   since 1.05 the version is the build: 120 = 1.20) */
+#define MWC_LEVEL	17
 #define MWC_CHUNK	0x5B140u
 
 #define MAXTHREADS	255

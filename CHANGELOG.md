@@ -2,14 +2,15 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
-## 1.20 test (build 120, 24 Dec 2026): not released
-- **`MWC_CacheOp` 4 (level 17):** cleans every core's L1 data cache at once, for a driver that then uses RISC OS's whole-cache clean, which leaves out the workers'. 66 µs on the ARMX6, where cleaning a 1920 x 1080 frame by address takes about 7 ms.
-- **The i.MX6's L2:** `MWC_CacheOp` 0 to 2 wait for a whole-cache clean that's running on core 0, and do a page again if one began meanwhile. The L2C-310 mustn't be given both. It wasn't seen to fail. A whole clean can still begin in the middle of a page.
-- **Tested** on the Pi 4 and the ARMX6: MWCTest52 (new), 44, 46, 49, `OS_Exit`, `jointest` and MWCJobs, and MWCTest22a on the ARMX6. Results: `results/b120/`. The RISC OS on Linux build hasn't been changed.
-
-## After the 1.19 beta (documents only)
-- **ARMX6 restart:** a warm restart with 1.18 didn't come back, so its change for this isn't a cure. Keep switching off and on. The release notes say so.
+## 1.20 beta (build 120, 24 Dec 2026)
+The third beta: [`RELEASE-NOTES-1.20-beta.md`](RELEASE-NOTES-1.20-beta.md). Interface level 17.
+- **`MWC_CacheOp` 4 (level 17):** cleans every core's L1 data cache at once, on core 0's request. It's for a driver that then uses RISC OS's whole-cache clean, which leaves out the worker cores' L1s. It takes 66 µs on the ARMX6, where cleaning a 1920 x 1080 frame by address takes about 7 ms. With it, EtnaRender 0.39 shows a whole 1920 x 1080 frame in 4.3 ms, against 11.7 with MWC 1.18, with the right pixels both ways.
+- **The i.MX6's L2:** `MWC_CacheOp` 0 to 2 wait for a whole-cache clean that's running on core 0, and do a page again if one began meanwhile. The L2 cache controller mustn't be given both at once. It wasn't seen to fail. RISC OS can still begin one in the middle of a page.
+- **RISC OS on Linux:** the new version number and level. `MWC_CacheOp` 4 has nothing to do there.
+- **`*MWCInfo`** shows how often the L1s were cleaned, and the longest time.
+- **ARMX6 restart:** a warm restart with 1.18 didn't come back, so 1.18's change for this isn't a cure, and 1.20 has the same code. Keep switching off and on.
 - **Developer guide:** how to hand a short job to a worker without losing the time to the Wimp, from Strada's measurements.
+- **Tested** on the Pi 4 and the ARMX6: MWCTest52 (new), 44, 46, 49, `OS_Exit`, `jointest` and MWCJobs, and MWCTest22a on the ARMX6. The beta's `LoadMWC` loads the right module on each, and on RISC OS on Linux in the emulator, where `OS_Exit`, MWCTest48 and 49 and MWCJobs' tests pass. Results: `results/b120/`.
 
 ## 1.19 beta (build 119, 23 Dec 2026)
 The second beta: [`RELEASE-NOTES-1.19-beta.md`](RELEASE-NOTES-1.19-beta.md). The interface is unchanged (level 16).

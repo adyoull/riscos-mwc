@@ -1,8 +1,8 @@
 MWCTest52: MWC 1.20, level 17, 3 worker cores
-  1 whole clean alone: 0 of 100 pages wrong in memory (expected: some, as the worker's L1 is left out)
+  1 whole clean alone: 0 of 100 pages wrong in memory (on the i.MX6 all are: the worker's L1 is left out)
   1 with MWC_CacheOp 4 first: 0 of 1000 pages wrong, 0 errors
-  2 one worker busy: 19 us on average, longest 85 us; 0 errors (200 with IRQs off)
-  2 all idle: 19 us on average, longest 86 us; 0 errors (200 with IRQs off)
-  2 workers cleaning by address: 20 us on average, longest 91 us; 0 errors (200 with IRQs off)
-  3 10 s: 116681 whole cleans on core 0, 5553582 64 KB cleans on 3 workers: 0 threads stopped, 0 errors
+  2 one worker busy: 23 us on average, longest 101 us; 0 errors (200 with IRQs off)
+  2 all idle: 23 us on average, longest 102 us; 0 errors (200 with IRQs off)
+  2 workers cleaning by address: 24 us on average, longest 96 us; 0 errors (200 with IRQs off)
+  3 10 s: 116132 whole cleans on core 0, 5563714 64 KB cleans on 3 workers: 0 threads stopped, 0 errors
 PASS

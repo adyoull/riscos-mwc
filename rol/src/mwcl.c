@@ -1523,7 +1523,7 @@ mod_swi (unsigned n, regs *r)
       return 0;
 
     case 20:				/* CacheOp: coherent; check the op */
-      if (r->r[0] > 2)
+      if (r->r[0] > 2 && r->r[0] != 4)	/* (1.20, level 17) 4: every core's L1 */
 	return ERR (e_badop);
       return 0;
 
@@ -1768,7 +1768,7 @@ mod_command (int index, const char *tail, int argc)
       newline ();
       return 0;
     }
-  write0 ("MWC 1.19 (RISC OS on Linux): ");
+  write0 ("MWC 1.20 (RISC OS on Linux): ");
   write_dec (sh->workers);
   write0 (" worker cores (Linux threads in a helper process per task), counter ");
   write_dec (sh->freq);

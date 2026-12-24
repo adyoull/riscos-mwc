@@ -1,11 +1,11 @@
-# MWC 1.19 for RISC OS on Linux (module source), interface level 16
+# MWC 1.20 for RISC OS on Linux (module source), interface level 17
 
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
 
 - the same SWI chunk (&5B140, ROOL's allocation; &5E700 before build 101) and names;
-- the same interface level (16);
-- the same version number (1.19, as native 1.19; since native 1.05 the version is the build number).
+- the same interface level (17);
+- the same version number (1.20, as native 1.20; since native 1.05 the version is the build number).
 
 The aim is that programs behave the same on both.
 
@@ -26,6 +26,9 @@ The aim is that programs behave the same on both.
 - **Kill / suspend / faults** use tgkill SIGUSR1 / SIGUSR2 and SEGV/BUS/ILL handlers.
   - The suspended context is saved like native: r0–r15, CPSR, FPSCR and D0–D31.
   - Fault records use native's kinds.
+
+## 1.20 (24 Dec 2026): `MWC_CacheOp` 4 (level 17)
+Native 1.20 cleans every core's L1 data cache with it. Linux keeps the caches coherent, so here it returns with no error and does nothing, as operations 0 to 2 do.
 
 ## 1.19 (23 Dec 2026): version only
 Native 1.19 limits long SWIs, refuses `OS_Exit` from a worker, and refuses on a Pi 2 or 3. This build has no serving limit, has refused `OS_Exit` since 1.18, and needs IXSupport, so none of it applies here.

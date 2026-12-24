@@ -3,7 +3,7 @@
 Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](../LICENSE)).
 
 How to make a RISC OS program use a multicore machine's other cores with MWC
-(MultiWorkerCores). For MWC 1.19, interface level 16.
+(MultiWorkerCores). For MWC 1.20, interface level 17.
 
 > ## Only one multicore module at a time
 >
@@ -177,7 +177,7 @@ UnixLib and MWCJobs follow this rule for you.
 
 | From | Ask |
 |---|---|
-| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.19`) and `MWC$Cores` (worker cores + 1) |
+| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.20`) and `MWC$Cores` (worker cores + 1) |
 | C with UnixLib | `sysconf (_SC_NPROCESSORS_ONLN)`, after asking for MWC: 1 means no |
 | C or BASIC with MWCJobs | `mwcj_cores ()` or `FNmwcj_cores`: 0 means no |
 | SWIs | `XOS_SWINumberFromString` for `MWC_Info`; if V is clear, call it |
@@ -674,7 +674,7 @@ The chunk is &5B140. X forms add &20000.
 | 15, 16 | `MWC_ReadStats`, `MWC_EnumThreads` | 2 | For monitors | Core 0 |
 | 17, 18 | `MWC_SetThreadName`, `MWC_ReadThread` | 3 | Names and details | 17 anywhere, 18 core 0 |
 | 19 | `MWC_ReadCore0` | 4 | Core 0's time for each task | Core 0 |
-| 20 | `MWC_CacheOp` | 5 | Clean or invalidate a range | Anywhere |
+| 20 | `MWC_CacheOp` | 5 | Clean or invalidate a range. r0 = 4: every core's L1 cache (level 17) | Anywhere; r0 = 4 on core 0 |
 | 21 | `MWC_Core0Wait` | 5 | Core 0 sleeps until a wake or an interrupt | Core 0 |
 | 22, 23 | `MWC_ThreadSuspend`, `MWC_ThreadResume` | 6 | Stop and restart a thread | Anywhere |
 | 24 | `MWC_SetForwardWord` | 7 | A poll word for forwarded SWIs | Core 0 |
@@ -723,7 +723,7 @@ The rest are for finding faults in MWC itself: see [the README](../README.md#com
 
 | Variable | Set by | Meaning |
 |---|---|---|
-| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.19`, `16`, `4` |
+| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.20`, `17`, `4` |
 | `MWC$ClockCap` | You, before loading (i.MX6) | The cap in MHz, or `off` |
 
 ### Limits

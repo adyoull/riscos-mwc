@@ -1,4 +1,4 @@
-# MWC interface, level 16 (MWC 1.17 to 1.19), and level 17 (the 1.20 test)
+# MWC interface, level 17 (MWC 1.20, 24 Dec 2026)
 
 The contract between MWC and its clients (UnixLib first). It is the same for every build: the Pi 4 (`MWC`), Cortex-A9 / i.MX6 (`MWC-A9`) and RISC OS on Linux (`rol/MWC`). `!Cores` carries all three, as `Modules.Pi4`, `Modules.iMX6` and `Modules.Linux`, and its `LoadMWC` loads the one that fits (1.16). Level 1 was frozen on 1 Dec 2026. Every addition since raised the interface level (`MWC_Info` r8), and nothing in a lower level has changed meaning, so a client written for level 1 needs no change on level 16. Check r8 before using anything a level added.
 
@@ -20,8 +20,9 @@ The contract between MWC and its clients (UnixLib first). It is the same for eve
 | 14 | 0.45 | faults handed to the faulting thread (`MWC_SetFaultEntry`, `MWC_ResumeContext`) |
 | 15 | 0.47 | `MWC_ReadCounter` gives the rate in r2 and is answered on the worker |
 | 16 | 1.17 | thread priority (`MWC_SetPriority`) |
+| 17 | 1.20 | `MWC_CacheOp` 4: every core's L1 data cache |
 
-Builds 1.05 to 1.16, 1.18 and 1.19 changed no interface (1.17 added level 16): see "Behaviour since 1.05" at the end.
+Builds 1.05 to 1.16, 1.18 and 1.19 changed no interface (1.17 added level 16, 1.20 level 17): see "Behaviour since 1.05" at the end.
 
 ## SWI numbers
 SWIs are fixed by **offset** in MWC's chunk. The chunk is
@@ -51,7 +52,7 @@ code that runs on an aux thread, use the X form (chunk + offset + &20000).
 | 17 | MWC_SetThreadName (level 3) | core 0; aux (goes through core 0) |
 | 18 | MWC_ReadThread (level 3) | core 0 |
 | 19 | MWC_ReadCore0 (level 4) | core 0 |
-| 20 | MWC_CacheOp (level 5) | core 0; aux (on the worker itself) |
+| 20 | MWC_CacheOp (level 5; r0 = 4: level 17) | core 0; aux (on the worker itself; not r0 = 4) |
 | 21 | MWC_Core0Wait (level 5) | core 0 only (aux: an error) |
 | 22 | MWC_ThreadSuspend (level 6) | core 0; aux (goes through core 0) |
 | 23 | MWC_ThreadResume (level 6) | core 0; aux (goes through core 0) |
@@ -74,7 +75,7 @@ Every MWC SWI keeps every register it doesn't return (r1–r3 included), as
 RISC OS SWIs do. (0.01 changed r1–r3 in some core-0 SWIs: fixed in 0.02.)
 
 ## The SWIs
-**MWC_Info** → r0 module version × 100 (1 = 0.01 ... 47 = 0.47; from build 105 the version is the build, so 119 = 1.19), r1 worker cores, r2 counter
+**MWC_Info** → r0 module version × 100 (1 = 0.01 ... 47 = 0.47; from build 105 the version is the build, so 120 = 1.20), r1 worker cores, r2 counter
 frequency (Hz), r3/r4 the counter at MWC's start (low, high), r5
 `OS_ReadMonotonicTime` at the same moment (cs), r6 the thread-pointer
 register (0 = TPIDRURO; 1 = TPIDRURW, reserved for RISC OS on Linux), r7 SWI
@@ -517,16 +518,17 @@ Core 0 lets user mode read CNTVCT as the workers do, so one routine can read the
 - **RISC OS on Linux:** each thread is a Linux thread, so priority becomes its nice value, 4 nice steps a priority step (-1 is nice 4, -4 is nice 16, -5 or lower is nice 19). Linux shares time by weight, so it isn't strict: 0 against -1 gave 71% against 29% in QEMU. Above normal needs the right to lower nice (CAP_SYS_NICE or RLIMIT_NICE); without it the thread runs at normal, and the priority still reads back as set. Raising a lowered thread again needs the same right: from 1.18, without it the thread keeps its lower priority and reads back so (1.17 said 0 while it still ran slowly).
 - **For UnixLib:** `pthread_setschedparam`, `pthread_attr_setschedparam` and `nice` can map onto this; the range is -16 to 15.
 
-## Level 17 (MWC 1.20 test): every core's L1 data cache
+## Level 17 (MWC 1.20): every core's L1 data cache
 - **`MWC_CacheOp` with r0 = 4:** cleans and invalidates the L1 data cache of every core, core 0's too, by set and way. r1 and r2 aren't used. On core 0 only, from any mode, with interrupts on or off. It's finished on return.
 - **What it's for:** a driver that has a big buffer to give to a device, and cleans the whole cache instead of a range. RISC OS's own whole-cache clean (`OS_MMUControl` &80000001) does core 0's L1 and the L2, but not the other cores' L1s, so what a worker thread wrote could be missed. Call this first, then RISC OS's.
 - **How:** every worker stops where it is, cleans its own cache, and waits until all have. Interrupts are off on core 0 meanwhile.
-- **Errors:** 16 (&824410) if a worker doesn't answer within 5 ms or has stopped at a fault in MWC: clean by address instead. From a worker thread, before level 17, and on RISC OS on Linux (whose caches are coherent): the "bad operation" error.
-- **Cost (MWCTest52):** 66 µs on the ARMX6 (207 when every worker is busy cleaning by address; the longest 348), 19 µs on a Pi 4. Cleaning a 1920 x 1080 frame by address takes about 7 ms there.
+- **Errors:** 16 (&824410) if a worker doesn't answer within 5 ms or has stopped at a fault in MWC: clean by address instead. From a worker thread, and before level 17: the "bad operation" error.
+- **RISC OS on Linux:** nothing to do, as its caches are coherent. It returns with no error.
+- **Cost (MWCTest52):** 66 µs on the ARMX6 (207 when every worker is busy cleaning by address; the longest 378), and about 20 µs on a Pi 4. Cleaning a 1920 x 1080 frame by address takes about 7 ms there.
 
 ## Behaviour since 1.05 (no interface change)
 These change what a client sees, not what it calls.
-- **Version numbers (1.05):** the version is the build number. `MWC_Info` r0 = 119 for 1.19; `MWC$Version` is `1.19`, `MWC$Level` `16`.
+- **Version numbers (1.05):** the version is the build number. `MWC_Info` r0 = 120 for 1.20; `MWC$Version` is `1.20`, `MWC$Level` `17`.
 - **On the worker (1.07):** `OS_ReadMonotonicTime` is read on the worker from the kernel's own word.
 - **Page moves (1.08, 1.09):** when the OS moves a page (Service_PagesUnsafe/Safe), MWC cleans it out of every cache before the kernel copies it, so a thread's last writes move with it (1.08). From 1.09 only the threads of tasks whose tables map a moving page are held, and only for the move (about 20 µs on a Pi 4, 99 µs on the i.MX6); other tasks' threads never stop. A client needs no change. `*Set MWC$PageHold all` before loading MWC gives the old hold of every thread.
 - **Clock (i.MX6, 1.05):** the CPU clock is capped while any MWC thread lives, at 948 MHz (852 before the 1.18 beta) unless `MWC$ClockCap` says otherwise. The README, "The ARMX6's clock cap", says why.
@@ -542,8 +544,8 @@ These change what a client sees, not what it calls.
 - **OS_Exit, OS_ExitAndDie and OS_LeaveOS on a worker (RISC OS on Linux from 1.18, native builds from 1.19):** refused (error &824411); without the X bit, the thread ends, with result 0. Native builds before 1.19 passed them to core 0, where they ended whichever program it was running.
 - **Long SWIs (1.19, native builds):** core 0 gives forwarded SWIs at most 40% of each 10 ms while it has other work. Before 1.19, SWIs longer than 10 ms, one after another (256 KB file reads, say), got round that, and core 0's own program had no time at all. Now core 0 has a rest after serving for that long: a quarter of the time served, 2.5 to 10 ms. The rest ends early when the same task comes back from Wimp_Poll twice within 0.3 ms, or a task calls `MWC_Core0Wait`. The RISC OS on Linux build has no limit.
 - **Which Pi (1.19):** the Pi 4 build refuses to load on a Pi 2, Pi 3 or Zero 2 (error 39), and on a board that isn't a Raspberry Pi (error 38).
-- **RISC OS on Linux 1.18 and 1.19:** the same version and level as native.
-- **The i.MX6's L2 (1.20 test):** `MWC_CacheOp` 0 to 2 wait for an operation by way that is already running, RISC OS's whole-cache clean on core 0 for one, and do a page again if one began while they were on it. The L2C-310 mustn't be given a second operation meanwhile. No failure was seen before.
+- **RISC OS on Linux 1.18 to 1.20:** the same version and level as native.
+- **The i.MX6's L2 (1.20):** `MWC_CacheOp` 0 to 2 wait for an operation by way that is already running, RISC OS's whole-cache clean on core 0 for one, and do a page again if one began while they were on it. The L2C-310 mustn't be given a second operation meanwhile. No failure was seen before.
 
 ---
 Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](LICENSE)).

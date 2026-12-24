@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 # Makes the release zips, with RISC OS file types: python3 release.py OUTDIR
 import hashlib, os, struct, sys, time, zipfile
-TOP = os.path.dirname(os.path.abspath(__file__)); OUT = sys.argv[1]; NAME = '1.19-beta'
+TOP = os.path.dirname(os.path.abspath(__file__)); OUT = sys.argv[1]; NAME = '1.20-beta'
 STAMP = time.localtime()[:6]; CS = int((time.time() + 2208988800) * 100)
 TYPES = {'.md': 'fff', '.png': 'b60'}
 

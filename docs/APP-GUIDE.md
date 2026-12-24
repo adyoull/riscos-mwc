@@ -1,4 +1,4 @@
-# Getting the most from MWC (1.19)
+# Getting the most from MWC (1.20)
 
 **Only one multicore module at a time.** Don't run MWC at the same time as any other module that uses the processor's other cores. They can't share them: the hardware won't work properly, and RISC OS will crash. To change from one to another, swap them in your boot sequence and restart.
 
@@ -8,7 +8,7 @@ Worker threads run user code at full speed. Every SWI they make that isn't answe
 
 ## Is MWC there?
 - **Obey, !Run files, launchers and BASIC:** while MWC is loaded it sets three variables, removed when it goes:
-  - `MWC$Version`, e.g. `1.19`;
+  - `MWC$Version`, e.g. `1.20`;
   - `MWC$Level`, e.g. `16`;
   - `MWC$Cores`, worker cores + 1, e.g. `4`.
 

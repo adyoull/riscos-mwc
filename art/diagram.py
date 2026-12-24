@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 # MWC developer-guide diagrams, in the style of RISC3D's art/diagram.py.
-# Brought up to MWC 1.19 (23 Dec 2026).
+# Brought up to MWC 1.20 (24 Dec 2026).
 # python3 art/diagram.py  ->  docs/images/mwc-*.png, jobs/MWCJobs/images/mwcjobs-how-it-works.png
 import math, os
 from PIL import Image, ImageDraw, ImageFont
@@ -66,7 +66,7 @@ class Pic:
 
 
 # 1. How MWC works -------------------------------------------------------
-p = Pic(1400, 1060, 'How MWC works (1.19)')
+p = Pic(1400, 1060, 'How MWC works (1.20)')
 p.box(400, 75, 600, 105, 'A program', ['Reel, FFmpeg, Strada ... written with pthreads,',
                                         'as on Linux'], GREY)
 p.box(400, 215, 600, 130, 'UnixLib 5.0.3.13 and later', ['pthread_create: on a worker if MWC is loaded',
@@ -179,7 +179,7 @@ p.center('RISC OS on Linux needs none of this: Linux moves the pages and keeps t
 p.save('mwc-page-move.png')
 
 # 5. Which MWC loads (1.16) -------------------------------------------------
-p = Pic(1400, 1120, 'Which MWC loads? (1.19)')
+p = Pic(1400, 1120, 'Which MWC loads?')
 p.box(450, 75, 500, 90, '!Cores.LoadMWC', ['from PreDesk-MWC at start-up'], GREY)
 p.diamond(700, 250, 440, 120, ['Is IXSupport loaded?', '(RISC OS on Linux)'])
 p.arrow(700, 165, 700, 188)
@@ -189,7 +189,7 @@ p.diamond(700, 440, 520, 140, ['Modules.iMX6: a Cortex-A9,', "the i.MX6's CBAR (
 p.arrow(700, 310, 700, 368, 'no', lx=14, ly=-12, font=p.fl, lcol=RED)
 p.box(1010, 395, 360, 90, 'MWC-A9 loads', ['EPIT2, GPT WAITEN, L2 prefetch'], CYAN)
 p.arrow(960, 440, 1008, 440, 'yes', lx=-26, ly=-28, font=p.fl, lcol=BLUE)
-p.diamond(700, 650, 520, 130, ['Modules.Pi4: a Cortex-A72,', "and a Pi's doorbells? (1.19)"])
+p.diamond(700, 650, 520, 130, ['Modules.Pi4: a Cortex-A72,', "and a Pi's doorbells?"])
 p.arrow(700, 510, 700, 583, 'no: it refuses', lx=14, ly=-12, font=p.fl, lcol=RED)
 p.box(1010, 605, 360, 90, 'MWC loads', ['generic timer, HAL doorbells'], CYAN)
 p.arrow(960, 650, 1008, 650, 'yes', lx=-26, ly=-28, font=p.fl, lcol=BLUE)

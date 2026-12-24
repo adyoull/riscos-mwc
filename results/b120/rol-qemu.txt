@@ -1,0 +1,29 @@
+RISC OS on Linux 1.0.0098 in QEMU, 3 cores; the modules and MWCJobs from the 1.20 beta's zip (LoadMWC)
+op 0 ok
+op 1 ok
+op 2 ok
+op 3 error 824414
+op 4 ok
+op 5 error 824414
+version 120 level 17 workers 2
+on a worker: 1; errors 824411 824411 824411; result 77
+plain OS_Exit: joined, ran on 0
+exitw: PASS
+MWCTest49: MWC 1.20 (RISC OS on Linux)
+  1 suspended 1000 times: 0 never came, moved while suspended 0; longest 22159 us
+  2 priority set to -3, 0, 2: reported -3, -3, -3
+  3 killed during forwarded SWIs 200 times (2084 SWIs): 0 stuck, 0 didn't stay ended
+  4 finished 1000 times: 0 stuck, 0 wrong result or stack written after
+  5 OS_Exit on a worker: error &824411, state 3
+PASS
+MWCTest48: MWC 1.20, 2 worker cores, counter 62500000 Hz
+  1 wake delay of a high thread, every core busy: average 1645.5 us, median 217.1, 95% under 7591.4, longest 41202.5
+  2 passes a second: no timed wait 396421, 407072 (after one); with one pending 377210, 363641: -7.80%
+  3 wake order: aHbc (asleep in the order aHbc, H at +2; right: Habc)
+  4 OS_BGet on a worker: C 0 for a byte, 1 at the end of the file (right: 0, 1)
+  5 cache clean and invalidate of 4 MB on a worker: 0.1 ms, 0 bytes wrong
+PASS
+MWCJobs LogB: PASS
+MWCJobs LogBX: PASS
+MWCJobs LogC: PASS
+MWCJobs LogCX: PASS
