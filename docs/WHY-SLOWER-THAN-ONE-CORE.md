@@ -1,6 +1,6 @@
 # Why programs can run slower with MWC than on one core, and the design changes (9 Dec 2026, updated 22 Dec)
 
-**Since then (22 and 23 Dec, MWC 1.17 to 1.19):** 1.19 stops long SWIs from taking all of core 0's time, and serves faster when every task is idle. 1.17 added thread priorities. 1.18 starts a higher-priority thread at once when every worker is busy (Pi 4: 775 µs on average before, 1.6 µs now; ARMX6: 422 µs, 3.7 µs now), and a pending timed wait no longer slows every worker's tick.
+**Since then (22 to 24 Dec, MWC 1.17 to 1.20):** 1.20 changes none of this for ordinary programs: it gives graphics drivers a quick way to clean every core's cache. 1.19 stops long SWIs from taking all of core 0's time, and serves faster when every task is idle. 1.17 added thread priorities. 1.18 starts a higher-priority thread at once when every worker is busy (Pi 4: 775 µs on average before, 1.6 µs now; ARMX6: 422 µs, 3.7 µs now), and a pending timed wait no longer slows every worker's tick.
 
 **20 Dec (MWC 1.12–1.16):** 1.12 made finding the tasks a page move concerns faster (60 µs a move on a Pi 4, from 94; 245 µs on the ARMX6, from 463). On the ARMX6, 1.15's L2 prefetch nearly trebled main-memory reads (139 to 393 MB/s), which took about 13% off 0 A.D.'s render time per frame. Nothing in this review was reopened.
 

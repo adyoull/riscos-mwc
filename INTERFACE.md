@@ -1,6 +1,6 @@
 # MWC interface, level 17 (MWC 1.20, 24 Dec 2026)
 
-The contract between MWC and its clients (UnixLib first). It is the same for every build: the Pi 4 (`MWC`), Cortex-A9 / i.MX6 (`MWC-A9`) and RISC OS on Linux (`rol/MWC`). `!Cores` carries all three, as `Modules.Pi4`, `Modules.iMX6` and `Modules.Linux`, and its `LoadMWC` loads the one that fits (1.16). Level 1 was frozen on 1 Dec 2026. Every addition since raised the interface level (`MWC_Info` r8), and nothing in a lower level has changed meaning, so a client written for level 1 needs no change on level 16. Check r8 before using anything a level added.
+The contract between MWC and its clients (UnixLib first). It is the same for every build: the Pi 4 (`MWC`), Cortex-A9 / i.MX6 (`MWC-A9`) and RISC OS on Linux (`rol/MWC`). `!Cores` carries all three, as `Modules.Pi4`, `Modules.iMX6` and `Modules.Linux`, and its `LoadMWC` loads the one that fits (1.16). Level 1 was frozen on 1 Dec 2026. Every addition since raised the interface level (`MWC_Info` r8), and nothing in a lower level has changed meaning, so a client written for level 1 needs no change on level 17. Check r8 before using anything a level added.
 
 | Level | Since | Adds |
 |---|---|---|
@@ -79,7 +79,7 @@ RISC OS SWIs do. (0.01 changed r1–r3 in some core-0 SWIs: fixed in 0.02.)
 frequency (Hz), r3/r4 the counter at MWC's start (low, high), r5
 `OS_ReadMonotonicTime` at the same moment (cs), r6 the thread-pointer
 register (0 = TPIDRURO; 1 = TPIDRURW, reserved for RISC OS on Linux), r7 SWI
-chunk base, r8 interface level (16 from 1.17; the table above says which version brought each), r9 the serving word's address (level 10).
+chunk base, r8 interface level (17 from 1.20; the table above says which version brought each), r9 the serving word's address (level 10).
 r2 is the rate the counter runs at on every build (54 MHz on a Pi 4; the A9 build's EPIT2 rate, whose CNTVCT reads MWC answers itself from build 69). Level 15 reserves r2 = 0 to mean "user mode can't read the counter: use `MWC_ReadCounter`"; no current build returns 0.
 
 **MWC_ThreadCreate**
