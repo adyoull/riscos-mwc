@@ -110,7 +110,7 @@ All three have the same module name, SWIs, interface level and version number, s
 ## Installing
 
 - **Programs are written for one multicore module.** One made for a different module gets no cores from MWC, and an MWC program runs on one core with that module. [More](docs/DEVELOPER-GUIDE.md#programs-belong-to-one-module-or-the-other).
-- **Only one multicore module at a time.** Don't run MWC at the same time as any other module that uses the processor's other cores. They can't share them: the hardware won't work properly, and RISC OS will crash. To change from one to another, swap them in your boot sequence and restart.
+- **Only one multicore module at a time.** With two, RISC OS will crash ([why](#only-one-multicore-module)). To change from one to another, swap them in your boot sequence and restart.
 
 - **!Cores** (`cores/!Cores`) is the desktop monitor and the modules' home: copy it to `Utilities`. It holds all three builds in `!Cores.Modules` (`iMX6`, `Pi4`, `Linux`), and `!Cores.LoadMWC` loads the one that fits the machine (1.16). Each module checks the machine first and refuses on one that isn't its own, so the same copy works on a Pi 4, an i.MX6 board and RISC OS on Linux. !Cores 0.6.3 shows up to 16 cores, each thread's priority (Menu on a thread sets it) and, from a click in the Tasks tab, a task's details.
 
@@ -247,7 +247,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 - **A non-X SWI** from a worker thread comes back with V set rather than raising the error. **SWIs from Thumb code** stop the thread (fault kind 6).
 - **Wimp_Poll and Wimp_PollIdle** from a worker are refused (error &82441B): a Wimp task polls from core 0.
 - **Page-move holds** fall back to holding every thread for moves of more than 4 pages, nested moves, pages the kernel maps above 512 MB, and a few other cases `*MWCInfo` lists.
-- **The i.MX6's SCU diagnostic bit** for Cortex-A9 erratum 764369 doesn't take on the ARMX6 (it reads 0 after MWC writes it); MWC's own cache cleaning happens with the threads held, which the erratum needs not to be.
+- **The i.MX6's SCU diagnostic bit** for Cortex-A9 erratum 764369 doesn't take on the ARMX6 (it reads 0 after MWC writes it); MWC's own cache cleaning runs while the worker threads are held, so they can't touch the same memory at the same moment, which is what sets the erratum off.
 
 ## Tests and results
 
@@ -256,6 +256,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 - `jobs/MWCJobs/`: MWCJobs, a small library that lets native DDE C and BBC BASIC programs use the other cores, with demos, tested examples and a developer guide ([`Guide`](jobs/MWCJobs/Guide.md)); `jobs/make/` is what it's made from.
 - `rol/test/`: the RISC OS on Linux tests (MWCL2–5, fres, exitt, MWCTest109k).
 - `tests/io/`: how fast files are read on core 0 and on a worker, and how long the desktop waits (1.19); `tests/exit/`: `OS_Exit` from a worker thread.
+- `archive/`: the source of 0.44a, kept for reference; `mwc.s` is the current one.
 - `results/`: outputs, from 30 Nov (0.01) to 24 Dec (`b120`: 1.20's cache tests; `b119`: 1.19's file reading, `OS_Exit` and `pthread_join` tests; `b118`: 1.18 against 1.17; `b117`: 1.17's priority test on RISC OS on Linux in QEMU).
 - The figures for each version (1.09's page moves, 1.10's clock fix, 1.12's faster scan, 1.15's bandwidth and the 0 A.D. and Octane comparisons, 1.16's machine checks, 1.17's priority test) are in its [`CHANGELOG.md`](CHANGELOG.md) entry.
 
