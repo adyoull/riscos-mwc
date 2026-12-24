@@ -1,4 +1,4 @@
-@ MWC (MultiWorkerCores) 1.19 (build 119, 23 Dec 2026), interface level 16:
+@ MWC (MultiWorkerCores) 1.20 (build 120, 24 Dec 2026), interface level 17:
 @ user-mode threads on the other cores of a multicore RISC OS machine, as a
 @ relocatable module on the stock ROM. Native builds for the Raspberry Pi 4
 @ (generic timer, GIC PPIs numbered by the BCM2711 HAL) and, with
@@ -112,7 +112,7 @@
         .endif
         .endm
 
-        .equ BUILD,      119               @ test build number (worker image)
+        .equ BUILD,      120               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -511,7 +511,11 @@
         .equ EX_RTASK,   440              @ ... the first task back from Wimp_Poll in this rest (0: none yet)
         .equ EX_RTIME,   444              @ ... counter (low) when it last came back
         .equ EX_RIDLE,   448              @ ... rests ended early, the tasks having nothing to do
-        .equ EX_END,     452              @ (the first word not used)
+        .equ EX_L1SEQ,   452              @ (b120) MWC_CacheOp 4: the last SC_L1REQ used
+        .equ EX_L1N,     456              @ ... times done
+        .equ EX_L1MAX,   460              @ ... the longest (us)
+        .equ EX_L1BAD,   464              @ ... times a worker didn't answer
+        .equ EX_END,     468              @ (the first word not used)
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
 @ (b112) Layout checks: the blocks' fields stay inside them.
@@ -601,6 +605,8 @@
         .equ SC_PREN,    1444             @ ... low threads stopped for higher ones
         .equ SC_PREB,    1448             @ ... +core: a byte, 1 while that core is asked to choose again
         .equ SC_NWK,     1452             @ (b118) the number of worker cores
+        .equ SC_L1REQ,   1504             @ (b120) not 0: every worker cleans its L1 data cache now, then waits for 0
+        .equ SC_L1ACK,   1504             @ ... +4*core: the last SC_L1REQ that core has done
         .equ SC_NODB,    1520             @ (b94) *MWCDoorbell off: workers don't ring core 0
         .equ SC_CAPMODE, 1524             @ (b103, A9) *MWCClockCap on: workers run only while capped
         .equ SC_CAPPED,  1528             @ ... 1 while core 0 has the clock at the cap
@@ -7002,11 +7008,101 @@ swi_setprio:
 5:      SETV
         pop     {r4, r5, pc}
 
+@ (b120, level 17) MWC_CacheOp 4, on core 0: clean and invalidate the L1
+@ data cache of every core, by set and way, for a driver that then cleans
+@ the L2 itself (RISC OS's whole-cache clean leaves out the workers' L1s).
+@ From any mode, interrupts on or off; done on return. Every worker stops
+@ until all are done: a dirty line can move from one L1 to another, and
+@ would be missed. IRQs are off meanwhile. A worker that doesn't answer in
+@ 5 ms, or has stopped at a fault in MWC: error 16, with nothing promised.
+l1_all: push    {r0-r10, r12, lr}
+        ldr     r0, [r11, #MW_SC]
+        ldr     r1, [r11, #MW_WB]
+        ldr     r2, [r11, #MW_DB]
+        cmp     r0, #0
+        cmpne   r1, #0
+        cmpne   r2, #0
+        beq     .Ll1bad0
+        mov     r10, r0
+        mrs     r9, cpsr
+        cpsid   i
+        add     r7, r11, #MW_EXT
+        ldr     r8, [r7, #EX_L1SEQ]
+        adds    r8, r8, #1
+        moveq   r8, #1
+        str     r8, [r7, #EX_L1SEQ]
+        dmb
+        str     r8, [r10, #SC_L1REQ]
+        dsb
+        sev
+        ldr     r1, [r11, #MW_NW]
+        mov     r0, #2
+        lsl     r1, r0, r1
+        sub     r1, r1, #2                @ cores 1 to MW_NW
+        ldr     r0, [r11, #MW_DB]
+        DBRING
+        RDCNT   r5, r0                    @ r5, r12 = when we began to wait
+        mov     r12, r5                   @ (l1_clean corrupts r0-r6)
+        mov     r4, #1                    @ r4 = the core we look at
+.Ll1w:  ldr     r0, [r11, #MW_NW]
+        cmp     r4, r0
+        bhi     .Ll1go
+        ldr     r0, [r11, #MW_WB]         @ a core that stopped: its L1 can't
+        add     r0, r0, #WH_D2            @ be done
+        ldr     r0, [r0, r4, lsl #2]
+        ldr     r0, [r0, #D2_FAULT]
+        cmp     r0, #0
+        bne     .Ll1bad
+        add     r0, r10, r4, lsl #2
+        ldr     r0, [r0, #SC_L1ACK]
+        cmp     r0, r8
+        addeq   r4, r4, #1
+        beq     .Ll1w
+        RDCNT   r0, r1
+        sub     r0, r0, r5
+        ldr     r1, [r11, #MW_TPMS]
+        add     r1, r1, r1, lsl #2
+        cmp     r0, r1
+        blo     .Ll1w
+.Ll1bad:
+        mov     r0, #0
+        str     r0, [r10, #SC_L1REQ]
+        dsb
+        ldr     r0, [r7, #EX_L1BAD]
+        add     r0, r0, #1
+        str     r0, [r7, #EX_L1BAD]
+        msr     cpsr_c, r9
+.Ll1bad0:
+        pop     {r0-r10, r12, lr}
+        adrl    r0, e_stuck
+        SETV
+        bx      lr
+.Ll1go: dmb
+        bl      l1_clean                  @ and this core's (r0-r6)
+        mov     r0, #0
+        str     r0, [r10, #SC_L1REQ]      @ the workers go on
+        dsb
+        ldr     r0, [r7, #EX_L1N]
+        add     r0, r0, #1
+        str     r0, [r7, #EX_L1N]
+        RDCNT   r0, r1
+        msr     cpsr_c, r9
+        sub     r0, r0, r12
+        T2US    r0, r0, r1, r11
+        ldr     r1, [r7, #EX_L1MAX]
+        cmp     r0, r1
+        strhi   r0, [r7, #EX_L1MAX]
+        pop     {r0-r10, r12, lr}
+        CLRV
+        bx      lr
+
 @ MWC_CacheOp (level 5): r0 = 0 clean and invalidate, 1 clean,
 @ 2 invalidate (to the point of coherency), r1 start, r2 end (exclusive).
 @ Registers kept. From a worker thread it's done on the worker (f_cache);
 @ here, on core 0. Either way it reaches every core.
 swi_cacheop:
+        cmp     r0, #4                    @ (b120) every core's L1 data cache
+        beq     l1_all
         push    {r0, lr}
         .ifdef  PLAT_A9                   @ (b65) the outer cache: an
         cmp     r0, #2                    @ invalidate first (so the L1 can't
@@ -7241,7 +7337,7 @@ swi_info:
                                           @ level 11 itself now means 255 live threads)
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #16                   @ interface level (16: MWC_SetPriority; 15: MWC_ReadCounter gives
+        mov     r8, #17                   @ interface level (17: MWC_CacheOp 4; 16: MWC_SetPriority; 15: MWC_ReadCounter gives
                                           @ the rate in r2, and MWC_Info's r2 is 0 when
                                           @ user mode can't read the counter (A9);
                                           @ 14: faults handed to the
@@ -7660,7 +7756,7 @@ swi_stats:
         cmp     r1, r8
         blo     8f
         ldr     r10, [r11, #MW_SC]
-        mov     r1, #16                   @ interface level (b80: as MWC_Info's
+        mov     r1, #17                   @ interface level (b80: as MWC_Info's
         str     r1, [r0, #0]              @ r8; it said 4 since level 4)
         str     r9, [r0, #4]
         ldr     r1, [r11, #MW_FREQ]
@@ -8835,7 +8931,20 @@ cmd_info:
         subs    r6, r6, #1
         bne     68b
         bl      pnl
-69:     PS      "  waits for core 0: "        @ (0.16)
+69:     PS      "  L1 caches cleaned on every core (b120): "
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_L1N]
+        bl      pdec
+        PS      " times, longest "
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_L1MAX]
+        bl      pdec
+        PS      " us; a worker didn't answer "
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_L1BAD]
+        bl      pdec
+        bl      pnl
+        PS      "  waits for core 0: "        @ (0.16)
         ldr     r0, [r11, #MW_LATN]
         bl      pdec
         PS      ", average "
@@ -11858,7 +11967,8 @@ sched_idle:
         str     r1, [r12, #D2_CURTTB]
         dsb
         str     r1, [r12, #D2_TTBDROP]
-4:      bl      wd_check                  @ (0.25)
+4:      bl      l1_answer                 @ (b120: an idle Pi worker takes no IRQs)
+        bl      wd_check                  @ (0.25)
         ldr     r1, [r10, #SC_NDLLO]      @ (0.33) the timer's event stream
         ldr     r2, [r10, #SC_NDLHI]      @ (a wake about every 1.2 ms) only
         orr     r1, r1, r2                @ while a futex deadline is pending
@@ -12952,7 +13062,7 @@ f_noexit:
         moveq   r0, #0                    @ its result
         streq   r0, [sp]
         beq     t_exit
-        adr     r0, e_noexit
+        adrl    r0, e_noexit
 1:
         str     r0, [sp]
         mrs     r9, spsr
@@ -13848,6 +13958,7 @@ v_irq:  cpsid   f                         @ (0.45)
         cmp     r1, #0
         bne     a9_resetpark
         .endif
+        bl      l1_answer                 @ (b120) core 0 wants our L1 cleaned?
         ldr     r3, [r12, #D2_CUR]        @ (b109) a hold (pages moving, a
         cmp     r3, #0                    @ park, a table drop or a new table)
         beq     .Ldb9                     @ wants this thread off now: as its
@@ -14004,6 +14115,51 @@ fault:  mrc     p15, 0, r12, c13, c0, 4
         bne     a9_resetpark
         .endif
         b       2b
+
+@ (b120) A worker (r12 = D2): core 0 wants every L1 data cache cleaned
+@ (MWC_CacheOp 4)? Do ours, say so, and wait until every core has: no line
+@ may move to one that's done. From its doorbell's interrupt, or the idle
+@ loop. IRQs are off. Corrupts r0-r6, r8, r9.
+l1_answer:
+        ldr     r9, [r12, #D2_SCHED]
+        ldr     r8, [r9, #SC_L1REQ]
+        cmp     r8, #0
+        bxeq    lr
+        push    {r7, lr}
+        bl      l1_clean
+        ldr     r0, [r12, #D2_CORE]
+        add     r0, r9, r0, lsl #2
+        str     r8, [r0, #SC_L1ACK]
+        dsb
+1:      ldr     r0, [r9, #SC_L1REQ]
+        cmp     r0, r8
+        beq     1b
+        dmb
+        pop     {r7, pc}
+
+@ (b120) This core's L1 data cache cleaned and invalidated, by set and way.
+@ IRQs are off. On a worker and on core 0. Corrupts r0-r6.
+l1_clean:
+        mov     r0, #0
+        mcr     p15, 2, r0, c0, c0, 0     @ CSSELR: L1 data
+        isb
+        mrc     p15, 1, r0, c0, c0, 0     @ CCSIDR
+        and     r1, r0, #7
+        add     r1, r1, #4                @ log2 of the line's bytes
+        ubfx    r2, r0, #3, #10           @ ways - 1
+        ubfx    r3, r0, #13, #15          @ sets - 1
+        clz     r4, r2
+        dsb
+1:      mov     r5, r3
+2:      lsl     r6, r2, r4
+        orr     r6, r6, r5, lsl r1
+        mcr     p15, 0, r6, c7, c14, 2    @ DCCISW
+        subs    r5, r5, #1
+        bge     2b
+        subs    r2, r2, #1
+        bge     1b
+        dsb
+        bx      lr
 
 @ (0.25) The watchdog, on a worker (r12 = D2). Keeps every register. With
 @ D2_WDMW set: the generic timer's event stream wakes idle workers (about
@@ -14721,7 +14877,7 @@ a9_resetpark:
 @ the ends of an invalidate are cleaned too. Then a cache sync. Keeps
 @ every register and the flags.
 a9_l2op:
-        push    {r0-r10, lr}
+        push    {r0-r12, lr}
         mrs     r10, apsr
         adr     r9, a9_l2va
         ldr     r9, [r9]
@@ -14739,16 +14895,26 @@ a9_l2op:
         movweq  r8, #0x7B0                @ clean line by PA
         movwhi  r8, #0x770                @ invalidate line by PA
         movwlo  r8, #0x7F0                @ clean and invalidate line by PA
+@ (b120) No line operation may be given to the L2C-310 while one by way is
+@ running, and RISC OS's whole-cache clean on core 0 is one, which MWC
+@ doesn't hear of. So: wait for it before each page, and look again after:
+@ one that began meanwhile is still running (a page takes some 10 us, a
+@ whole clean over 100), and then that page is done again.
 1:      cmp     r4, r7
         bhs     8f
-        mrs     r2, cpsr                  @ (b92) IRQs off from the ATS to the
+        bl      l2_waybusy
+        bne     1b
+        mrs     r12, cpsr                 @ (b92) IRQs off from the ATS to the
         cpsid   i                         @ PAR read: an interrupt handler's own
-        cmp     r0, #2                    @ ATS would replace the PAR
+        bl      l2_waybusy                @ ATS would replace the PAR. (b120)
+        msrne   cpsr_c, r12               @ And to the end of the page
+        bne     1b
+        mov     r11, r4                   @ r11 = this page's first line
+        cmp     r0, #2
         mcreq   p15, 0, r4, c7, c8, 3     @ ATS1CUW
         mcrne   p15, 0, r4, c7, c8, 2     @ ATS1CUR
         isb
         mrc     p15, 0, r5, c7, c4, 0     @ PAR
-        msr     cpsr_c, r2
         tst     r5, #1
         bne     6f                        @ not allowed: skip the page
         lsr     r5, r5, #12
@@ -14766,22 +14932,39 @@ a9_l2op:
 3:      str     r3, [r9, r1]
         add     r4, r4, #32
         cmp     r4, r7
-        bhs     8f
+        bhs     4f
         tst     r4, #0xFF0
         tsteq   r4, #0x00F                @ (a new page?)
         bne     2b
+4:      dsb
+        bl      l2_waybusy                @ (b120) did one begin? This page
+        movne   r4, r11                   @ again
+        msr     cpsr_c, r12
         b       1b
-6:      orr     r4, r4, #0xFF0
+6:      msr     cpsr_c, r12
+        orr     r4, r4, #0xFF0
         orr     r4, r4, #0x00F
         add     r4, r4, #1                @ the next page
         b       1b
-8:      mov     r3, #0
+8:      bl      l2_waybusy
+        bne     8b
+        mov     r3, #0
         str     r3, [r9, #0x730]          @ cache sync
 7:      ldr     r3, [r9, #0x730]
         tst     r3, #1
         bne     7b
 9:      msr     apsr_nzcvq, r10
-        pop     {r0-r10, pc}
+        pop     {r0-r12, pc}
+
+@ (b120) NE: the L2C-310 (r9) is doing an operation by way. Corrupts r2, r3.
+l2_waybusy:
+        ldr     r2, [r9, #0x7FC]          @ clean and invalidate by way
+        ldr     r3, [r9, #0x7BC]          @ clean by way
+        orr     r2, r2, r3
+        ldr     r3, [r9, #0x77C]          @ invalidate by way
+        orr     r2, r2, r3
+        lsls    r2, r2, #16
+        bx      lr
 
 @ (b111) The doorbells (DBRING): r1 = a mask of cores -> SGI 0 to them,
 @ straight to GICD_SGIR. The HAL puts every interrupt in group 1 (IRQ), and

@@ -1,0 +1,4 @@
+jointest: 20 s, 4 short-lived thread(s) at once; feeder, sleeper and watchdog on worker cores
+10 s: 82920 threads made and joined
+20 s: 167096 threads made and joined
+PASS: 167096 threads made and joined, 793706 batches, 4880 sleeps

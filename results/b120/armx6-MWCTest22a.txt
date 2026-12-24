@@ -1,0 +1,4 @@
+MWC version 120, level 17; page &B000 is physical &214BE000, uncached at &F68BE000
+core 0: wrote, cleaned, read uncached: 64 of 64 words match
+worker: wrote, cleaned (result 0), read uncached on core 0: 64 of 64 words match
+pass: MWC_CacheOp clean reaches RAM, on core 0 and a worker

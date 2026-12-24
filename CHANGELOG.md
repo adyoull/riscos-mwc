@@ -2,6 +2,11 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## 1.20 test (build 120, 24 Dec 2026): not released
+- **`MWC_CacheOp` 4 (level 17):** cleans every core's L1 data cache at once, for a driver that then uses RISC OS's whole-cache clean, which leaves out the workers'. 66 µs on the ARMX6, where cleaning a 1920 x 1080 frame by address takes about 7 ms.
+- **The i.MX6's L2:** `MWC_CacheOp` 0 to 2 wait for a whole-cache clean that's running on core 0, and do a page again if one began meanwhile. The L2C-310 mustn't be given both. It wasn't seen to fail. A whole clean can still begin in the middle of a page.
+- **Tested** on the Pi 4 and the ARMX6: MWCTest52 (new), 44, 46, 49, `OS_Exit`, `jointest` and MWCJobs, and MWCTest22a on the ARMX6. Results: `results/b120/`. The RISC OS on Linux build hasn't been changed.
+
 ## After the 1.19 beta (documents only)
 - **ARMX6 restart:** a warm restart with 1.18 didn't come back, so its change for this isn't a cure. Keep switching off and on. The release notes say so.
 - **Developer guide:** how to hand a short job to a worker without losing the time to the Wimp, from Strada's measurements.
