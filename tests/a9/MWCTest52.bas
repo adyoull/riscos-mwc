@@ -103,6 +103,8 @@ pb%!0=0:pb%!4=pg%:pb%!8=0
 SYS "OS_Memory",&2200,pb%,1
 pa%=pb%!8
 ok%=TRUE
+SYS "OS_ReadVarVal","MWC$Level",vb%,255,0,3 TO ,,l%:vb%?l%=13
+PROCw("  MWC$Level is "+$vb%):IF VAL$vb%<>lvl% THEN ok%=FALSE:PROCw("  FAIL: MWC_Info says "+STR$lvl%)
 !cb%=0:cb%!4=pg%:cb%!8=0
 SYS "MWC_ThreadCreate",th,cb%,stk%+4096,0,0 TO h%(0)
 th%=1

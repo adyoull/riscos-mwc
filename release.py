@@ -41,7 +41,22 @@ def check_diagrams():
         if '](%s)' % f not in readme: bad.append(f + ': not in README.md')
     if bad: sys.exit('release.py stopped:\n  ' + '\n  '.join(bad))
 
+def check_modules():
+    """Each module's version, its MWC$Level and its MD5 agree with INTERFACE.md and the release notes."""
+    import re
+    level = re.match(r'# MWC interface, level (\d+)', open(os.path.join(TOP, 'INTERFACE.md'), encoding='utf-8').read()).group(1)
+    notes = open(os.path.join(TOP, 'RELEASE-NOTES-%s.md' % NAME), encoding='utf-8').read(); bad = []
+    for m, f in (('Pi4', 'dist/MWC,ffa'), ('iMX6', 'dist/MWC-A9,ffa'), ('Linux', 'rol/MWC,ffa')):
+        d = open(os.path.join(TOP, 'cores/!Cores/Modules/%s,ffa' % m), 'rb').read()
+        if d != open(os.path.join(TOP, f), 'rb').read(): bad.append('!Cores.Modules.%s is not %s' % (m, f))
+        if b'MWC\t\t%s (' % NAME.split('-')[0].encode() not in d: bad.append(m + ': the help text has another version')
+        if m != 'Linux' and b'MWC$Level\0%s\0' % level.encode() not in d: bad.append(m + ': MWC$Level is not ' + level)
+        if hashlib.md5(d).hexdigest() not in notes: bad.append(m + ': its MD5 is not in the release notes')
+    if '#define MWC_LEVEL\t%s\n' % level not in open(os.path.join(TOP, 'rol/src/mwcl.h')).read(): bad.append('rol/src/mwcl.h: MWC_LEVEL is not ' + level)
+    if bad: sys.exit('release.py stopped:\n  ' + '\n  '.join(bad))
+
 check_diagrams()
+check_modules()
 os.makedirs(OUT, exist_ok=True)
 a = os.path.join(OUT, 'MWC-%s.zip' % NAME); b = os.path.join(OUT, 'MWCJobs-%s.zip' % NAME)
 with zipfile.ZipFile(a, 'w') as z:

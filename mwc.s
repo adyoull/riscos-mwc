@@ -1072,7 +1072,8 @@ str_var:     .asciz "MWC$Workers"
 str_vver:    .asciz "MWC$Version"         @ (0.47) for !Run files, launchers, BASIC
 str_vval:    VER_VAL
 str_vlev:    .asciz "MWC$Level"
-str_vlevv:   .asciz "16"            @ (keep in step with MWC_Info r8)
+        .equ LEVEL,      17                @ interface level: MWC_Info r8, MWC$Level (one place, b120)
+str_vlevv:   .byte   '0' + LEVEL / 10, '0' + LEVEL % 10, 0
 str_vcor:    .asciz "MWC$Cores"
         .balign 4
 str_gatevar: .asciz "PiMWC$G5Core1"
@@ -7337,7 +7338,7 @@ swi_info:
                                           @ level 11 itself now means 255 live threads)
         movw    r7, #(SWIBASE & 0xFFFF)
         movt    r7, #(SWIBASE >> 16)
-        mov     r8, #17                   @ interface level (17: MWC_CacheOp 4; 16: MWC_SetPriority; 15: MWC_ReadCounter gives
+        mov     r8, #LEVEL                @ interface level (17: MWC_CacheOp 4; 16: MWC_SetPriority; 15: MWC_ReadCounter gives
                                           @ the rate in r2, and MWC_Info's r2 is 0 when
                                           @ user mode can't read the counter (A9);
                                           @ 14: faults handed to the
@@ -7756,7 +7757,7 @@ swi_stats:
         cmp     r1, r8
         blo     8f
         ldr     r10, [r11, #MW_SC]
-        mov     r1, #17                   @ interface level (b80: as MWC_Info's
+        mov     r1, #LEVEL                @ interface level (b80: as MWC_Info's
         str     r1, [r0, #0]              @ r8; it said 4 since level 4)
         str     r9, [r0, #4]
         ldr     r1, [r11, #MW_FREQ]

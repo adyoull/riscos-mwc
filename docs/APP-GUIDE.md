@@ -9,7 +9,7 @@ Worker threads run user code at full speed. Every SWI they make that isn't answe
 ## Is MWC there?
 - **Obey, !Run files, launchers and BASIC:** while MWC is loaded it sets three variables, removed when it goes:
   - `MWC$Version`, e.g. `1.20`;
-  - `MWC$Level`, e.g. `16`;
+  - `MWC$Level`, e.g. `17`;
   - `MWC$Cores`, worker cores + 1, e.g. `4`.
 
   For example: `If "<MWC$Level>" <> "" Then If <MWC$Level> >= 13 Then …`. The ROL MWC sets the same variables.

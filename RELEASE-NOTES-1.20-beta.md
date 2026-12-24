@@ -148,8 +148,8 @@ The modules in `!Cores.Modules`, all version 1.20, interface level 17:
 
 | Module | MD5 |
 |---|---|
-| `Pi4` | 7eaba217a34a075caaa4e0ddb963e126 |
-| `iMX6` | 0133b117c6540d3a42125d8c2dff4e7f |
+| `Pi4` | 33dd43a22f40bf1beed090da34226d2f |
+| `iMX6` | 73c9f238de28da6a3db638426e9551cd |
 | `Linux` | 8c93bec6e45eb5813b766b89608571b9 |
 
 Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). There is no
