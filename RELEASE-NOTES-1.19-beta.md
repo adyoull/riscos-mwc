@@ -108,8 +108,9 @@ Pi 4 and the ARMX6.
   come and gone, no program can make more until RISC OS is restarted. It happens
   with or without MWC. Updating RISC OS on Linux mends it.
 - **ARMX6: don't restart it from the desktop with MWC loaded. Shut down, then
-  switch it off and on.** A restart hung with 1.17. 1.18 and
-  1.19 have a fix that hasn't been tested.
+  switch it off and on.** A restart hung with 1.17. 1.18
+  and 1.19 have a change meant to cure it, but a restart with 1.18 didn't come
+  back either (24 December). The cause isn't known.
 - **ARMX6: the CPU runs at 948 MHz while a program uses the other cores,**
   not 1020. At full speed its supply voltage dips with four busy cores, and
   programs crash. 948 was clean in 15-minute games on the one board tested. If

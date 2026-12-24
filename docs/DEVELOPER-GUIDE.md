@@ -490,6 +490,20 @@ SHA-256:
 Don't wait for a worker on the main thread. `pthread_join` or `mwcj_wait` in
 the middle of a Wimp program holds up the whole desktop.
 
+**For a short job that the user is waiting for** (a few ms), three things
+decide whether a worker helps. Strada measured them with its secure
+connections: 36 ms from handing over to picking up without them, 5 ms with
+all three.
+
+1. **The worker sets a flag in memory when it finishes.** It doesn't tell core 0
+   with a SWI, such as a write to a pipe. That can wait for your task's next
+   turn, which was 20 to 40 ms away.
+2. **Core 0 waits for it briefly instead of calling `Wimp_Poll`,** which gives
+   the turn away. Set a limit, such as 20 ms, and wait with `sched_yield`, so
+   that your threads' SWIs are still run. The desktop stops meanwhile, so keep
+   this for jobs you know are short.
+3. **Use the result before the next `Wimp_Poll`.**
+
 **To be woken instead of polling,** use a poll word: a word in the RMA, passed
 to `Wimp_Poll` in r3 with mask bit 22 set. MWCJobs has one ready
 (`mwcj_pollword`).

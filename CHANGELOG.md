@@ -2,6 +2,10 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## After the 1.19 beta (documents only)
+- **ARMX6 restart:** a warm restart with 1.18 didn't come back, so its change for this isn't a cure. Keep switching off and on. The release notes say so.
+- **Developer guide:** how to hand a short job to a worker without losing the time to the Wimp, from Strada's measurements.
+
 ## 1.19 beta (build 119, 23 Dec 2026)
 The second beta: [`RELEASE-NOTES-1.19-beta.md`](RELEASE-NOTES-1.19-beta.md). The interface is unchanged (level 16).
 - **Long SWIs from a worker no longer stop the desktop (native builds).** Core 0 gives forwarded SWIs at most 40% of each 10 ms. A SWI that took longer than that ended in a new window, so the thread's next one was served at once, and core 0's own program never ran: a worker reading a file 256 KB (Pi 4) or 1 MB (ARMX6) at a time stopped the desktop until it had finished. Core 0 now rests from serving after a long one, for a quarter of the time it took (2.5 to 10 ms).
