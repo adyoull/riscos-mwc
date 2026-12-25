@@ -7557,6 +7557,14 @@ swi_free:
         blo     8f
         cmp     r1, #6
         bhs     8f
+        push    {r10, r12}                @ (b121) its worker sets that state
+        ldr     r10, [r11, #MW_SC]        @ under the scheduler's lock, and is
+        mrs     r5, cpsr                  @ in its TCB until it drops it: take
+        cpsid   i                         @ and drop it, so it's done with it
+        WCALL   IMG_LOCK                  @ before the TCB goes
+        WCALL   IMG_UNLOCK
+        msr     cpsr_c, r5
+        pop     {r10, r12}
         add     r5, r11, #MW_THREADS
 1:      ldr     r0, [r5]
         cmp     r0, r4
@@ -13943,14 +13951,7 @@ fd_st:  strt    r5, [r4], #4
         bne     1b
         bx      lr
 
-fd_bad: ldr     r3, [r12, #D2_CUR]        @ tell the task: its fault word gets
-        ldr     r2, [r3, #T_TASK]         @ this thread's handle (written as the
-        ldr     r2, [r2, #TK_FAULTW]      @ thread, through its own table)
-        cmp     r2, #0
-ff_st:  strtne  r3, [r2]
-ff_done:
-        bl      set_fwdw
-        mov     r0, #0
+fd_bad: mov     r0, #0
         TMRCTL     r0
         ldr     r0, [r12, #D2_TFAULTS]
         add     r0, r0, #1
@@ -13998,6 +13999,16 @@ ff_done:
         ldr     r1, [r10, #SC_FLOGN]
         add     r1, r1, #1
         str     r1, [r10, #SC_FLOGN]
+        ldr     r3, [r12, #D2_CUR]        @ (b121, from UnixLib) its state first,
+        mov     r0, #5                    @ then the word: core 0, told of a fault,
+        str     r0, [r3, #T_STATE]        @ could look before the state said so.
+        dmb                               @ (Freeing it waits for the lock.)
+        ldr     r2, [r3, #T_TASK]         @ Tell the task: its fault word gets
+        ldr     r2, [r2, #TK_FAULTW]      @ this thread's handle (written as the
+        cmp     r2, #0                    @ thread, through its own table)
+ff_st:  strtne  r3, [r2]
+ff_done:
+        bl      set_fwdw
         ldr     r0, [r12, #D2_CUR]
         mov     r1, #5
         bl      sc_reap
