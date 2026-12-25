@@ -1,0 +1,4 @@
+(From the run's printed summary; the log itself was cleared from the queue.)
+MVT 90.0 s: page timer worst 379 ms, over 300 ms 1 times
+Media stats: 2259 pictures decoded, 2220 shown, 39 late; sound lead 2.0 s, sound_stalled 0; decoder 1
+threads: 683 MB/s; 32 MB, 9 times: map-out 99 ms average, 134 longest
