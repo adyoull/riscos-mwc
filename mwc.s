@@ -1,4 +1,4 @@
-@ MWC (MultiWorkerCores) 1.21 (build 121, 25 Dec 2026), interface level 17:
+@ MWC (MultiWorkerCores) 1.22 (build 122, 25 Dec 2026), interface level 17:
 @ user-mode threads on the other cores of a multicore RISC OS machine, as a
 @ relocatable module on the stock ROM. Native builds for the Raspberry Pi 4
 @ (generic timer, GIC PPIs numbered by the BCM2711 HAL) and, with
@@ -112,7 +112,7 @@
         .endif
         .endm
 
-        .equ BUILD,      121               @ test build number (worker image)
+        .equ BUILD,      122               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -515,7 +515,17 @@
         .equ EX_L1N,     456              @ ... times done
         .equ EX_L1MAX,   460              @ ... the longest (us)
         .equ EX_L1BAD,   464              @ ... times a worker didn't answer
-        .equ EX_END,     468              @ (the first word not used)
+        .equ EX_PRT,     468              @ (b122) the kernel's table of RAM (OS_ReadSysInfo 6 item 3; 0: unknown)
+        .equ EX_LZP,     472              @ ... while a table is captured: the slot's page pool (0: touch its pages),
+        .equ EX_LZL,     476              @ ... its list of page numbers,
+        .equ EX_LZT,     480              @ ... a page entry's attributes there,
+        .equ EX_LZN,     484              @ ... its pages
+        .equ EX_LZC,     488              @ ... pages not mapped in, taken from the list
+        .equ EX_LZF,     492              @ ... pages mapped in by touching them
+        .equ EX_LZB0,    496              @ ... (LZCHECK) entries that differed from the kernel's: how many,
+        .equ EX_LZB1,    500              @ ... the last: ours,
+        .equ EX_LZB2,    504              @ ... the kernel's
+        .equ EX_END,     508
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
 @ (b112) Layout checks: the blocks' fields stay inside them.
@@ -1330,7 +1340,15 @@ mod_init:
         swi     XOS_ReadSysInfo
         movvs   r2, #0
         cmp     r2, #1
+        mov     r2, #0
+        str     r2, [r3, #EX_PRT]
         bne     .Lfp_none
+        mov     r0, #6                    @ (b122) the RAM table, so capture can
+        mov     r1, #0                    @ turn a page number into an address
+        mov     r2, #3
+        swi     XOS_ReadSysInfo
+        movvs   r2, #0
+        str     r2, [r3, #EX_PRT]
         mov     r0, #6
         mov     r1, #0
         mov     r2, #8                    @ the application space's node; the
@@ -3868,6 +3886,155 @@ l2phys: ldr     r1, [r11, #MW_L2PT]
         orr     r0, r0, r1
         bx      lr
 
+@ (b122) Can the pages of the slot paged in be read from the kernel's lists?
+@ The page at &8000 (mapped in by touching it) gives its page number, so its
+@ CAM entry, and that the slot's pool (a DANode) and its list. Everything must
+@ agree, or EX_LZP is 0 and capture touches the pages. Keeps every register.
+lazy_set:
+        push    {r0-r7, r12, lr}
+        add     r7, r11, #MW_EXT
+        mov     r0, #0
+        str     r0, [r7, #EX_LZP]
+        ldr     r3, [r7, #EX_PRT]
+        ldr     r4, [r7, #EX_CAMP]
+        ldr     r5, [r7, #EX_CAMMAX]
+        cmp     r3, #0
+        cmpne   r4, #0
+        cmpne   r5, #0
+        beq     9f
+        mvn     r0, #0
+        swi     XOS_ReadDynamicArea       @ r0 = &8000, r1 = size
+        bvs     9f
+        cmp     r0, #0x8000
+        bne     9f
+        lsrs    r6, r1, #12               @ pages in it
+        beq     9f
+        ldrb    r1, [r0]
+        dsb
+        ldr     r1, [r11, #MW_L2PT]
+        ldr     r1, [r1, #32]             @ the entry for &8000: a 4K page
+        tst     r1, #2
+        beq     9f
+        ubfx    r0, r1, #0, #12
+        str     r0, [r7, #EX_LZT]
+        lsr     r1, r1, #12
+        mov     r2, #0                    @ its page number, from the RAM table
+1:      ldmia   r3!, {r0, r12}            @ (address / 4096, size + flags)
+        lsrs    r12, r12, #12
+        beq     9f
+        sub     r0, r1, r0
+        cmp     r0, r12
+        addhs   r2, r2, r12
+        bhs     1b
+        add     r2, r2, r0
+        ldr     r5, [r5]
+        cmp     r2, r5
+        bhi     9f
+        ldr     r4, [r4]
+        add     r4, r4, r2, lsl #4
+        ldmia   r4, {r0, r1, r3, r4}      @ logical address, flags, pool, index
+        cmp     r0, #0x8000
+        cmpeq   r4, #0
+        bne     9f
+        cmp     r3, #0
+        beq     9f
+        ldr     r0, [r3, #12]             @ DANode_Flags: a PMP
+        tst     r0, #0x100000
+        beq     9f
+        ldr     r0, [r3, #48]             @ DANode_PMP
+        cmp     r0, #0
+        beq     9f
+        ldr     r1, [r0]
+        cmp     r1, r2
+        bne     9f
+        str     r0, [r7, #EX_LZL]
+        ldr     r1, [r3, #52]             @ DANode_PMPSize
+        cmp     r1, r6
+        bne     9f
+        str     r1, [r7, #EX_LZN]
+        str     r3, [r7, #EX_LZP]
+9:      CLRV
+        pop     {r0-r7, r12, pc}
+
+@ (b122) The entry for a page of the slot that isn't mapped in: megabyte r6,
+@ offset r2 in its table -> r0 (0: nothing there). If the CAM doesn't agree
+@ with the list, the page is touched. Keeps r1-r11.
+lazy_pte:
+        push    {r1-r8, lr}
+        add     r7, r11, #MW_EXT
+        ldr     r4, [r7, #EX_LZP]
+        cmp     r4, #0
+        beq     8f
+        lsl     r5, r6, #8
+        add     r5, r5, r2, lsr #2
+        subs    r5, r5, #8                @ its place in the slot
+        blo     8f
+        ldr     r1, [r7, #EX_LZN]
+        cmp     r5, r1
+        bhs     8f
+        ldr     r1, [r7, #EX_LZL]
+        ldr     r2, [r1, r5, lsl #2]      @ its page number
+        cmn     r2, #1
+        beq     8f                        @ (a hole)
+        ldr     r1, [r7, #EX_CAMMAX]
+        ldr     r1, [r1]
+        cmp     r2, r1
+        bhi     5f
+        ldr     r1, [r7, #EX_CAMP]
+        ldr     r1, [r1]
+        add     r1, r1, r2, lsl #4
+        ldr     r3, [r1, #8]              @ CAM_PMP
+        cmp     r3, r4
+        bne     5f
+        ldr     r3, [r1, #12]             @ CAM_PMPIndex
+        cmp     r3, r5
+        bne     5f
+        ldr     r3, [r7, #EX_PRT]
+1:      ldmia   r3!, {r0, r8}
+        lsrs    r8, r8, #12
+        beq     5f
+        cmp     r2, r8
+        subhs   r2, r2, r8
+        bhs     1b
+        add     r0, r0, r2
+        lsrs    r1, r0, #20               @ (above 4 GB: not in these tables)
+        bne     5f
+        ldr     r1, [r7, #EX_LZT]
+        orr     r0, r1, r0, lsl #12
+        ldr     r1, [r7, #EX_LZC]
+        add     r1, r1, #1
+        str     r1, [r7, #EX_LZC]
+        .ifdef  LZCHECK                   @ (a checking build) touch it all the
+        mov     r3, r0                    @ same, use the kernel's entry, and
+        add     r5, r5, #8                @ count those that differ
+        lsl     r0, r5, #12
+        ldrb    r0, [r0]
+        dsb
+        ldr     r1, [r11, #MW_L2PT]
+        ldr     r0, [r1, r5, lsl #2]
+        cmp     r0, r3
+        beq     3f
+        ldr     r1, [r7, #EX_LZB0]
+        add     r1, r1, #1
+        str     r1, [r7, #EX_LZB0]
+        str     r3, [r7, #EX_LZB1]
+        str     r0, [r7, #EX_LZB2]
+3:
+        .endif
+        pop     {r1-r8, pc}
+5:      ldr     r1, [r7, #EX_LZF]
+        add     r1, r1, #1
+        str     r1, [r7, #EX_LZF]
+        add     r5, r5, #8
+        lsl     r0, r5, #12
+        ldrb    r0, [r0]
+        dsb
+        ldr     r1, [r11, #MW_L2PT]
+        ldr     r0, [r1, r5, lsl #2]
+        pop     {r1-r8, pc}
+8:      mov     r0, #0
+        pop     {r1-r8, pc}
+
 @ Capture the current application space into a new private table:
 @ r0 = block, r1 = L1 (logical), r2 = megabytes, r3 = TTBR0 value, r4 = limit.
 capture:
@@ -3908,20 +4075,34 @@ capture:
         add     r1, r1, #4
         cmp     r1, #2048
         blo     1b
-        @ (b85) lazy task swapping: map the whole slot in first by touching
-        @ each page, as the kernel's AMB_MakeFullyHonest does (b84 turned
-        @ lazy swapping off and on around the copy instead: two whole map-outs,
-        @ a nested AMBControl, and the slot left unmapped again after)
+        @ (b85) lazy task swapping: a page not used since the task was paged
+        @ in has no entry. b85 mapped the whole slot in by touching each one,
+        @ as the kernel's AMB_MakeFullyHonest does. (b122, from Strada) But
+        @ then the kernel has them all to map out at the task's next
+        @ Wimp_Poll, cleaning the caches a page at a time: 36 ms a megabyte
+        @ on the i.MX6 with busy workers, each time the slot grew. So those
+        @ pages come from the kernel's own list now (lazy_pte), each checked
+        @ in the CAM; the slot is touched only if that can't be done.
+        bl      lazy_set
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_LZP]
+        cmp     r0, #0
+        bne     6f
         push    {r0-r3}
         mvn     r0, #0
         swi     XOS_ReadDynamicArea       @ r0 = &8000, r1 = size
         movvs   r1, #0
+        add     r2, r11, #MW_EXT
+        ldr     r3, [r2, #EX_LZF]
+        add     r3, r3, r1, lsr #12
+        str     r3, [r2, #EX_LZF]
         add     r1, r0, r1
 5:      cmp     r0, r1
         ldrblo  r2, [r0]
         addlo   r0, r0, #4096
         blo     5b
         pop     {r0-r3}
+6:
         ldr     r9, [r11, #MW_L1PT]
         mov     r6, #0
 2:      ldr     r10, [r9, r6, lsl #2]     @ the OS's L1 entry for this megabyte
@@ -3937,6 +4118,8 @@ capture:
         add     r1, r1, r6, lsl #10
         mov     r2, #0
 3:      ldr     r0, [r1, r2]
+        tst     r0, #3
+        bleq    lazy_pte                  @ (b122)
         str     r0, [r3, r2]
         add     r2, r2, #4
         cmp     r2, #1024
@@ -9409,6 +9592,27 @@ cmd_info:
         PS      "; tables captured "
         ldr     r0, [r11, #MW_CAPTURES]
         bl      pdec
+        PS      " (pages not mapped in: from RISC OS's list "
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_LZC]
+        bl      pdec
+        PS      ", touched "
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_LZF]
+        bl      pdec
+        .ifdef  LZCHECK
+        PS      ", checked: different "
+        add     r7, r11, #MW_EXT
+        ldr     r0, [r7, #EX_LZB0]
+        bl      pdec
+        PS      ", the last &"
+        ldr     r0, [r7, #EX_LZB1]
+        bl      phex
+        PS      " not &"
+        ldr     r0, [r7, #EX_LZB2]
+        bl      phex
+        .endif
+        PS      ")"
         PS      "; after a slot SWI "
         ldr     r0, [r11, #MW_SLOTSV]
         bl      pdec
