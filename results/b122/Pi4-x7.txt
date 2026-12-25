@@ -1,0 +1,12 @@
+heap in the slot, mwc attr 0, 16 blocks of 4 MB, 3 threads
+  32 MB: last at 0x1d34000, slot 33984 K, growing 0.27 ms average, 0.37 longest; longest poll 17.1 ms; wrong words 0
+  64 MB: last at 0x3d34000, slot 66752 K, growing 0.32 ms average, 0.45 longest; longest poll 18.3 ms; wrong words 0
+steady, 0 pages touched a turn: 130588 polls a second, longest 4.7 ms; threads 1091 MB/s in 64-byte steps; wrong words 0 (0)
+   a poll 7 us, touching 0 us
+   idle/Wimp 5016 ms; ShareFS 3.3 ms, 100 polls; Organizer 36.8 ms, 10 polls; Transient 2.8 ms, 10 polls; LanMan98 Filer 0.8 ms, 20 polls; SlotTest 4935.3 ms, 1305878 polls; RDPServer 4.9 ms, 40 polls;
+steady, 512 pages touched a turn: 6517 polls a second, longest 13.8 ms; threads 1185 MB/s in 64-byte steps; wrong words 0 (0)
+   a poll 32 us, touching 121 us
+   idle/Wimp 1727 ms; ShareFS 5.5 ms, 100 polls; Organizer 44.5 ms, 10 polls; Transient 2.9 ms, 10 polls; LanMan98 Filer 1.2 ms, 20 polls; SlotTest 8263.9 ms, 65172 polls; RDPServer 5.2 ms, 40 polls;
+joined 3, wrong words 0
+freed in 0.0 ms, slot 66752 K
+end

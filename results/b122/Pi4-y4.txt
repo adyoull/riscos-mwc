@@ -1,0 +1,21 @@
+ 0:  4831 polls/s; a poll 60 us, touching 146 us (over 1 ms 1 of 14494 times)
+   idle/Wimp 785 ms; LanMan98 Filer 0.5 ms, 6 polls; ShareFS 2.8 ms, 25 polls; Organizer 11.6 ms, 3 polls; RDPServer 2.3 ms, 11 polls; Transient 0.8 ms, 3 polls; SlotSteady 2197.3 ms, 14494 polls;
+ 1:  5231 polls/s; a poll 45 us, touching 145 us (over 1 ms 4 of 15695 times)
+   idle/Wimp 619 ms; LanMan98 Filer 0.5 ms, 6 polls; ShareFS 2.3 ms, 28 polls; Organizer 12.2 ms, 3 polls; RDPServer 2.3 ms, 11 polls; Transient 1.2 ms, 3 polls; SlotSteady 2363.3 ms, 15695 polls;
+ 2:  5347 polls/s; a poll 41 us, touching 145 us (over 1 ms 1 of 16040 times)
+   idle/Wimp 574 ms; LanMan98 Filer 0.5 ms, 6 polls; ShareFS 2.5 ms, 28 polls; Organizer 13.1 ms, 3 polls; RDPServer 2.1 ms, 12 polls; Transient 0.9 ms, 3 polls; SlotSteady 2458.2 ms, 16040 polls;
+ 3:  5297 polls/s; a poll 43 us, touching 145 us (over 1 ms 1 of 15892 times)
+   idle/Wimp 587 ms; LanMan98 Filer 0.5 ms, 6 polls; ShareFS 2.7 ms, 28 polls; Organizer 12.2 ms, 3 polls; RDPServer 2.2 ms, 12 polls; Transient 1.1 ms, 3 polls; SlotSteady 2394.5 ms, 15892 polls;
+ 4:  5303 polls/s; a poll 42 us, touching 145 us (over 1 ms 3 of 15910 times)
+   idle/Wimp 588 ms; LanMan98 Filer 0.5 ms, 6 polls; ShareFS 2.7 ms, 28 polls; Organizer 12.2 ms, 3 polls; RDPServer 1.9 ms, 12 polls; Transient 1.0 ms, 3 polls; SlotSteady 2445.8 ms, 15910 polls;
+ 5:  5350 polls/s; a poll 41 us, touching 145 us (over 1 ms 2 of 16050 times)
+   idle/Wimp 571 ms; LanMan98 Filer 0.2 ms, 6 polls; ShareFS 2.4 ms, 28 polls; Organizer 12.3 ms, 3 polls; RDPServer 2.5 ms, 12 polls; Transient 0.9 ms, 3 polls; SlotSteady 2411.2 ms, 16050 polls;
+ 6:  5329 polls/s; a poll 42 us, touching 145 us (over 1 ms 2 of 16068 times)
+   idle/Wimp 577 ms; LanMan98 Filer 0.4 ms, 6 polls; ShareFS 2.5 ms, 28 polls; Organizer 16.2 ms, 4 polls; RDPServer 2.2 ms, 12 polls; Transient 0.9 ms, 3 polls; SlotSteady 2465.6 ms, 16068 polls;
+ 7:  5364 polls/s; a poll 40 us, touching 145 us (over 1 ms 2 of 16092 times)
+   idle/Wimp 562 ms; LanMan98 Filer 0.4 ms, 6 polls; ShareFS 3.0 ms, 28 polls; Organizer 11.8 ms, 3 polls; RDPServer 1.9 ms, 11 polls; Transient 1.1 ms, 3 polls; SlotSteady 2420.7 ms, 16092 polls;
+ 8:  5269 polls/s; a poll 44 us, touching 145 us (over 1 ms 4 of 15807 times)
+   idle/Wimp 603 ms; LanMan98 Filer 0.6 ms, 6 polls; ShareFS 2.6 ms, 28 polls; Organizer 12.8 ms, 3 polls; RDPServer 2.0 ms, 12 polls; Transient 1.1 ms, 3 polls; SlotSteady 2431.1 ms, 15807 polls;
+ 9:  5298 polls/s; a poll 42 us, touching 145 us (over 1 ms 5 of 15903 times)
+   idle/Wimp 587 ms; LanMan98 Filer 0.4 ms, 6 polls; ShareFS 2.6 ms, 28 polls; Organizer 11.7 ms, 3 polls; RDPServer 1.9 ms, 12 polls; Transient 1.0 ms, 3 polls; SlotSteady 2396.1 ms, 15903 polls;
+end 0

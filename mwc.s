@@ -529,7 +529,8 @@
         .equ EX_LZWN,    512              @ ... and how often
         .equ EX_LATER,   516              @ ... tables not made during a slot's growth (s_moved)
         .equ EX_LZSV,    520              @ ... in a service call: touch nothing the kernel hasn't mapped
-        .equ EX_END,     524
+        .equ EX_LZPT,    524              @ ... the last table has pages left out (refresh: check it again)
+        .equ EX_END,     528
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
 @ (b112) Layout checks: the blocks' fields stay inside them.
@@ -3940,6 +3941,7 @@ lazy_set:
         add     r7, r11, #MW_EXT
         mov     r0, #0
         str     r0, [r7, #EX_LZP]
+        str     r0, [r7, #EX_LZPT]
         mov     lr, #1                    @ (which check, for *MWCInfo)
         ldr     r3, [r7, #EX_PRT]
         ldr     r4, [r7, #EX_CAMP]
@@ -4002,11 +4004,19 @@ lazy_set:
         cmp     r1, r2
         bne     9f
         str     r0, [r7, #EX_LZL]
-        mov     lr, #8                    @ DANode_PMPSize (each page is checked):
-        ldr     r1, [r3, #52]             @ a list shorter than the slot isn't
-        cmp     r1, r6                    @ the whole of it (review)
-        blo     9f
-        str     r6, [r7, #EX_LZN]
+        ldr     r1, [r3, #52]             @ DANode_PMPSize (each page is checked)
+        cmp     r1, r6
+        movhi   r1, r6
+        str     r1, [r7, #EX_LZN]
+        bhs     7f
+        mov     r1, #1                    @ (review) shorter than the slot: it's
+        str     r1, [r7, #EX_LZPT]        @ being shrunk, its size not yet set.
+        mov     r1, #8                    @ The pages past the list have gone, so
+        str     r1, [r7, #EX_LZW]         @ touching them is a real abort (1.21
+        ldr     r1, [r7, #EX_LZWN]        @ ended the program so on a Pi 4): left
+        add     r1, r1, #1                @ out, and looked at again
+        str     r1, [r7, #EX_LZWN]
+7:
         str     r3, [r7, #EX_LZP]
         b       8f
 9:      str     lr, [r7, #EX_LZW]
@@ -4084,8 +4094,8 @@ lazy_pte:
         pop     {r1-r8, pc}
 5:      ldr     r1, [r7, #EX_LZSV]        @ in a service call the kernel may be
         cmp     r1, #0                    @ half way through a change: leave it
-        movne   r1, #2                    @ out, and say so (refresh: the next
-        strne   r1, [r7, #EX_LZSV]        @ check makes the table again)
+        movne   r1, #1                    @ out, and say so (refresh: the next
+        strne   r1, [r7, #EX_LZPT]        @ check makes the table again)
         bne     8f
         ldr     r1, [r7, #EX_LZF]
         add     r1, r1, #1
@@ -4155,8 +4165,8 @@ capture:
         bne     6f
         ldr     r1, [r0, #EX_LZSV]        @ (review) nor touched in a service
         cmp     r1, #0                    @ call: left out, and the table made
-        movne   r1, #2                    @ again at the next check, as lazy_pte
-        strne   r1, [r0, #EX_LZSV]
+        movne   r1, #1                    @ again at the next check, as lazy_pte
+        strne   r1, [r0, #EX_LZPT]
         bne     6f
         push    {r0-r3}
         mvn     r0, #0
@@ -4260,10 +4270,10 @@ refresh:
         str     r7, [r9, #TK_NMB]
         str     r8, [r9, #TK_TTB]
         add     r0, r11, #MW_EXT          @ (b122) pages left out: not the
-        ldr     r0, [r0, #EX_LZSV]        @ slot's table yet, whatever its end
-        cmp     r0, #2
+        ldr     r0, [r0, #EX_LZPT]        @ slot's table yet, whatever its end
+        cmp     r0, #0
         str     r10, [r9, #TK_PART]
-        moveq   r10, #0
+        movne   r10, #0
         str     r10, [r9, #TK_LIMIT]
         cmp     r4, #0                    @ (0.47) a worker may still walk the
         movne   r2, #0                    @ old table: keep it (a small leak,

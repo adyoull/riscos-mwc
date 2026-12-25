@@ -1,0 +1,2025 @@
+$ cli MWCHist 2500
+MWC interrupt history (core 0: timer and doorbell): entries 2020 (frozen at tick 1009); freezes asked 1, commands 2; tick now 1435 (2 cs)
+  CPU speed changes by MWC: 2; tick 1061 'slow' back 1800 MHz; tick 6 held 'fast' 1800 MHz
+  newest first:
+  &FC209BC4 timer IRQ from mode &00000013 tick 1008 (#0 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1008 (#1 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1007 (#2 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1007 (#3 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1006 (#4 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1006 (#5 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1005 (#6 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1005 (#7 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1004 (#8 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1004 (#9 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1003 (#10 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1003 (#11 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1002 (#12 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1002 (#13 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1001 (#14 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1001 (#15 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1000 (#16 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 1000 (#17 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 999 (#18 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 999 (#19 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 998 (#20 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 998 (#21 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 997 (#22 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 997 (#23 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 996 (#24 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 996 (#25 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 995 (#26 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 995 (#27 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 994 (#28 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 994 (#29 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 993 (#30 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 993 (#31 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 992 (#32 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 992 (#33 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 991 (#34 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 991 (#35 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 990 (#36 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 990 (#37 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 989 (#38 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 989 (#39 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 988 (#40 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 988 (#41 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 987 (#42 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 987 (#43 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 986 (#44 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 986 (#45 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 985 (#46 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 985 (#47 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 984 (#48 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 984 (#49 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 983 (#50 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 983 (#51 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 982 (#52 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 982 (#53 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 981 (#54 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 981 (#55 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 980 (#56 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 980 (#57 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 979 (#58 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 979 (#59 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 978 (#60 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 978 (#61 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 977 (#62 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 977 (#63 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 976 (#64 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 976 (#65 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 975 (#66 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 975 (#67 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 974 (#68 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 974 (#69 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 973 (#70 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 973 (#71 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 972 (#72 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 972 (#73 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 971 (#74 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 971 (#75 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 970 (#76 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 970 (#77 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 969 (#78 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 969 (#79 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 968 (#80 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 968 (#81 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 967 (#82 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 967 (#83 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 966 (#84 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 966 (#85 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 965 (#86 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 965 (#87 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 964 (#88 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 964 (#89 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 963 (#90 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 963 (#91 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 962 (#92 back)
+  &FC284640 timer IRQ from mode &0000001B tick 962 (#93 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 961 (#94 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 961 (#95 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 960 (#96 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 960 (#97 back)
+  &FC209BC0 timer IRQ from mode &00000013 tick 959 (#98 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 959 (#99 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 958 (#100 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 958 (#101 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 957 (#102 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 957 (#103 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 956 (#104 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 956 (#105 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 955 (#106 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 955 (#107 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 954 (#108 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 954 (#109 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 953 (#110 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 953 (#111 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 952 (#112 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 952 (#113 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 951 (#114 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 951 (#115 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 950 (#116 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 950 (#117 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 949 (#118 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 949 (#119 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 948 (#120 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 948 (#121 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 947 (#122 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 947 (#123 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 946 (#124 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 946 (#125 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 945 (#126 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 945 (#127 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 944 (#128 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 944 (#129 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 943 (#130 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 943 (#131 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 942 (#132 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 942 (#133 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 941 (#134 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 941 (#135 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 940 (#136 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 940 (#137 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 939 (#138 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 939 (#139 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 938 (#140 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 938 (#141 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 937 (#142 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 937 (#143 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 936 (#144 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 936 (#145 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 935 (#146 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 935 (#147 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 934 (#148 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 934 (#149 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 933 (#150 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 933 (#151 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 932 (#152 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 932 (#153 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 931 (#154 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 931 (#155 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 930 (#156 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 930 (#157 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 929 (#158 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 929 (#159 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 928 (#160 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 928 (#161 back)
+  &2028A7F0 timer IRQ from mode &00000013 tick 927 (#162 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 927 (#163 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 926 (#164 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 926 (#165 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 925 (#166 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 925 (#167 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 924 (#168 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 924 (#169 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 923 (#170 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 923 (#171 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 922 (#172 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 922 (#173 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 921 (#174 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 921 (#175 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 920 (#176 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 920 (#177 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 919 (#178 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 919 (#179 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 918 (#180 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 918 (#181 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 917 (#182 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 917 (#183 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 916 (#184 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 916 (#185 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 915 (#186 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 915 (#187 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 914 (#188 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 914 (#189 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 913 (#190 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 913 (#191 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 912 (#192 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 912 (#193 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 911 (#194 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 911 (#195 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 910 (#196 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 910 (#197 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 909 (#198 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 909 (#199 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 908 (#200 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 908 (#201 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 907 (#202 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 907 (#203 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 906 (#204 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 906 (#205 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 905 (#206 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 905 (#207 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 904 (#208 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 904 (#209 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 903 (#210 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 903 (#211 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 902 (#212 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 902 (#213 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 901 (#214 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 901 (#215 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 900 (#216 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 900 (#217 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 899 (#218 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 899 (#219 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 898 (#220 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 898 (#221 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 897 (#222 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 897 (#223 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 896 (#224 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 896 (#225 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 895 (#226 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 895 (#227 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 894 (#228 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 894 (#229 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 893 (#230 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 893 (#231 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 892 (#232 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 892 (#233 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 891 (#234 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 891 (#235 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 890 (#236 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 890 (#237 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 889 (#238 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 889 (#239 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 888 (#240 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 888 (#241 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 887 (#242 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 887 (#243 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 886 (#244 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 886 (#245 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 885 (#246 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 885 (#247 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 884 (#248 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 884 (#249 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 883 (#250 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 883 (#251 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 882 (#252 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 882 (#253 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 881 (#254 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 881 (#255 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 880 (#256 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 880 (#257 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 879 (#258 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 879 (#259 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 878 (#260 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 878 (#261 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 877 (#262 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 877 (#263 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 876 (#264 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 876 (#265 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 875 (#266 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 875 (#267 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 874 (#268 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 874 (#269 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 873 (#270 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 873 (#271 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 872 (#272 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 872 (#273 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 871 (#274 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 871 (#275 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 870 (#276 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 870 (#277 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 869 (#278 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 869 (#279 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 868 (#280 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 868 (#281 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 867 (#282 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 867 (#283 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 866 (#284 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 866 (#285 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 865 (#286 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 865 (#287 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 864 (#288 back)
+  &FC04673C timer IRQ from mode &00000013 tick 864 (#289 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 863 (#290 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 863 (#291 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 862 (#292 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 862 (#293 back)
+  &000084AC timer IRQ from mode &00000010 tick 861 (#294 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 861 (#295 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 860 (#296 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 860 (#297 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 859 (#298 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 859 (#299 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 858 (#300 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 858 (#301 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 857 (#302 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 857 (#303 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 856 (#304 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 856 (#305 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 855 (#306 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 855 (#307 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 854 (#308 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 854 (#309 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 853 (#310 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 853 (#311 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 852 (#312 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 852 (#313 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 851 (#314 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 851 (#315 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 850 (#316 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 850 (#317 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 849 (#318 back)
+  &000084AC timer IRQ from mode &00000010 tick 849 (#319 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 848 (#320 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 848 (#321 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 847 (#322 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 847 (#323 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 846 (#324 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 846 (#325 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 845 (#326 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 845 (#327 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 844 (#328 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 844 (#329 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 843 (#330 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 843 (#331 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 842 (#332 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 842 (#333 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 841 (#334 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 841 (#335 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 840 (#336 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 840 (#337 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 839 (#338 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 839 (#339 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 838 (#340 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 838 (#341 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 837 (#342 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 837 (#343 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 836 (#344 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 836 (#345 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 835 (#346 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 835 (#347 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 834 (#348 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 834 (#349 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 833 (#350 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 833 (#351 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 832 (#352 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 832 (#353 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 831 (#354 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 831 (#355 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 830 (#356 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 830 (#357 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 829 (#358 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 829 (#359 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 828 (#360 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 828 (#361 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 827 (#362 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 827 (#363 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 826 (#364 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 826 (#365 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 825 (#366 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 825 (#367 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 824 (#368 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 824 (#369 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 823 (#370 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 823 (#371 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 822 (#372 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 822 (#373 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 821 (#374 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 821 (#375 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 820 (#376 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 820 (#377 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 819 (#378 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 819 (#379 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 818 (#380 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 818 (#381 back)
+  &207A6C54 timer IRQ from mode &00000013 tick 817 (#382 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 817 (#383 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 816 (#384 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 816 (#385 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 815 (#386 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 815 (#387 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 814 (#388 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 814 (#389 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 813 (#390 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 813 (#391 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 812 (#392 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 812 (#393 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 811 (#394 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 811 (#395 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 810 (#396 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 810 (#397 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 809 (#398 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 809 (#399 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 808 (#400 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 808 (#401 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 807 (#402 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 807 (#403 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 806 (#404 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 806 (#405 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 805 (#406 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 805 (#407 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 804 (#408 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 804 (#409 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 803 (#410 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 803 (#411 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 802 (#412 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 802 (#413 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 801 (#414 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 801 (#415 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 800 (#416 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 800 (#417 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 799 (#418 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 799 (#419 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 798 (#420 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 798 (#421 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 797 (#422 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 797 (#423 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 796 (#424 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 796 (#425 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 795 (#426 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 795 (#427 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 794 (#428 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 794 (#429 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 793 (#430 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 793 (#431 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 792 (#432 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 792 (#433 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 791 (#434 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 791 (#435 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 790 (#436 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 790 (#437 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 789 (#438 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 789 (#439 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 788 (#440 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 788 (#441 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 787 (#442 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 787 (#443 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 786 (#444 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 786 (#445 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 785 (#446 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 785 (#447 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 784 (#448 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 784 (#449 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 783 (#450 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 783 (#451 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 782 (#452 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 782 (#453 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 781 (#454 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 781 (#455 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 780 (#456 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 780 (#457 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 779 (#458 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 779 (#459 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 778 (#460 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 778 (#461 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 777 (#462 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 777 (#463 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 776 (#464 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 776 (#465 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 775 (#466 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 775 (#467 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 774 (#468 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 774 (#469 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 773 (#470 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 773 (#471 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 772 (#472 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 772 (#473 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 771 (#474 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 771 (#475 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 770 (#476 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 770 (#477 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 769 (#478 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 769 (#479 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 768 (#480 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 768 (#481 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 767 (#482 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 767 (#483 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 766 (#484 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 766 (#485 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 765 (#486 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 765 (#487 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 764 (#488 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 764 (#489 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 763 (#490 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 763 (#491 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 762 (#492 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 762 (#493 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 761 (#494 back)
+  &000084AC timer IRQ from mode &00000010 tick 761 (#495 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 760 (#496 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 760 (#497 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 759 (#498 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 759 (#499 back)
+  &00008EE8 timer IRQ from mode &00000010 tick 758 (#500 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 758 (#501 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 757 (#502 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 757 (#503 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 756 (#504 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 756 (#505 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 755 (#506 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 755 (#507 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 754 (#508 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 754 (#509 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 753 (#510 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 753 (#511 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 752 (#512 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 752 (#513 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 751 (#514 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 751 (#515 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 750 (#516 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 750 (#517 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 749 (#518 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 749 (#519 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 748 (#520 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 748 (#521 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 747 (#522 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 747 (#523 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 746 (#524 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 746 (#525 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 745 (#526 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 745 (#527 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 744 (#528 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 744 (#529 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 743 (#530 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 743 (#531 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 742 (#532 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 742 (#533 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 741 (#534 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 741 (#535 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 740 (#536 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 740 (#537 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 739 (#538 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 739 (#539 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 738 (#540 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 738 (#541 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 737 (#542 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 737 (#543 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 736 (#544 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 736 (#545 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 735 (#546 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 735 (#547 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 734 (#548 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 734 (#549 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 733 (#550 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 733 (#551 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 732 (#552 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 732 (#553 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 731 (#554 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 731 (#555 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 730 (#556 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 730 (#557 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 729 (#558 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 729 (#559 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 728 (#560 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 728 (#561 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 727 (#562 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 727 (#563 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 726 (#564 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 726 (#565 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 725 (#566 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 725 (#567 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 724 (#568 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 724 (#569 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 723 (#570 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 723 (#571 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 722 (#572 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 722 (#573 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 721 (#574 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 721 (#575 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 720 (#576 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 720 (#577 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 719 (#578 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 719 (#579 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 718 (#580 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 718 (#581 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 717 (#582 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 717 (#583 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 716 (#584 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 716 (#585 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 715 (#586 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 715 (#587 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 714 (#588 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 714 (#589 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 713 (#590 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 713 (#591 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 712 (#592 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 712 (#593 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 711 (#594 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 711 (#595 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 710 (#596 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 710 (#597 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 709 (#598 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 709 (#599 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 708 (#600 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 708 (#601 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 707 (#602 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 707 (#603 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 706 (#604 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 706 (#605 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 705 (#606 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 705 (#607 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 704 (#608 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 704 (#609 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 703 (#610 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 703 (#611 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 702 (#612 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 702 (#613 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 701 (#614 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 701 (#615 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 700 (#616 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 700 (#617 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 699 (#618 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 699 (#619 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 698 (#620 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 698 (#621 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 697 (#622 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 697 (#623 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 696 (#624 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 696 (#625 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 695 (#626 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 695 (#627 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 694 (#628 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 694 (#629 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 693 (#630 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 693 (#631 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 692 (#632 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 692 (#633 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 691 (#634 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 691 (#635 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 690 (#636 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 690 (#637 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 689 (#638 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 689 (#639 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 688 (#640 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 688 (#641 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 687 (#642 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 687 (#643 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 686 (#644 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 686 (#645 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 685 (#646 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 685 (#647 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 684 (#648 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 684 (#649 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 683 (#650 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 683 (#651 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 682 (#652 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 682 (#653 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 681 (#654 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 681 (#655 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 680 (#656 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 680 (#657 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 679 (#658 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 679 (#659 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 678 (#660 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 678 (#661 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 677 (#662 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 677 (#663 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 676 (#664 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 676 (#665 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 675 (#666 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 675 (#667 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 674 (#668 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 674 (#669 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 673 (#670 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 673 (#671 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 672 (#672 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 672 (#673 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 671 (#674 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 671 (#675 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 670 (#676 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 670 (#677 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 669 (#678 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 669 (#679 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 668 (#680 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 668 (#681 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 667 (#682 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 667 (#683 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 666 (#684 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 666 (#685 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 665 (#686 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 665 (#687 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 664 (#688 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 664 (#689 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 663 (#690 back)
+  &FC16C3CC timer IRQ from mode &00000013 tick 663 (#691 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 662 (#692 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 662 (#693 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 661 (#694 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 661 (#695 back)
+  &000084AC timer IRQ from mode &00000010 tick 660 (#696 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 660 (#697 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 659 (#698 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 659 (#699 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 658 (#700 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 658 (#701 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 657 (#702 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 657 (#703 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 656 (#704 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 656 (#705 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 655 (#706 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 655 (#707 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 654 (#708 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 654 (#709 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 653 (#710 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 653 (#711 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 652 (#712 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 652 (#713 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 651 (#714 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 651 (#715 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 650 (#716 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 650 (#717 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 649 (#718 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 649 (#719 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 648 (#720 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 648 (#721 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 647 (#722 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 647 (#723 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 646 (#724 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 646 (#725 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 645 (#726 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 645 (#727 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 644 (#728 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 644 (#729 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 643 (#730 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 643 (#731 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 642 (#732 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 642 (#733 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 641 (#734 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 641 (#735 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 640 (#736 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 640 (#737 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 639 (#738 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 639 (#739 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 638 (#740 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 638 (#741 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 637 (#742 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 637 (#743 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 636 (#744 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 636 (#745 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 635 (#746 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 635 (#747 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 634 (#748 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 634 (#749 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 633 (#750 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 633 (#751 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 632 (#752 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 632 (#753 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 631 (#754 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 631 (#755 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 630 (#756 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 630 (#757 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 629 (#758 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 629 (#759 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 628 (#760 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 628 (#761 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 627 (#762 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 627 (#763 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 626 (#764 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 626 (#765 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 625 (#766 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 625 (#767 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 624 (#768 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 624 (#769 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 623 (#770 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 623 (#771 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 622 (#772 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 622 (#773 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 621 (#774 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 621 (#775 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 620 (#776 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 620 (#777 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 619 (#778 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 619 (#779 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 618 (#780 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 618 (#781 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 617 (#782 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 617 (#783 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 616 (#784 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 616 (#785 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 615 (#786 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 615 (#787 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 614 (#788 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 614 (#789 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 613 (#790 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 613 (#791 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 612 (#792 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 612 (#793 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 611 (#794 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 611 (#795 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 610 (#796 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 610 (#797 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 609 (#798 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 609 (#799 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 608 (#800 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 608 (#801 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 607 (#802 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 607 (#803 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 606 (#804 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 606 (#805 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 605 (#806 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 605 (#807 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 604 (#808 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 604 (#809 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 603 (#810 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 603 (#811 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 602 (#812 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 602 (#813 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 601 (#814 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 601 (#815 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 600 (#816 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 600 (#817 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 599 (#818 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 599 (#819 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 598 (#820 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 598 (#821 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 597 (#822 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 597 (#823 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 596 (#824 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 596 (#825 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 595 (#826 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 595 (#827 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 594 (#828 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 594 (#829 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 593 (#830 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 593 (#831 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 592 (#832 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 592 (#833 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 591 (#834 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 591 (#835 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 590 (#836 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 590 (#837 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 589 (#838 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 589 (#839 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 588 (#840 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 588 (#841 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 587 (#842 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 587 (#843 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 586 (#844 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 586 (#845 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 585 (#846 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 585 (#847 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 584 (#848 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 584 (#849 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 583 (#850 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 583 (#851 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 582 (#852 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 582 (#853 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 581 (#854 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 581 (#855 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 580 (#856 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 580 (#857 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 579 (#858 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 579 (#859 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 578 (#860 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 578 (#861 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 577 (#862 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 577 (#863 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 576 (#864 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 576 (#865 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 575 (#866 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 575 (#867 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 574 (#868 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 574 (#869 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 573 (#870 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 573 (#871 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 572 (#872 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 572 (#873 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 571 (#874 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 571 (#875 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 570 (#876 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 570 (#877 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 569 (#878 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 569 (#879 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 568 (#880 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 568 (#881 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 567 (#882 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 567 (#883 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 566 (#884 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 566 (#885 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 565 (#886 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 565 (#887 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 564 (#888 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 564 (#889 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 563 (#890 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 563 (#891 back)
+  &FC16C700 timer IRQ from mode &00000013 tick 562 (#892 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 562 (#893 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 561 (#894 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 561 (#895 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 560 (#896 back)
+  &FC1777F0 timer IRQ from mode &00000013 tick 560 (#897 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 559 (#898 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 559 (#899 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 558 (#900 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 558 (#901 back)
+  &FC352F70 timer IRQ from mode &00000013 tick 557 (#902 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 557 (#903 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 556 (#904 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 556 (#905 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 555 (#906 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 555 (#907 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 554 (#908 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 554 (#909 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 553 (#910 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 553 (#911 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 552 (#912 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 552 (#913 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 551 (#914 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 551 (#915 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 550 (#916 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 550 (#917 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 549 (#918 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 549 (#919 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 548 (#920 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 548 (#921 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 547 (#922 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 547 (#923 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 546 (#924 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 546 (#925 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 545 (#926 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 545 (#927 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 544 (#928 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 544 (#929 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 543 (#930 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 543 (#931 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 542 (#932 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 542 (#933 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 541 (#934 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 541 (#935 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 540 (#936 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 540 (#937 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 539 (#938 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 539 (#939 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 538 (#940 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 538 (#941 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 537 (#942 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 537 (#943 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 536 (#944 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 536 (#945 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 535 (#946 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 535 (#947 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 534 (#948 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 534 (#949 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 533 (#950 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 533 (#951 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 532 (#952 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 532 (#953 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 531 (#954 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 531 (#955 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 530 (#956 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 530 (#957 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 529 (#958 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 529 (#959 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 528 (#960 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 528 (#961 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 527 (#962 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 527 (#963 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 526 (#964 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 526 (#965 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 525 (#966 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 525 (#967 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 524 (#968 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 524 (#969 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 523 (#970 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 523 (#971 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 522 (#972 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 522 (#973 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 521 (#974 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 521 (#975 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 520 (#976 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 520 (#977 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 519 (#978 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 519 (#979 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 518 (#980 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 518 (#981 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 517 (#982 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 517 (#983 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 516 (#984 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 516 (#985 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 515 (#986 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 515 (#987 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 514 (#988 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 514 (#989 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 513 (#990 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 513 (#991 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 512 (#992 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 512 (#993 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 511 (#994 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 511 (#995 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 510 (#996 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 510 (#997 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 509 (#998 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 509 (#999 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 508 (#1000 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 508 (#1001 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 507 (#1002 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 507 (#1003 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 506 (#1004 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 506 (#1005 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 505 (#1006 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 505 (#1007 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 504 (#1008 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 504 (#1009 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 503 (#1010 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 503 (#1011 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 502 (#1012 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 502 (#1013 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 501 (#1014 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 501 (#1015 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 500 (#1016 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 500 (#1017 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 499 (#1018 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 499 (#1019 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 498 (#1020 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 498 (#1021 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 497 (#1022 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 497 (#1023 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 496 (#1024 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 496 (#1025 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 495 (#1026 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 495 (#1027 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 494 (#1028 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 494 (#1029 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 493 (#1030 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 493 (#1031 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 492 (#1032 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 492 (#1033 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 491 (#1034 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 491 (#1035 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 490 (#1036 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 490 (#1037 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 489 (#1038 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 489 (#1039 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 488 (#1040 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 488 (#1041 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 487 (#1042 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 487 (#1043 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 486 (#1044 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 486 (#1045 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 485 (#1046 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 485 (#1047 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 484 (#1048 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 484 (#1049 back)
+  &2028905C timer IRQ from mode &00000013 tick 483 (#1050 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 483 (#1051 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 482 (#1052 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 482 (#1053 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 481 (#1054 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 481 (#1055 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 480 (#1056 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 480 (#1057 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 479 (#1058 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 479 (#1059 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 478 (#1060 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 478 (#1061 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 477 (#1062 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 477 (#1063 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 476 (#1064 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 476 (#1065 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 475 (#1066 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 475 (#1067 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 474 (#1068 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 474 (#1069 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 473 (#1070 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 473 (#1071 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 472 (#1072 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 472 (#1073 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 471 (#1074 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 471 (#1075 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 470 (#1076 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 470 (#1077 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 469 (#1078 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 469 (#1079 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 468 (#1080 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 468 (#1081 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 467 (#1082 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 467 (#1083 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 466 (#1084 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 466 (#1085 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 465 (#1086 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 465 (#1087 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 464 (#1088 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 464 (#1089 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 463 (#1090 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 463 (#1091 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 462 (#1092 back)
+  &FC16C644 timer IRQ from mode &00000013 tick 462 (#1093 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 461 (#1094 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 461 (#1095 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 460 (#1096 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 460 (#1097 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 459 (#1098 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 459 (#1099 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 458 (#1100 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 458 (#1101 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 457 (#1102 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 457 (#1103 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 456 (#1104 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 456 (#1105 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 455 (#1106 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 455 (#1107 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 454 (#1108 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 454 (#1109 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 453 (#1110 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 453 (#1111 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 452 (#1112 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 452 (#1113 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 451 (#1114 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 451 (#1115 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 450 (#1116 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 450 (#1117 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 449 (#1118 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 449 (#1119 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 448 (#1120 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 448 (#1121 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 447 (#1122 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 447 (#1123 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 446 (#1124 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 446 (#1125 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 445 (#1126 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 445 (#1127 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 444 (#1128 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 444 (#1129 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 443 (#1130 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 443 (#1131 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 442 (#1132 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 442 (#1133 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 441 (#1134 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 441 (#1135 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 440 (#1136 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 440 (#1137 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 439 (#1138 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 439 (#1139 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 438 (#1140 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 438 (#1141 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 437 (#1142 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 437 (#1143 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 436 (#1144 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 436 (#1145 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 435 (#1146 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 435 (#1147 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 434 (#1148 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 434 (#1149 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 433 (#1150 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 433 (#1151 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 432 (#1152 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 432 (#1153 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 431 (#1154 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 431 (#1155 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 430 (#1156 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 430 (#1157 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 429 (#1158 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 429 (#1159 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 428 (#1160 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 428 (#1161 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 427 (#1162 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 427 (#1163 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 426 (#1164 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 426 (#1165 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 425 (#1166 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 425 (#1167 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 424 (#1168 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 424 (#1169 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 423 (#1170 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 423 (#1171 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 422 (#1172 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 422 (#1173 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 421 (#1174 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 421 (#1175 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 420 (#1176 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 420 (#1177 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 419 (#1178 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 419 (#1179 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 418 (#1180 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 418 (#1181 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 417 (#1182 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 417 (#1183 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 416 (#1184 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 416 (#1185 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 415 (#1186 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 415 (#1187 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 414 (#1188 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 414 (#1189 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 413 (#1190 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 413 (#1191 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 412 (#1192 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 412 (#1193 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 411 (#1194 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 411 (#1195 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 410 (#1196 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 410 (#1197 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 409 (#1198 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 409 (#1199 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 408 (#1200 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 408 (#1201 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 407 (#1202 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 407 (#1203 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 406 (#1204 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 406 (#1205 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 405 (#1206 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 405 (#1207 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 404 (#1208 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 404 (#1209 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 403 (#1210 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 403 (#1211 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 402 (#1212 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 402 (#1213 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 401 (#1214 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 401 (#1215 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 400 (#1216 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 400 (#1217 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 399 (#1218 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 399 (#1219 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 398 (#1220 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 398 (#1221 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 397 (#1222 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 397 (#1223 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 396 (#1224 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 396 (#1225 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 395 (#1226 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 395 (#1227 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 394 (#1228 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 394 (#1229 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 393 (#1230 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 393 (#1231 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 392 (#1232 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 392 (#1233 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 391 (#1234 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 391 (#1235 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 390 (#1236 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 390 (#1237 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 389 (#1238 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 389 (#1239 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 388 (#1240 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 388 (#1241 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 387 (#1242 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 387 (#1243 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 386 (#1244 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 386 (#1245 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 385 (#1246 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 385 (#1247 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 384 (#1248 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 384 (#1249 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 383 (#1250 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 383 (#1251 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 382 (#1252 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 382 (#1253 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 381 (#1254 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 381 (#1255 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 380 (#1256 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 380 (#1257 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 379 (#1258 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 379 (#1259 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 378 (#1260 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 378 (#1261 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 377 (#1262 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 377 (#1263 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 376 (#1264 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 376 (#1265 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 375 (#1266 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 375 (#1267 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 374 (#1268 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 374 (#1269 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 373 (#1270 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 373 (#1271 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 372 (#1272 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 372 (#1273 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 371 (#1274 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 371 (#1275 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 370 (#1276 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 370 (#1277 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 369 (#1278 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 369 (#1279 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 368 (#1280 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 368 (#1281 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 367 (#1282 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 367 (#1283 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 366 (#1284 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 366 (#1285 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 365 (#1286 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 365 (#1287 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 364 (#1288 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 364 (#1289 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 363 (#1290 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 363 (#1291 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 362 (#1292 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 362 (#1293 back)
+  &FC04673C timer IRQ from mode &00000013 tick 361 (#1294 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 361 (#1295 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 360 (#1296 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 360 (#1297 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 359 (#1298 back)
+  &20303868 timer IRQ from mode &00000013 tick 359 (#1299 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 358 (#1300 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 358 (#1301 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 357 (#1302 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 357 (#1303 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 356 (#1304 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 356 (#1305 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 355 (#1306 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 355 (#1307 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 354 (#1308 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 354 (#1309 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 353 (#1310 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 353 (#1311 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 352 (#1312 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 352 (#1313 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 351 (#1314 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 351 (#1315 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 350 (#1316 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 350 (#1317 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 349 (#1318 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 349 (#1319 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 348 (#1320 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 348 (#1321 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 347 (#1322 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 347 (#1323 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 346 (#1324 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 346 (#1325 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 345 (#1326 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 345 (#1327 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 344 (#1328 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 344 (#1329 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 343 (#1330 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 343 (#1331 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 342 (#1332 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 342 (#1333 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 341 (#1334 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 341 (#1335 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 340 (#1336 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 340 (#1337 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 339 (#1338 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 339 (#1339 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 338 (#1340 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 338 (#1341 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 337 (#1342 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 337 (#1343 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 336 (#1344 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 336 (#1345 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 335 (#1346 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 335 (#1347 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 334 (#1348 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 334 (#1349 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 333 (#1350 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 333 (#1351 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 332 (#1352 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 332 (#1353 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 331 (#1354 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 331 (#1355 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 330 (#1356 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 330 (#1357 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 329 (#1358 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 329 (#1359 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 328 (#1360 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 328 (#1361 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 327 (#1362 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 327 (#1363 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 326 (#1364 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 326 (#1365 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 325 (#1366 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 325 (#1367 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 324 (#1368 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 324 (#1369 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 323 (#1370 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 323 (#1371 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 322 (#1372 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 322 (#1373 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 321 (#1374 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 321 (#1375 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 320 (#1376 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 320 (#1377 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 319 (#1378 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 319 (#1379 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 318 (#1380 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 318 (#1381 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 317 (#1382 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 317 (#1383 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 316 (#1384 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 316 (#1385 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 315 (#1386 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 315 (#1387 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 314 (#1388 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 314 (#1389 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 313 (#1390 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 313 (#1391 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 312 (#1392 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 312 (#1393 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 311 (#1394 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 311 (#1395 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 310 (#1396 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 310 (#1397 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 309 (#1398 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 309 (#1399 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 308 (#1400 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 308 (#1401 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 307 (#1402 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 307 (#1403 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 306 (#1404 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 306 (#1405 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 305 (#1406 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 305 (#1407 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 304 (#1408 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 304 (#1409 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 303 (#1410 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 303 (#1411 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 302 (#1412 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 302 (#1413 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 301 (#1414 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 301 (#1415 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 300 (#1416 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 300 (#1417 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 299 (#1418 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 299 (#1419 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 298 (#1420 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 298 (#1421 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 297 (#1422 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 297 (#1423 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 296 (#1424 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 296 (#1425 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 295 (#1426 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 295 (#1427 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 294 (#1428 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 294 (#1429 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 293 (#1430 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 293 (#1431 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 292 (#1432 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 292 (#1433 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 291 (#1434 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 291 (#1435 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 290 (#1436 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 290 (#1437 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 289 (#1438 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 289 (#1439 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 288 (#1440 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 288 (#1441 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 287 (#1442 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 287 (#1443 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 286 (#1444 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 286 (#1445 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 285 (#1446 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 285 (#1447 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 284 (#1448 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 284 (#1449 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 283 (#1450 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 283 (#1451 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 282 (#1452 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 282 (#1453 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 281 (#1454 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 281 (#1455 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 280 (#1456 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 280 (#1457 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 279 (#1458 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 279 (#1459 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 278 (#1460 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 278 (#1461 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 277 (#1462 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 277 (#1463 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 276 (#1464 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 276 (#1465 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 275 (#1466 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 275 (#1467 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 274 (#1468 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 274 (#1469 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 273 (#1470 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 273 (#1471 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 272 (#1472 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 272 (#1473 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 271 (#1474 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 271 (#1475 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 270 (#1476 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 270 (#1477 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 269 (#1478 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 269 (#1479 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 268 (#1480 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 268 (#1481 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 267 (#1482 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 267 (#1483 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 266 (#1484 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 266 (#1485 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 265 (#1486 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 265 (#1487 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 264 (#1488 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 264 (#1489 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 263 (#1490 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 263 (#1491 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 262 (#1492 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 262 (#1493 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 261 (#1494 back)
+  &FC284640 timer IRQ from mode &0000001B tick 261 (#1495 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 260 (#1496 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 260 (#1497 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 259 (#1498 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 259 (#1499 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 258 (#1500 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 258 (#1501 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 257 (#1502 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 257 (#1503 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 256 (#1504 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 256 (#1505 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 255 (#1506 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 255 (#1507 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 254 (#1508 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 254 (#1509 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 253 (#1510 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 253 (#1511 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 252 (#1512 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 252 (#1513 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 251 (#1514 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 251 (#1515 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 250 (#1516 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 250 (#1517 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 249 (#1518 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 249 (#1519 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 248 (#1520 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 248 (#1521 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 247 (#1522 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 247 (#1523 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 246 (#1524 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 246 (#1525 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 245 (#1526 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 245 (#1527 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 244 (#1528 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 244 (#1529 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 243 (#1530 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 243 (#1531 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 242 (#1532 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 242 (#1533 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 241 (#1534 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 241 (#1535 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 240 (#1536 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 240 (#1537 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 239 (#1538 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 239 (#1539 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 238 (#1540 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 238 (#1541 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 237 (#1542 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 237 (#1543 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 236 (#1544 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 236 (#1545 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 235 (#1546 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 235 (#1547 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 234 (#1548 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 234 (#1549 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 233 (#1550 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 233 (#1551 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 232 (#1552 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 232 (#1553 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 231 (#1554 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 231 (#1555 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 230 (#1556 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 230 (#1557 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 229 (#1558 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 229 (#1559 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 228 (#1560 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 228 (#1561 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 227 (#1562 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 227 (#1563 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 226 (#1564 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 226 (#1565 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 225 (#1566 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 225 (#1567 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 224 (#1568 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 224 (#1569 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 223 (#1570 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 223 (#1571 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 222 (#1572 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 222 (#1573 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 221 (#1574 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 221 (#1575 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 220 (#1576 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 220 (#1577 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 219 (#1578 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 219 (#1579 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 218 (#1580 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 218 (#1581 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 217 (#1582 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 217 (#1583 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 216 (#1584 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 216 (#1585 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 215 (#1586 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 215 (#1587 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 214 (#1588 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 214 (#1589 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 213 (#1590 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 213 (#1591 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 212 (#1592 back)
+  &202A49E0 timer IRQ from mode &00000013 tick 212 (#1593 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 211 (#1594 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 211 (#1595 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 210 (#1596 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 210 (#1597 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 209 (#1598 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 209 (#1599 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 208 (#1600 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 208 (#1601 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 207 (#1602 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 207 (#1603 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 206 (#1604 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 206 (#1605 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 205 (#1606 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 205 (#1607 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 204 (#1608 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 204 (#1609 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 203 (#1610 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 203 (#1611 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 202 (#1612 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 202 (#1613 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 201 (#1614 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 201 (#1615 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 200 (#1616 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 200 (#1617 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 199 (#1618 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 199 (#1619 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 198 (#1620 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 198 (#1621 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 197 (#1622 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 197 (#1623 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 196 (#1624 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 196 (#1625 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 195 (#1626 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 195 (#1627 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 194 (#1628 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 194 (#1629 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 193 (#1630 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 193 (#1631 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 192 (#1632 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 192 (#1633 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 191 (#1634 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 191 (#1635 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 190 (#1636 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 190 (#1637 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 189 (#1638 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 189 (#1639 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 188 (#1640 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 188 (#1641 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 187 (#1642 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 187 (#1643 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 186 (#1644 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 186 (#1645 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 185 (#1646 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 185 (#1647 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 184 (#1648 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 184 (#1649 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 183 (#1650 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 183 (#1651 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 182 (#1652 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 182 (#1653 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 181 (#1654 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 181 (#1655 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 180 (#1656 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 180 (#1657 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 179 (#1658 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 179 (#1659 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 178 (#1660 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 178 (#1661 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 177 (#1662 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 177 (#1663 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 176 (#1664 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 176 (#1665 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 175 (#1666 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 175 (#1667 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 174 (#1668 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 174 (#1669 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 173 (#1670 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 173 (#1671 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 172 (#1672 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 172 (#1673 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 171 (#1674 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 171 (#1675 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 170 (#1676 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 170 (#1677 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 169 (#1678 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 169 (#1679 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 168 (#1680 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 168 (#1681 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 167 (#1682 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 167 (#1683 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 166 (#1684 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 166 (#1685 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 165 (#1686 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 165 (#1687 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 164 (#1688 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 164 (#1689 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 163 (#1690 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 163 (#1691 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 162 (#1692 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 162 (#1693 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 161 (#1694 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 161 (#1695 back)
+  &FC04673C timer IRQ from mode &00000013 tick 160 (#1696 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 160 (#1697 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 159 (#1698 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 159 (#1699 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 158 (#1700 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 158 (#1701 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 157 (#1702 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 157 (#1703 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 156 (#1704 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 156 (#1705 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 155 (#1706 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 155 (#1707 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 154 (#1708 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 154 (#1709 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 153 (#1710 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 153 (#1711 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 152 (#1712 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 152 (#1713 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 151 (#1714 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 151 (#1715 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 150 (#1716 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 150 (#1717 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 149 (#1718 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 149 (#1719 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 148 (#1720 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 148 (#1721 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 147 (#1722 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 147 (#1723 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 146 (#1724 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 146 (#1725 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 145 (#1726 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 145 (#1727 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 144 (#1728 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 144 (#1729 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 143 (#1730 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 143 (#1731 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 142 (#1732 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 142 (#1733 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 141 (#1734 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 141 (#1735 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 140 (#1736 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 140 (#1737 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 139 (#1738 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 139 (#1739 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 138 (#1740 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 138 (#1741 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 137 (#1742 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 137 (#1743 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 136 (#1744 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 136 (#1745 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 135 (#1746 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 135 (#1747 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 134 (#1748 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 134 (#1749 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 133 (#1750 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 133 (#1751 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 132 (#1752 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 132 (#1753 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 131 (#1754 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 131 (#1755 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 130 (#1756 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 130 (#1757 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 129 (#1758 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 129 (#1759 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 128 (#1760 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 128 (#1761 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 127 (#1762 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 127 (#1763 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 126 (#1764 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 126 (#1765 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 125 (#1766 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 125 (#1767 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 124 (#1768 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 124 (#1769 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 123 (#1770 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 123 (#1771 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 122 (#1772 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 122 (#1773 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 121 (#1774 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 121 (#1775 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 120 (#1776 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 120 (#1777 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 119 (#1778 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 119 (#1779 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 118 (#1780 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 118 (#1781 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 117 (#1782 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 117 (#1783 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 116 (#1784 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 116 (#1785 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 115 (#1786 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 115 (#1787 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 114 (#1788 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 114 (#1789 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 113 (#1790 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 113 (#1791 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 112 (#1792 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 112 (#1793 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 111 (#1794 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 111 (#1795 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 110 (#1796 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 110 (#1797 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 109 (#1798 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 109 (#1799 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 108 (#1800 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 108 (#1801 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 107 (#1802 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 107 (#1803 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 106 (#1804 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 106 (#1805 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 105 (#1806 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 105 (#1807 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 104 (#1808 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 104 (#1809 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 103 (#1810 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 103 (#1811 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 102 (#1812 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 102 (#1813 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 101 (#1814 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 101 (#1815 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 100 (#1816 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 100 (#1817 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 99 (#1818 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 99 (#1819 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 98 (#1820 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 98 (#1821 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 97 (#1822 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 97 (#1823 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 96 (#1824 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 96 (#1825 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 95 (#1826 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 95 (#1827 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 94 (#1828 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 94 (#1829 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 93 (#1830 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 93 (#1831 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 92 (#1832 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 92 (#1833 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 91 (#1834 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 91 (#1835 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 90 (#1836 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 90 (#1837 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 89 (#1838 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 89 (#1839 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 88 (#1840 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 88 (#1841 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 87 (#1842 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 87 (#1843 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 86 (#1844 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 86 (#1845 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 85 (#1846 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 85 (#1847 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 84 (#1848 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 84 (#1849 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 83 (#1850 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 83 (#1851 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 82 (#1852 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 82 (#1853 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 81 (#1854 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 81 (#1855 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 80 (#1856 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 80 (#1857 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 79 (#1858 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 79 (#1859 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 78 (#1860 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 78 (#1861 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 77 (#1862 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 77 (#1863 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 76 (#1864 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 76 (#1865 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 75 (#1866 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 75 (#1867 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 74 (#1868 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 74 (#1869 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 73 (#1870 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 73 (#1871 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 72 (#1872 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 72 (#1873 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 71 (#1874 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 71 (#1875 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 70 (#1876 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 70 (#1877 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 69 (#1878 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 69 (#1879 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 68 (#1880 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 68 (#1881 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 67 (#1882 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 67 (#1883 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 66 (#1884 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 66 (#1885 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 65 (#1886 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 65 (#1887 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 64 (#1888 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 64 (#1889 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 63 (#1890 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 63 (#1891 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 62 (#1892 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 62 (#1893 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 61 (#1894 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 61 (#1895 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 60 (#1896 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 60 (#1897 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 59 (#1898 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 59 (#1899 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 58 (#1900 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 58 (#1901 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 57 (#1902 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 57 (#1903 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 56 (#1904 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 56 (#1905 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 55 (#1906 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 55 (#1907 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 54 (#1908 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 54 (#1909 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 53 (#1910 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 53 (#1911 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 52 (#1912 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 52 (#1913 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 51 (#1914 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 51 (#1915 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 50 (#1916 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 50 (#1917 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 49 (#1918 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 49 (#1919 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 48 (#1920 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 48 (#1921 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 47 (#1922 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 47 (#1923 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 46 (#1924 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 46 (#1925 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 45 (#1926 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 45 (#1927 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 44 (#1928 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 44 (#1929 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 43 (#1930 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 43 (#1931 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 42 (#1932 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 42 (#1933 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 41 (#1934 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 41 (#1935 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 40 (#1936 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 40 (#1937 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 39 (#1938 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 39 (#1939 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 38 (#1940 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 38 (#1941 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 37 (#1942 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 37 (#1943 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 36 (#1944 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 36 (#1945 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 35 (#1946 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 35 (#1947 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 34 (#1948 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 34 (#1949 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 33 (#1950 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 33 (#1951 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 32 (#1952 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 32 (#1953 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 31 (#1954 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 31 (#1955 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 30 (#1956 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 30 (#1957 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 29 (#1958 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 29 (#1959 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 28 (#1960 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 28 (#1961 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 27 (#1962 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 27 (#1963 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 26 (#1964 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 26 (#1965 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 25 (#1966 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 25 (#1967 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 24 (#1968 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 24 (#1969 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 23 (#1970 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 23 (#1971 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 22 (#1972 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 22 (#1973 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 21 (#1974 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 21 (#1975 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 20 (#1976 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 20 (#1977 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 19 (#1978 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 19 (#1979 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 18 (#1980 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 18 (#1981 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 17 (#1982 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 17 (#1983 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 16 (#1984 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 16 (#1985 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 15 (#1986 back)
+  &FC209BC4 timer IRQ from mode &00000013 tick 15 (#1987 back)
+  &206C4B2C timer IRQ from mode &00000013 tick 14 (#1988 back)
+  &FC16C700 timer IRQ from mode &00000013 tick 14 (#1989 back)
+  &00025270 timer IRQ from mode &00000010 tick 13 (#1990 back)
+  &000469E4 timer IRQ from mode &00000010 tick 13 (#1991 back)
+  &FAFF33E8 timer IRQ from mode &00000013 tick 12 (#1992 back)
+  &FC16AC4C timer IRQ from mode &00000013 tick 12 (#1993 back)
+  &FC352F70 timer IRQ from mode &00000013 tick 11 (#1994 back)
+  &000469F0 timer IRQ from mode &00000010 tick 11 (#1995 back)
+  &FAFF33E8 timer IRQ from mode &00000013 tick 10 (#1996 back)
+  &000469E4 timer IRQ from mode &00000010 tick 10 (#1997 back)
+  &20615F00 timer IRQ from mode &00000013 tick 9 (#1998 back)
+  &FC16C6E8 timer IRQ from mode &00000013 tick 9 (#1999 back)
+  &FC011D9C timer IRQ from mode &00000013 tick 8 (#2000 back)
+  &FC0120CC timer IRQ from mode &00000013 tick 8 (#2001 back)
+  &FC0120CC timer IRQ from mode &00000013 tick 7 (#2002 back)
+  &FC0120B0 timer IRQ from mode &00000013 tick 7 (#2003 back)
+  &FC0120B0 timer IRQ from mode &00000013 tick 6 (#2004 back)
+  &FC011F0C doorbell IRQ from mode &00000013 tick 6 (#2005 back)
+  &00022FAC timer IRQ from mode &00000010 tick 6 (#2006 back)
+  &00022FAC timer IRQ from mode &00000010 tick 5 (#2007 back)
+  &FC011D9C timer IRQ from mode &00000013 tick 5 (#2008 back)
+  &0000BA38 doorbell IRQ from mode &00000010 tick 5 (#2009 back)
+  &00022FAC timer IRQ from mode &00000010 tick 4 (#2010 back)
+  &FC0056E8 timer IRQ from mode &00000013 tick 4 (#2011 back)
+  &FAFF33E8 timer IRQ from mode &00000013 tick 3 (#2012 back)
+  &FC16C3CC timer IRQ from mode &00000013 tick 3 (#2013 back)
+  &FC16B9BC timer IRQ from mode &00000013 tick 2 (#2014 back)
+  &FC19A5D8 timer IRQ from mode &00000013 tick 2 (#2015 back)
+  &FC16D35C timer IRQ from mode &00000013 tick 1 (#2016 back)
+  &FC16C610 timer IRQ from mode &00000013 tick 1 (#2017 back)
+  &FAFF33E8 timer IRQ from mode &00000013 tick 0 (#2018 back)
+  &FC16C700 timer IRQ from mode &00000013 tick 0 (#2019 back)
+[exit 0, 0.87 s]

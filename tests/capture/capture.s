@@ -129,7 +129,7 @@ _start:
  ldrb r0,[r0]
  .ifdef MODE
  @ 1: service call, &8000 not mapped. 2: service call, the CAM disagrees.
- @ 3: service call, list too short. 4: as 3, not in one (touch them all)
+ @ 3: service call, list too short. 4: as 3, not in one (never touch those)
  .if MODE > 1
  ldr r0,=0x8000
  ldrb r0,[r0]
@@ -201,7 +201,7 @@ _start:
  ldr r0,=s_v
  bl puts
  add r1,r11,#5376
- ldr r0,[r1,#520]
+ ldr r0,[r1,#524]
  bl hex
  add r1,r11,#5376
  ldr r0,[r1,#508]
