@@ -70,4 +70,4 @@ MWC 1.21 (RISC OS on Linux): 2 worker cores (Linux threads in a helper process p
   core 0: a call waits 0 (for its task's turn 0), callback queued 0, ticker on, ticks 5545, IRQ 524 claimed, callbacks while busy 0
   dynamic areas mapped into helpers 84, dropped 104; private memory refused 3; resyncs on map generation 286
   Linux calls (IXSupport_LinuxSyscall) made in helpers 0, sent to core 0 0
-
+exitw on RISC OS on Linux (QEMU, 1.0.0098), runs that crashed at the start: 1.20 2 of 51, 1.21 2 of 61

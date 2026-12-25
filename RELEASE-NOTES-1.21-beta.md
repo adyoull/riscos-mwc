@@ -142,6 +142,10 @@ Pi 4 and the ARMX6.
   "undefined instruction" fault. RISC OS on Linux changes that instruction as a
   program loads, into one that only works on core 0. 1.18 was the same. It's
   rare in programs: UnixLib's `_swix` isn't affected.
+- **RISC OS on Linux: a program can crash as it starts,** with "UnixLib detected
+  recursion of signal SIGSEGV". In the emulator it happened to one small test
+  about once in 25 to 30 runs, with 1.20 and 1.21 alike. The cause isn't known,
+  and it hasn't been looked for on real hardware.
 - **RISC OS on Linux:** thread priorities share time by weight, not strictly.
 - **Limits:** 255 threads at once. `Wimp_Poll` can't be called from a worker
   thread.
