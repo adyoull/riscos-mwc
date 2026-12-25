@@ -123,6 +123,8 @@ struct mthread {
   volatile int32_t nice;	/* (1.18) the nice value it has */
   uint32_t fwd_fl;		/* (1.18) the thread's CPSR in, the SWI's flags out (C) */
   volatile uint32_t ending;	/* (1.21) faulted: its task isn't told yet (MWC_ThreadFree waits) */
+  uint32_t end_data[2];		/* ... what it's told: this handle, and 1 */
+  uint32_t end_iov[8];		/* ... from where, to where (mwcl_end_fault) */
 };
 
 struct mhelper {
@@ -206,8 +208,8 @@ extern struct mthread *volatile mwcl_new_thread;
 /* header.s */
 int lsys6 (unsigned a, unsigned b, unsigned c, unsigned d, unsigned e, unsigned f, int nr);
 void mwcl_end (volatile uint32_t *state, uint32_t v) __attribute__ ((noreturn));
-void mwcl_end_fault (volatile uint32_t *state, uint32_t v, uint32_t faultword,
-		     uint32_t fwdword, uint32_t handle,
+void mwcl_end_fault (volatile uint32_t *state, uint32_t v, int pid,
+		     const uint32_t *iov, uint32_t n,
 		     volatile uint32_t *ending) __attribute__ ((noreturn));
 oserror *swix_serve (unsigned swi, regs *r, uint32_t *flags);
 int mwcl_fork (void (*child) (void *), void *stack_top, void *arg);

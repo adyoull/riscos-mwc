@@ -1,4 +1,4 @@
-# Getting the most from MWC (1.20)
+# Getting the most from MWC (1.21)
 
 **Only one multicore module at a time.** Don't run MWC at the same time as any other module that uses the processor's other cores. They can't share them: the hardware won't work properly, and RISC OS will crash. To change from one to another, swap them in your boot sequence and restart.
 
@@ -8,7 +8,7 @@ Worker threads run user code at full speed. Every SWI they make that isn't answe
 
 ## Is MWC there?
 - **Obey, !Run files, launchers and BASIC:** while MWC is loaded it sets three variables, removed when it goes:
-  - `MWC$Version`, e.g. `1.20`;
+  - `MWC$Version`, e.g. `1.21`;
   - `MWC$Level`, e.g. `17`;
   - `MWC$Cores`, worker cores + 1, e.g. `4`.
 
@@ -73,7 +73,8 @@ When the OS moves physical pages (a PMP claiming a specific page, the GPU or VPU
   - waits for core 0, in latency buckets;
   - how often serving was paused at the limit;
   - page moves: how many, how many held only some threads, and the hold and cache-clean timings (1.09);
-  - code syncs.
+  - code syncs;
+  - late aborts: memory errors that arrived after the access that caused them (1.21).
 - **`UnixLib$LockStats=<file>`** shows the callers that wait longest for UnixLib's big lock, and the malloc cache.
 - **`UnixLib$Profile=<prefix>`** samples core 0 while workers wait.
 

@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 Andrew Youll. MIT licence.
 
-For MWC 1.20, interface level 17. **People:** copy this file into your
+For MWC 1.21, interface level 17. **People:** copy this file into your
 project, and tell your agent to read it before it touches threads. In many
 tools that means naming it in `AGENTS.md` or your agent's own instructions
 file. The full guide is

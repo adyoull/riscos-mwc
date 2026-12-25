@@ -2,13 +2,16 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
-## 1.21 (build 121, 25 Dec 2026): test 2, not released
-The interface is unchanged (level 17). Native builds only.
+## 1.21 beta (build 121, 25 Dec 2026)
+The fourth beta: [`RELEASE-NOTES-1.21-beta.md`](RELEASE-NOTES-1.21-beta.md). The interface is unchanged (level 17).
 - **A late abort no longer stops the wrong thread.** The processor reports some refused memory accesses late (an asynchronous external abort). MWC's own code runs with these held off, so one that came while a core was idle or in MWC was taken by the next thread to start there, and ended it. MWC now looks as a thread leaves a core, as the core idles and before a thread starts, and takes it itself.
 - **`*MWCInfo`** lists them by core, with the last thread there, and names one that stops a running thread as a "late abort". The refused access itself is still lost.
 - **A faulted thread's state is 5 before its task's fault word is written** (from UnixLib). Core 0 could see the word first, look, and find no fault, and a program linked with UnixLib before 5.0.3.18 then never heard of it.
+- **RISC OS on Linux:** the same order for a fault, and `MWC_ThreadFree` waits for it. A thread stopped at a SWI from Thumb code now tells its task too.
+- **A late abort as a core enters MWC** (the first instructions of a SWI or an undefined instruction, before they're held off) stopped that core for good. Now it's noted too. An old fault, found by the review and shown in QEMU.
+- **`MWC_CacheOp` 4 after a reload:** the first one could take the last load's answers for its own, and say the caches were clean when they weren't (1.20; found by the review). It also puts CSSELR back as it was.
 - **`MWC_ThreadFree`** waits for the scheduler's lock, so a thread's record can't go while its worker is still finishing with it. The gap was very short, and it wasn't seen to go wrong.
-- **Tested** in QEMU with an abort made pending (`tests/late`): 1.20 ends the new thread, 1.21 runs it. On the Pi 4 and the ARMX6, MWCTest44, 46, 49, 52 and 53 (new), `OS_Exit`, `jointest` and MWCJobs pass, and UnixLib's `StartFlt` (600 threads that fault at once, all reported). About 1% slower in `jointest` on the Pi 4. Results: `results/b121/`.
+- **Tested** in QEMU with an abort made pending (`tests/late`): 1.20 ends the new thread, 1.21 runs it. On the Pi 4 and the ARMX6, MWCTest44, 46, 49, 52 and 53 (new), `OS_Exit`, `jointest` and MWCJobs pass, and UnixLib's `StartFlt` (600 threads that fault at once, all reported). About 1% slower in `jointest` on the Pi 4. The RISC OS on Linux build passes `OS_Exit`, MWCTest48, 49 and MWCJobs in QEMU. The code new since 1.19 has been reviewed by a second AI session that hadn't written it, and what it found is mended. Results: `results/b121/`.
 
 ## 1.20 beta (build 120, 24 Dec 2026)
 The third beta: [`RELEASE-NOTES-1.20-beta.md`](RELEASE-NOTES-1.20-beta.md). Interface level 17.

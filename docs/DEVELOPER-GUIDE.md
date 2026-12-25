@@ -3,7 +3,7 @@
 Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](../LICENSE)).
 
 How to make a RISC OS program use a multicore machine's other cores with MWC
-(MultiWorkerCores). For MWC 1.20, interface level 17.
+(MultiWorkerCores). For MWC 1.21, interface level 17.
 
 > ## Only one multicore module at a time
 >
@@ -177,7 +177,7 @@ UnixLib and MWCJobs follow this rule for you.
 
 | From | Ask |
 |---|---|
-| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.20`) and `MWC$Cores` (worker cores + 1) |
+| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.21`) and `MWC$Cores` (worker cores + 1) |
 | C with UnixLib | `sysconf (_SC_NPROCESSORS_ONLN)`, after asking for MWC: 1 means no |
 | C or BASIC with MWCJobs | `mwcj_cores ()` or `FNmwcj_cores`: 0 means no |
 | SWIs | `XOS_SWINumberFromString` for `MWC_Info`; if V is clear, call it |
@@ -554,6 +554,14 @@ with their addresses.
 faulting thread, and can return and carry on. Underneath are
 `MWC_SetFaultEntry` and `MWC_ResumeContext`.
 
+**A late abort is different.** The processor can report a refused memory access
+some time after it: FSR &406 or &1406, with an address that means nothing. The
+instruction it names isn't the cause, and may not even be in the right program.
+From 1.21, MWC keeps one that arrives between threads away from the next
+thread, and `*MWCInfo` says which thread ran on that core last. If you see one,
+look there for a write to a device register, or to memory that has been given
+back.
+
 ## 14. Getting the speed
 
 1. **Give each thread enough to do.** Starting a thread costs 10 to 36 µs, and
@@ -633,6 +641,8 @@ sharing may show once in a hundred runs.
 | The desktop stops while a worker reads files | MWC before 1.19, or a program linked with UnixLib before 5.0.3.17 |
 | `poll` or `select` on a worker is about 20 ms late | A program linked with UnixLib before 5.0.3.17 |
 | `pthread_join` never returns | A program linked with UnixLib before 5.0.3.17 |
+| A thread stops on another core, with no message, and the program waits for ever | A fault that wasn't reported: MWC before 1.21, or a program linked with UnixLib before 5.0.3.18 |
+| A data abort at an instruction that can't cause one, FSR &406 or &1406 | A late abort, from an earlier access: see section 13 |
 | On RISC OS on Linux, a thread stops with an "undefined instruction" at an `MRS CPSR` | RISC OS on Linux rewrites that instruction for core 0. Test V, C, N or Z with conditional instructions instead |
 | On RISC OS on Linux, no more threads after many have come and gone | RISC OS before 5.31-50: update it, and restart |
 | "MWC is in use" from `*RMKill` | A program that used MWC is still running: quit it |
@@ -723,7 +733,7 @@ The rest are for finding faults in MWC itself: see [the README](../README.md#com
 
 | Variable | Set by | Meaning |
 |---|---|---|
-| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.20`, `17`, `4` |
+| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.21`, `17`, `4` |
 | `MWC$ClockCap` | You, before loading (i.MX6) | The cap in MHz, or `off` |
 
 ### Limits

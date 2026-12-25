@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 # MWC developer-guide diagrams, in the style of RISC3D's art/diagram.py.
-# Brought up to MWC 1.20 (24 Dec 2026).
+# Brought up to MWC 1.21 (25 Dec 2026).
 # python3 art/diagram.py  ->  docs/images/mwc-*.png, jobs/MWCJobs/images/mwcjobs-how-it-works.png
 import math, os
 from PIL import Image, ImageDraw, ImageFont
@@ -66,7 +66,7 @@ class Pic:
 
 
 # 1. How MWC works -------------------------------------------------------
-p = Pic(1400, 1060, 'How MWC works (1.20)')
+p = Pic(1400, 1060, 'How MWC works (1.21)')
 p.box(400, 75, 600, 105, 'A program', ['Reel, FFmpeg, Strada ... written with pthreads,',
                                         'as on Linux'], GREY)
 p.box(400, 215, 600, 130, 'UnixLib 5.0.3.13 and later', ['pthread_create: on a worker if MWC is loaded',

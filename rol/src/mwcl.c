@@ -1318,6 +1318,7 @@ mod_swi (unsigned n, regs *r)
 	return ERR (e_notfinished);
       /* (1.21) a faulted thread sets its state, then tells its task: not
 	 gone before that (0.2 s at most: its helper may have been killed) */
+      dmb_ish ();
       for (int i = 0; i < 200 && t->ending; i++)
 	{
 	  uint32_t ts[2] = { 0, 1000000 };

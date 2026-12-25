@@ -1,0 +1,73 @@
+==> Help on keyword MWC
+Module is: MWC             1.21 (25 Dec 2026) © Andrew Youll, RISC OS on Linux
+
+Commands provided:
+MWCInfo MWCKill MWCWatchdog     MWCProbe        MWCHist MWCWatch        MWCDoorbell     MWCClockHold    MWCVoltage      MWCClockCap
+op 0 ok
+op 1 ok
+op 2 ok
+op 3 error 824414
+op 4 ok
+op 5 error 824414
+version 121 level 17 workers 2
+MWCTest49: MWC 1.21 (RISC OS on Linux)
+  1 suspended 1000 times: 0 never came, moved while suspended 0; longest 4727 us
+  2 priority set to -3, 0, 2: reported -3, -3, -3
+  3 killed during forwarded SWIs 200 times (1867 SWIs): 0 stuck, 0 didn't stay ended
+  4 finished 1000 times: 0 stuck, 0 wrong result or stack written after
+  5 OS_Exit on a worker: error &824411, state 3
+PASS
+MWCTest48: MWC 1.21, 2 worker cores, counter 62500000 Hz
+  1 wake delay of a high thread, every core busy: average 1744.7 us, median 355.1, 95% under 5882.4, longest 26845.6
+  2 passes a second: no timed wait 366176, 403238 (after one); with one pending 405196, 388835: +3.20%
+  3 wake order: aHbc (asleep in the order aHbc, H at +2; right: Habc)
+  4 OS_BGet on a worker: C 0 for a byte, 1 at the end of the file (right: 0, 1)
+  5 cache clean and invalidate of 4 MB on a worker: 0.0 ms, 0 bytes wrong
+PASS
+MWCJobs for BASIC: 2 worker cores
+  core 0: 940 ms, result 0
+  1 worker: 40 ms, result 0
+  all workers: 20 ms, result 0
+  all and core 0 (wait): 30 ms, result 0
+  items not done exactly once each time: 0
+  stopped early, polled after: 0
+  a job that crashes gives -1
+PASS
+MWCJobs examples for BASIC: 2 worker cores
+1. VFP: core 0 118 cs, workers 146 cs, workers and core 0 108 cs; 0 points differ
+2. Lock: core 0 258 cs, workers and core 0 29 cs; totals 50000 and 50000
+3. SWIs: core 0 0 cs, workers 2 cs; 0 of 16 blocks wrong
+PASS
+MWCJobs: 2 worker cores
+  core 0: 14.75 s, check B5C456E4, poll word 1
+  1 worker: 17.06 s, check B5C456E4, poll word 1
+  all workers: 13.45 s, check B5C456E4, poll word 1
+  all workers and core 0 (wait): 10.46 s, check B5C456E4
+  20 jobs of 20000 tiny items: 0 items not done exactly once each
+  200 tiny jobs: 3600 us each
+  stopped early: ok
+  a job that crashes: reported
+PASS
+MWCJobs examples: 2 worker cores
+1. VFP: core 0 593 cs, workers 546 cs, workers and core 0 414 cs; 68729 points in the set
+2. Lock: core 0 41 cs, workers 44 cs, workers and core 0 91 cs; 100000 items, longest 350 steps
+3. SWIs: core 0 9 cs, workers 19 cs, workers and core 0 9 cs; 32 blocks
+4. Errors: 8 of 8 came back: System variable 'NoSuchFS$Path' not found
+5. Poll word: not in the desktop
+PASS
+MWC present: version 121, 2 worker cores, counter 62500000 Hz, chunk &5B140, level 17
+WRONG: pthread_create failed at 18
+startfault: workers idle: 300 threads faulted as they started, 0 never reported
+WRONG: pthread_create failed at 0
+MWC 1.21 (RISC OS on Linux): 2 worker cores (Linux threads in a helper process per task), counter 62500000 Hz
+  threads made 1712, finished 1491, killed 201, faulted 20 (handed to the thread 0); kept past Wimp_CloseDown till exit 0; futex sleeps 7098, wakes 15389, timeouts 0; SWIs sent to core 0 2109, served 2048
+  last thread fault: &F7E82670, undefined instruction at pc &0000F9C8, address &0000F9C8, FSR &00000000; registers (r0-r12, sp, lr, pc, cpsr):
+    00000000 000BBE18 F7EEA000 0000F9C8 F7E82670 24A74D98 00000001 00000078
+    F7E82670 F7E80A04 F7E80A10 F7EE9FDC F7EE8FD8 F7EE9FD8 00027F1C 0000F9C8
+    60800010
+  forward round trip 336 us average (to served: 192 us, longest 8730 us); callbacks 2338, finding the task 11 us each; served in another task's turn (no Wimp context needed) 0
+  mapping syncs: full 128, by range 792; 1034 us each on average
+  core 0: a call waits 0 (for its task's turn 0), callback queued 0, ticker on, ticks 5545, IRQ 524 claimed, callbacks while busy 0
+  dynamic areas mapped into helpers 84, dropped 104; private memory refused 3; resyncs on map generation 286
+  Linux calls (IXSupport_LinuxSyscall) made in helpers 0, sent to core 0 0
+

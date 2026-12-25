@@ -1,0 +1,48 @@
+MWCTest52: MWC 1.21, level 17, 3 worker cores
+  MWC$Level is 17
+  1 whole clean alone: 0 of 100 pages wrong in memory (on the i.MX6 all are: the worker's L1 is left out)
+  1 with MWC_CacheOp 4 first: 0 of 1000 pages wrong, 0 errors
+  2 one worker busy: 22 us on average, longest 112 us; 0 errors (200 with IRQs off)
+  2 all idle: 22 us on average, longest 88 us; 0 errors (200 with IRQs off)
+  2 workers cleaning by address: 23 us on average, longest 95 us; 0 errors (200 with IRQs off)
+  3 10 s: 116334 whole cleans on core 0, 5585778 64 KB cleans on 3 workers: 0 threads stopped, 0 errors
+PASS
+on a worker: 1; errors 824411 824411 824411; result 77
+plain OS_Exit: joined, ran on 0
+exitw: PASS
+MWCTest49: MWC 1.21
+  1 suspended 1000 times: 0 never came, moved while suspended 0; longest 1040 us
+  2 priority set to -3, 0, 2: reported -3, 0, 2
+  3 killed during forwarded SWIs 200 times (37462 SWIs): 0 stuck, 0 didn't stay ended
+  4 finished 1000 times: 0 stuck, 0 wrong result or stack written after
+PASS
+MWCTest44: core 0 checks __umodsi3/__udivsi3 nonstop; 3 MWC threads JIT (write, OS_SynchroniseCodeAreas, run, check; the whole form every 64 blocks) and one streams 8 MB memset/memcpy; 15 s
+core 0: 326615040 calls, 0 wrong
+jit threads: 6652352 blocks written, synced and run (103941 whole-form syncs), 0 wrong; stream rounds 1007
+PASS: core 0's divisions right while the workers JIT
+MWCTest46: 15 s, 3 threads moving their own pages
+  counter 54000000 Hz
+  thread 0: sweeps 1125390, words wrong 0, time backwards 0, last time 5711175
+  thread 1: sweeps 1124689, words wrong 0, time backwards 0, last time 5711175
+  thread 2: sweeps 1124851, words wrong 0, time backwards 0, last time 5711175
+  core 0: 65817 cycles, own pages moved 65817, free-pool pages moved 65817, errors 0
+  sweeps while moving 3374927; core 0's time at the end 5711175 (threads ahead of it: 0)
+PASS
+StartFlt (UnixLib 5.0.3.18-rc1): PASS
+MWCJobs for BASIC: 3 worker cores
+  core 0: 80 ms, result 0
+  1 worker: 0 ms, result 0
+  all workers: 0 ms, result 0
+  all and core 0 (wait): 10 ms, result 0
+  items not done exactly once each time: 0
+  stopped early, polled after: 0
+  a job that crashes gives -1
+PASS
+jointest 6 s, 1.20: PASS: 49128 threads made and joined, 233358 batches, 1437 sleeps
+jointest 6 s, 1.21: PASS: 48624 threads made and joined, 230964 batches, 1419 sleeps
+jointest 6 s, 1.20: PASS: 47928 threads made and joined, 227658 batches, 1400 sleeps
+jointest 6 s, 1.21: PASS: 47204 threads made and joined, 224219 batches, 1381 sleeps
+jointest 6 s, 1.20: PASS: 46644 threads made and joined, 221559 batches, 1362 sleeps
+jointest 6 s, 1.21: PASS: 46096 threads made and joined, 218956 batches, 1344 sleeps
+jointest 6 s, 1.20: PASS: 45368 threads made and joined, 215498 batches, 1325 sleeps
+jointest 6 s, 1.21: PASS: 44752 threads made and joined, 212572 batches, 1307 sleeps

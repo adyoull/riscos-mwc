@@ -153,18 +153,20 @@ lsys6:
 mwcl_end:
 	mov	r9, #0
 	b	1f
-@ (1.21) void mwcl_end_fault(state, v, faultword, fwdword, handle, ending):
-@ as mwcl_end, and between the state and the wake, still off the stack, the
-@ task's fault word gets the handle and its forward word 1 (0: none): core 0,
-@ told of a fault, must find the state saying so. Then *ending is cleared:
-@ MWC_ThreadFree waits for that, so the word never names a freed record.
+@ (1.21) void mwcl_end_fault(state, v, pid, iov, n, ending): as mwcl_end, and
+@ between the state and the wake, still off the stack, the task is told: n
+@ words (its fault word, its forward word) are written with
+@ process_vm_writev, which gives an error where a store would fault, with
+@ every signal blocked, and take the helper with it. iov: two local entries,
+@ then two remote ones, in the thread's record. Core 0, told of a fault, must
+@ find the state saying so. Then *ending is cleared: MWC_ThreadFree waits for
+@ that, so the word never names a freed record.
 	.global	mwcl_end_fault
 mwcl_end_fault:
-	mov	r9, r2
+	mov	r9, r2				@ (never 0)
 	mov	r10, r3
 	ldr	r11, [sp]
 	ldr	r4, [sp, #4]
-	orr	r9, r9, #1			@ (a word's address: bit 0 is ours)
 1:	mov	r5, r0
 	mov	r6, r1
 	ldr	r8, =0x20800038
@@ -178,12 +180,21 @@ mwcl_end_fault:
 	dmb	ish
 	cmp	r9, #0				@ a fault?
 	beq	2f
-	bics	r9, r9, #1
-	strne	r11, [r9]
-	cmp	r10, #0
-	movne	r1, #1
-	strne	r1, [r10]
-	dmb	ish
+	cmp	r11, #0
+	beq	3f
+	mov	r0, r9
+	mov	r9, r4
+	mov	r6, r5
+	mov	r1, r10
+	mov	r2, r11
+	add	r3, r10, #16
+	mov	r4, r11
+	mov	r5, #0
+	ldr	r7, =377			@ process_vm_writev
+	blx	r8
+	mov	r5, r6
+	mov	r4, r9
+3:	dmb	ish
 	mov	r1, #0
 	str	r1, [r4]
 	dmb	ish

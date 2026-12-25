@@ -1,11 +1,11 @@
-# MWC 1.20 for RISC OS on Linux (module source), interface level 17
+# MWC 1.21 for RISC OS on Linux (module source), interface level 17
 
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
 
 - the same SWI chunk (&5B140, ROOL's allocation; &5E700 before build 101) and names;
 - the same interface level (17);
-- the same version number (1.20, as native 1.20; since native 1.05 the version is the build number).
+- the same version number (1.21, as native 1.21; since native 1.05 the version is the build number).
 
 The aim is that programs behave the same on both.
 
@@ -26,6 +26,12 @@ The aim is that programs behave the same on both.
 - **Kill / suspend / faults** use tgkill SIGUSR1 / SIGUSR2 and SEGV/BUS/ILL handlers.
   - The suspended context is saved like native: r0–r15, CPSR, FPSCR and D0–D31.
   - Fault records use native's kinds.
+
+## 1.21 (25 Dec 2026): a fault's state before its word
+- **`mwcl_end_fault` (`header.s`):** a faulted thread's state is 5 before its handle is in the task's fault word, then the forward word, then its joiners are woken. The word came first before, and core 0 could look, find no fault, and never look again (from UnixLib). It uses no stack after the state is stored, as a client may free it then.
+- **`MWC_ThreadFree`** waits for `ending` to clear, so the word can't name a freed record.
+- **A SWI from Thumb code** ends the thread the same way: its task wasn't told before.
+- **Late aborts:** native's change has nothing to do here. Linux takes them.
 
 ## 1.20 (24 Dec 2026): `MWC_CacheOp` 4 (level 17)
 Native 1.20 cleans every core's L1 data cache with it. Linux keeps the caches coherent, so here it returns with no error and does nothing, as operations 0 to 2 do.

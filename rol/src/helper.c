@@ -56,6 +56,7 @@ static void __attribute__ ((noreturn))
 ended (struct mthread *t, uint32_t state)
 {
   t->fwd = 0;
+  t->ending = 0;			/* (1.21) killed as it was ending at a fault */
   dmb_ish ();
   mwcl_end (&t->state, state);
 }
@@ -928,15 +929,29 @@ static void __attribute__ ((noreturn))
 end_faulted (struct mthread *t)
 {
   struct mhelper *h = &sh->helpers[t->helper];
-  uint32_t w, fw = h->faultword & ~3u;
+  uint32_t w, n = 0, fw = h->faultword & ~3u;
   set_forward_word (h);			/* (finds out whether we can write it) */
-  if (fw && copy_thread_mem (&w, (const void *) fw, 4, 0) != 0)
-    fw = 0;
+  t->end_data[0] = (uint32_t) t;
+  t->end_data[1] = 1;
+  if (fw && copy_thread_mem (&w, (const void *) fw, 4, 0) == 0)	/* (maps it) */
+    {
+      t->end_iov[0] = (uint32_t) &t->end_data[0];
+      t->end_iov[4] = fw;
+      t->end_iov[1] = t->end_iov[5] = 4;
+      n = 1;
+    }
+  if (h->fwd_ok == 1 && h->fwdword)
+    {
+      t->end_iov[2 * n] = (uint32_t) &t->end_data[1];
+      t->end_iov[4 + 2 * n] = h->fwdword;
+      t->end_iov[2 * n + 1] = t->end_iov[2 * n + 5] = 4;
+      n++;
+    }
   t->fwd = 0;
   t->ending = 1;
   dmb_ish ();
-  mwcl_end_fault (&t->state, TS_FAULTED, fw, h->fwd_ok == 1 ? h->fwdword : 0,
-		  (uint32_t) t, &t->ending);
+  mwcl_end_fault (&t->state, TS_FAULTED, lsys (NR_getpid, 0, 0, 0, 0),
+		  t->end_iov, n, &t->ending);
 }
 
 void
