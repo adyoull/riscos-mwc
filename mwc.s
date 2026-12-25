@@ -695,7 +695,15 @@
         .equ D2_LTSL,    364              @ ... its slices so far (1: it had only just started),
         .equ D2_LTWHO,   368              @ ... the thread (WHO) and
         .equ D2_LTPREV,  392              @ ... the one before it here (WHO)
-        .equ D2_SIZE,    448
+        .equ D2_LLN,     416              @ ... those found as a thread left the core (most likely its own
+        .equ D2_LLFSR,   420              @ access): how many; the last: FSR,
+        .equ D2_LLLO,    424              @ ... counter,
+        .equ D2_LLHI,    428
+        .equ D2_LLWHO,   432              @ ... the thread (WHO)
+        .equ D2_SIZE,    512
+        .if     (D2_LAFSR - D2_LAN) != (D2_LLFSR - D2_LLN) || (D2_LAWHO - D2_LAN) != (D2_LLWHO - D2_LLN) || (D2_LALO - D2_LAN) != 8
+        .error  "D2_LA and D2_LL must be laid out alike (late_take)"
+        .endif
         .equ STK_SIZE,   8192             @ per core: FIQ 1K, IRQ 1K, UND 1K, ABT 1K, SVC 4K
 
 @ ---- Thread control block (RMA)
@@ -765,7 +773,7 @@
         .equ TK_STALE,   64     @ (b107) a slot change seen while its &8000 wasn't mapped: unchecked
         .equ TK_SIZE,    68
 @ (b112) Layout checks: each block's last field inside it.
-        .if     (D2_LTPREV + 24) > D2_SIZE
+        .if     (D2_LLWHO + 24) > D2_SIZE
         .error  "D2 fields run past D2_SIZE"
         .endif
         .if     (T_PRIO + 4) > T_SIZE
@@ -841,10 +849,13 @@
         .endm
 
 @ (b121) On a worker, in MWC's code (r12 = D2): take a late abort that is
-@ waiting (ISR.A; see late_take). Corrupts r1-r6, if there is one.
-        .macro LATEABT
+@ waiting (ISR.A; see late_take), and count it at rec, D2_LAN or D2_LLN.
+@ The dsb first gives a write on its way the time to report. Corrupts r1-r3.
+        .macro LATEABT rec
+        dsb
         mrc     p15, 0, r1, c12, c1, 0    @ ISR
         tst     r1, #0x100
+        movwne  r1, #\rec
         blne    late_take
         .endm
 
@@ -9516,7 +9527,7 @@ info_late:
         PS      "  core "
         mov     r0, r7
         bl      pdec
-        PS      ": late aborts found before a thread started: "
+        PS      ": late aborts found in MWC, before a thread started: "
         ldr     r0, [r8, #D2_LAN]
         bl      pdec
         add     r6, r8, #D2_LAFSR
@@ -9525,7 +9536,23 @@ info_late:
         add     r6, r8, #D2_LAWHO
         bl      late_who
         bl      pnl
-2:      ldr     r0, [r8, #D2_LTN]
+2:      ldr     r0, [r8, #D2_LLN]
+        cmp     r0, #0
+        beq     21f
+        mov     r9, #1
+        PS      "  core "
+        mov     r0, r7
+        bl      pdec
+        PS      ": late aborts found as a thread left: "
+        ldr     r0, [r8, #D2_LLN]
+        bl      pdec
+        add     r6, r8, #D2_LLFSR
+        bl      late_when
+        PS      "; the thread, most likely its own access: "
+        add     r6, r8, #D2_LLWHO
+        bl      late_who
+        bl      pnl
+21:     ldr     r0, [r8, #D2_LTN]
         cmp     r0, #0
         beq     3f
         mov     r9, #1
@@ -12097,7 +12124,7 @@ sched_idle:
         dsb
         str     r1, [r12, #D2_TTBDROP]
 4:      bl      l1_answer                 @ (b120: an idle Pi worker takes no IRQs)
-        LATEABT                           @ (b121)
+        LATEABT D2_LAN                    @ (b121)
         bl      wd_check                  @ (0.25)
         ldr     r1, [r10, #SC_NDLLO]      @ (0.33) the timer's event stream
         ldr     r2, [r10, #SC_NDLHI]      @ (a wake about every 1.2 ms) only
@@ -12207,10 +12234,13 @@ rehome: ldr     r2, [r12, #D2_CORE]
 @ refused some time after it (an asynchronous external abort). MWC's own code
 @ runs with these masked, so one that comes while this core is idle or in MWC
 @ waits; the next thread would take it in its first instructions and be
-@ stopped for it. LATEABT looks (ISR.A), and late_take takes it here.
-@ r12 = D2, SVC mode, IRQs off. Keeps r0, r7-r12.
+@ stopped for it. LATEABT looks (ISR.A) as a thread leaves the core (acct:
+@ then it's most likely that thread's), as the core idles and before a thread
+@ starts (then it's MWC's own, or came in between), and late_take takes it
+@ here. r12 = D2, r1 = the record's offset in it; any mode but user's or
+@ abort's, IRQs off. Corrupts r1-r3.
 late_take:
-        push    {r0, lr}
+        push    {r0, r1, r4-r6, lr}
         mov     r1, #0
         str     r1, [r12, #D2_LAGOT]
         dsb
@@ -12224,17 +12254,19 @@ late_to:
         ldr     r1, [r12, #D2_LAGOT]
         cmp     r1, #0
         beq     9f
-        str     r1, [r12, #D2_LAFSR]
+        ldr     r3, [sp, #4]
+        add     r3, r12, r3
+        str     r1, [r3, #(D2_LAFSR - D2_LAN)]
         RDCNT   r1, r2
-        str     r1, [r12, #D2_LALO]
-        str     r2, [r12, #D2_LAHI]
-        ldr     r1, [r12, #D2_LAN]
+        str     r1, [r3, #(D2_LALO - D2_LAN)]
+        str     r2, [r3, #(D2_LAHI - D2_LAN)]
+        ldr     r1, [r3]
         add     r1, r1, #1
-        str     r1, [r12, #D2_LAN]
+        str     r1, [r3]
         add     r0, r12, #D2_LAST
-        add     r1, r12, #D2_LAWHO
+        add     r1, r3, #(D2_LAWHO - D2_LAN)
         bl      who_copy
-9:      pop     {r0, pc}
+9:      pop     {r0, r1, r4-r6, pc}
 
 @ (b121) A late abort has stopped the running thread (r3 = TCB, r12 = D2).
 @ It's most likely from an earlier access: the thread's own, or that of the
@@ -12285,7 +12317,7 @@ who_copy:
         bx      lr
 
 @ r0 = TCB (state 1). Install it and drop to user mode.
-run:    LATEABT                           @ (b121) not for this thread to take
+run:    LATEABT D2_LAN                           @ (b121) not for this thread to take
         ldr     r1, [r12, #D2_LAST]       @ another thread than the last one
         cmp     r1, r0                    @ here (or a new one at its address)?
         bne     1f
@@ -13040,6 +13072,9 @@ savectx:
 acct:   ldr     r3, [r12, #D2_CUR]
         cmp     r3, #0
         bxeq    lr
+        push    {r3-r5, lr}
+        LATEABT D2_LLN                    @ (b121) this thread's, most likely
+        pop     {r3-r5, lr}
         push    {r4, r5}
         ldr     r4, [r12, #D2_RUNSTLO]
         ldr     r5, [r12, #D2_RUNSTHI]
@@ -14109,8 +14144,8 @@ v_dabt: cpsid   f                         @ (0.45)
         push    {r0-r3}
         mrs     r0, spsr
         and     r1, r0, #0x1f
-        cmp     r1, #0x13
-        bne     2f
+        cmp     r1, #0x10
+        beq     6f
         sub     r2, lr, #8                @ (b121) one late_take let in?
         adrl    r3, late_from
         sub     r3, r2, r3
@@ -14124,7 +14159,9 @@ v_dabt: cpsid   f                         @ (0.45)
         pop     {r0-r3}
         sub     lr, lr, #8
         movs    pc, lr
-6:                                        @ the futex word read?
+6:      cmp     r1, #0x13
+        bne     2f
+        sub     r2, lr, #8                @ the futex word read?
         adrl    r3, fw_ld
         cmp     r2, r3
         bne     3f

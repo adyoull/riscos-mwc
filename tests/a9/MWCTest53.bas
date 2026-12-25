@@ -15,8 +15,9 @@ FOR c%=1 TO 3 STEP 2:d%=wb%!(16+4*c%)
 IF d%!44=0 OR d%!48<>c% THEN PRINT "Not a core's data":END
 d%!312=&1406:d%!316=lo%:d%!320=hi%:d%!324=&20031FB4:d%!328=&3CA03A0C:$(d%+332)="old thread"+CHR$0:d%!308=2
 IF c%=3 THEN d%!352=&1406:d%!356=lo%:d%!360=hi%:d%!364=1:d%!368=&20030000:d%!372=&3CA03A0C:$(d%+376)="fifteen letters"+CHR$0:d%!392=0:d%!348=1
+IF c%=1 THEN d%!420=&1406:d%!424=lo%:d%!428=hi%:d%!432=&20030000:d%!436=&3CA03A0C:$(d%+440)="leaver"+CHR$0:d%!416=1
 NEXT
 SYS "XOS_CLI","MWCInfo { > "+f$+"2 }"
-FOR c%=1 TO 3 STEP 2:d%=wb%!(16+4*c%):FOR a%=304 TO 412 STEP 4:d%!a%=0:NEXT:NEXT
+FOR c%=1 TO 3 STEP 2:d%=wb%!(16+4*c%):FOR a%=304 TO 452 STEP 4:d%!a%=0:NEXT:NEXT
 SYS "XOS_CLI","MWCInfo { > "+f$+"3 }"
 PRINT "MWCTest53 done"

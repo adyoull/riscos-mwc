@@ -1,8 +1,10 @@
 @ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 @ Late abort test in QEMU (virt, Cortex-A15 with Hyp mode): runs MWC's own
 @ worker code (the module's image) with a virtual asynchronous abort pending.
+@ Built and run by run-lateabort.sh.
 @ CASE 1: waiting as `run` starts a thread. 2: arrives while a thread runs.
-@ 3: waiting as the core goes idle. 4: none.
+@ 3: waiting as the core goes idle. 4: none. 5, 6: waiting as a thread leaves
+@ (at an undefined instruction, at an alignment fault).
  .arch armv7ve
  .fpu neon-vfpv4
  .syntax unified
@@ -67,6 +69,9 @@ _start:
  ldr r2,=user
  str r2,[r0,#32+60]
  mov r2,#0x10
+ .if CASE >= 5
+ orr r2,r2,#0x100             @ the thread has them masked, so it waits
+ .endif
  str r2,[r0,#32+64]
  ldr r2,=STK+0x7000
  str r2,[r0,#32+52]
@@ -116,6 +121,16 @@ user: @ the thread
  wfi                         @ Hyp makes an abort pending
  nop
  nop
+ .endif
+ .if CASE >= 5
+ wfi
+ nop
+ .if CASE == 5
+ udf #0
+ .else
+ ldr r0,=D2+0x801
+ ldrex r1,[r0]
+ .endif
  .endif
  ldr r0,=s_ran
  bl puts
