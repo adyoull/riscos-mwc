@@ -700,7 +700,11 @@
         .equ D2_LLLO,    424              @ ... counter,
         .equ D2_LLHI,    428
         .equ D2_LLWHO,   432              @ ... the thread (WHO)
-        .equ D2_SIZE,    512
+        .equ D2_SHIFT,   9
+        .equ D2_SIZE,    512              @ 1 << D2_SHIFT: pop and sc_push find a core's D2 with it
+        .if     (1 << D2_SHIFT) != D2_SIZE
+        .error  "D2_SIZE must be 1 << D2_SHIFT"
+        .endif
         .if     (D2_LAFSR - D2_LAN) != (D2_LLFSR - D2_LLN) || (D2_LAWHO - D2_LAN) != (D2_LLWHO - D2_LLN) || (D2_LALO - D2_LAN) != 8
         .error  "D2_LA and D2_LL must be laid out alike (late_take)"
         .endif
@@ -2313,6 +2317,10 @@ find_workers:
         str     r0, [r10, #SC_LIVE]
         str     r0, [r10, #SC_PRIOS]      @ (b118)
         str     r0, [r10, #SC_PREB]
+        str     r0, [r10, #SC_L1REQ]      @ (b121, review) this load's cleans of
+        str     r0, [r10, #SC_L1ACK+4]    @ the L1s are counted from 1 again:
+        str     r0, [r10, #SC_L1ACK+8]    @ the last load's answers aren't its
+        str     r0, [r10, #SC_L1ACK+12]
         str     r0, [r10, #SC_NODB]       @ *MWCDoorbell off was the last load's
         ldr     r0, [r10, #SC_GEN]        @ and no worker takes a new table for
         add     r0, r0, #1                @ an old one at the same address
@@ -12245,8 +12253,9 @@ rehome: ldr     r2, [r12, #D2_CORE]
 @ stopped for it. LATEABT looks (ISR.A) as a thread leaves the core (acct:
 @ then it's most likely that thread's), as the core idles and before a thread
 @ starts (then it's MWC's own, or came in between), and late_take takes it
-@ here. r12 = D2, r1 = the record's offset in it; any mode but user's or
-@ abort's, IRQs off. Corrupts r1-r3.
+@ here. r12 = D2, r1 = the record's offset in it; any mode but user's, IRQs
+@ off. (In abort mode, from tfault: v_dabt nests, and lr_abt and spsr_abt
+@ are saved by then.) Corrupts r1-r3.
 late_take:
         push    {r0, r1, r4-r6, lr}
         mov     r1, #0
@@ -12263,6 +12272,13 @@ late_to:
         cmp     r1, #0
         beq     9f
         ldr     r3, [sp, #4]
+        bl      late_note
+9:      pop     {r0, r1, r4-r6, pc}
+
+@ (b121) A late abort, FSR r1, counted at the record r3 (an offset in D2,
+@ r12). Any mode. Corrupts r0-r6.
+late_note:
+        push    {lr}
         add     r3, r12, r3
         str     r1, [r3, #(D2_LAFSR - D2_LAN)]
         RDCNT   r1, r2
@@ -12274,7 +12290,7 @@ late_to:
         add     r0, r12, #D2_LAST
         add     r1, r3, #(D2_LAWHO - D2_LAN)
         bl      who_copy
-9:      pop     {r0, r1, r4-r6, pc}
+        pop     {pc}
 
 @ (b121) A late abort has stopped the running thread (r3 = TCB, r12 = D2).
 @ It's most likely from an earlier access: the thread's own, or that of the
@@ -12529,7 +12545,7 @@ pop:    push    {r4-r9, lr}
         bne     52f
         ldr     r9, [r8, #T_LAST]         @ (0.35) its own core stopped with a
         sub     r9, r9, #1                @ fault: then any core may take it
-        add     r9, r10, r9, lsl #8       @ (D2 = SC + SC_SIZE + (core-1) * 256)
+        add     r9, r10, r9, lsl #D2_SHIFT @ (D2 = SC + SC_SIZE + (core-1) * D2_SIZE)
         add     r9, r9, #SC_SIZE
         ldr     r9, [r9, #D2_FAULT]
         cmp     r9, #0
@@ -12716,8 +12732,8 @@ sc_push:
         and     r9, r9, r2
 1:      cmp     r6, r8
         bhi     3f
-        sub     r2, r6, #1                @ (D2 = SC + SC_SIZE + (core-1) * 256)
-        add     r2, r10, r2, lsl #8
+        sub     r2, r6, #1                @ (D2 = SC + SC_SIZE + (core-1) * D2_SIZE)
+        add     r2, r10, r2, lsl #D2_SHIFT
         add     r2, r2, #SC_SIZE
         ldr     r2, [r2, #D2_FAULT]
         cmp     r2, #0                    @ stopped for good
@@ -14161,7 +14177,7 @@ v_dabt: cpsid   f                         @ (0.45)
         adrl    r3, late_from
         sub     r3, r2, r3
         cmp     r3, #(late_to - late_from)
-        bhi     6f
+        bhi     7f
         mrc     p15, 0, r1, c5, c0, 0     @ DFSR
         mrc     p15, 0, r3, c13, c0, 4
         str     r1, [r3, #D2_LAGOT]
@@ -14169,6 +14185,30 @@ v_dabt: cpsid   f                         @ (0.45)
         msr     spsr_cxsf, r0
         pop     {r0-r3}
         sub     lr, lr, #8
+        movs    pc, lr
+@ (b121, review) Another late abort in our own code? They're masked there,
+@ but for the first instructions of v_svc and v_und, which the processor
+@ enters with them as the thread had them. Note it (that thread's, most
+@ likely) and go back with them masked, instead of stopping the core.
+7:      mrc     p15, 0, r2, c5, c0, 0     @ DFSR
+        movw    r3, #0x40F
+        and     r3, r2, r3
+        cmp     r3, #0x400
+        blo     6f
+        and     r3, r3, #0xF
+        cmp     r3, #6                    @ external abort, or
+        cmpne   r3, #8                    @ parity error
+        bne     6f
+        orr     r0, r0, #0x100
+        msr     spsr_cxsf, r0
+        pop     {r0-r3}
+        sub     lr, lr, #8
+        push    {r0-r6, r12, lr}
+        mrc     p15, 0, r1, c5, c0, 0
+        mrc     p15, 0, r12, c13, c0, 4
+        mov     r3, #D2_LLN
+        bl      late_note
+        pop     {r0-r6, r12, lr}
         movs    pc, lr
 6:      cmp     r1, #0x13
         bne     2f
@@ -14432,7 +14472,9 @@ l1_answer:
 @ (b120) This core's L1 data cache cleaned and invalidated, by set and way.
 @ IRQs are off. On a worker and on core 0. Corrupts r0-r6.
 l1_clean:
-        mov     r0, #0
+        push    {r7}
+        mrc     p15, 2, r7, c0, c0, 0     @ (b121, review) CSSELR, put back: this
+        mov     r0, #0                    @ may interrupt whoever set it
         mcr     p15, 2, r0, c0, c0, 0     @ CSSELR: L1 data
         isb
         mrc     p15, 1, r0, c0, c0, 0     @ CCSIDR
@@ -14451,6 +14493,9 @@ l1_clean:
         subs    r2, r2, #1
         bge     1b
         dsb
+        mcr     p15, 2, r7, c0, c0, 0
+        isb
+        pop     {r7}
         bx      lr
 
 @ (0.25) The watchdog, on a worker (r12 = D2). Keeps every register. With

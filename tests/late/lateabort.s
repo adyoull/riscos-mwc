@@ -4,7 +4,8 @@
 @ Built and run by run-lateabort.sh.
 @ CASE 1: waiting as `run` starts a thread. 2: arrives while a thread runs.
 @ 3: waiting as the core goes idle. 4: none. 5, 6: waiting as a thread leaves
-@ (at an undefined instruction, at an alignment fault).
+@ (at an undefined instruction, at an alignment fault). 7, 8: as the core enters MWC for a SWI, for an
+@ undefined instruction.
  .arch armv7ve
  .fpu neon-vfpv4
  .syntax unified
@@ -69,7 +70,7 @@ _start:
  ldr r2,=user
  str r2,[r0,#32+60]
  mov r2,#0x10
- .if CASE >= 5
+ .if (CASE == 5) || (CASE == 6)
  orr r2,r2,#0x100             @ the thread has them masked, so it waits
  .endif
  str r2,[r0,#32+64]
@@ -95,7 +96,7 @@ _start:
  ldr r0,=STK+0x1000
  msr sp_svc,r0
  mov r0,#0x20                @ HCR.AMO
- .if (CASE == 1) || (CASE == 3)
+ .if (CASE == 1) || (CASE == 3) || (CASE >= 7)
  orr r0,r0,#0x100            @ HCR.VA: an abort waits
  .endif
  orr r0,r0,#0x6000           @ TWI, TWE: trapped here
@@ -108,12 +109,35 @@ _start:
  .else
  ldr r1,=run_a
  .endif
+ .if CASE >= 7
+ ldr r12,=D2
+ ldr r3,=TCB
+ str r3,[r12,#56]
+ ldr r3,=0x5B140
+ str r3,[r12,#124]
+ ldr r3,=useswi
+ mov r2,#0x10
+ .if CASE == 7
+ ldr r1,=wk_vtab_a+8
+ msr spsr_svc,r2
+ msr lr_svc,r3
+ mov r0,#0x93
+ .else
+ ldr r1,=wk_vtab_a+4
+ msr spsr_und,r2
+ msr lr_und,r3
+ mov r0,#0x9b
+ .endif
+ msr spsr_cxsf,r0
+ .endif
  msr elr_hyp,r1
  ldr r0,=TCB
  ldr r10,=SC
  ldr r12,=D2
  eret
 
+ svc 0x5B199
+useswi: b .
 user: @ the thread
  mov r4,#0x55
  mov r5,#1
@@ -122,7 +146,7 @@ user: @ the thread
  nop
  nop
  .endif
- .if CASE >= 5
+ .if (CASE == 5) || (CASE == 6)
  wfi
  nop
  .if CASE == 5

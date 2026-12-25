@@ -9,8 +9,8 @@
 #include "mwtypes.h"
 #include "cmodule.h"
 
-#define MWC_VERSION	120		/* aligned with native MWC 1.20 (build 120;
-				   since 1.05 the version is the build: 120 = 1.20) */
+#define MWC_VERSION	121		/* aligned with native MWC 1.21 (build 121;
+				   since 1.05 the version is the build: 121 = 1.21) */
 #define MWC_LEVEL	17
 #define MWC_CHUNK	0x5B140u
 
@@ -122,6 +122,7 @@ struct mthread {
   volatile int32_t prio;	/* (1.17, level 16) MWC_SetPriority: -16 to 15, 0 normal */
   volatile int32_t nice;	/* (1.18) the nice value it has */
   uint32_t fwd_fl;		/* (1.18) the thread's CPSR in, the SWI's flags out (C) */
+  volatile uint32_t ending;	/* (1.21) faulted: its task isn't told yet (MWC_ThreadFree waits) */
 };
 
 struct mhelper {
@@ -205,6 +206,9 @@ extern struct mthread *volatile mwcl_new_thread;
 /* header.s */
 int lsys6 (unsigned a, unsigned b, unsigned c, unsigned d, unsigned e, unsigned f, int nr);
 void mwcl_end (volatile uint32_t *state, uint32_t v) __attribute__ ((noreturn));
+void mwcl_end_fault (volatile uint32_t *state, uint32_t v, uint32_t faultword,
+		     uint32_t fwdword, uint32_t handle,
+		     volatile uint32_t *ending) __attribute__ ((noreturn));
 oserror *swix_serve (unsigned swi, regs *r, uint32_t *flags);
 int mwcl_fork (void (*child) (void *), void *stack_top, void *arg);
 int mwcl_clone (unsigned flags, void *sp, void *tls);

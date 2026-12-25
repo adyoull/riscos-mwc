@@ -1,4 +1,4 @@
-@ MWC for RISC OS on Linux (MWCL) 1.20 (24 Dec 2026), interface level 17:
+@ MWC for RISC OS on Linux (MWCL) 1.21 (25 Dec 2026), interface level 17:
 @ the module header and the code that has to be assembler. The version
 @ follows native (MWC_VERSION in mwcl.h; the help string below).
 @ The native MWC (mwc.s, at the repository's root) is the source of truth for
@@ -29,7 +29,7 @@ module_start:
 	.word	flags - module_start
 
 title:	.asciz	"MWC"
-help:	.asciz	"MWC\t\t1.20 (24 Dec 2026) \251 Andrew Youll, RISC OS on Linux"
+help:	.asciz	"MWC\t\t1.21 (25 Dec 2026) \251 Andrew Youll, RISC OS on Linux"
 	.align	2
 swi_names:
 	.ascii	"MWC\0"
@@ -151,7 +151,21 @@ lsys6:
 @ with no use of its stack from the store on (a joiner may free it at once).
 	.global	mwcl_end
 mwcl_end:
-	mov	r5, r0
+	mov	r9, #0
+	b	1f
+@ (1.21) void mwcl_end_fault(state, v, faultword, fwdword, handle, ending):
+@ as mwcl_end, and between the state and the wake, still off the stack, the
+@ task's fault word gets the handle and its forward word 1 (0: none): core 0,
+@ told of a fault, must find the state saying so. Then *ending is cleared:
+@ MWC_ThreadFree waits for that, so the word never names a freed record.
+	.global	mwcl_end_fault
+mwcl_end_fault:
+	mov	r9, r2
+	mov	r10, r3
+	ldr	r11, [sp]
+	ldr	r4, [sp, #4]
+	orr	r9, r9, #1			@ (a word's address: bit 0 is ours)
+1:	mov	r5, r0
 	mov	r6, r1
 	ldr	r8, =0x20800038
 	mov	r0, #2				@ SIG_SETMASK
@@ -162,7 +176,18 @@ mwcl_end:
 	blx	r8
 	str	r6, [r5]
 	dmb	ish
-	mov	r0, r5
+	cmp	r9, #0				@ a fault?
+	beq	2f
+	bics	r9, r9, #1
+	strne	r11, [r9]
+	cmp	r10, #0
+	movne	r1, #1
+	strne	r1, [r10]
+	dmb	ish
+	mov	r1, #0
+	str	r1, [r4]
+	dmb	ish
+2:	mov	r0, r5
 	mov	r1, #1				@ FUTEX_WAKE
 	mvn	r2, #0x80000000			@ all of them
 	mov	r3, #0

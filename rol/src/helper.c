@@ -921,6 +921,24 @@ copy_thread_mem (void *to, const void *from, unsigned n, int to_thread)
   return -1;
 }
 
+/* (1.21, from UnixLib) This thread ends at a fault: its state first, then its
+   task's fault word and forward word. Core 0, told of a fault, could look
+   before the state said so. Never returns. */
+static void __attribute__ ((noreturn))
+end_faulted (struct mthread *t)
+{
+  struct mhelper *h = &sh->helpers[t->helper];
+  uint32_t w, fw = h->faultword & ~3u;
+  set_forward_word (h);			/* (finds out whether we can write it) */
+  if (fw && copy_thread_mem (&w, (const void *) fw, 4, 0) != 0)
+    fw = 0;
+  t->fwd = 0;
+  t->ending = 1;
+  dmb_ish ();
+  mwcl_end_fault (&t->state, TS_FAULTED, fw, h->fwd_ok == 1 ? h->fwdword : 0,
+		  (uint32_t) t, &t->ending);
+}
+
 void
 helper_swi (uint32_t *r)
 {
@@ -934,7 +952,7 @@ helper_swi (uint32_t *r)
 	  t->fault_kind = 6;
 	  t->fpc = pc - 2;
 	  sh->faulted++;
-	  ended (t, TS_FAULTED);
+	  end_faulted (t);		/* (1.21: its task wasn't told) */
 	}
       thread_exit_now ();
     }
@@ -1321,11 +1339,7 @@ helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
       for (unsigned i = 0; i < 17; i++)
 	sh->lf_regs[i] = r[i];
       sh->lf_time = read_cntvct ();
-      if (sh->helpers[t->helper].faultword)
-	*(volatile uint32_t *) sh->helpers[t->helper].faultword = (uint32_t) t;
-      set_forward_word (&sh->helpers[t->helper]);
-      ended (t, TS_FAULTED);
-      thread_exit_now ();
+      end_faulted (t);
     }
 }
 

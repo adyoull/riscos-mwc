@@ -1316,6 +1316,13 @@ mod_swi (unsigned n, regs *r)
 	return ERR (e_nothread);
       if (live (t))
 	return ERR (e_notfinished);
+      /* (1.21) a faulted thread sets its state, then tells its task: not
+	 gone before that (0.2 s at most: its helper may have been killed) */
+      for (int i = 0; i < 200 && t->ending; i++)
+	{
+	  uint32_t ts[2] = { 0, 1000000 };
+	  futex_wait (&t->ending, 1, ts);
+	}
       t->inuse = 0;
       return 0;
 
@@ -1768,7 +1775,7 @@ mod_command (int index, const char *tail, int argc)
       newline ();
       return 0;
     }
-  write0 ("MWC 1.20 (RISC OS on Linux): ");
+  write0 ("MWC 1.21 (RISC OS on Linux): ");
   write_dec (sh->workers);
   write0 (" worker cores (Linux threads in a helper process per task), counter ");
   write_dec (sh->freq);
