@@ -1,0 +1,16 @@
+ 10 s: grown 16, shrunk 18, refused 0, most 159 MB, passes 3296, longest poll 650 ms, wrong words 0, no answer 0
+ 20 s: grown 35, shrunk 39, refused 0, most 159 MB, passes 6997, longest poll 650 ms, wrong words 0, no answer 0
+ 31 s: grown 56, shrunk 59, refused 0, most 159 MB, passes 10652, longest poll 650 ms, wrong words 0, no answer 0
+*MWCHist frozen
+36.2 s: poll 1 after a change of 56 MB (to 58) took 5159 ms, reason 0
+   idle/Wimp 5128 ms; Organizer 29.6 ms, 1 polls; RDPServer 0.2 ms, 1 polls; ShareFS 0.0 ms, 1 polls; Free 0.0 ms, 1 polls; WindowScroll 0.0 ms, 1 polls; SlotShrink 0.6 ms, 1 polls; Task Manager 1.1 ms, 1 polls;
+ 41 s: grown 67, shrunk 68, refused 0, most 159 MB, passes 16796, longest poll 5159 ms, wrong words 0, no answer 0
+ 51 s: grown 84, shrunk 84, refused 0, most 159 MB, passes 20554, longest poll 5159 ms, wrong words 0, no answer 0
+ 61 s: grown 102, shrunk 99, refused 0, most 159 MB, passes 24480, longest poll 5159 ms, wrong words 0, no answer 0
+ 72 s: grown 122, shrunk 117, refused 0, most 159 MB, passes 28403, longest poll 5159 ms, wrong words 0, no answer 0
+ 83 s: grown 141, shrunk 139, refused 0, most 159 MB, passes 32486, longest poll 5159 ms, wrong words 0, no answer 0
+ 93 s: grown 157, shrunk 156, refused 0, most 159 MB, passes 36208, longest poll 5159 ms, wrong words 0, no answer 0
+104 s: grown 174, shrunk 176, refused 0, most 159 MB, passes 39764, longest poll 5159 ms, wrong words 0, no answer 0
+114 s: grown 193, shrunk 194, refused 0, most 159 MB, passes 43605, longest poll 5159 ms, wrong words 0, no answer 0
+124 s: grown 210, shrunk 214, refused 0, most 159 MB, passes 47342, longest poll 5159 ms, wrong words 0, no answer 0
+PASS: grown 211, shrunk 215 (86 again at once), refused 0, passes 47630, longest poll 5159 ms (after a change of 56 MB, to 58), wrong words 0

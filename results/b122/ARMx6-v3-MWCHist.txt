@@ -1,0 +1,1505 @@
+$ cli MWCHist 1500
+MWC interrupt history (core 0: timer and doorbell): entries 3375 (frozen at tick 1595); freezes asked 1, commands 2; tick now 7085 (2 cs)
+  CPU speed changes by MWC: 0
+  newest first:
+  &FC022330 timer IRQ from mode &00000013 tick 1595 (#0 back)
+  &FC052E78 timer IRQ from mode &00000013 tick 1594 (#1 back)
+  &FC184BDC timer IRQ from mode &00000013 tick 1594 (#2 back)
+  &FC062664 timer IRQ from mode &00000013 tick 1593 (#3 back)
+  &FC227B28 timer IRQ from mode &00000010 tick 1593 (#4 back)
+  &FC021D40 timer IRQ from mode &00000013 tick 1592 (#5 back)
+  &FC021D4C timer IRQ from mode &00000013 tick 1592 (#6 back)
+  &FC021D50 timer IRQ from mode &00000013 tick 1591 (#7 back)
+  &FC021D50 timer IRQ from mode &00000013 tick 1591 (#8 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1590 (#9 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1590 (#10 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1589 (#11 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1589 (#12 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1588 (#13 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1588 (#14 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1587 (#15 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1587 (#16 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1586 (#17 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1586 (#18 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1585 (#19 back)
+  &FC022340 timer IRQ from mode &00000013 tick 1585 (#20 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1584 (#21 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1584 (#22 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1583 (#23 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1583 (#24 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1582 (#25 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1582 (#26 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1581 (#27 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1581 (#28 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1580 (#29 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1580 (#30 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1579 (#31 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1579 (#32 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1578 (#33 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1578 (#34 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1577 (#35 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1577 (#36 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1576 (#37 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1576 (#38 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1575 (#39 back)
+  &FC0222D8 timer IRQ from mode &00000013 tick 1575 (#40 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1574 (#41 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1574 (#42 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1573 (#43 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1573 (#44 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1572 (#45 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1572 (#46 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1571 (#47 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1571 (#48 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1570 (#49 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1570 (#50 back)
+  &FC022068 timer IRQ from mode &00000013 tick 1569 (#51 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1569 (#52 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1568 (#53 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1568 (#54 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1567 (#55 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1567 (#56 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1566 (#57 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1566 (#58 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1565 (#59 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1565 (#60 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1564 (#61 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1564 (#62 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1563 (#63 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1563 (#64 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1562 (#65 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1562 (#66 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1561 (#67 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1561 (#68 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1560 (#69 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1560 (#70 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1559 (#71 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1559 (#72 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1558 (#73 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1558 (#74 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1557 (#75 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1557 (#76 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1556 (#77 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1556 (#78 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1555 (#79 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1555 (#80 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1554 (#81 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1554 (#82 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1553 (#83 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1553 (#84 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1552 (#85 back)
+  &FC02207C timer IRQ from mode &00000013 tick 1552 (#86 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1551 (#87 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1551 (#88 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1550 (#89 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1550 (#90 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1549 (#91 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1549 (#92 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1548 (#93 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1548 (#94 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1547 (#95 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1547 (#96 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1546 (#97 back)
+  &FC0222EC timer IRQ from mode &00000013 tick 1546 (#98 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1545 (#99 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1545 (#100 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1544 (#101 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1544 (#102 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1543 (#103 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1543 (#104 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1542 (#105 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1542 (#106 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1541 (#107 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1541 (#108 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1540 (#109 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1540 (#110 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1539 (#111 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1539 (#112 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1538 (#113 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1538 (#114 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1537 (#115 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1537 (#116 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1536 (#117 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1536 (#118 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1535 (#119 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1535 (#120 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1534 (#121 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1534 (#122 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1533 (#123 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1533 (#124 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1532 (#125 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1532 (#126 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1531 (#127 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1531 (#128 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1530 (#129 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1530 (#130 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1529 (#131 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1529 (#132 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1528 (#133 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1528 (#134 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1527 (#135 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1527 (#136 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1526 (#137 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1526 (#138 back)
+  &FC022080 timer IRQ from mode &00000013 tick 1525 (#139 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1525 (#140 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1524 (#141 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1524 (#142 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1523 (#143 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1523 (#144 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1522 (#145 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1522 (#146 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1521 (#147 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1521 (#148 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1520 (#149 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1520 (#150 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1519 (#151 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1519 (#152 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1518 (#153 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1518 (#154 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1517 (#155 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1517 (#156 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1516 (#157 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1516 (#158 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1515 (#159 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1515 (#160 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1514 (#161 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1514 (#162 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1513 (#163 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1513 (#164 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1512 (#165 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1512 (#166 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1511 (#167 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1511 (#168 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1510 (#169 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1510 (#170 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1509 (#171 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1509 (#172 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1508 (#173 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1508 (#174 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1507 (#175 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1507 (#176 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1506 (#177 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1506 (#178 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1505 (#179 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1505 (#180 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1504 (#181 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1504 (#182 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1503 (#183 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1503 (#184 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1502 (#185 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1502 (#186 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1501 (#187 back)
+  &FC021D50 timer IRQ from mode &00000013 tick 1501 (#188 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1500 (#189 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1500 (#190 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1499 (#191 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1499 (#192 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1498 (#193 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1498 (#194 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1497 (#195 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1497 (#196 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1496 (#197 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1496 (#198 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1495 (#199 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1495 (#200 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1494 (#201 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1494 (#202 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1493 (#203 back)
+  &FC022340 timer IRQ from mode &00000013 tick 1493 (#204 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1492 (#205 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1492 (#206 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1491 (#207 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1491 (#208 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1490 (#209 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1490 (#210 back)
+  &FC0222EC timer IRQ from mode &00000013 tick 1489 (#211 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1489 (#212 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1488 (#213 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1488 (#214 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1487 (#215 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1487 (#216 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1486 (#217 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1486 (#218 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1485 (#219 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1485 (#220 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1484 (#221 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1484 (#222 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1483 (#223 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1483 (#224 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1482 (#225 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1482 (#226 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1481 (#227 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1481 (#228 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1480 (#229 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1480 (#230 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1479 (#231 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1479 (#232 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1478 (#233 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1478 (#234 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1477 (#235 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1477 (#236 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1476 (#237 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1476 (#238 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1475 (#239 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1475 (#240 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1474 (#241 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1474 (#242 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1473 (#243 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1473 (#244 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1472 (#245 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1472 (#246 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1471 (#247 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1471 (#248 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1470 (#249 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1470 (#250 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1469 (#251 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1469 (#252 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1468 (#253 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1468 (#254 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1467 (#255 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1467 (#256 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1466 (#257 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1466 (#258 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1465 (#259 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1465 (#260 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1464 (#261 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1464 (#262 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1463 (#263 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1463 (#264 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1462 (#265 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1462 (#266 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1461 (#267 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1461 (#268 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1460 (#269 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1460 (#270 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1459 (#271 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1459 (#272 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1458 (#273 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1458 (#274 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1457 (#275 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1457 (#276 back)
+  &FC021FF0 timer IRQ from mode &00000013 tick 1456 (#277 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1456 (#278 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1455 (#279 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1455 (#280 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1454 (#281 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1454 (#282 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1453 (#283 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1453 (#284 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1452 (#285 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1452 (#286 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1451 (#287 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1451 (#288 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1450 (#289 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1450 (#290 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1449 (#291 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1449 (#292 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1448 (#293 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1448 (#294 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1447 (#295 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1447 (#296 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1446 (#297 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1446 (#298 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1445 (#299 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1445 (#300 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1444 (#301 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1444 (#302 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1443 (#303 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1443 (#304 back)
+  &FC022340 timer IRQ from mode &00000013 tick 1442 (#305 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1442 (#306 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1441 (#307 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1441 (#308 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1440 (#309 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1440 (#310 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1439 (#311 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1439 (#312 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1438 (#313 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1438 (#314 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1437 (#315 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1437 (#316 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1436 (#317 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1436 (#318 back)
+  &FC022338 timer IRQ from mode &00000013 tick 1435 (#319 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1435 (#320 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1434 (#321 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1434 (#322 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1433 (#323 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1433 (#324 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1432 (#325 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1432 (#326 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1431 (#327 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1431 (#328 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1430 (#329 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1430 (#330 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1429 (#331 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1429 (#332 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1428 (#333 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1428 (#334 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1427 (#335 back)
+  &FC022338 timer IRQ from mode &00000013 tick 1427 (#336 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1426 (#337 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1426 (#338 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1425 (#339 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1425 (#340 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1424 (#341 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1424 (#342 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1423 (#343 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1423 (#344 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1422 (#345 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1422 (#346 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1421 (#347 back)
+  &FC022080 timer IRQ from mode &00000013 tick 1421 (#348 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1420 (#349 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1420 (#350 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1419 (#351 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1419 (#352 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1418 (#353 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1418 (#354 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1417 (#355 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1417 (#356 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1416 (#357 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1416 (#358 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1415 (#359 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1415 (#360 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1414 (#361 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1414 (#362 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1413 (#363 back)
+  &FC021FDC timer IRQ from mode &00000013 tick 1413 (#364 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1412 (#365 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1412 (#366 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1411 (#367 back)
+  &FC022340 timer IRQ from mode &00000013 tick 1411 (#368 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1410 (#369 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1410 (#370 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1409 (#371 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1409 (#372 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1408 (#373 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1408 (#374 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1407 (#375 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1407 (#376 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1406 (#377 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1406 (#378 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1405 (#379 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1405 (#380 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1404 (#381 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1404 (#382 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1403 (#383 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1403 (#384 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1402 (#385 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1402 (#386 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1401 (#387 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1401 (#388 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1400 (#389 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1400 (#390 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1399 (#391 back)
+  &FC021D50 timer IRQ from mode &00000013 tick 1399 (#392 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1398 (#393 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1398 (#394 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1397 (#395 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1397 (#396 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1396 (#397 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1396 (#398 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1395 (#399 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1395 (#400 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1394 (#401 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1394 (#402 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1393 (#403 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1393 (#404 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1392 (#405 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1392 (#406 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1391 (#407 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1391 (#408 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1390 (#409 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1390 (#410 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1389 (#411 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1389 (#412 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1388 (#413 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1388 (#414 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1387 (#415 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1387 (#416 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1386 (#417 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1386 (#418 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1385 (#419 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1385 (#420 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1384 (#421 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1384 (#422 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1383 (#423 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1383 (#424 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1382 (#425 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1382 (#426 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1381 (#427 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1381 (#428 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1380 (#429 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1380 (#430 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1379 (#431 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1379 (#432 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1378 (#433 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1378 (#434 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1377 (#435 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1377 (#436 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1376 (#437 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1376 (#438 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1375 (#439 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1375 (#440 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1374 (#441 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1374 (#442 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1373 (#443 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1373 (#444 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1372 (#445 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1372 (#446 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1371 (#447 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1371 (#448 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1370 (#449 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1370 (#450 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1369 (#451 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1369 (#452 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1368 (#453 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1368 (#454 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1367 (#455 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1367 (#456 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1366 (#457 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1366 (#458 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1365 (#459 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1365 (#460 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1364 (#461 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1364 (#462 back)
+  &FC02207C timer IRQ from mode &00000013 tick 1363 (#463 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1363 (#464 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1362 (#465 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1362 (#466 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1361 (#467 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1361 (#468 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1360 (#469 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1360 (#470 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1359 (#471 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1359 (#472 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1358 (#473 back)
+  &FC022340 timer IRQ from mode &00000013 tick 1358 (#474 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1357 (#475 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1357 (#476 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1356 (#477 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1356 (#478 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1355 (#479 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1355 (#480 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1354 (#481 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1354 (#482 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1353 (#483 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1353 (#484 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1352 (#485 back)
+  &FC021FF0 timer IRQ from mode &00000013 tick 1352 (#486 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1351 (#487 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1351 (#488 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1350 (#489 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1350 (#490 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1349 (#491 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1349 (#492 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1348 (#493 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1348 (#494 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1347 (#495 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1347 (#496 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1346 (#497 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1346 (#498 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1345 (#499 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1345 (#500 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1344 (#501 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1344 (#502 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1343 (#503 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1343 (#504 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1342 (#505 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1342 (#506 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1341 (#507 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1341 (#508 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1340 (#509 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1340 (#510 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1339 (#511 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1339 (#512 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1338 (#513 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1338 (#514 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1337 (#515 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1337 (#516 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1336 (#517 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1336 (#518 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1335 (#519 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1335 (#520 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1334 (#521 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1334 (#522 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1333 (#523 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1333 (#524 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1332 (#525 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1332 (#526 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1331 (#527 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1331 (#528 back)
+  &FC0222EC timer IRQ from mode &00000013 tick 1330 (#529 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1330 (#530 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1329 (#531 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1329 (#532 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1328 (#533 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1328 (#534 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1327 (#535 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1327 (#536 back)
+  &FC02207C timer IRQ from mode &00000013 tick 1326 (#537 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1326 (#538 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1325 (#539 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1325 (#540 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1324 (#541 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1324 (#542 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1323 (#543 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1323 (#544 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1322 (#545 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1322 (#546 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1321 (#547 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1321 (#548 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1320 (#549 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1320 (#550 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1319 (#551 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1319 (#552 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1318 (#553 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1318 (#554 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1317 (#555 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1317 (#556 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1316 (#557 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1316 (#558 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1315 (#559 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1315 (#560 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1314 (#561 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1314 (#562 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1313 (#563 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1313 (#564 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1312 (#565 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1312 (#566 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1311 (#567 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1311 (#568 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1310 (#569 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1310 (#570 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1309 (#571 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1309 (#572 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1308 (#573 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1308 (#574 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1307 (#575 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1307 (#576 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1306 (#577 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1306 (#578 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1305 (#579 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1305 (#580 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1304 (#581 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1304 (#582 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1303 (#583 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1303 (#584 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1302 (#585 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1302 (#586 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1301 (#587 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1301 (#588 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1300 (#589 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1300 (#590 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1299 (#591 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1299 (#592 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1298 (#593 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1298 (#594 back)
+  &FC021D50 timer IRQ from mode &00000013 tick 1297 (#595 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1297 (#596 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1296 (#597 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1296 (#598 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1295 (#599 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1295 (#600 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1294 (#601 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1294 (#602 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1293 (#603 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1293 (#604 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1292 (#605 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1292 (#606 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1291 (#607 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1291 (#608 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1290 (#609 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1290 (#610 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1289 (#611 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1289 (#612 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1288 (#613 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1288 (#614 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1287 (#615 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1287 (#616 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1286 (#617 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1286 (#618 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1285 (#619 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1285 (#620 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1284 (#621 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1284 (#622 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1283 (#623 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1283 (#624 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1282 (#625 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1282 (#626 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1281 (#627 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1281 (#628 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1280 (#629 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1280 (#630 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1279 (#631 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1279 (#632 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1278 (#633 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1278 (#634 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1277 (#635 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1277 (#636 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1276 (#637 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1276 (#638 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1275 (#639 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1275 (#640 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1274 (#641 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1274 (#642 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1273 (#643 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1273 (#644 back)
+  &FC022338 timer IRQ from mode &00000013 tick 1272 (#645 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1272 (#646 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1271 (#647 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1271 (#648 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1270 (#649 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1270 (#650 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1269 (#651 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1269 (#652 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1268 (#653 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1268 (#654 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1267 (#655 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1267 (#656 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1266 (#657 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1266 (#658 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1265 (#659 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1265 (#660 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1264 (#661 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1264 (#662 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1263 (#663 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1263 (#664 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1262 (#665 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1262 (#666 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1261 (#667 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1261 (#668 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1260 (#669 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1260 (#670 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1259 (#671 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1259 (#672 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1258 (#673 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1258 (#674 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1257 (#675 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1257 (#676 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1256 (#677 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1256 (#678 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1255 (#679 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1255 (#680 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1254 (#681 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1254 (#682 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1253 (#683 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1253 (#684 back)
+  &FC022340 timer IRQ from mode &00000013 tick 1252 (#685 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1252 (#686 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1251 (#687 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1251 (#688 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1250 (#689 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1250 (#690 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1249 (#691 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1249 (#692 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1248 (#693 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1248 (#694 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1247 (#695 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1247 (#696 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1246 (#697 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1246 (#698 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1245 (#699 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1245 (#700 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1244 (#701 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1244 (#702 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1243 (#703 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1243 (#704 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1242 (#705 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1242 (#706 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1241 (#707 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1241 (#708 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1240 (#709 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1240 (#710 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1239 (#711 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1239 (#712 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1238 (#713 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1238 (#714 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1237 (#715 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1237 (#716 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1236 (#717 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1236 (#718 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1235 (#719 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1235 (#720 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1234 (#721 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1234 (#722 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1233 (#723 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1233 (#724 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1232 (#725 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1232 (#726 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1231 (#727 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1231 (#728 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1230 (#729 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1230 (#730 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1229 (#731 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1229 (#732 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1228 (#733 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1228 (#734 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1227 (#735 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1227 (#736 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1226 (#737 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1226 (#738 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1225 (#739 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1225 (#740 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1224 (#741 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1224 (#742 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1223 (#743 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1223 (#744 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1222 (#745 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1222 (#746 back)
+  &FC022340 timer IRQ from mode &00000013 tick 1221 (#747 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1221 (#748 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1220 (#749 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1220 (#750 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1219 (#751 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1219 (#752 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1218 (#753 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1218 (#754 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1217 (#755 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1217 (#756 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1216 (#757 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1216 (#758 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1215 (#759 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1215 (#760 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1214 (#761 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1214 (#762 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1213 (#763 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1213 (#764 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1212 (#765 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1212 (#766 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1211 (#767 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1211 (#768 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1210 (#769 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1210 (#770 back)
+  &FC021FF0 timer IRQ from mode &00000013 tick 1209 (#771 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1209 (#772 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1208 (#773 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1208 (#774 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1207 (#775 back)
+  &FC0222EC timer IRQ from mode &00000013 tick 1207 (#776 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1206 (#777 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1206 (#778 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1205 (#779 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1205 (#780 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1204 (#781 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1204 (#782 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1203 (#783 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1203 (#784 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1202 (#785 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1202 (#786 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1201 (#787 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1201 (#788 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1200 (#789 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1200 (#790 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1199 (#791 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1199 (#792 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1198 (#793 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1198 (#794 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1197 (#795 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1197 (#796 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1196 (#797 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1196 (#798 back)
+  &FC022340 timer IRQ from mode &00000013 tick 1195 (#799 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1195 (#800 back)
+  &FC022340 timer IRQ from mode &00000013 tick 1194 (#801 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1194 (#802 back)
+  &FC022338 timer IRQ from mode &00000013 tick 1193 (#803 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1193 (#804 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1192 (#805 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1192 (#806 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1191 (#807 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1191 (#808 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1190 (#809 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1190 (#810 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1189 (#811 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1189 (#812 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1188 (#813 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1188 (#814 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1187 (#815 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1187 (#816 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1186 (#817 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1186 (#818 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1185 (#819 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1185 (#820 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1184 (#821 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1184 (#822 back)
+  &FC022080 timer IRQ from mode &00000013 tick 1183 (#823 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1183 (#824 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1182 (#825 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1182 (#826 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1181 (#827 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1181 (#828 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1180 (#829 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1180 (#830 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1179 (#831 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1179 (#832 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1178 (#833 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1178 (#834 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1177 (#835 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1177 (#836 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1176 (#837 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1176 (#838 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1175 (#839 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1175 (#840 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1174 (#841 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1174 (#842 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1173 (#843 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1173 (#844 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1172 (#845 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1172 (#846 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1171 (#847 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1171 (#848 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1170 (#849 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1170 (#850 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1169 (#851 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1169 (#852 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1168 (#853 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1168 (#854 back)
+  &FC0222EC timer IRQ from mode &00000013 tick 1167 (#855 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1167 (#856 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1166 (#857 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1166 (#858 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1165 (#859 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1165 (#860 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1164 (#861 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1164 (#862 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1163 (#863 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1163 (#864 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1162 (#865 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1162 (#866 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1161 (#867 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1161 (#868 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1160 (#869 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1160 (#870 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1159 (#871 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1159 (#872 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1158 (#873 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1158 (#874 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1157 (#875 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1157 (#876 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1156 (#877 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1156 (#878 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1155 (#879 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1155 (#880 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1154 (#881 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1154 (#882 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1153 (#883 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1153 (#884 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1152 (#885 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1152 (#886 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1151 (#887 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1151 (#888 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1150 (#889 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1150 (#890 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1149 (#891 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1149 (#892 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1148 (#893 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1148 (#894 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1147 (#895 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1147 (#896 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1146 (#897 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1146 (#898 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1145 (#899 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1145 (#900 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1144 (#901 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1144 (#902 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1143 (#903 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1143 (#904 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1142 (#905 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1142 (#906 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1141 (#907 back)
+  &FC021FF0 timer IRQ from mode &00000013 tick 1141 (#908 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1140 (#909 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1140 (#910 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1139 (#911 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1139 (#912 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1138 (#913 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1138 (#914 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1137 (#915 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1137 (#916 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1136 (#917 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1136 (#918 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1135 (#919 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1135 (#920 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1134 (#921 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1134 (#922 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1133 (#923 back)
+  &FC022080 timer IRQ from mode &00000013 tick 1133 (#924 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1132 (#925 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1132 (#926 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1131 (#927 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1131 (#928 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1130 (#929 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1130 (#930 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1129 (#931 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1129 (#932 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1128 (#933 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1128 (#934 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1127 (#935 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1127 (#936 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1126 (#937 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1126 (#938 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1125 (#939 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1125 (#940 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1124 (#941 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1124 (#942 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1123 (#943 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1123 (#944 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1122 (#945 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1122 (#946 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1121 (#947 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1121 (#948 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1120 (#949 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1120 (#950 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1119 (#951 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1119 (#952 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1118 (#953 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1118 (#954 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1117 (#955 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1117 (#956 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1116 (#957 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1116 (#958 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1115 (#959 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1115 (#960 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1114 (#961 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1114 (#962 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1113 (#963 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1113 (#964 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1112 (#965 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1112 (#966 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1111 (#967 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1111 (#968 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1110 (#969 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1110 (#970 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1109 (#971 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1109 (#972 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1108 (#973 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1108 (#974 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1107 (#975 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1107 (#976 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1106 (#977 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1106 (#978 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1105 (#979 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1105 (#980 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1104 (#981 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1104 (#982 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1103 (#983 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1103 (#984 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1102 (#985 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1102 (#986 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1101 (#987 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1101 (#988 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1100 (#989 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1100 (#990 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1099 (#991 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1099 (#992 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1098 (#993 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1098 (#994 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1097 (#995 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1097 (#996 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1096 (#997 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1096 (#998 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1095 (#999 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1095 (#1000 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1094 (#1001 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1094 (#1002 back)
+  &FC021D50 timer IRQ from mode &00000013 tick 1093 (#1003 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1093 (#1004 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1092 (#1005 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1092 (#1006 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1091 (#1007 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1091 (#1008 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1090 (#1009 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1090 (#1010 back)
+  &FC027688 doorbell IRQ from mode &00000013 tick 1090 (#1011 back)
+  &FC027688 doorbell IRQ from mode &00000013 tick 1090 (#1012 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1089 (#1013 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1089 (#1014 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1088 (#1015 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1088 (#1016 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1087 (#1017 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1087 (#1018 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1086 (#1019 back)
+  &00008C74 timer IRQ from mode &00000010 tick 1086 (#1020 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1085 (#1021 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1085 (#1022 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1084 (#1023 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1084 (#1024 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1083 (#1025 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1083 (#1026 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1082 (#1027 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1082 (#1028 back)
+  &00008C74 timer IRQ from mode &00000010 tick 1081 (#1029 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1081 (#1030 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1080 (#1031 back)
+  &00008C74 timer IRQ from mode &00000010 tick 1080 (#1032 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1079 (#1033 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1079 (#1034 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1078 (#1035 back)
+  &FC02A950 doorbell IRQ from mode &00000013 tick 1078 (#1036 back)
+  &FC02A954 timer IRQ from mode &00000013 tick 1078 (#1037 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1077 (#1038 back)
+  &FC021D4C timer IRQ from mode &00000013 tick 1077 (#1039 back)
+  &FC0222E4 timer IRQ from mode &00000013 tick 1076 (#1040 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1076 (#1041 back)
+  &FC022294 timer IRQ from mode &00000013 tick 1075 (#1042 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1075 (#1043 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1074 (#1044 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1074 (#1045 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1073 (#1046 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1073 (#1047 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1072 (#1048 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1072 (#1049 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1071 (#1050 back)
+  &FC021FE8 timer IRQ from mode &00000013 tick 1071 (#1051 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1070 (#1052 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1070 (#1053 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1069 (#1054 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1069 (#1055 back)
+  &FC022068 timer IRQ from mode &00000013 tick 1068 (#1056 back)
+  &FC0222DC doorbell IRQ from mode &00000013 tick 1068 (#1057 back)
+  &FC021FE0 doorbell IRQ from mode &00000013 tick 1068 (#1058 back)
+  &FC02206C doorbell IRQ from mode &00000013 tick 1068 (#1059 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1068 (#1060 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1067 (#1061 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1067 (#1062 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1066 (#1063 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1066 (#1064 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1065 (#1065 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1065 (#1066 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1064 (#1067 back)
+  &00008C70 timer IRQ from mode &00000010 tick 1064 (#1068 back)
+  &00008C74 timer IRQ from mode &00000010 tick 1063 (#1069 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1063 (#1070 back)
+  &00008C74 timer IRQ from mode &00000010 tick 1062 (#1071 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1062 (#1072 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1061 (#1073 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1061 (#1074 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1060 (#1075 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1060 (#1076 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1059 (#1077 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1059 (#1078 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1058 (#1079 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1058 (#1080 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1057 (#1081 back)
+  &20388F58 timer IRQ from mode &00000013 tick 1057 (#1082 back)
+  &FC021FF0 timer IRQ from mode &00000013 tick 1056 (#1083 back)
+  &20388F88 timer IRQ from mode &00000013 tick 1056 (#1084 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1055 (#1085 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1055 (#1086 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1054 (#1087 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1054 (#1088 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1053 (#1089 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1053 (#1090 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1052 (#1091 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1052 (#1092 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1051 (#1093 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1051 (#1094 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1050 (#1095 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1050 (#1096 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1049 (#1097 back)
+  &FC021FE0 doorbell IRQ from mode &00000013 tick 1049 (#1098 back)
+  &FC02206C doorbell IRQ from mode &00000013 tick 1049 (#1099 back)
+  &FC0222DC doorbell IRQ from mode &00000013 tick 1049 (#1100 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1049 (#1101 back)
+  &FC021D50 timer IRQ from mode &00000013 tick 1048 (#1102 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1048 (#1103 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1047 (#1104 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1047 (#1105 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1046 (#1106 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1046 (#1107 back)
+  &00008C74 timer IRQ from mode &00000010 tick 1045 (#1108 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1045 (#1109 back)
+  &00008C74 timer IRQ from mode &00000010 tick 1044 (#1110 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1044 (#1111 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1043 (#1112 back)
+  &00008C74 timer IRQ from mode &00000010 tick 1043 (#1113 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1042 (#1114 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1042 (#1115 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1041 (#1116 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1041 (#1117 back)
+  &FC02A94C timer IRQ from mode &00000013 tick 1040 (#1118 back)
+  &FC02A954 doorbell IRQ from mode &00000013 tick 1040 (#1119 back)
+  &FC02A954 doorbell IRQ from mode &00000013 tick 1040 (#1120 back)
+  &FC02A954 doorbell IRQ from mode &00000013 tick 1040 (#1121 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1040 (#1122 back)
+  &FC02A950 timer IRQ from mode &00000013 tick 1039 (#1123 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1039 (#1124 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1038 (#1125 back)
+  &FC02A94C doorbell IRQ from mode &00000013 tick 1038 (#1126 back)
+  &FC02A94C doorbell IRQ from mode &00000013 tick 1038 (#1127 back)
+  &FC02A94C doorbell IRQ from mode &00000013 tick 1038 (#1128 back)
+  &FC267D70 timer IRQ from mode &00000013 tick 1038 (#1129 back)
+  &20388F58 timer IRQ from mode &00000013 tick 1037 (#1130 back)
+  &FC021D40 timer IRQ from mode &00000013 tick 1037 (#1131 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1036 (#1132 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1036 (#1133 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1035 (#1134 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1035 (#1135 back)
+  &FC0222D8 timer IRQ from mode &00000013 tick 1034 (#1136 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1034 (#1137 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1033 (#1138 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1033 (#1139 back)
+  &FC022314 timer IRQ from mode &00000013 tick 1032 (#1140 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1032 (#1141 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1031 (#1142 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1031 (#1143 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1030 (#1144 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1030 (#1145 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1029 (#1146 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1029 (#1147 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1028 (#1148 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1028 (#1149 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1027 (#1150 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1027 (#1151 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1026 (#1152 back)
+  &FC021FE0 doorbell IRQ from mode &00000013 tick 1026 (#1153 back)
+  &FC021FE0 doorbell IRQ from mode &00000013 tick 1026 (#1154 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1026 (#1155 back)
+  &FC021FE0 doorbell IRQ from mode &00000013 tick 1026 (#1156 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1025 (#1157 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1025 (#1158 back)
+  &FC022340 timer IRQ from mode &00000013 tick 1024 (#1159 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1024 (#1160 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1023 (#1161 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1023 (#1162 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1022 (#1163 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1022 (#1164 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1021 (#1165 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1021 (#1166 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1020 (#1167 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1020 (#1168 back)
+  &00008C70 timer IRQ from mode &00000010 tick 1019 (#1169 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1019 (#1170 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1018 (#1171 back)
+  &00008C70 timer IRQ from mode &00000010 tick 1018 (#1172 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1017 (#1173 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1017 (#1174 back)
+  &00008C74 timer IRQ from mode &00000010 tick 1016 (#1175 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1016 (#1176 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1015 (#1177 back)
+  &00008C74 timer IRQ from mode &00000010 tick 1015 (#1178 back)
+  &00008C74 timer IRQ from mode &00000010 tick 1014 (#1179 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1014 (#1180 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1013 (#1181 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1013 (#1182 back)
+  &00008C80 timer IRQ from mode &00000010 tick 1012 (#1183 back)
+  &FC02A9F0 timer IRQ from mode &00000013 tick 1012 (#1184 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1011 (#1185 back)
+  &FC02A974 doorbell IRQ from mode &00000013 tick 1011 (#1186 back)
+  &FC02A974 doorbell IRQ from mode &00000013 tick 1011 (#1187 back)
+  &FC02A974 doorbell IRQ from mode &00000013 tick 1011 (#1188 back)
+  &FC0572B4 timer IRQ from mode &00000013 tick 1011 (#1189 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1010 (#1190 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1010 (#1191 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1009 (#1192 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1009 (#1193 back)
+  &20388F58 timer IRQ from mode &00000013 tick 1008 (#1194 back)
+  &FC02A8A0 doorbell IRQ from mode &00000013 tick 1008 (#1195 back)
+  &FC02A8A0 doorbell IRQ from mode &00000013 tick 1008 (#1196 back)
+  &FC02A8A0 doorbell IRQ from mode &00000013 tick 1008 (#1197 back)
+  &0000CDA8 timer IRQ from mode &00000010 tick 1008 (#1198 back)
+  &FC021D4C timer IRQ from mode &00000013 tick 1007 (#1199 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1007 (#1200 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1006 (#1201 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1006 (#1202 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 1005 (#1203 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1005 (#1204 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1004 (#1205 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1004 (#1206 back)
+  &FC022328 timer IRQ from mode &00000013 tick 1003 (#1207 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1003 (#1208 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1002 (#1209 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1002 (#1210 back)
+  &FC02206C timer IRQ from mode &00000013 tick 1001 (#1211 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 1001 (#1212 back)
+  &FC022350 timer IRQ from mode &00000013 tick 1000 (#1213 back)
+  &FC022330 timer IRQ from mode &00000013 tick 1000 (#1214 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 999 (#1215 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 999 (#1216 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 998 (#1217 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 998 (#1218 back)
+  &FC02206C timer IRQ from mode &00000013 tick 997 (#1219 back)
+  &FC0222D8 timer IRQ from mode &00000013 tick 997 (#1220 back)
+  &FC022330 timer IRQ from mode &00000013 tick 996 (#1221 back)
+  &FC0222A4 timer IRQ from mode &00000013 tick 996 (#1222 back)
+  &FC02206C doorbell IRQ from mode &00000013 tick 996 (#1223 back)
+  &FC02206C timer IRQ from mode &00000013 tick 995 (#1224 back)
+  &FC022330 doorbell IRQ from mode &00000013 tick 995 (#1225 back)
+  &FC022330 doorbell IRQ from mode &00000013 tick 995 (#1226 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 995 (#1227 back)
+  &FC02206C timer IRQ from mode &00000013 tick 994 (#1228 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 994 (#1229 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 993 (#1230 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 993 (#1231 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 992 (#1232 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 992 (#1233 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 991 (#1234 back)
+  &FC022330 timer IRQ from mode &00000013 tick 991 (#1235 back)
+  &FC022330 timer IRQ from mode &00000013 tick 990 (#1236 back)
+  &FC022330 timer IRQ from mode &00000013 tick 990 (#1237 back)
+  &FC022330 timer IRQ from mode &00000013 tick 989 (#1238 back)
+  &00008C80 timer IRQ from mode &00000010 tick 989 (#1239 back)
+  &00008C80 timer IRQ from mode &00000010 tick 988 (#1240 back)
+  &00008C80 timer IRQ from mode &00000010 tick 988 (#1241 back)
+  &00008C80 timer IRQ from mode &00000010 tick 987 (#1242 back)
+  &00008C80 timer IRQ from mode &00000010 tick 987 (#1243 back)
+  &00008C80 timer IRQ from mode &00000010 tick 986 (#1244 back)
+  &00008C80 timer IRQ from mode &00000010 tick 986 (#1245 back)
+  &00008C70 timer IRQ from mode &00000010 tick 985 (#1246 back)
+  &00008C80 timer IRQ from mode &00000010 tick 985 (#1247 back)
+  &00008C74 timer IRQ from mode &00000010 tick 984 (#1248 back)
+  &00008C74 timer IRQ from mode &00000010 tick 984 (#1249 back)
+  &00008C80 timer IRQ from mode &00000010 tick 983 (#1250 back)
+  &00008C80 timer IRQ from mode &00000010 tick 983 (#1251 back)
+  &00008C80 timer IRQ from mode &00000010 tick 982 (#1252 back)
+  &00008C80 timer IRQ from mode &00000010 tick 982 (#1253 back)
+  &00008C80 timer IRQ from mode &00000010 tick 981 (#1254 back)
+  &00008C74 timer IRQ from mode &00000010 tick 981 (#1255 back)
+  &00008C74 timer IRQ from mode &00000010 tick 980 (#1256 back)
+  &00008C80 timer IRQ from mode &00000010 tick 980 (#1257 back)
+  &00008C80 timer IRQ from mode &00000010 tick 979 (#1258 back)
+  &00008C74 timer IRQ from mode &00000010 tick 979 (#1259 back)
+  &00008C74 timer IRQ from mode &00000010 tick 978 (#1260 back)
+  &00008C74 timer IRQ from mode &00000010 tick 978 (#1261 back)
+  &20388F58 timer IRQ from mode &00000013 tick 977 (#1262 back)
+  &FC052E78 timer IRQ from mode &00000013 tick 977 (#1263 back)
+  &FC021D4C timer IRQ from mode &00000013 tick 976 (#1264 back)
+  &FC02206C timer IRQ from mode &00000013 tick 976 (#1265 back)
+  &FC02206C timer IRQ from mode &00000013 tick 975 (#1266 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 975 (#1267 back)
+  &FC02206C timer IRQ from mode &00000013 tick 974 (#1268 back)
+  &FC0222E4 timer IRQ from mode &00000013 tick 974 (#1269 back)
+  &FC02206C timer IRQ from mode &00000013 tick 973 (#1270 back)
+  &FC02206C timer IRQ from mode &00000013 tick 973 (#1271 back)
+  &FC02206C timer IRQ from mode &00000013 tick 972 (#1272 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 972 (#1273 back)
+  &FC022330 timer IRQ from mode &00000013 tick 971 (#1274 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 971 (#1275 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 970 (#1276 back)
+  &FC02206C timer IRQ from mode &00000013 tick 970 (#1277 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 969 (#1278 back)
+  &FC022330 timer IRQ from mode &00000013 tick 969 (#1279 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 968 (#1280 back)
+  &FC022330 timer IRQ from mode &00000013 tick 968 (#1281 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 967 (#1282 back)
+  &FC022330 timer IRQ from mode &00000013 tick 967 (#1283 back)
+  &FC02206C timer IRQ from mode &00000013 tick 966 (#1284 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 966 (#1285 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 965 (#1286 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 965 (#1287 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 964 (#1288 back)
+  &FC022074 timer IRQ from mode &00000013 tick 964 (#1289 back)
+  &FC02206C timer IRQ from mode &00000013 tick 963 (#1290 back)
+  &FC057510 timer IRQ from mode &00000013 tick 963 (#1291 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 962 (#1292 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 962 (#1293 back)
+  &FC02206C timer IRQ from mode &00000013 tick 961 (#1294 back)
+  &FC022074 timer IRQ from mode &00000013 tick 961 (#1295 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 960 (#1296 back)
+  &FC022330 doorbell IRQ from mode &00000013 tick 960 (#1297 back)
+  &FC021FE0 doorbell IRQ from mode &00000013 tick 960 (#1298 back)
+  &FC021FE0 doorbell IRQ from mode &00000013 tick 960 (#1299 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 960 (#1300 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 959 (#1301 back)
+  &00008C80 timer IRQ from mode &00000010 tick 959 (#1302 back)
+  &00008C74 timer IRQ from mode &00000010 tick 958 (#1303 back)
+  &00008C80 timer IRQ from mode &00000010 tick 958 (#1304 back)
+  &00008C78 timer IRQ from mode &00000010 tick 957 (#1305 back)
+  &00008C80 timer IRQ from mode &00000010 tick 957 (#1306 back)
+  &00008C80 timer IRQ from mode &00000010 tick 956 (#1307 back)
+  &00008C80 timer IRQ from mode &00000010 tick 956 (#1308 back)
+  &00008C80 timer IRQ from mode &00000010 tick 955 (#1309 back)
+  &00008C74 timer IRQ from mode &00000010 tick 955 (#1310 back)
+  &00008C74 timer IRQ from mode &00000010 tick 954 (#1311 back)
+  &00008C80 timer IRQ from mode &00000010 tick 954 (#1312 back)
+  &00008C80 timer IRQ from mode &00000010 tick 953 (#1313 back)
+  &00008C80 timer IRQ from mode &00000010 tick 953 (#1314 back)
+  &00008C80 timer IRQ from mode &00000010 tick 952 (#1315 back)
+  &00008C80 timer IRQ from mode &00000010 tick 952 (#1316 back)
+  &00008C80 timer IRQ from mode &00000010 tick 951 (#1317 back)
+  &00008C80 timer IRQ from mode &00000010 tick 951 (#1318 back)
+  &00008C74 timer IRQ from mode &00000010 tick 950 (#1319 back)
+  &00008C80 timer IRQ from mode &00000010 tick 950 (#1320 back)
+  &00008C80 timer IRQ from mode &00000010 tick 949 (#1321 back)
+  &00008C80 timer IRQ from mode &00000010 tick 949 (#1322 back)
+  &00008C80 timer IRQ from mode &00000010 tick 948 (#1323 back)
+  &00008C80 timer IRQ from mode &00000010 tick 948 (#1324 back)
+  &00008C80 timer IRQ from mode &00000010 tick 947 (#1325 back)
+  &00008C80 timer IRQ from mode &00000010 tick 947 (#1326 back)
+  &00008C80 timer IRQ from mode &00000010 tick 946 (#1327 back)
+  &00008C80 timer IRQ from mode &00000010 tick 946 (#1328 back)
+  &00008C80 timer IRQ from mode &00000010 tick 945 (#1329 back)
+  &00008C80 timer IRQ from mode &00000010 tick 945 (#1330 back)
+  &00008C80 timer IRQ from mode &00000010 tick 944 (#1331 back)
+  &00008C80 timer IRQ from mode &00000010 tick 944 (#1332 back)
+  &FC02B178 timer IRQ from mode &00000013 tick 943 (#1333 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 943 (#1334 back)
+  &FC066388 timer IRQ from mode &00000013 tick 942 (#1335 back)
+  &FC022330 timer IRQ from mode &00000013 tick 942 (#1336 back)
+  &FC02206C timer IRQ from mode &00000013 tick 941 (#1337 back)
+  &FC02206C timer IRQ from mode &00000013 tick 941 (#1338 back)
+  &FC02206C doorbell IRQ from mode &00000013 tick 941 (#1339 back)
+  &FC0222DC doorbell IRQ from mode &00000013 tick 941 (#1340 back)
+  &FC0222DC doorbell IRQ from mode &00000013 tick 941 (#1341 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 940 (#1342 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 940 (#1343 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 939 (#1344 back)
+  &00008C80 timer IRQ from mode &00000010 tick 939 (#1345 back)
+  &00008C80 timer IRQ from mode &00000010 tick 938 (#1346 back)
+  &00008C74 timer IRQ from mode &00000010 tick 938 (#1347 back)
+  &00008C74 timer IRQ from mode &00000010 tick 937 (#1348 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 937 (#1349 back)
+  &FC02A950 timer IRQ from mode &00000013 tick 936 (#1350 back)
+  &0000CDA8 timer IRQ from mode &00000010 tick 936 (#1351 back)
+  &FC021D48 timer IRQ from mode &00000013 tick 935 (#1352 back)
+  &FC02206C timer IRQ from mode &00000013 tick 935 (#1353 back)
+  &FC022330 timer IRQ from mode &00000013 tick 934 (#1354 back)
+  &FC022330 timer IRQ from mode &00000013 tick 934 (#1355 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 933 (#1356 back)
+  &FC02206C timer IRQ from mode &00000013 tick 933 (#1357 back)
+  &FC02206C timer IRQ from mode &00000013 tick 932 (#1358 back)
+  &FC02206C timer IRQ from mode &00000013 tick 932 (#1359 back)
+  &FC02206C timer IRQ from mode &00000013 tick 931 (#1360 back)
+  &FC021FE8 timer IRQ from mode &00000013 tick 931 (#1361 back)
+  &FC02206C timer IRQ from mode &00000013 tick 930 (#1362 back)
+  &FC02206C timer IRQ from mode &00000013 tick 930 (#1363 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 929 (#1364 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 929 (#1365 back)
+  &FC022314 timer IRQ from mode &00000013 tick 928 (#1366 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 928 (#1367 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 927 (#1368 back)
+  &FC02206C timer IRQ from mode &00000013 tick 927 (#1369 back)
+  &FC022330 timer IRQ from mode &00000013 tick 926 (#1370 back)
+  &FC02206C timer IRQ from mode &00000013 tick 926 (#1371 back)
+  &FC022330 timer IRQ from mode &00000013 tick 925 (#1372 back)
+  &FC022330 timer IRQ from mode &00000013 tick 925 (#1373 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 924 (#1374 back)
+  &FC021FDC timer IRQ from mode &00000013 tick 924 (#1375 back)
+  &FC022068 timer IRQ from mode &00000013 tick 923 (#1376 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 923 (#1377 back)
+  &FC022330 doorbell IRQ from mode &00000013 tick 923 (#1378 back)
+  &FC02206C doorbell IRQ from mode &00000013 tick 923 (#1379 back)
+  &FC02206C doorbell IRQ from mode &00000013 tick 923 (#1380 back)
+  &FC02206C timer IRQ from mode &00000013 tick 922 (#1381 back)
+  &FC022340 timer IRQ from mode &00000013 tick 922 (#1382 back)
+  &FC022330 timer IRQ from mode &00000013 tick 921 (#1383 back)
+  &FC022330 timer IRQ from mode &00000013 tick 921 (#1384 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 920 (#1385 back)
+  &FC022330 timer IRQ from mode &00000013 tick 920 (#1386 back)
+  &FC022330 timer IRQ from mode &00000013 tick 919 (#1387 back)
+  &FC02206C timer IRQ from mode &00000013 tick 919 (#1388 back)
+  &FC022330 timer IRQ from mode &00000013 tick 918 (#1389 back)
+  &00008C80 timer IRQ from mode &00000010 tick 918 (#1390 back)
+  &00008C80 timer IRQ from mode &00000010 tick 917 (#1391 back)
+  &00008C74 timer IRQ from mode &00000010 tick 917 (#1392 back)
+  &00008C80 timer IRQ from mode &00000010 tick 916 (#1393 back)
+  &00008C80 timer IRQ from mode &00000010 tick 916 (#1394 back)
+  &00008C80 timer IRQ from mode &00000010 tick 915 (#1395 back)
+  &00008C80 timer IRQ from mode &00000010 tick 915 (#1396 back)
+  &00008C80 timer IRQ from mode &00000010 tick 914 (#1397 back)
+  &00008C80 timer IRQ from mode &00000010 tick 914 (#1398 back)
+  &00008C80 timer IRQ from mode &00000010 tick 913 (#1399 back)
+  &00008C80 timer IRQ from mode &00000010 tick 913 (#1400 back)
+  &00008C70 timer IRQ from mode &00000010 tick 912 (#1401 back)
+  &00008C80 timer IRQ from mode &00000010 tick 912 (#1402 back)
+  &00008C80 timer IRQ from mode &00000010 tick 911 (#1403 back)
+  &00008C80 timer IRQ from mode &00000010 tick 911 (#1404 back)
+  &00008C80 timer IRQ from mode &00000010 tick 910 (#1405 back)
+  &00008C80 timer IRQ from mode &00000010 tick 910 (#1406 back)
+  &00008C80 timer IRQ from mode &00000010 tick 909 (#1407 back)
+  &00008C80 timer IRQ from mode &00000010 tick 909 (#1408 back)
+  &00008C80 timer IRQ from mode &00000010 tick 908 (#1409 back)
+  &00008C80 timer IRQ from mode &00000010 tick 908 (#1410 back)
+  &00008C70 timer IRQ from mode &00000010 tick 907 (#1411 back)
+  &00008C74 timer IRQ from mode &00000010 tick 907 (#1412 back)
+  &00008C80 timer IRQ from mode &00000010 tick 906 (#1413 back)
+  &00008C70 timer IRQ from mode &00000010 tick 906 (#1414 back)
+  &20388F58 timer IRQ from mode &00000013 tick 905 (#1415 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 905 (#1416 back)
+  &FC02A954 timer IRQ from mode &00000013 tick 904 (#1417 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 904 (#1418 back)
+  &FC052E78 timer IRQ from mode &00000013 tick 903 (#1419 back)
+  &FC021D4C timer IRQ from mode &00000013 tick 903 (#1420 back)
+  &FC021D3C timer IRQ from mode &00000013 tick 902 (#1421 back)
+  &FC02206C timer IRQ from mode &00000013 tick 902 (#1422 back)
+  &FC022330 timer IRQ from mode &00000013 tick 901 (#1423 back)
+  &FC022330 timer IRQ from mode &00000013 tick 901 (#1424 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 900 (#1425 back)
+  &FC02206C timer IRQ from mode &00000013 tick 900 (#1426 back)
+  &FC02206C timer IRQ from mode &00000013 tick 899 (#1427 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 899 (#1428 back)
+  &FC02206C timer IRQ from mode &00000013 tick 898 (#1429 back)
+  &FC02206C timer IRQ from mode &00000013 tick 898 (#1430 back)
+  &FC021FE8 timer IRQ from mode &00000013 tick 897 (#1431 back)
+  &FC02206C timer IRQ from mode &00000013 tick 897 (#1432 back)
+  &FC022074 timer IRQ from mode &00000013 tick 896 (#1433 back)
+  &FC022330 timer IRQ from mode &00000013 tick 896 (#1434 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 895 (#1435 back)
+  &FC02206C timer IRQ from mode &00000013 tick 895 (#1436 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 894 (#1437 back)
+  &FC021FDC timer IRQ from mode &00000013 tick 894 (#1438 back)
+  &FC02206C timer IRQ from mode &00000013 tick 893 (#1439 back)
+  &FC021D48 timer IRQ from mode &00000013 tick 893 (#1440 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 892 (#1441 back)
+  &FC02206C timer IRQ from mode &00000013 tick 892 (#1442 back)
+  &FC02206C timer IRQ from mode &00000013 tick 891 (#1443 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 891 (#1444 back)
+  &FC022330 timer IRQ from mode &00000013 tick 890 (#1445 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 890 (#1446 back)
+  &FC02206C timer IRQ from mode &00000013 tick 889 (#1447 back)
+  &FC02206C timer IRQ from mode &00000013 tick 889 (#1448 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 888 (#1449 back)
+  &FC022330 timer IRQ from mode &00000013 tick 888 (#1450 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 887 (#1451 back)
+  &FC022330 timer IRQ from mode &00000013 tick 887 (#1452 back)
+  &FC022330 timer IRQ from mode &00000013 tick 886 (#1453 back)
+  &FC022330 timer IRQ from mode &00000013 tick 886 (#1454 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 885 (#1455 back)
+  &FC02206C timer IRQ from mode &00000013 tick 885 (#1456 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 884 (#1457 back)
+  &FC022330 timer IRQ from mode &00000013 tick 884 (#1458 back)
+  &FC02206C timer IRQ from mode &00000013 tick 883 (#1459 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 883 (#1460 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 882 (#1461 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 882 (#1462 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 881 (#1463 back)
+  &FC021FE0 timer IRQ from mode &00000013 tick 881 (#1464 back)
+  &FC022074 timer IRQ from mode &00000013 tick 880 (#1465 back)
+  &FC022330 timer IRQ from mode &00000013 tick 880 (#1466 back)
+  &FC0222D8 timer IRQ from mode &00000013 tick 879 (#1467 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 879 (#1468 back)
+  &FC021FDC timer IRQ from mode &00000013 tick 878 (#1469 back)
+  &FC02206C timer IRQ from mode &00000013 tick 878 (#1470 back)
+  &FC022328 doorbell IRQ from mode &00000013 tick 878 (#1471 back)
+  &FC022330 doorbell IRQ from mode &00000013 tick 878 (#1472 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 877 (#1473 back)
+  &FC02206C doorbell IRQ from mode &00000013 tick 877 (#1474 back)
+  &FC0222DC timer IRQ from mode &00000013 tick 877 (#1475 back)
+  &00008C80 timer IRQ from mode &00000010 tick 876 (#1476 back)
+  &00008C74 timer IRQ from mode &00000010 tick 876 (#1477 back)
+  &00008C80 timer IRQ from mode &00000010 tick 875 (#1478 back)
+  &00008C80 timer IRQ from mode &00000010 tick 875 (#1479 back)
+  &00008C80 timer IRQ from mode &00000010 tick 874 (#1480 back)
+  &00008C80 timer IRQ from mode &00000010 tick 874 (#1481 back)
+  &00008C80 timer IRQ from mode &00000010 tick 873 (#1482 back)
+  &00008C80 timer IRQ from mode &00000010 tick 873 (#1483 back)
+  &00008C78 timer IRQ from mode &00000010 tick 872 (#1484 back)
+  &00008C80 timer IRQ from mode &00000010 tick 872 (#1485 back)
+  &00008C74 timer IRQ from mode &00000010 tick 871 (#1486 back)
+  &00008C80 timer IRQ from mode &00000010 tick 871 (#1487 back)
+  &00008C80 timer IRQ from mode &00000010 tick 870 (#1488 back)
+  &00008C80 timer IRQ from mode &00000010 tick 870 (#1489 back)
+  &00008C74 timer IRQ from mode &00000010 tick 869 (#1490 back)
+  &00008C74 timer IRQ from mode &00000010 tick 869 (#1491 back)
+  &00008C80 timer IRQ from mode &00000010 tick 868 (#1492 back)
+  &00008C80 timer IRQ from mode &00000010 tick 868 (#1493 back)
+  &00008C80 timer IRQ from mode &00000010 tick 867 (#1494 back)
+  &00008C80 timer IRQ from mode &00000010 tick 867 (#1495 back)
+  &00008C80 timer IRQ from mode &00000010 tick 866 (#1496 back)
+  &00008C80 timer IRQ from mode &00000010 tick 866 (#1497 back)
+  &00008C74 timer IRQ from mode &00000010 tick 865 (#1498 back)
+  &00008C80 timer IRQ from mode &00000010 tick 865 (#1499 back)
+[exit 0, 0.30 s]

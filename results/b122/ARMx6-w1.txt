@@ -1,0 +1,35 @@
+P 0.7 0 124 124 517 2
+P 10.2 1 97 133 8954 7
+*MWCHist frozen
+10.2 s: poll 1 after a change of 97 MB (to 133) took 8954 ms, reason 0
+   idle/Wimp 8923 ms; RDPServer 0.3 ms, 1 polls; ShareFS 0.0 ms, 1 polls; Free 0.0 ms, 1 polls; WindowScroll 0.0 ms, 1 polls; Organizer 18.2 ms, 1 polls; SlotShrink 0.0 ms, 1 polls; Task Manager 11.9 ms, 1 polls;
+ 10 s: grown 2, shrunk 1, refused 0, most 133 MB, passes 7588, longest poll 8954 ms, wrong words 0, no answer 0
+P 11.7 1 14 77 1332 7
+11.7 s: poll 1 after a change of 14 MB (to 77) took 1332 ms, reason 0
+   idle/Wimp 1303 ms; RDPServer 0.6 ms, 1 polls; ShareFS 0.0 ms, 1 polls; Free 0.0 ms, 1 polls; WindowScroll 0.0 ms, 1 polls; Organizer 26.5 ms, 1 polls; SlotShrink 0.0 ms, 1 polls; Task Manager 0.8 ms, 1 polls;
+P 17.7 1 61 122 5717 7
+17.7 s: poll 1 after a change of 61 MB (to 122) took 5717 ms, reason 0
+   idle/Wimp 5701 ms; RDPServer 0.2 ms, 1 polls; ShareFS 0.0 ms, 1 polls; Free 0.0 ms, 1 polls; WindowScroll 0.0 ms, 1 polls; Organizer 14.7 ms, 1 polls; SlotShrink 0.0 ms, 1 polls; Task Manager 1.4 ms, 1 polls;
+P 18.8 1 11 133 1070 7
+18.8 s: poll 1 after a change of 11 MB (to 133) took 1070 ms, reason 0
+   idle/Wimp 1040 ms; RDPServer 0.2 ms, 1 polls; ShareFS 0.0 ms, 1 polls; Free 0.0 ms, 1 polls; WindowScroll 0.0 ms, 1 polls; Organizer 28.4 ms, 1 polls; SlotShrink 0.0 ms, 1 polls; Task Manager 0.9 ms, 1 polls;
+P 20.0 1 11 62 1061 7
+20.0 s: poll 1 after a change of 11 MB (to 62) took 1061 ms, reason 0
+   idle/Wimp 1037 ms; RDPServer 0.3 ms, 1 polls; ShareFS 0.0 ms, 1 polls; Free 0.0 ms, 1 polls; WindowScroll 0.0 ms, 1 polls; Organizer 22.2 ms, 1 polls; SlotShrink 0.0 ms, 1 polls; Task Manager 0.9 ms, 1 polls;
+P 26.3 1 65 127 6032 7
+26.3 s: poll 1 after a change of 65 MB (to 127) took 6032 ms, reason 0
+   idle/Wimp 6005 ms; RDPServer 0.2 ms, 1 polls; ShareFS 0.0 ms, 1 polls; Free 0.0 ms, 1 polls; WindowScroll 0.0 ms, 1 polls; Organizer 25.3 ms, 1 polls; SlotShrink 0.0 ms, 1 polls; Task Manager 1.3 ms, 1 polls;
+ 26 s: grown 7, shrunk 6, refused 0, most 133 MB, passes 20523, longest poll 8954 ms, wrong words 0, no answer 0
+P 35.4 1 93 144 8641 7
+35.4 s: poll 1 after a change of 93 MB (to 144) took 8641 ms, reason 0
+   idle/Wimp 8618 ms; RDPServer 0.2 ms, 1 polls; ShareFS 0.0 ms, 1 polls; Free 0.0 ms, 1 polls; WindowScroll 0.0 ms, 1 polls; Organizer 20.8 ms, 1 polls; SlotShrink 0.0 ms, 1 polls; Task Manager 1.5 ms, 1 polls;
+P 36.3 1 9 153 884 7
+ 36 s: grown 9, shrunk 8, refused 0, most 153 MB, passes 28594, longest poll 8954 ms, wrong words 0, no answer 0
+P 38.8 1 25 157 2343 7
+38.8 s: poll 1 after a change of 25 MB (to 157) took 2343 ms, reason 0
+   idle/Wimp 2326 ms; RDPServer 0.3 ms, 1 polls; ShareFS 0.0 ms, 1 polls; Free 0.0 ms, 1 polls; WindowScroll 0.0 ms, 1 polls; Organizer 16.1 ms, 1 polls; SlotShrink 0.0 ms, 1 polls; Task Manager 1.0 ms, 1 polls;
+P 50.5 1 119 159 11035 7
+50.5 s: poll 1 after a change of 119 MB (to 159) took 11035 ms, reason 0
+   idle/Wimp 10999 ms; RDPServer 0.2 ms, 1 polls; ShareFS 0.0 ms, 1 polls; Free 0.0 ms, 1 polls; WindowScroll 0.0 ms, 1 polls; Organizer 22.6 ms, 1 polls; SlotShrink 0.0 ms, 1 polls; Task Manager 13.4 ms, 1 polls;
+ 50 s: grown 11, shrunk 9, refused 0, most 159 MB, passes 39868, longest poll 11035 ms, wrong words 0, no answer 0
+PASS: grown 11, shrunk 9 (3 again at once), refused 0, passes 39871, longest poll 11035 ms (after a change of 119 MB, to 159), wrong words 0

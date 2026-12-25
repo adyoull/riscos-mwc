@@ -1,0 +1,17 @@
+ 10 s: grown 16, shrunk 18, refused 0, most 159 MB, passes 3291, longest poll 649 ms, wrong words 0, no answer 0
+ 20 s: grown 35, shrunk 39, refused 0, most 159 MB, passes 6984, longest poll 649 ms, wrong words 0, no answer 0
+*MWCHist frozen
+31.8 s: poll 1 after a change of 110 MB (to 111) took 10117 ms, reason 0
+   idle/Wimp 10075 ms; RDPServer 0.2 ms, 1 polls; ShareFS 0.0 ms, 1 polls; Free 0.0 ms, 1 polls; WindowScroll 0.0 ms, 1 polls; Organizer 25.6 ms, 1 polls; SlotShrink 0.6 ms, 1 polls; Task Manager 16.3 ms, 1 polls;
+ 32 s: grown 39, shrunk 46, refused 0, most 159 MB, passes 15805, longest poll 10117 ms, wrong words 0, no answer 0
+ 42 s: grown 62, shrunk 63, refused 0, most 159 MB, passes 19663, longest poll 10117 ms, wrong words 0, no answer 0
+ 53 s: grown 80, shrunk 80, refused 0, most 159 MB, passes 23593, longest poll 10117 ms, wrong words 0, no answer 0
+ 64 s: grown 98, shrunk 95, refused 0, most 159 MB, passes 27632, longest poll 10117 ms, wrong words 0, no answer 0
+ 74 s: grown 119, shrunk 113, refused 0, most 159 MB, passes 31606, longest poll 10117 ms, wrong words 0, no answer 0
+ 85 s: grown 136, shrunk 133, refused 0, most 159 MB, passes 35564, longest poll 10117 ms, wrong words 0, no answer 0
+ 95 s: grown 154, shrunk 153, refused 0, most 159 MB, passes 39308, longest poll 10117 ms, wrong words 0, no answer 0
+109.8 s: poll 1 after a change of 111 MB (to 112) took 10150 ms, reason 0
+   idle/Wimp 10126 ms; RDPServer 0.2 ms, 1 polls; ShareFS 0.0 ms, 1 polls; Free 0.0 ms, 1 polls; WindowScroll 0.0 ms, 1 polls; Organizer 20.8 ms, 1 polls; SlotShrink 1.0 ms, 1 polls; Task Manager 1.8 ms, 1 polls;
+110 s: grown 162, shrunk 160, refused 0, most 159 MB, passes 49204, longest poll 10150 ms, wrong words 0, no answer 0
+121 s: grown 178, shrunk 181, refused 0, most 159 MB, passes 52814, longest poll 10150 ms, wrong words 0, no answer 0
+PASS: grown 185, shrunk 189 (78 again at once), refused 0, passes 54426, longest poll 10150 ms (after a change of 111 MB, to 112), wrong words 0
