@@ -1,0 +1,4 @@
+ 10 s: grown 30, shrunk 33, refused 0, most 159 MB, passes 0, longest poll 591 ms, wrong words 0, no answer 0
+ 20 s: grown 64, shrunk 65, refused 0, most 159 MB, passes 0, longest poll 591 ms, wrong words 0, no answer 0
+ 30 s: grown 94, shrunk 92, refused 0, most 159 MB, passes 0, longest poll 591 ms, wrong words 0, no answer 0
+PASS: grown 94, shrunk 92 (39 again at once), refused 0, passes 0, longest poll 591 ms (after a change of 156 MB, to 156), wrong words 0

@@ -127,6 +127,27 @@ _start:
  ldrb r0,[r0]
  ldr r0,=0x9000
  ldrb r0,[r0]
+ .ifdef MODE
+ @ 1: service call, &8000 not mapped. 2: service call, the CAM disagrees.
+ @ 3: service call, list too short. 4: as 3, not in one (touch them all)
+ .if MODE > 1
+ ldr r0,=0x8000
+ ldrb r0,[r0]
+ .endif
+ .if MODE == 2
+ ldr r0,=CAM+3*16
+ mov r1,#5
+ str r1,[r0,#12]
+ .endif
+ .if MODE > 2
+ ldr r0,=DAN
+ mov r1,#7
+ str r1,[r0,#52]
+ .endif
+ add r1,r11,#5376
+ mov r0,#(MODE < 4) & 1
+ str r0,[r1,#520]
+ .endif
  ldr r0,=faults
  mov r1,#0
  str r1,[r0]
@@ -176,7 +197,49 @@ _start:
  and r0,r5,#255
  ldr r0,[r6,r0,lsl #2]
  bl hex
+ .ifdef MODE
+ ldr r0,=s_v
+ bl puts
+ add r1,r11,#5376
+ ldr r0,[r1,#520]
+ bl hex
+ add r1,r11,#5376
+ ldr r0,[r1,#508]
+ bl hex
+ @ entries that are there but wrong: none may be
+ ldr r0,=s_g
+ bl puts
+ ldr r0,=0x8000
+ ldrb r0,[r0]
+ ldr r5,=MW+0x7000
+ ldr r0,=L2
+ ldr r0,[r0,#32]
+ lsr r0,r0,#12
+ lsl r0,r0,#12
+ mov r1,#0
+ str r1,[r5]
+ str r0,[r5,#4]
+ str r5,[r11,#56]
+ ldr r6,=NPG*4096+0x8000
+ mov r0,#0                  @ its end 0: growth
+ bl gt
+ sub r0,r6,#0x4000          @ grown
+ bl gt
+ mov r0,r6                  @ the same
+ bl gt
+ add r0,r6,#0x4000          @ shrunk
+ bl gt
+ .endif
  b done
+gt: push {r4,lr}
+ str r0,[r5,#68]
+ mov r0,#0
+ str r0,[r5,#32]
+ bl grown_a
+ moveq r0,#1
+ movne r0,#0
+ bl hex
+ pop {r4,pc}
 bad: ldr r0,=s_b
  bl puts
 done: ldr r0,=s_n
@@ -289,6 +352,8 @@ s_b: .asciz "capture failed"
 s_d: .asciz "real abort at "
 s_u: .asciz "undefined "
 s_p: .asciz "prefetch abort "
+s_v: .asciz "left-out mark, check "
+s_g: .asciz "waits (1 1 1 0) "
 s_n: .asciz "\n"
  .balign 4
 faults: .word 0

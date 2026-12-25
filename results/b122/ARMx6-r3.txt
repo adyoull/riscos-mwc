@@ -1,0 +1,8 @@
+ 10 s: grown 16, shrunk 18, refused 0, most 159 MB, passes 3274, longest poll 650 ms, wrong words 0, no answer 0
+ 20 s: grown 35, shrunk 38, refused 0, most 159 MB, passes 6929, longest poll 650 ms, wrong words 0, no answer 0
+ 31 s: grown 56, shrunk 59, refused 0, most 159 MB, passes 10653, longest poll 650 ms, wrong words 0, no answer 0
+36.1 s: poll 1 after a change of 56 MB (to 58) took 4957 ms, reason 0
+   idle/Wimp 4935 ms; ShareFS 0.0 ms, 1 polls; RDPServer 0.2 ms, 1 polls; Free 0.0 ms, 1 polls; WindowScroll 0.0 ms, 1 polls; Organizer 19.9 ms, 1 polls; SlotShrink 0.0 ms, 1 polls; Task Manager 1.2 ms, 1 polls;
+ 41 s: grown 67, shrunk 68, refused 0, most 159 MB, passes 16670, longest poll 4957 ms, wrong words 0, no answer 0
+ 51 s: grown 84, shrunk 84, refused 0, most 159 MB, passes 20400, longest poll 4957 ms, wrong words 0, no answer 0
+PASS: grown 99, shrunk 96 (41 again at once), refused 0, passes 23834, longest poll 4957 ms (after a change of 56 MB, to 58), wrong words 0

@@ -789,7 +789,9 @@
         .equ TK_FWDW,    56     @ RMA word set non-zero when a thread forwards a SWI or faults (level 7)
         .equ TK_FENTRY,  60     @ (0.45, level 14) user-mode fault entry (0: threads end at a fault)
         .equ TK_STALE,   64     @ (b107) a slot change seen while its &8000 wasn't mapped: unchecked
-        .equ TK_SIZE,    68
+        .equ TK_PART,    68     @ (b122) the slot's end when its table was made: TK_LIMIT, but
+                                @ kept when that is 0 (pages left out: check it again)
+        .equ TK_SIZE,    72
 @ (b112) Layout checks: each block's last field inside it.
         .if     (D2_LLWHO + 24) > D2_SIZE
         .error  "D2 fields run past D2_SIZE"
@@ -806,7 +808,7 @@
         .if     (MW_CBF + ICB_RN + 52) > MW_EXT
         .error  "MW_CBF's block runs into MW_EXT"
         .endif
-        .if     (TK_STALE + 4) > TK_SIZE
+        .if     (TK_PART + 4) > TK_SIZE
         .error  "TK fields run past TK_SIZE"
         .endif
 
@@ -1527,6 +1529,12 @@ mod_init:
         bic     r0, r0, #0xFF0
         bic     r0, r0, #0xF
         str     r0, [r11, #MW_SVCTOP]
+        .ifndef PLAT_A9                   @ (b122, review: a Pi 4's address,
+        bl      pi_kind                   @ nothing there on the older ones)
+        cmp     r0, #1
+        movne   r3, #0
+        bne     1f
+        .endif
         mov     r0, #13                   @ (0.30) the GIC-400 distributor
         .ifdef  PLAT_A9                   @ (A9: the private region + &1000)
         ldr     r1, [r11, #MW_GTPHYS]
@@ -1539,7 +1547,7 @@ mod_init:
         mov     r2, #0x1000
         swi     0x20068                   @ XOS_Memory 13: map in IO
         movvs   r3, #0
-        str     r3, [r11, #MW_GICD]
+1:      str     r3, [r11, #MW_GICD]
         mov     r0, #1                    @ every 2 cs (0 was refused)
         adrl    r1, smp_tick
         mov     r2, r11
@@ -3891,7 +3899,7 @@ l2phys: ldr     r1, [r11, #MW_L2PT]
         bx      lr
 
 @ (b122) EQ if the slot paged in belongs to a task with a table, and has only
-@ grown since: the table is still right for the pages it has. The kernel may
+@ grown since (or not changed further, since a table that waits already): the table is still right for the pages it has. The kernel may
 @ be in the middle of growing it (Service_MemoryMoved comes from inside that),
 @ its lists half done, so the new table waits: a thread that touches a new
 @ page asks for it (tfchk), and serve_body looks again. Corrupts r0-r3.
@@ -3905,10 +3913,14 @@ grown_only:
         beq     1f
         mov     r4, r0
         bl      app_limit
-        ldr     r1, [r4, #TK_LIMIT]
-        cmp     r0, r1
-        bls     1f
-        mov     r0, #1                    @ (pmv_class holds every worker for a
+        ldr     r1, [r4, #TK_PART]        @ (review: not TK_LIMIT, 0 if pages
+        cmp     r0, r1                    @ were left out: a second shrink
+        blo     1f                        @ would look like growth)
+        bhi     2f
+        ldr     r1, [r4, #TK_LIMIT]       @ no further change, pages left out:
+        cmp     r1, #0                    @ one shrink brings this call many
+        bne     1f                        @ times, so that waits as well
+2:      mov     r0, #1                    @ (pmv_class holds every worker for a
         str     r0, [r4, #TK_STALE]       @ page move till it's looked at)
         add     r1, r11, #MW_EXT
         ldr     r0, [r1, #EX_LATER]
@@ -3944,7 +3956,9 @@ lazy_set:
         bne     9f
         lsrs    r6, r1, #12               @ pages in it
         beq     9f
-        ldrb    r1, [r0]
+        ldr     r1, [r7, #EX_LZSV]        @ (review: not in a service call)
+        cmp     r1, #0
+        ldrbeq  r1, [r0]
         dsb
         mov     lr, #3
         ldr     r1, [r11, #MW_L2PT]
@@ -3988,10 +4002,11 @@ lazy_set:
         cmp     r1, r2
         bne     9f
         str     r0, [r7, #EX_LZL]
-        ldr     r1, [r3, #52]             @ DANode_PMPSize (each page is checked)
-        cmp     r1, r6
-        movhi   r1, r6
-        str     r1, [r7, #EX_LZN]
+        mov     lr, #8                    @ DANode_PMPSize (each page is checked):
+        ldr     r1, [r3, #52]             @ a list shorter than the slot isn't
+        cmp     r1, r6                    @ the whole of it (review)
+        blo     9f
+        str     r6, [r7, #EX_LZN]
         str     r3, [r7, #EX_LZP]
         b       8f
 9:      str     lr, [r7, #EX_LZW]
@@ -4135,8 +4150,13 @@ capture:
         @ in the CAM; the slot is touched only if that can't be done.
         bl      lazy_set
         add     r0, r11, #MW_EXT
-        ldr     r0, [r0, #EX_LZP]
-        cmp     r0, #0
+        ldr     r1, [r0, #EX_LZP]
+        cmp     r1, #0
+        bne     6f
+        ldr     r1, [r0, #EX_LZSV]        @ (review) nor touched in a service
+        cmp     r1, #0                    @ call: left out, and the table made
+        movne   r1, #2                    @ again at the next check, as lazy_pte
+        strne   r1, [r0, #EX_LZSV]
         bne     6f
         push    {r0-r3}
         mvn     r0, #0
@@ -4242,6 +4262,7 @@ refresh:
         add     r0, r11, #MW_EXT          @ (b122) pages left out: not the
         ldr     r0, [r0, #EX_LZSV]        @ slot's table yet, whatever its end
         cmp     r0, #2
+        str     r10, [r9, #TK_PART]
         moveq   r10, #0
         str     r10, [r9, #TK_LIMIT]
         cmp     r4, #0                    @ (0.47) a worker may still walk the
