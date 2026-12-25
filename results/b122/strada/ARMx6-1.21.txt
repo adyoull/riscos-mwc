@@ -1,0 +1,29 @@
+MVT 0.6 s: waiting at 0.00
+MVT 2.4 s: playing at 0.00
+MVT 15.0 s: so far: 0 pictures due, 0 dropped; page timer worst 943 ms, over 300 ms 3 times at 9.79
+MVT 30.0 s: so far: 0 pictures due, 0 dropped; page timer worst 943 ms, over 300 ms 3 times at 24.79
+MVT 45.0 s: so far: 0 pictures due, 0 dropped; page timer worst 943 ms, over 300 ms 3 times at 39.79
+MVT 57.4 s: ended at 52.21
+MVT 57.4 s: playing at 0.00
+MVT 60.0 s: so far: 0 pictures due, 0 dropped; page timer worst 943 ms, over 300 ms 3 times at 2.21
+MVT 75.0 s: so far: 0 pictures due, 0 dropped; page timer worst 943 ms, over 300 ms 6 times at 17.21
+MVT 90.1 s: so far: 0 pictures due, 0 dropped; page timer worst 943 ms, over 300 ms 10 times at 32.29
+MVT 105.1 s: so far: 0 pictures due, 0 dropped; page timer worst 943 ms, over 300 ms 12 times at 47.29
+MVT 110.0 s: ended at 52.21
+MVT 110.0 s: end: 0 pictures due, 0 dropped; page timer worst 943 ms, over 300 ms 12 times at 52.21
+MVT 122.2 s: so far: 0 pictures due, 0 dropped; page timer worst 1202 ms, over 300 ms 19 times at 52.21
+MVT 138.8 s: so far: 0 pictures due, 0 dropped; page timer worst 6196 ms, over 300 ms 25 times at 52.21
+MVT 156.3 s: so far: 0 pictures due, 0 dropped; page timer worst 6196 ms, over 300 ms 38 times at 52.21
+MVT 173.6 s: so far: 0 pictures due, 0 dropped; page timer worst 6595 ms, over 300 ms 43 times at 52.21
+MVT 188.6 s: so far: 0 pictures due, 0 dropped; page timer worst 6595 ms, over 300 ms 56 times at 52.21
+Media stats: 2422 pictures decoded, 2364 shown, 58 late; sound lead 2.0 s, sound_stalled 0, 0.00 s queued at the end; decoder 4
+  2.0 s: 32 MB touched in 73 ms, mapped out in 493 ms
+  5.9 s: 32 MB touched in 69 ms, mapped out in 400 ms
+  9.5 s: 32 MB touched in 70 ms, mapped out in 417 ms
+ 13.3 s: 32 MB touched in 75 ms, mapped out in 530 ms
+ 17.1 s: 32 MB touched in 76 ms, mapped out in 405 ms
+ 20.8 s: 32 MB touched in 70 ms, mapped out in 402 ms
+ 24.5 s: 32 MB touched in 71 ms, mapped out in 411 ms
+ 28.2 s: 32 MB touched in 66 ms, mapped out in 403 ms
+threads: 340 MB/s; 32 MB, 8 times: map-out 433 ms average, 530 longest
+end

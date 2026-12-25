@@ -1,0 +1,13 @@
+<!DOCTYPE html><title>MWC video test</title><body style="font:16px sans-serif">
+<video id=v width=854 controls muted src="https://media.w3.org/2010/05/sintel/trailer.mp4"></video><pre id=p></pre>
+<script>
+var v=document.getElementById('v'),p=document.getElementById('p'),t0=performance.now(),n=0,last=performance.now(),worst=0,over=0,gaps=[];
+function T(){return ((performance.now()-t0)/1000).toFixed(1)}
+function l(s){s=T()+' s: '+s+' at '+v.currentTime.toFixed(2);p.textContent+=s+'\n';console.log('MVT '+s)}
+['playing','waiting','stalled','error','ended'].forEach(e=>v.addEventListener(e,()=>l(e)));
+v.addEventListener('ended',()=>{if(++n<2){v.currentTime=0;v.play()}else q('end')});
+function q(w){var k=v.getVideoPlaybackQuality();l(w+': '+k.totalVideoFrames+' pictures due, '+k.droppedVideoFrames+' dropped; page timer worst '+worst.toFixed(0)+' ms, over 300 ms '+over+' times')}
+setInterval(()=>{var a=performance.now(),d=a-last;last=a;if(d>worst)worst=d;if(d>300)over++},50);
+setInterval(()=>q('so far'),15000);
+v.play().catch(e=>l('refused '+e));
+</script>
