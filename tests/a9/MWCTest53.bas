@@ -20,4 +20,4 @@ NEXT
 SYS "XOS_CLI","MWCInfo { > "+f$+"2 }"
 FOR c%=1 TO 3 STEP 2:d%=wb%!(16+4*c%):FOR a%=304 TO 452 STEP 4:d%!a%=0:NEXT:NEXT
 SYS "XOS_CLI","MWCInfo { > "+f$+"3 }"
-PRINT "MWCTest53 done"
+END

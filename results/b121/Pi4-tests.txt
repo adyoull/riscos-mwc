@@ -1,0 +1,44 @@
+MWCTest52: MWC 1.21, level 17, 3 worker cores
+  MWC$Level is 17
+  1 whole clean alone: 0 of 100 pages wrong in memory (on the i.MX6 all are: the worker's L1 is left out)
+  1 with MWC_CacheOp 4 first: 0 of 1000 pages wrong, 0 errors
+  2 one worker busy: 19 us on average, longest 104 us; 0 errors (200 with IRQs off)
+  2 all idle: 19 us on average, longest 85 us; 0 errors (200 with IRQs off)
+  2 workers cleaning by address: 20 us on average, longest 90 us; 0 errors (200 with IRQs off)
+  3 10 s: 116202 whole cleans on core 0, 5541399 64 KB cleans on 3 workers: 0 threads stopped, 0 errors
+PASS
+on a worker: 1; errors 824411 824411 824411; result 77
+plain OS_Exit: joined, ran on 0
+exitw: PASS
+MWCTest49: MWC 1.21
+  1 suspended 1000 times: 0 never came, moved while suspended 0; longest 1042 us
+  2 priority set to -3, 0, 2: reported -3, 0, 2
+  3 killed during forwarded SWIs 200 times (39122 SWIs): 0 stuck, 0 didn't stay ended
+  4 finished 1000 times: 0 stuck, 0 wrong result or stack written after
+PASS
+MWCTest44: core 0 checks __umodsi3/__udivsi3 nonstop; 3 MWC threads JIT (write, OS_SynchroniseCodeAreas, run, check; the whole form every 64 blocks) and one streams 8 MB memset/memcpy; 30 s
+core 0: 696975360 calls, 0 wrong
+jit threads: 13582797 blocks written, synced and run (212229 whole-form syncs), 0 wrong; stream rounds 2050
+PASS: core 0's divisions right while the workers JIT
+MWCTest46: 30 s, 3 threads moving their own pages
+  counter 54000000 Hz
+  thread 0: sweeps 2244660, words wrong 0, time backwards 0, last time 4857674
+  thread 1: sweeps 2250066, words wrong 0, time backwards 0, last time 4857674
+  thread 2: sweeps 2247939, words wrong 0, time backwards 0, last time 4857674
+  core 0: 132239 cycles, own pages moved 132239, free-pool pages moved 132239, errors 0
+  sweeps while moving 6742662; core 0's time at the end 4857674 (threads ahead of it: 0)
+PASS
+jointest: 20 s, 4 short-lived thread(s) at once; feeder, sleeper and watchdog on worker cores
+10 s: 86052 threads made and joined
+20 s: 173296 threads made and joined
+PASS: 173296 threads made and joined, 823156 batches, 4884 sleeps
+MWCJobs for BASIC: 3 worker cores
+  core 0: 80 ms, result 0
+  1 worker: 0 ms, result 0
+  all workers: 10 ms, result 0
+  all and core 0 (wait): 0 ms, result 0
+  items not done exactly once each time: 0
+  stopped early, polled after: 0
+  a job that crashes gives -1
+PASS
+

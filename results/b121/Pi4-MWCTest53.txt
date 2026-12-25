@@ -1,0 +1,5 @@
+  core 1: late aborts found in MWC, before a thread started: 2, the last 7 ms ago, FSR &00001406; the last thread here before it: &20031FB4 'old thread' (Wimp task &3CA03A0C)
+  core 1: late aborts found as a thread left: 1, the last 7 ms ago, FSR &00001406; the thread, most likely its own access: &20030000 'leaver' (Wimp task &3CA03A0C)
+  core 3: late aborts found in MWC, before a thread started: 2, the last 7 ms ago, FSR &00001406; the last thread here before it: &20031FB4 'old thread' (Wimp task &3CA03A0C)
+  core 3: late aborts that stopped a running thread: 1, the last 8 ms ago, FSR &00001406; the thread: &20030000 'fifteen letters' (Wimp task &3CA03A0C), slices 1; the one before it here: none
+  late aborts (b121): none

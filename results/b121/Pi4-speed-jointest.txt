@@ -1,0 +1,10 @@
+1.20: PASS: 63456 threads made and joined, 301416 batches, 1756 sleeps
+1.21: PASS: 62888 threads made and joined, 298718 batches, 1736 sleeps
+1.20: PASS: 70760 threads made and joined, 336110 batches, 1963 sleeps
+1.21: PASS: 70280 threads made and joined, 333830 batches, 1942 sleeps
+1.20: PASS: 69684 threads made and joined, 330999 batches, 1922 sleeps
+1.21: PASS: 68752 threads made and joined, 326572 batches, 1900 sleeps
+1.20: PASS: 67992 threads made and joined, 322962 batches, 1880 sleeps
+1.21: PASS: 67032 threads made and joined, 318402 batches, 1858 sleeps
+1.20: PASS: 66400 threads made and joined, 315400 batches, 1839 sleeps
+1.21: PASS: 65516 threads made and joined, 311201 batches, 1817 sleeps
