@@ -1,0 +1,12 @@
+ 10 s: grown 17, shrunk 20, refused 0, most 159 MB, passes 3295, longest poll 650 ms, wrong words 0, no answer 0
+ 20 s: grown 35, shrunk 44, refused 0, most 159 MB, passes 7017, longest poll 650 ms, wrong words 0, no answer 0
+ 35 s: grown 50, shrunk 58, refused 0, most 159 MB, passes 15457, longest poll 7288 ms, wrong words 0, no answer 0
+ 45 s: grown 71, shrunk 75, refused 0, most 159 MB, passes 19366, longest poll 7288 ms, wrong words 0, no answer 0
+ 55 s: grown 86, shrunk 92, refused 0, most 159 MB, passes 23063, longest poll 7288 ms, wrong words 0, no answer 0
+ 65 s: grown 107, shrunk 108, refused 0, most 159 MB, passes 26888, longest poll 7288 ms, wrong words 0, no answer 0
+ 76 s: grown 125, shrunk 132, refused 0, most 159 MB, passes 30870, longest poll 7288 ms, wrong words 0, no answer 0
+ 87 s: grown 143, shrunk 152, refused 0, most 159 MB, passes 34564, longest poll 7288 ms, wrong words 0, no answer 0
+ 97 s: grown 159, shrunk 169, refused 0, most 159 MB, passes 38264, longest poll 7288 ms, wrong words 0, no answer 0
+107 s: grown 177, shrunk 192, refused 0, most 159 MB, passes 41789, longest poll 7288 ms, wrong words 0, no answer 0
+118 s: grown 197, shrunk 213, refused 0, most 159 MB, passes 45787, longest poll 7288 ms, wrong words 0, no answer 0
+PASS: grown 199, shrunk 217, refused 0, passes 46434, longest poll 7288 ms, wrong words 0

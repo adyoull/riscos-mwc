@@ -525,7 +525,11 @@
         .equ EX_LZB0,    496              @ ... (LZCHECK) entries that differed from the kernel's: how many,
         .equ EX_LZB1,    500              @ ... the last: ours,
         .equ EX_LZB2,    504              @ ... the kernel's
-        .equ EX_END,     508
+        .equ EX_LZW,     508              @ ... which of lazy_set's checks failed last (1 to 9; 0: none has),
+        .equ EX_LZWN,    512              @ ... and how often
+        .equ EX_LATER,   516              @ ... tables not made during a slot's growth (s_moved)
+        .equ EX_LZSV,    520              @ ... in a service call: touch nothing the kernel hasn't mapped
+        .equ EX_END,     524
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
 @ (b112) Layout checks: the blocks' fields stay inside them.
@@ -3886,6 +3890,35 @@ l2phys: ldr     r1, [r11, #MW_L2PT]
         orr     r0, r0, r1
         bx      lr
 
+@ (b122) EQ if the slot paged in belongs to a task with a table, and has only
+@ grown since: the table is still right for the pages it has. The kernel may
+@ be in the middle of growing it (Service_MemoryMoved comes from inside that),
+@ its lists half done, so the new table waits: a thread that touches a new
+@ page asks for it (tfchk), and serve_body looks again. Corrupts r0-r3.
+grown_only:
+        push    {r4, lr}
+        bl      cur_id
+        cmp     r0, #0
+        beq     1f
+        bl      find_task
+        cmp     r0, #0
+        beq     1f
+        mov     r4, r0
+        bl      app_limit
+        ldr     r1, [r4, #TK_LIMIT]
+        cmp     r0, r1
+        bls     1f
+        mov     r0, #1                    @ (pmv_class holds every worker for a
+        str     r0, [r4, #TK_STALE]       @ page move till it's looked at)
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_LATER]
+        add     r0, r0, #1
+        str     r0, [r1, #EX_LATER]
+        cmp     r0, r0
+        pop     {r4, pc}
+1:      movs    r0, #1                    @ NE
+        pop     {r4, pc}
+
 @ (b122) Can the pages of the slot paged in be read from the kernel's lists?
 @ The page at &8000 (mapped in by touching it) gives its page number, so its
 @ CAM entry, and that the slot's pool (a DANode) and its list. Everything must
@@ -3895,6 +3928,7 @@ lazy_set:
         add     r7, r11, #MW_EXT
         mov     r0, #0
         str     r0, [r7, #EX_LZP]
+        mov     lr, #1                    @ (which check, for *MWCInfo)
         ldr     r3, [r7, #EX_PRT]
         ldr     r4, [r7, #EX_CAMP]
         ldr     r5, [r7, #EX_CAMMAX]
@@ -3904,6 +3938,7 @@ lazy_set:
         beq     9f
         mvn     r0, #0
         swi     XOS_ReadDynamicArea       @ r0 = &8000, r1 = size
+        mov     lr, #2
         bvs     9f
         cmp     r0, #0x8000
         bne     9f
@@ -3911,6 +3946,7 @@ lazy_set:
         beq     9f
         ldrb    r1, [r0]
         dsb
+        mov     lr, #3
         ldr     r1, [r11, #MW_L2PT]
         ldr     r1, [r1, #32]             @ the entry for &8000: a 4K page
         tst     r1, #2
@@ -3918,6 +3954,7 @@ lazy_set:
         ubfx    r0, r1, #0, #12
         str     r0, [r7, #EX_LZT]
         lsr     r1, r1, #12
+        mov     lr, #4
         mov     r2, #0                    @ its page number, from the RAM table
 1:      ldmia   r3!, {r0, r12}            @ (address / 4096, size + flags)
         lsrs    r12, r12, #12
@@ -3932,15 +3969,18 @@ lazy_set:
         bhi     9f
         ldr     r4, [r4]
         add     r4, r4, r2, lsl #4
+        mov     lr, #5
         ldmia   r4, {r0, r1, r3, r4}      @ logical address, flags, pool, index
         cmp     r0, #0x8000
         cmpeq   r4, #0
         bne     9f
+        mov     lr, #6
         cmp     r3, #0
         beq     9f
         ldr     r0, [r3, #12]             @ DANode_Flags: a PMP
         tst     r0, #0x100000
         beq     9f
+        mov     lr, #7
         ldr     r0, [r3, #48]             @ DANode_PMP
         cmp     r0, #0
         beq     9f
@@ -3948,12 +3988,17 @@ lazy_set:
         cmp     r1, r2
         bne     9f
         str     r0, [r7, #EX_LZL]
-        ldr     r1, [r3, #52]             @ DANode_PMPSize
+        ldr     r1, [r3, #52]             @ DANode_PMPSize (each page is checked)
         cmp     r1, r6
-        bne     9f
+        movhi   r1, r6
         str     r1, [r7, #EX_LZN]
         str     r3, [r7, #EX_LZP]
-9:      CLRV
+        b       8f
+9:      str     lr, [r7, #EX_LZW]
+        ldr     r0, [r7, #EX_LZWN]
+        add     r0, r0, #1
+        str     r0, [r7, #EX_LZWN]
+8:      CLRV
         pop     {r0-r7, r12, pc}
 
 @ (b122) The entry for a page of the slot that isn't mapped in: megabyte r6,
@@ -4022,7 +4067,12 @@ lazy_pte:
 3:
         .endif
         pop     {r1-r8, pc}
-5:      ldr     r1, [r7, #EX_LZF]
+5:      ldr     r1, [r7, #EX_LZSV]        @ in a service call the kernel may be
+        cmp     r1, #0                    @ half way through a change: leave it
+        movne   r1, #2                    @ out, and say so (refresh: the next
+        strne   r1, [r7, #EX_LZSV]        @ check makes the table again)
+        bne     8f
+        ldr     r1, [r7, #EX_LZF]
         add     r1, r1, #1
         str     r1, [r7, #EX_LZF]
         add     r5, r5, #8
@@ -4178,6 +4228,8 @@ refresh:
         ldr     r2, [r1, #T_TASK]
         cmp     r2, r9
         streq   r8, [r1, #T_TTB]
+        moveq   r2, #0                    @ (b122) a fault where one was put
+        streq   r2, [r1, #T_RTRY]         @ right before may be put right again
         ldr     r1, [r1, #T_LINK]
         b       1b
 2:      ldr     r0, [r9, #TK_TTB]         @ (0.35) idle workers off the old
@@ -4187,6 +4239,10 @@ refresh:
         str     r6, [r9, #TK_L1]
         str     r7, [r9, #TK_NMB]
         str     r8, [r9, #TK_TTB]
+        add     r0, r11, #MW_EXT          @ (b122) pages left out: not the
+        ldr     r0, [r0, #EX_LZSV]        @ slot's table yet, whatever its end
+        cmp     r0, #2
+        moveq   r10, #0
         str     r10, [r9, #TK_LIMIT]
         cmp     r4, #0                    @ (0.47) a worker may still walk the
         movne   r2, #0                    @ old table: keep it (a small leak,
@@ -8417,7 +8473,15 @@ s_moved:
         pop     {r0}
 4:      ldr     r1, [r1, #TK_NEXT]
         b       1b
-2:      bl      refresh_if_changed
+2:      bl      grown_only                @ (b122) growing: when it's done
+        beq     9b
+        add     r1, r11, #MW_EXT
+        mov     r0, #1
+        str     r0, [r1, #EX_LZSV]
+        bl      refresh_if_changed
+        add     r1, r11, #MW_EXT
+        mov     r0, #0
+        str     r0, [r1, #EX_LZSV]
         b       9b
 s_newapp:                                 @ the application space is being reused
         bl      cur_id
@@ -9599,6 +9663,18 @@ cmd_info:
         PS      ", touched "
         add     r0, r11, #MW_EXT
         ldr     r0, [r0, #EX_LZF]
+        bl      pdec
+        PS      "; lists not usable "
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_LZWN]
+        bl      pdec
+        PS      ", check "
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_LZW]
+        bl      pdec
+        PS      "; put off while growing "
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_LATER]
         bl      pdec
         .ifdef  LZCHECK
         PS      ", checked: different "

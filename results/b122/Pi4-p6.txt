@@ -1,0 +1,8 @@
+heap in the slot, mwc attr 0, 16 blocks of 4 MB, 3 threads
+  32 MB: last at 0x1d34000, slot 33984 K, growing 2.97 ms average, 12.67 longest; longest poll 106.3 ms; wrong words 0
+  64 MB: last at 0x3d34000, slot 66752 K, growing 6.30 ms average, 22.32 longest; longest poll 247.7 ms; wrong words 0
+steady, 0 pages touched a turn: 128863 polls a second, longest 232.5 ms; threads 1098 MB/s in 64-byte steps; wrong words 0 (0)
+steady, 512 pages touched a turn: 6523 polls a second, longest 13.0 ms; threads 1186 MB/s in 64-byte steps; wrong words 0 (0)
+joined 3, wrong words 0
+freed in 0.0 ms, slot 66752 K
+end
