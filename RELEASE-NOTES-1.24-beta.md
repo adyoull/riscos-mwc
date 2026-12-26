@@ -2,6 +2,8 @@
 
 ## What's changed since the 1.21 beta
 
+These are for the Pi 4 and the i.MX6, unless they say RISC OS on Linux.
+
 - **A program that gives memory back no longer crashes.** On 1.18 to 1.21, one that
   had used the other cores could stop with "SIGSEGV" when it handed memory back to
   RISC OS, even after its threads had finished.
@@ -10,9 +12,9 @@
   one could be left waiting because its wake-up went to the other.
 - **Stopping a thread is hundreds of times quicker:** about 2 µs, instead of up
   to a millisecond. Browsers and Java do this to tidy up their memory.
-- **A program that grows its memory no longer holds up the desktop.** Growing to
+- **A program that grows its memory holds up the desktop far less.** Growing to
   198 MB in 4 MB steps stopped the ARMX6's desktop for up to 7 seconds at a
-  time. Now the longest is 0.28 of a second.
+  time. The longest is now about 0.3 of a second.
 - **ARMX6: drawing doesn't fall back to a slower way** because another core was
   busy with a big block of new code (error &824410).
 - **Stopping one thread works while another is busy.** It took an eighth of a
@@ -29,7 +31,7 @@ version's figures, with the reasons.
 
 **For programmers:** the interface is the same as 1.20's and 1.21's (level 17).
 Two things to do: give `OS_SynchroniseCodeAreas` a range, because without one it
-now costs more, and keep what your main program touches between two polls to
+now costs 4 to 11 times more, and keep what your main program touches between two polls to
 about 32 MB.
 
 **Coming from 1.20 or earlier?** 1.21 stopped a late memory error from ending the

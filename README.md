@@ -264,7 +264,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 ## Tests and results
 
 - `test/`: the BASIC tests MWCTest–MWCTest21 (`mwctest*.bas`), their Obey launchers, and the freestanding test job (`mjob.c`).
-- `tests/a9/`: MWCTest19a–MWCTest53, run on the Pi 4 and the ARMX6 (MWCTest46 is the page-move test; MWCTest44 the JIT test; MWCTest40 core 0's registers and VFP; MWCTest47 and 48 priority; MWCTest49 suspend, kill and exit; MWCTest52 every core's L1, and the L2; MWCTest53 `*MWCInfo`'s late aborts); `MWCBandwidth.bas`, core 0's memory bandwidth (1.15); `soak-armx6.sh`, one round of the MWCTest44/46 soak through TestAgent.
+- `tests/a9/`: MWCTest19a–MWCTest53, run on the Pi 4 and the ARMX6 (MWCTest46 is the page-move test; MWCTest44 the JIT test; MWCTest40 core 0's registers and VFP; MWCTest47 and 48 priority; MWCTest49 suspend, kill and exit; MWCTest52 every core's L1, and the L2; MWCTest53 `*MWCInfo`'s late aborts); `MWCBandwidth.bas`, core 0's memory bandwidth (1.15); `soak-armx6.sh`, one round of the MWCTest44/46 soak.
 - `jobs/MWCJobs/`: MWCJobs, a small library that lets native DDE C and BBC BASIC programs use the other cores, with demos, tested examples and a developer guide ([`Guide`](jobs/MWCJobs/Guide.md)); `jobs/make/` is what it's made from.
 - `rol/test/`: the RISC OS on Linux tests (MWCL2–5, fres, exitt, MWCTest109k).
 - `tests/io/`: how fast files are read on core 0 and on a worker, and how long the desktop waits (1.19); `tests/exit/`: `OS_Exit` from a worker thread; `tests/late/`: late aborts, with the module's own code in an emulator (1.21); `tests/capture/`: slots that grow and shrink (1.22); `tests/fixes124/`: 1.24's fixes in an emulator, and `mwcbench.c`, the benchmark each version is measured with.

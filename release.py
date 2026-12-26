@@ -64,6 +64,9 @@ with zipfile.ZipFile(a, 'w') as z:
     tree(z, 'cores/!Cores', 'MWC/!Cores'); add(z, 'cores/PreDesk-MWC,feb', 'MWC/PreDesk-MWC')
     tree(z, 'jobs/MWCJobs', 'MWC/MWCJobs')
     for f in ('README.md', 'INTERFACE.md', 'CHANGELOG.md', 'LICENSE'): add(z, f, 'MWC/Docs/' + f)
+    for f in sorted(os.listdir(TOP)):
+        if f.startswith('RELEASE-NOTES-') and f.endswith('.md'): add(z, f, 'MWC/Docs/' + f)
+    add(z, 'rol/src/README.md', 'MWC/Docs/rol/src/README.md')
     tree(z, 'docs', 'MWC/Docs/docs'); tree(z, 'jobs/MWCJobs/images', 'MWC/Docs/jobs/MWCJobs/images')
     add(z, 'jobs/MWCJobs/Guide.md', 'MWC/Docs/jobs/MWCJobs/Guide.md'); add(z, 'jobs/MWCJobs/ReadMe.md', 'MWC/Docs/jobs/MWCJobs/ReadMe.md')
 with zipfile.ZipFile(b, 'w') as z: tree(z, 'jobs/MWCJobs', 'MWCJobs')
