@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 # MWC developer-guide diagrams, in the style of RISC3D's art/diagram.py.
-# Brought up to MWC 1.21 (25 Dec 2026).
+# Brought up to MWC 1.24 (26 Dec 2026).
 # python3 art/diagram.py  ->  docs/images/mwc-*.png, jobs/MWCJobs/images/mwcjobs-how-it-works.png
 import math, os
 from PIL import Image, ImageDraw, ImageFont
@@ -66,7 +66,7 @@ class Pic:
 
 
 # 1. How MWC works -------------------------------------------------------
-p = Pic(1400, 1060, 'How MWC works (1.21)')
+p = Pic(1400, 1060, 'How MWC works (1.24)')
 p.box(400, 75, 600, 105, 'A program', ['Reel, FFmpeg, Strada ... written with pthreads,',
                                         'as on Linux'], GREY)
 p.box(400, 215, 600, 130, 'UnixLib 5.0.3.13 and later', ['pthread_create: on a worker if MWC is loaded',
@@ -99,7 +99,7 @@ p.box(800, 600, 540, 130, 'Worker threads ("aux")', ['user mode: decoding, conve
                                                        'each with its own registers, VFP/NEON,',
                                                        'stack and thread pointer'], AMB)
 p.box(990, 765, 370, 180, 'On the worker', ['futexes, Yield, ThreadExit,', 'CacheOp, CurrentCore,',
-                                             'ReadCounter, ResumeContext,', 'OS_ReadMonotonicTime,', 'OS_SynchroniseCodeAreas'], AMB)
+                                             'ReadCounter, ResumeContext,', 'OS_ReadMonotonicTime,', 'OS_SynchroniseCodeAreas (range)'], AMB)
 p.arrow(800, 690, 604, 785, 'any other SWI', lx=-232, ly=1)
 p.arrow(604, 860, 900, 734, 'the result: back on the queue', lx=-40, ly=22)
 p.arrow(1175, 730, 1175, 763)

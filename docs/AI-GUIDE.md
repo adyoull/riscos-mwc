@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 Andrew Youll. MIT licence.
 
-For MWC 1.21, interface level 17. **People:** copy this file into your
+For MWC 1.24, interface level 17. **People:** copy this file into your
 project, and tell your agent to read it before it touches threads. In many
 tools that means naming it in `AGENTS.md` or your agent's own instructions
 file. The full guide is
@@ -57,6 +57,11 @@ OS will crash.
   included. Threads really do run at the same time.
 - MUST NOT free memory, make the slot smaller or end the program while a thread
   may still use that memory. Stop or join the threads first.
+- MUST give `OS_SynchroniseCodeAreas` a range (r0 = 1) for generated code. The
+  whole form cleans every core's cache.
+- SHOULD keep what the main thread touches between two `Wimp_Poll`s to about
+  32 MB, and leave bigger buffers to the workers. RISC OS maps those pages out
+  at the poll, and the desktop waits.
 - SHOULD avoid SWIs in loops. Core 0 runs nearly all of them, one at a time.
   Read and write files in blocks of 64 KB or so. SHOULD read on core 0, a block
   at each poll, and give the workers what follows.

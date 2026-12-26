@@ -1,4 +1,4 @@
-# Getting the most from MWC (1.21)
+# Getting the most from MWC (1.24)
 
 **Only one multicore module at a time.** Don't run MWC at the same time as any other module that uses the processor's other cores. They can't share them: the hardware won't work properly, and RISC OS will crash. To change from one to another, swap them in your boot sequence and restart.
 
@@ -8,7 +8,7 @@ Worker threads run user code at full speed. Every SWI they make that isn't answe
 
 ## Is MWC there?
 - **Obey, !Run files, launchers and BASIC:** while MWC is loaded it sets three variables, removed when it goes:
-  - `MWC$Version`, e.g. `1.21`;
+  - `MWC$Version`, e.g. `1.24`;
   - `MWC$Level`, e.g. `17`;
   - `MWC$Cores`, worker cores + 1, e.g. `4`.
 
@@ -27,7 +27,7 @@ MWC's own SWIs:
 - ThreadExit and ResumeContext (level 14).
 
 Plus two of RISC OS's:
-- `OS_SynchroniseCodeAreas`: a range (r0 bit 0 set, up to 1 MB) is done by address and broadcast;
+- `OS_SynchroniseCodeAreas`: a range (r0 bit 0 set, up to 1 MB) is done by address and broadcast. Always give a range: the whole form goes through core 0 and cleans every core's cache (1.24);
 - `OS_ReadMonotonicTime` (1.07): read from the kernel's own word.
 
 Read the clock yourself with CNTVCT, in user mode, on the workers, and on core 0 from level 12. On a Pi 4 that's one instruction. On the A9 build it's emulated by MWC (a trap each), so prefer `MWC_ReadCounter` or `OS_ReadMonotonicTime` there if you read it very often. The PMU cycle counter can be read from user mode on the workers.
@@ -63,6 +63,8 @@ When the OS moves physical pages (a PMP claiming a specific page, the GPU or VPU
 
 ## Threads and memory
 - **Size thread pools to the worker count + 1** (`MWC_Info` r1) and block in futexes or condition variables, not spin loops.
+- **Keep what core 0 touches between two polls to about 32 MB.** At `Wimp_Poll` RISC OS maps those pages out one by one, normally 4 to 5 ms a MB on the ARMX6 and up to 92 while workers stream memory. The desktop waits. Leave the big buffers to the workers, or work through them in pieces with a poll between.
+- **Growing the slot** is cheap from 1.22: growing to 198 MB, 4 MB at a time, held one poll up for 7 s on the ARMX6 before, and 0.28 s now.
 - **Touch newly grown memory on core 0 first**, if you can. A worker's first touch of it costs a round trip to core 0 to refresh its page table.
 - **Main memory on the i.MX6 is slow.** Even with the L2 prefetch MWC turns on at load (1.15), core 0 on the ARMX6 reads main memory at about 393 MB/s, against 3,792 MB/s on a Pi 4. Its L2 is 1 MB, shared by all four cores. Threads that stream through large buffers gain less there than threads that work within the caches.
 - **Faults:** without `UnixLib$MWCFaults 1`, a fault on a worker ends that thread and is reported on core 0. With it (level 14), your SIGSEGV/SIGILL handler runs on the faulting thread and can carry on (Java uses this).

@@ -3,7 +3,7 @@
 Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](../LICENSE)).
 
 How to make a RISC OS program use a multicore machine's other cores with MWC
-(MultiWorkerCores). For MWC 1.21, interface level 17.
+(MultiWorkerCores). For MWC 1.24, interface level 17.
 
 > ## Only one multicore module at a time
 >
@@ -177,7 +177,7 @@ UnixLib and MWCJobs follow this rule for you.
 
 | From | Ask |
 |---|---|
-| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.21`) and `MWC$Cores` (worker cores + 1) |
+| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.24`) and `MWC$Cores` (worker cores + 1) |
 | C with UnixLib | `sysconf (_SC_NPROCESSORS_ONLN)`, after asking for MWC: 1 means no |
 | C or BASIC with MWCJobs | `mwcj_cores ()` or `FNmwcj_cores`: 0 means no |
 | SWIs | `XOS_SWINumberFromString` for `MWC_Info`; if V is clear, call it |
@@ -404,6 +404,10 @@ A **futex** is any aligned word in your memory that threads sleep on.
   poll, or use `MWC_Core0Wait`, which sleeps until a wake or the next
   interrupt.
 
+**Two programs, or two copies of one,** can sleep at the same address, because
+each has its own memory from &8000 up. From 1.24 a wake there reaches only your
+own program's threads. Before, it could go to the other's.
+
 These run on the worker without core 0, so they're cheap. To build a lock on
 them, use LDREX and STREX with a DMB, and call the SWIs only when a thread has
 to wait. `jobs/make/mwcjobs.s` has a tested one.
@@ -525,12 +529,22 @@ parks the threads for you. With the SWIs, use `MWC_Park` and `MWC_Resume`.
 
 - **Everything a thread touches must be mapped.** Commit stacks and lazily
   mapped areas on core 0 first. UnixLib does this for its thread stacks.
-- **Growing the slot** while threads run is fine: MWC sees it.
+- **Growing the slot** while threads run is fine: MWC sees it. From 1.22 it's
+  cheap too. Before, each growth made MWC touch the whole slot.
 - **Don't shrink the slot, or free memory,** that a thread may still use.
+  Shrinking away memory that no thread uses is safe from 1.22. With 1.21 and
+  earlier, stop the threads first.
+- **Touch no more than about 32 MB on core 0 between two polls.** RISC OS maps
+  those pages out one by one at `Wimp_Poll`, and the desktop waits: normally
+  4 to 5 ms a MB on the ARMX6, and up to 92 while workers stream memory. Let
+  the workers fill and read the big buffers. If core 0 must do it, do a piece
+  at each poll.
 - **Keep threads' data apart.** Two cores writing within the same 64 bytes
   slow each other down.
-- **Generated code:** call `OS_SynchroniseCodeAreas` with a range. It's done
-  on the worker, for every core.
+- **Generated code:** call `OS_SynchroniseCodeAreas` with a range (r0 = 1), of
+  only what you wrote. It's done on the worker, for every core: about 1.3 µs
+  for 4 KB on a Pi 4 and 20 µs on an ARMX6. Without a range every core's cache
+  is cleaned through core 0, 16 and 65 µs from 1.24.
 - **Memory shared with a device:** `MWC_CacheOp` cleans or invalidates a range
   from a worker.
 - **When RISC OS moves memory,** MWC holds the threads that use it, for about
@@ -733,7 +747,7 @@ The rest are for finding faults in MWC itself: see [the README](../README.md#com
 
 | Variable | Set by | Meaning |
 |---|---|---|
-| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.21`, `17`, `4` |
+| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.24`, `17`, `4` |
 | `MWC$ClockCap` | You, before loading (i.MX6) | The cap in MHz, or `off` |
 
 ### Limits

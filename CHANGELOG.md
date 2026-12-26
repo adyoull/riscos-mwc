@@ -2,6 +2,27 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## 1.24 (build 124, 26 Dec 2026): in testing, not released
+Draft notes: [`RELEASE-NOTES-1.24-beta.md`](RELEASE-NOTES-1.24-beta.md). The interface is unchanged (level 17). It has 1.22's changes and the fixes from a full review of 1.22. Native builds only: RISC OS on Linux is still at 1.21. Every version's speed, side by side: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
+- **A wake reaches the right program (from Strada).** Below 512 MB every program has its own memory at the same addresses, but MWC looked for sleepers by address alone. With two copies of a program running, a wake could go to the other copy's thread and the right one slept on. `MWC_FutexWake` now looks only at the waker's own task's threads there. Two copies at once lost about 1 wake a run on 1.21 and 1.22, and none in 26,000 (Pi 4) and 12,000 (ARMX6) on 1.24.
+- **Suspending a running thread takes 1.7 µs on a Pi 4 and 2.2 on an ARMX6,** not half a millisecond: its core is told, instead of finding out at its next tick. A garbage collector does this to every thread.
+- **`MWC_Kill` of one thread** waits for that thread alone. It waited for every core to be idle, so another busy thread cost 125 ms and gave an error.
+- **Big code syncs and cache cleans stop for interrupts.** A worker syncing 1 MB of code kept interrupts off for 5.1 ms on the ARMX6. That was over the 5 ms `MWC_CacheOp` 4 waits, so it failed with &824410 (201 of 300 calls in the test; none now), and a program that had drawn through it fell back to a slower clean.
+- **`OS_SynchroniseCodeAreas` without a range** now cleans every core's L1 cache, not only the caller's: code written by another core could be missed. It costs more: 16 µs, from 1.5, on a Pi 4 and 65, from 18, on an ARMX6. Give a range.
+- **`MWC_CacheOp` accepts all of a program's memory.** Memory not touched since the last `Wimp_Poll`, or only just added to the slot, gave error 21.
+- **A conditional `MWC_CacheOp` or code sync** that stopped part way for an interrupt could be left unfinished. It carries on now.
+- **The program's exit handler** is found and put back when &8000 isn't mapped in, and `*RMKill MWC` can't slip through under a live program for the same reason.
+- **A slot that shrinks:** what the threads had written to the pages it lost is cleaned out of the caches before they go to anyone else.
+- **An upgrade that runs out of memory** no longer leaves every worker thread held.
+- **ARMX6:** a doorbell can't be missed as a worker goes to sleep. The benchmark shows no difference.
+- **Tested** in an emulator (`tests/fixes124`) and on the Pi 4 and the ARMX6: MWCTest44, 46, 49 and 52, `OS_Exit`, `jointest`, `StartFlt`, MWCJobs, and a slot growing and shrinking for 125 s with no wrong words. The changes were checked twice by a second AI session that hadn't written them; the two faults it found are mended. Strada and Reel haven't been run on it yet. Results: `results/b124/`, `results/progress/`.
+
+## 1.22 (build 122, 25 Dec 2026): a test build, not released
+- **A big slot that grows no longer stops the desktop (from Strada).** Each time a slot grew, MWC touched every page of it, and RISC OS mapped them all out again at the next `Wimp_Poll`. MWC now reads the pages from the kernel's own list. The longest poll while a slot grew 4 MB at a time: 7,009 to 280 ms on the ARMX6 (198 MB), and 248 to 279 down to 17 to 33 ms on the Pi 4 (66 MB).
+- **A slot that shrinks while threads run no longer ends the program.** 1.21 crashed within seconds, 3 times in 3, on the Pi 4.
+- **Advice for programs:** keep what core 0 touches between two polls to about 32 MB. RISC OS maps those pages out at the poll.
+- 1.23 was an experiment on the ARMX6, and isn't in 1.24. Results: `results/b122/`.
+
 ## 1.21 beta (build 121, 25 Dec 2026)
 The fourth beta: [`RELEASE-NOTES-1.21-beta.md`](RELEASE-NOTES-1.21-beta.md). The interface is unchanged (level 17).
 - **A late abort no longer stops the wrong thread.** The processor reports some refused memory accesses late (an asynchronous external abort). MWC's own code runs with these held off, so one that came while a core was idle or in MWC was taken by the next thread to start there, and ended it. MWC now looks as a thread leaves a core, as the core idles and before a thread starts, and takes it itself.

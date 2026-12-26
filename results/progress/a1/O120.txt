@@ -1,0 +1,36 @@
+MWC 1.20
+compute, 3 threads over 1                             3.005 x
+compute, 1 thread                                   423.154 ms
+make and end a thread                                 6.664 us
+futex there and back, two workers                     3.769 us
+wake, worker idle 0.2-2 ms: mean                      2.487 us
+   longest                                            3.652 us
+   over 500 us                                        0.000 
+   the wake SWI itself, on core 0                     1.580 us
+wake, worker idle 1.3 s: mean                         2.940 us
+   longest                                            4.803 us
+   over 500 us                                        0.000 
+SWI sent to core 0                                    6.718 us
+CacheOp clean 4 KB, core 0, heap                      8.616 us
+CacheOp clean 4 KB, core 0, slot                      8.571 us
+CacheOp clean 8 MB, core 0, slot                  16980.364 us
+CacheOp clean 4 KB, worker                           12.693 us
+CacheOp clean 8 MB, worker                        25353.498 us
+CacheOp 4 (every L1), workers idle                   36.859 us
+   failed                                             0.000 of 500
+code sync 4 KB, worker                               20.410 us
+code sync 1 MB, worker                             5217.446 us
+code sync 8 MB, worker                            16018.324 us
+code sync, whole form, worker                        18.147 us
+CacheOp 4 while a worker syncs 8 MB: mean          4339.403 us
+   longest                                         5062.773 us
+   failed                                           201.000 of 300
+suspend a running thread: mean                      498.436 us
+   longest                                         1002.636 us
+kill one thread, another busy: mean              125002.322 us
+   longest                                       125004.773 us
+   gave an error                                     20.000 of 20
+polls a second                                    24819.000 
+   longest poll                                      48.752 ms
+CacheOp on good memory after a poll: refused         20.000 of 20
+CacheOp, worker, on memory just grown: refused       20.000 of 20

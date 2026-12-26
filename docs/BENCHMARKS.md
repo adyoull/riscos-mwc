@@ -1,0 +1,206 @@
+# MWC's speed from version to version
+
+Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](../LICENSE)).
+
+What each version made faster or slower, and why. For how much faster a program
+is with MWC than on one core, see [Benchmarks in the README](../README.md#benchmarks).
+
+![MWC from version to version](images/mwc-progress.png)
+
+## In short
+
+- **Calculation hasn't changed.** Three threads do exactly 3.0 times the work of
+  one in every version, and sysbench and 7-Zip give the same figures from 1.18 to
+  1.24.
+- **1.24's gains are in stopping threads and cleaning caches:** hundreds of times
+  quicker to suspend a thread, and no more failed cache cleans.
+- **1.24's one big loss is a code sync without a range:** 11 times slower on a
+  Pi 4 and 3.6 on an ARMX6, because it now does the whole job. Give a range and
+  it's as fast as before for blocks up to 1 MB.
+- **A few small operations cost 2 to 10% more,** about a microsecond at most.
+  Cleaning or syncing 8 MB costs 4 to 6% more. No real program measured here
+  shows it.
+
+## 1.18 to 1.24, side by side
+
+The same programs on every version, one after another on the same day (26
+December 2026), two runs each in a different order. The figures are the middle
+of the two. **1.24 is in testing;** the others are the released betas. 1.22 and
+1.23 were test builds: see [memory that grows](#memory-that-grows-122).
+
+### What programs see
+
+| | 1.18 | 1.19 | 1.20 | 1.21 | 1.24 | |
+|---|---|---|---|---|---|---|
+| **Pi 4** | | | | | | |
+| Three threads' work against one's | 3.0x | 3.0x | 3.0x | 3.0x | 3.0x | same |
+| sysbench cpu, 4 threads (events a second) | 387 | 386 | 387 | 389 | 387 | same |
+| sysbench memory, 4 threads (MiB a second) | 2,817 | 2,826 | 2,882 | 2,852 | 2,805 | same |
+| sysbench threads, 4 threads (events a second) | 1,960 | 1,964 | 2,030 | 2,109 | 2,094 | 7% faster |
+| 7-Zip compressing, 4 threads (MIPS) | 3,966 | 3,980 | 4,084 | 3,989 | 3,968 | same |
+| 7-Zip decompressing, 4 threads (MIPS) | 6,058 | 6,053 | 6,090 | 6,054 | 6,052 | same |
+| **ARMX6** | | | | | | |
+| Three threads' work against one's | 3.0x | 3.0x | 3.0x | 3.0x | 3.0x | same |
+| sysbench cpu, 4 threads (events a second) | 165 | 165 | 163 | 164 | 167 | same |
+| sysbench memory, 4 threads (MiB a second) | 825 | 828 | 823 | 830 | 822 | same |
+| sysbench threads, 4 threads (events a second) | 880 | 893 | 884 | 862 | 893 | same |
+| 7-Zip compressing, 4 threads (MIPS) | 1,632 | 1,626 | 1,648 | 1,628 | 1,632 | same |
+| 7-Zip decompressing, 4 threads (MIPS) | 2,317 | 2,320 | 2,319 | 2,320 | 2,320 | same |
+
+"Same" means the difference is no bigger than between two runs of one version,
+about 3%. We haven't looked into why sysbench threads gained on the Pi 4.
+
+### What MWC itself costs
+
+Times are in microseconds; less is better.
+
+| | 1.18 | 1.19 | 1.20 | 1.21 | 1.24 | 1.18 to 1.24 |
+|---|---|---|---|---|---|---|
+| **Pi 4** | | | | | | |
+| Suspend a running thread | 496 | 496 | 496 | 496 | 1.7 | **300x faster** |
+| Kill one thread while another is busy | 125,001, error | 125,001, error | 125,001, error | 125,001, error | 1.4 | **works** |
+| Clean every core's L1 (`MWC_CacheOp` 4) | none | none | 9.6 | 9.7 | 9.7 | new in 1.20 |
+| The same while a worker syncs 8 MB of code | none | none | 204 | 205 | 10.5 | **19x faster than 1.21** |
+| Code sync without a range, on a worker | 1.5 | 1.5 | 1.5 | 1.5 | 16.5 | **11x slower** |
+| Code sync of 4 KB / 1 MB | 1.26 / 254 | 1.26 / 252 | 1.26 / 254 | 1.26 / 254 | 1.27 / 254 | same |
+| Code sync of 8 MB | 441 | 443 | 441 | 441 | 469 | 6% slower |
+| Clean 8 MB, core 0 / worker | 444 / 464 | 444 / 465 | 443 / 464 | 444 / 465 | 449 / 463 | same |
+| Make and end a thread | 5.63 | 5.62 | 5.62 | 5.69 | 5.72 | 2% slower |
+| Futex there and back, two workers | 0.31 | 0.28 | 0.28 | 0.28 | 0.28 | same |
+| Wake an idle worker | 1.0 | 1.3 | 1.2 | 1.2 | 1.2 | about the same |
+| SWI sent to core 0 | 4.8 | 3.5 | 3.2 | 3.3 | 3.7 | about 20% faster |
+| **ARMX6** | | | | | | |
+| Suspend a running thread | 497 | 498 | 497 | 498 | 2.2 | **225x faster** |
+| Kill one thread while another is busy | 125,002, error | 125,002, error | 125,002, error | 125,002, error | 3.3 | **works** |
+| Clean every core's L1 (`MWC_CacheOp` 4) | none | none | 37 | 37 | 37 | new in 1.20 |
+| The same while a worker syncs 8 MB of code | none | none | 4,340, 2 in 3 fail | 4,339, 2 in 3 fail | 43, none fail | **100x faster than 1.21** |
+| Code sync without a range, on a worker | 18 | 18 | 18 | 18 | 65 | **3.6x slower** |
+| Code sync of 4 KB / 1 MB | 21.3 / 5,426 | 20.4 / 5,218 | 20.4 / 5,218 | 20.4 / 5,201 | 20.5 / 5,240 | same |
+| Code sync of 8 MB | 16,125 | 16,016 | 16,018 | 15,754 | 16,889 | 5% slower |
+| Clean 8 MB, core 0 | 16,641 | 16,647 | 16,988 | 16,989 | 17,395 | 5% slower |
+| Clean 8 MB, worker | 25,160 | 24,992 | 25,356 | 25,098 | 26,134 | 4% slower |
+| Clean 4 KB, worker | 12.6 | 12.4 | 12.7 | 12.7 | 13.8 | 10% slower |
+| Make and end a thread | 6.49 | 6.48 | 6.58 | 6.83 | 6.87 | 6% slower |
+| Futex there and back, two workers | 3.8 | 3.8 | 3.8 | 3.8 | 3.7 | same |
+| Wake an idle worker | 2.49 | 2.51 | 2.49 | 2.52 | 2.58 | 4% slower |
+| SWI sent to core 0 | 6.6 | 6.7 | 6.7 | 6.7 | 6.7 | same |
+
+And two that are right or wrong, on both machines:
+
+| | 1.18 to 1.21 | 1.24 |
+|---|---|---|
+| `MWC_CacheOp` on memory not touched since a poll, or just added to the slot | refused, 20 of 20 | accepted, 20 of 20 |
+| Wakes that went to another copy of the program | about 1 in a run of 3,300 (1.21 and 1.22) | none in 26,000 (Pi 4) and 12,000 (ARMX6) |
+
+## Why: the gains
+
+- **Suspending a thread (1.24).** MWC used to mark the thread and wait. Its core
+  only looked at its next tick, up to 1 ms away, so the average was half a
+  millisecond. MWC now rings that core's doorbell. A garbage collector suspends
+  every thread, so a browser or Java should pause for less time. That hasn't
+  been measured in a real program yet.
+- **Killing one thread (1.24).** MWC waited until every core was idle. If another
+  thread was busy that never came, so it gave up after 125 ms with an error. Now
+  it waits only for the core that runs that thread.
+- **Cleaning every core's cache beside a code sync (1.24).** Every core has to
+  answer. One in the middle of a big code sync had its interrupts off and
+  couldn't: 5.1 ms for 1 MB on the ARMX6, more than the 5 ms MWC waits. A sync
+  now stops at the next page, answers, and carries on.
+- **Memory that isn't mapped in (1.24).** RISC OS leaves a program's pages
+  unmapped after a poll until they're used. MWC took that for memory the program
+  didn't have. It now maps them in.
+- **SWIs sent to core 0 (1.19, Pi 4).** 1.19 changed how core 0 shares its time
+  between these and its own work, which is the likely reason. The figure moves
+  between 2.9 and 3.8 µs from run to run, so 1.24's isn't a loss against 1.21's.
+
+## Why: the losses
+
+- **A code sync without a range (1.24).** Before, it cleaned only the cache of
+  the core that asked. Code written on another core, or by a thread that has since
+  moved, could be missed, and the processor would run stale instructions. It now
+  has every core clean its cache, which takes a trip to core 0. **What to do:**
+  call `OS_SynchroniseCodeAreas` with r0 = 1 and the range you wrote. Strada's
+  recorded runs already did, every time.
+- **Code syncs and cleans of several MB (1.24).** They now stop for interrupts
+  and remember where they were. That's the 4 to 6%, and it's what lets the other
+  cores get an answer in microseconds.
+- **Cleaning memory on the ARMX6.** Half of core 0's 5% came with 1.20: the L2
+  cache controller mustn't be given two jobs at once, so MWC checks that it's free
+  first. The other half is 1.24's: MWC checks that core 0 has the pages mapped. On
+  a worker, 1.24 also notes where it got to, which shows most in a small clean:
+  about 1.2 µs more for 4 KB.
+- **Making and ending a thread.** Most of it came with 1.21, on the ARMX6: MWC looks
+  for a late memory error as a thread leaves a core and before the next starts, so
+  that one program's error doesn't stop another's thread.
+- **Waking a worker on the ARMX6 (1.24).** Less than 0.1 µs, and probably for
+  checking whose thread it is.
+
+These reasons come from what changed in each version's code. We haven't taken
+each change out again to prove it.
+
+## Memory that grows (1.22)
+
+Each time a program's slot grew, MWC touched every page in it, and RISC OS mapped
+them all out again at the next `Wimp_Poll`. From 1.22 MWC reads the pages from the
+kernel's list. The longest poll while a slot grew 4 MB at a time, with three threads
+running:
+
+| | 1.21 | 1.22 and later |
+|---|---|---|
+| Pi 4, up to 66 MB | 248 to 279 ms | 17 to 33 ms |
+| ARMX6, up to 66 MB | 2,408 ms | 215 ms |
+| ARMX6, up to 198 MB | 7,009 ms | 280 ms |
+
+A slot that shrank under running threads crashed 1.21 in 3 runs of 3 on the Pi 4.
+On 1.24 it ran for 125 seconds on each machine with no wrong words. The benchmark
+itself shows something like it: its last step gives back memory it grew, and it never
+got past that on 1.18 to 1.21 (16 runs of 16). On 1.24 it always does. We haven't
+looked into that one further, and its figures are written before then.
+
+**Still slow, and not MWC's:** RISC OS maps out what core 0 has touched, page by
+page, at each poll. Keep that to about 32 MB. See
+[the developer guide](DEVELOPER-GUIDE.md#12-memory-caches-and-generated-code).
+
+## Earlier steps
+
+Each was measured when it was made, with its own test, so these figures can't be
+compared with the tables above.
+
+| Version | What | Pi 4 | ARMX6 | Why |
+|---|---|---|---|---|
+| 1.09 | Threads stopped when RISC OS moves a page | 893 to 20 µs | 390 to 99 µs | Only the program that has the page is stopped, and at once, by a doorbell |
+| 1.12 | Finding whose page it is | 94 to 60 µs | 463 to 245 µs | A quicker search of the page tables |
+| 1.15 | Reading main memory, core 0 | | 139 to 393 MB/s | The L2 cache's prefetch is turned on; the HAL leaves it off |
+| 1.18 | A higher-priority thread starting when every core is busy | 775 to 1.6 µs | 422 to 3.7 µs | A core is interrupted for it, instead of finishing its slice |
+| 1.18 | Cleaning and invalidating 4 MB | | 19.3 to 11.2 ms | Both caches are done together in 64 KB pieces |
+| 1.19 | Reading a file on a worker, 64 KB at a time, desktop idle | 12.5 to 18.1 MB/s | 18.6 to 34.9 MB/s | Core 0 stops resting between SWIs when no task needs it |
+| 1.20 | Showing a 1920 x 1080 frame with EtnaRender 0.39 | | 11.7 to 4.3 ms | Every core's cache is cleaned whole, instead of the frame by address |
+
+**One step back in between:** 948 MHz has been the ARMX6's speed while MWC threads
+run since 1.18. That's about 5% slower for calculation than 996 MHz, and 11% faster than the
+852 MHz before it. [The README](../README.md#the-armx6s-clock-cap) says why.
+
+## Not measured
+
+- Strada, Reel, FFmpeg, Lumen and Java on 1.24.
+- 1.24 on RISC OS on Linux: there isn't one yet.
+- **How long the longest `Wimp_Poll` takes** isn't in the tables. It was
+  anywhere from 17 to 117 ms on the Pi 4 and 48 to 484 on the ARMX6, whichever
+  the version, depending on what else the desktop had to do.
+
+## Running it yourself
+
+- **`tests/fixes124/mwcbench.c`** measures MWC itself. Build it with the
+  riscos-crossdev GCC, then `mwcbench <results file>`. `mwcbench x <file>`, run
+  twice at once, is the wake test.
+- **sysbench and 7-Zip,** with `*Set UnixLib$MWC 1`:
+  `sysbench cpu --threads=4 --time=5 run`, the same with `threads` and `memory`
+  (`--memory-total-size=20G`), and `7zz b 2 -md22 -mmt4`.
+- **To change version,** quit everything that uses MWC, then `*RMLoad` the other
+  module. Check `*Help MWC` before you believe a figure.
+- **The machines:** a Raspberry Pi 4 and an ARMX6 (at 948 MHz while MWC's threads
+  run), both at the desktop, with nothing else going on.
+- **The logs** are in `results/progress/`, one folder a run (`p` Pi 4, `a` ARMX6).
+  `python3 art/progress.py -v` prints every run, and makes the chart. Two are left
+  out, 1.19's sysbench cpu and 1.24's 7-Zip in the first Pi 4 run: a command sent to the
+  machine meanwhile cut their output short.

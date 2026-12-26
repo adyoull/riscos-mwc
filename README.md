@@ -1,4 +1,4 @@
-# MWC 1.21: user-mode threads on the worker cores
+# MWC 1.24: user-mode threads on the worker cores
 
 > [!CAUTION]
 > **Only run one multicore module at a time.** Don't load MWC together with any other module that uses the processor's other cores. They can't share them: the hardware won't work properly, and RISC OS will crash.
@@ -7,9 +7,9 @@
 
 MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cores under the stock RISC OS 5 ROM, using modules only. Core 0 keeps running RISC OS, the desktop and every task, as it always has; only the threads a program sends out run on cores 1–3 (just core 1 on a dual-core CPU). **MWC manages those threads pre-emptively, with priorities, while RISC OS itself stays co-operative.** UnixLib (5.0.3.13 and later) puts a program's pthreads on the workers when the program opts in; MWCJobs does the same for DDE C and BBC BASIC programs without UnixLib.
 
-- **Version:** 1.21 (build 121, 25 Dec 2026), **the fourth beta**: [`RELEASE-NOTES-1.21-beta.md`](RELEASE-NOTES-1.21-beta.md) says what to try, how to install it, and the known problems. Since 1.05 the version is the build number: `MWC_Info` r0 = 121.
+- **Version:** 1.24 (build 124, 26 Dec 2026), **in testing**: what's new is in its [draft release notes](RELEASE-NOTES-1.24-beta.md). The latest release is **1.21, the fourth beta**: [`RELEASE-NOTES-1.21-beta.md`](RELEASE-NOTES-1.21-beta.md) says what to try, how to install it, and the known problems. There is no 1.24 for RISC OS on Linux yet, so that build is still 1.21. Since 1.05 the version is the build number: `MWC_Info` r0 = 124.
 - **Interface:** level 17 ([`INTERFACE.md`](INTERFACE.md)): 1.20 added cleaning every core's L1 cache (`MWC_CacheOp` 4), for drivers. 1.17 added thread priority (level 16).
-- **What changed in each version:** [`CHANGELOG.md`](CHANGELOG.md).
+- **What changed in each version:** [`CHANGELOG.md`](CHANGELOG.md), and what it did to the speed: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
 - **For application writers:** [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) (the full guide, with examples) and [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) (how to keep worker threads fast). For DDE C and BBC BASIC, without UnixLib: [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md).
 - **For AI coding agents:** [`docs/AI-GUIDE.md`](docs/AI-GUIDE.md), one file to copy into your own project. It makes working on one core, without MWC, the first rule, and comes with a [checker](docs/examples/check-single-core-safe.sh).
 - **SWI chunk &5B140 (prefix MWC) and error block &824400** were allocated by ROOL on 17 Dec 2026; builds up to 100 used the placeholders &5E700 and &81A500. ROOL also reserved the module name MWC, the app name Cores and the commands MWCInfo, MWCKill, MWCProbe and MWCWatchdog.
@@ -73,15 +73,24 @@ The same programs and files on both machines. Each pair is one core, then with M
 | Lumen, thumbnails of 8 photos | 3.58 to 1.52 s | 2.4x | 3.86 to 1.35 s | 2.9x |
 | Lumen, exporting 8 photos | 9.28 to 6.57 s | 1.4x | 24.0 to 14.5 s | 1.7x |
 
-- **When:** the ARMX6 figures, and the Pi 4's for MWCJobs and Lumen, are from 22 December with MWC 1.18. The Pi 4's sysbench and 7-Zip figures are from 8 December (MWC 0.40), and its video figures from 1 December (MWC 0.04). They haven't been measured again.
+- **When:** the ARMX6 figures, and the Pi 4's for MWCJobs and Lumen, are from 22 December with MWC 1.18. The Pi 4's sysbench and 7-Zip figures are from 8 December (MWC 0.40), and its video figures from 1 December (MWC 0.04). sysbench and 7-Zip were run again on 1.18 to 1.24 on 26 December, on both machines, and MWC's side is within a few per cent of these. The rest haven't been measured again.
 - **"One core"** is core 0 alone, or one worker core for the BASIC and DDE C Mandelbrots.
 - **The ARMX6's clock:** its one-core runs without MWC threads are at 1020 MHz, and MWC's runs at 948 (see [the clock cap](#the-armx6s-clock-cap)). So its gains include that 7% handicap. There were no supply dips in any of these runs.
 - **Lumen's thumbnails** are nearly as fast on the ARMX6. It reads the photos from an SSD and the Pi 4 from an SD card, which probably helps.
 - **A program needs work it can split.** One that does everything in a single thread gains little or nothing, and one that keeps asking RISC OS for things (reading files, say) gains less: core 0 still does that part.
 
+### From version to version
+
+![MWC from version to version](docs/images/mwc-progress.png)
+
+- **Calculation runs at the same speed on every version** from 1.18 to 1.24, and so do sysbench and 7-Zip.
+- **1.24 suspends a thread 200 to 300 times quicker,** and cleaning every core's cache no longer fails when a worker is busy with new code.
+- **One thing got slower on purpose:** a code sync without a range now cleans every core's cache, because the old one could miss some. With a range, up to 1 MB, it costs the same as before.
+- **All the figures, every loss and the reasons:** [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
+
 ## Three months of work
 
-MWC is the result of three months of work, from late September to 22 December 2026.
+MWC is the result of three months of work, from late September to late December 2026.
 
 | When (2026) | What |
 |---|---|
@@ -95,6 +104,7 @@ MWC is the result of three months of work, from late September to 22 December 20
 | 23 December | 1.19, the second beta: long file reads on a worker no longer stop the desktop |
 | 24 December | 1.20, the third beta: a quick way to clean every core's cache, for graphics drivers |
 | 25 December | 1.21: a memory error that arrives late no longer stops the wrong program's thread |
+| 26 December | 1.24, in testing: threads stop in microseconds, wakes stay in their own program, and memory can grow and shrink under them |
 
 ## Builds
 
@@ -104,7 +114,7 @@ MWC is the result of three months of work, from late September to 22 December 20
 | Native, Cortex-A9 | `dist/MWC-A9,ffa` (`!Cores.Modules.iMX6`) | i.MX6 Quad, Dual, DualLite and Solo boards (the ARMX6) | EPIT2 as the counter, each core's private timer for slices (following the CPU clock, 1.11); SGI 0 doorbells written to the GIC (1.11) |
 | RISC OS on Linux | `rol/MWC,ffa` (`!Cores.Modules.Linux`) | RISC OS on Linux (QEMU, Pi) | Linux threads in a helper process per task ([`rol/src/README.md`](rol/src/README.md)) |
 
-All three have the same module name, SWIs, interface level and version number, so a program behaves the same on each.
+All three have the same module name, SWIs and interface level, and in a release the same version number, so a program behaves the same on each. While 1.24 is in testing the RISC OS on Linux one is still 1.21.
 
 **Building the native modules:** `./build.sh` (GNU binutils, `arm-none-eabi-as/ld/objcopy`). It writes both `dist/MWC,ffa` and `dist/MWC-A9,ffa` from `mwc.s` (the A9 one with `--defsym PLAT_A9=1`), and makes the help string and `MWC$Version` from `BUILD`. The ROL module: `make` in `rol/src` (needs the riscos-crossdev toolchain).
 
@@ -126,8 +136,9 @@ All three have the same module name, SWIs, interface level and version number, s
 ## How it works
 
 - **Starting the cores:** MWC starts cores 1–3 through HAL_SMPStartup. Their code and data go in a worker block that stays in the RMA; `MWC$Workers` names it, so a reload uses the running cores again.
-- **Threads:** a control block each, with the whole user context (r0–r15, CPSR, VFP/NEON), a thread pointer, and its task's private copy of the application-space page table, so a worker sees the task's memory whichever task core 0 has paged in. Lazy task swapping is left on (build 84): MWC maps a task's slot in when it copies the table.
+- **Threads:** a control block each, with the whole user context (r0–r15, CPSR, VFP/NEON), a thread pointer, and its task's private copy of the application-space page table, so a worker sees the task's memory whichever task core 0 has paged in. Lazy task swapping is left on (build 84): MWC takes the pages core 0 hasn't mapped from the kernel's own list, without touching them (1.22).
 - **Scheduling:** one run queue (256 slots) and a 1 ms slice per core. A thread keeps the core it last ran on when it can, and a lone busy thread runs on at its tick when nothing else could use the core (build 55). Idle workers sleep in WFI and are woken by doorbells. On the i.MX6 the slice follows the CPU's clock, which MWC reads every 2 cs, and doorbells are written straight to the GIC (1.11).
+- **Stopping one (1.24):** suspending or killing a running thread rings its core's doorbell, so it stops in 1 to 4 µs. Before, it ran on to its next 1 ms tick.
 - **On the worker, with no trip to core 0:** futex wait and wake, Yield, ThreadExit, CacheOp, CurrentCore, ReadCounter, ResumeContext, OS_ReadMonotonicTime (1.07) and OS_SynchroniseCodeAreas for a range.
 - **Other SWIs are forwarded:** the thread comes off its core (state 6) and core 0 runs the SWI, X form, from a callback: in the task's own turn, or in any task's turn when the SWI needs no Wimp context and passes no pointer into application space (level 13). Serving takes at most 40% of each 10 ms while core 0 has other work, and is unlimited while the task only waits for its threads. After serving for that long, or running one long SWI, core 0 has the next 2.5 to 10 ms to itself, unless every task is idle (1.19).
 
@@ -179,7 +190,7 @@ Use the names (`SYS "MWC_..."`, `OS_SWINumberFromString`) or `MWC_Info` r7 + off
 
 | n | Name | Level | Where |
 |---|---|---|---|
-| 0 | MWC_Info | 1 | anywhere: r0 version (120), r1 worker cores, r2 counter Hz, r7 chunk, r8 level |
+| 0 | MWC_Info | 1 | anywhere: r0 version (124), r1 worker cores, r2 counter Hz, r7 chunk, r8 level |
 | 1 | MWC_ThreadCreate | 1 | core 0; a worker (through core 0) |
 | 2 | MWC_ThreadExit | 1 | worker only |
 | 3 | MWC_FutexWait | 1 | worker (sleeps); core 0 returns 2 |
@@ -233,7 +244,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 
 | Variable | Set by | Meaning |
 |---|---|---|
-| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | e.g. `1.21`, `17`, `4` (worker cores + 1), for Obey files, launchers and BASIC |
+| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | e.g. `1.24`, `17`, `4` (worker cores + 1), for Obey files, launchers and BASIC |
 | `MWC$Workers` | MWC | the worker block's address, so a reload finds the running cores |
 | `MWC$PageHold` | you, before loading | unset or `narrow`: narrowed page-move holds (the default from 1.09); anything else, e.g. `all`: every thread held for every move |
 | `MWC$ClockCap` | you, before loading (i.MX6) | the cap in MHz (948 when unset), or `off` |
@@ -256,9 +267,9 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 - `tests/a9/`: MWCTest19a–MWCTest53, run on the Pi 4 and the ARMX6 (MWCTest46 is the page-move test; MWCTest44 the JIT test; MWCTest40 core 0's registers and VFP; MWCTest47 and 48 priority; MWCTest49 suspend, kill and exit; MWCTest52 every core's L1, and the L2; MWCTest53 `*MWCInfo`'s late aborts); `MWCBandwidth.bas`, core 0's memory bandwidth (1.15); `soak-armx6.sh`, one round of the MWCTest44/46 soak through TestAgent.
 - `jobs/MWCJobs/`: MWCJobs, a small library that lets native DDE C and BBC BASIC programs use the other cores, with demos, tested examples and a developer guide ([`Guide`](jobs/MWCJobs/Guide.md)); `jobs/make/` is what it's made from.
 - `rol/test/`: the RISC OS on Linux tests (MWCL2–5, fres, exitt, MWCTest109k).
-- `tests/io/`: how fast files are read on core 0 and on a worker, and how long the desktop waits (1.19); `tests/exit/`: `OS_Exit` from a worker thread; `tests/late/`: late aborts, with the module's own code in an emulator (1.21).
+- `tests/io/`: how fast files are read on core 0 and on a worker, and how long the desktop waits (1.19); `tests/exit/`: `OS_Exit` from a worker thread; `tests/late/`: late aborts, with the module's own code in an emulator (1.21); `tests/capture/`: slots that grow and shrink (1.22); `tests/fixes124/`: 1.24's fixes in an emulator, and `mwcbench.c`, the benchmark each version is measured with.
 - `archive/`: the source of 0.44a, kept for reference; `mwc.s` is the current one.
-- `results/`: outputs, from 30 Nov (0.01) to 25 Dec (`b121`: 1.21's late aborts; `b120`: 1.20's cache tests; `b119`: 1.19's file reading, `OS_Exit` and `pthread_join` tests; `b118`: 1.18 against 1.17; `b117`: 1.17's priority test on RISC OS on Linux in QEMU).
+- `results/`: outputs, from 30 Nov (0.01) to 26 Dec (`progress`: 1.18 to 1.24 side by side, which `art/progress.py` turns into the chart and table; `b124`: 1.24's tests; `b122`: 1.22's growing slots, and Strada; `b121`: 1.21's late aborts; `b120`: 1.20's cache tests; `b119`: 1.19's file reading, `OS_Exit` and `pthread_join` tests; `b118`: 1.18 against 1.17; `b117`: 1.17's priority test on RISC OS on Linux in QEMU).
 - The figures for each version (1.09's page moves, 1.10's clock fix, 1.12's faster scan, 1.15's bandwidth and the 0 A.D. and Octane comparisons, 1.16's machine checks, 1.17's priority test) are in its [`CHANGELOG.md`](CHANGELOG.md) entry.
 
 ## Other documents
@@ -266,11 +277,12 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 - [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md): the developer guide, from first steps to reference; its two example programs are in `docs/examples/`.
 - [`docs/AI-GUIDE.md`](docs/AI-GUIDE.md): rules, recipes and checks for AI coding agents.
 - [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md): MWCJobs, for DDE C and BBC BASIC.
+- [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md): each version's speed, what got faster or slower, and why.
 - [`RELEASE-NOTES-1.21-beta.md`](RELEASE-NOTES-1.21-beta.md): the current beta; `release.py` makes its zips. The earlier ones: [1.20](RELEASE-NOTES-1.20-beta.md), [1.19](RELEASE-NOTES-1.19-beta.md), [1.18](RELEASE-NOTES-1.18-beta.md).
 - [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md): what keeps worker threads fast.
 - [`docs/WHY-SLOWER-THAN-ONE-CORE.md`](docs/WHY-SLOWER-THAN-ONE-CORE.md): the 9 Dec design review of where threads waited on core 0, and what was done about each point.
 - [`rol/src/README.md`](rol/src/README.md): the RISC OS on Linux build.
-- `art/diagram.py`: makes the diagrams; `art/benchmarks.py`: the benchmark chart.
+- `art/diagram.py`: makes the diagrams; `art/benchmarks.py` and `art/progress.py`: the two benchmark charts.
 
 ---
 Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](LICENSE)).
