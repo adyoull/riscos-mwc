@@ -83,7 +83,7 @@ The same programs and files on both machines. Each pair is one core, then with M
 
 ![MWC from version to version](docs/images/mwc-progress.png)
 
-- **Calculation runs at the same speed on every version** from 1.18 to 1.24, and so do sysbench and 7-Zip.
+- **Calculation runs at the same speed on every version** from 1.18 to 1.24, and so do 7-Zip and sysbench (its threads test gained 7% on the Pi 4).
 - **1.24 suspends a thread 200 to 300 times quicker,** and cleaning every core's cache no longer fails when a worker is busy with new code.
 - **One thing got slower on purpose:** a code sync without a range now cleans every core's cache, because the old one could miss some. With a range, up to 1 MB, it costs the same as before.
 - **All the figures, every loss and the reasons:** [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
