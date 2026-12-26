@@ -191,8 +191,11 @@ one you need, never that it equals it.
 ## 6. C and C++ with pthreads
 
 ### What you need
-- **UnixLib 5.0.3.17 or later** if you can, from
+- **UnixLib 5.0.3.19 or later** if you can, from
   [its releases](https://github.com/adyoull/riscos-unixlib/releases). Before it,
+  `pthread_join` could wait for ever for a thread that ended without
+  `pthread_exit`. Before 5.0.3.18, a thread that crashed as it started could go
+  unreported. Before 5.0.3.17,
   `pthread_join` could wait for ever, a worker reading files without a pause
   could keep the main thread waiting, and `poll` and `select` on a worker could
   come back about 20 ms late. **Link your program
@@ -655,7 +658,7 @@ sharing may show once in a hundred runs.
 | The desktop is slow | Waiting for a worker on the main thread, or a flood of forwarded SWIs |
 | The desktop stops while a worker reads files | MWC before 1.19, or a program linked with UnixLib before 5.0.3.17 |
 | `poll` or `select` on a worker is about 20 ms late | A program linked with UnixLib before 5.0.3.17 |
-| `pthread_join` never returns | A program linked with UnixLib before 5.0.3.17 |
+| `pthread_join` never returns | A program linked with UnixLib before 5.0.3.17, or before 5.0.3.19 if the thread ended without `pthread_exit` |
 | A thread stops on another core, with no message, and the program waits for ever | A fault that wasn't reported: MWC before 1.21, or a program linked with UnixLib before 5.0.3.18 |
 | A data abort at an instruction that can't cause one, FSR &406 or &1406 | A late abort, from an earlier access: see section 13 |
 | On RISC OS on Linux, a thread stops with an "undefined instruction" at an `MRS CPSR` | RISC OS on Linux rewrites that instruction for core 0. Test V, C, N or Z with conditional instructions instead |
@@ -729,7 +732,8 @@ The chunk is &5B140. X forms add &20000.
 | `pthread_attr_setmwc_np (&attr, on)` | Choose for one thread: 1 a worker, 0 core 0 |
 | `pthread_attr_getmwc_np (&attr, &on)` | Read that back |
 | `pthread_setname_np`, `pthread_setschedparam` | Name and priority |
-| `sysconf (_SC_NPROCESSORS_ONLN)` | Worker cores + 1, once the program has asked for MWC |
+| `sysconf (_SC_NPROCESSORS_ONLN)` | Worker cores + 1, once the program has asked for MWC with `pthread_mwc_default_np` or `UnixLib$MWC`. Not if it only uses `pthread_attr_setmwc_np` |
+| `pthread_mwc_workers_np ()` | The worker cores a thread can ask for, 0 without MWC. It changes nothing (5.0.3.19) |
 | `UnixLib$MWC` | 1: as `pthread_mwc_default_np (1)`, for programs started while it's set |
 | `UnixLib$MWCFaults` | 1: fault handlers run on the faulting thread |
 

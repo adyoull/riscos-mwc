@@ -84,9 +84,10 @@ don't add threads.
 
 ## Recipe A: C or C++ with pthreads
 
-Needs UnixLib 5.0.3.16 or later (riscos-crossdev 1.18). Use 5.0.3.17 or later
-if it's there: it stops `pthread_join` waiting for ever, and a worker's file
-reads holding up the main thread. Don't use 5.0.3.15.
+Needs UnixLib 5.0.3.16 or later (riscos-crossdev 1.18). Use 5.0.3.19 or later
+if it's there: earlier ones can leave `pthread_join` waiting for ever, and
+before 5.0.3.17 a worker's file reads can hold up the main thread. Don't use
+5.0.3.15.
 
 ```c
 #include <pthread.h>

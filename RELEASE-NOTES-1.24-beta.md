@@ -107,7 +107,7 @@ A program has to ask for the other cores, so existing programs run as before.
 
 - **Programs built with UnixLib 5.0.3.13 or later** that turn it on (Reel and
   Strada do), or that are started after `*Set UnixLib$MWC 1`.
-- **C and C++ programs should be linked with UnixLib 5.0.3.18 or later** (see
+- **C and C++ programs should be linked with UnixLib 5.0.3.19 or later** (see
   Known problems).
 - **Your own programs:** see `Docs`, or `MWCJobs` for DDE C and BASIC.
 
@@ -117,12 +117,12 @@ Pi 4 and the ARMX6.
 
 ## Known problems
 
-- **`pthread_join` can wait for ever** if a thread ends without `pthread_exit`,
-  in 2 to 5 runs of a test in 100. It's UnixLib's, on every MWC so far, and has
-  been reported to UnixLib.
 - **Programs linked with an older UnixLib** have faults that a newer MWC
   can't mend. They have to be linked again with
   [a newer one](https://github.com/adyoull/riscos-unixlib/releases):
+  - before 5.0.3.19, `pthread_join` can wait for ever for a thread that ended
+    without `pthread_exit` (rare), and a program whose code is outside its slot can lose its
+    memory in `Wimp_Initialise`, which stops the desktop;
   - before 5.0.3.18, a thread that crashes as it starts can go unreported, and
     the program wait for ever;
   - before 5.0.3.17, `pthread_join` can wait for ever;
