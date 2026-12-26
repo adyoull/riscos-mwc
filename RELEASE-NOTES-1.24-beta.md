@@ -1,7 +1,7 @@
 # MWC 1.24 beta: draft (26 December 2026)
 
-> **Not released yet.** 1.21 is the latest release. Still to do: Strada and
-> Reel on 1.24, and the RISC OS on Linux module.
+> **Not released yet.** 1.21 is the latest release. Still to do: the RISC OS on
+> Linux module.
 
 ## What's changed since the 1.21 beta
 

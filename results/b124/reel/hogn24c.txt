@@ -1,0 +1,6 @@
+  2.0 s: 32 MB touched in 49 ms, mapped out in 177 ms
+  5.4 s: 32 MB touched in 48 ms, mapped out in 169 ms
+  8.7 s: 32 MB touched in 50 ms, mapped out in 169 ms
+ 11.9 s: 32 MB touched in 48 ms, mapped out in 174 ms
+threads: 0 MB/s; 32 MB, 4 times: map-out 172 ms average, 177 longest
+end

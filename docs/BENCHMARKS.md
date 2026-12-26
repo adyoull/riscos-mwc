@@ -129,7 +129,10 @@ And two that are right or wrong, on both machines:
   cache controller mustn't be given two jobs at once, so MWC checks that it's free
   first. The other half came with 1.24, and we don't know why yet. On a worker,
   1.24 was 4% slower for 8 MB and 10% for 4 KB in these runs, but only 1% for
-  both in an earlier set (`results/b124/`). That isn't explained either.
+  both in an earlier set (`results/b124/`) and in a later one (`results/b125/`), so
+  1% is the likelier figure. A test build put this code back where it was in
+  memory, and looked for unmapped pages only after a clean had failed. Neither
+  made a difference worth having, so 1.24 has neither.
 - **Cleaning 4 KB on core 0, Pi 4 (1.24).** 5% slower for memory in the slot. MWC now
   looks first whether core 0 has the pages mapped. (Three runs in `results/b124/`
   show 0.73 µs. They were made with an earlier build of 1.24, which asked RISC OS
@@ -196,7 +199,8 @@ run since 1.18. That's about 5% slower for calculation than 996 MHz, and 11% fas
 
 ## Not measured
 
-- Strada, Reel, FFmpeg, Lumen and Java on 1.24.
+- FFmpeg, Lumen and Java on 1.24. (Strada and Reel run well on it: see the
+  [change log](../CHANGELOG.md). Their speed hasn't been compared.)
 - 1.24 on RISC OS on Linux: there isn't one yet.
 - **How long the longest `Wimp_Poll` takes** isn't in the tables. It was
   anywhere from 17 to 117 ms on the Pi 4 and 48 to 484 on the ARMX6, whichever

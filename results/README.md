@@ -12,3 +12,6 @@ memory, `Z` 7-Zip; the number is the version. `art/progress.py` reads them, and
 
 `slotback`: a program that gives slot memory back after its threads have ended
 (`tests/capture/slotback.c`), 1.21 against 1.24. Without a last line "after", it crashed.
+
+`b125`: 1.24 against a test build with two changes to cache cleaning, ARMX6, four runs each.
+No gain, so the changes were dropped.
