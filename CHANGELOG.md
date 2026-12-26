@@ -2,8 +2,8 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
-## 1.24 (build 124, 26 Dec 2026): in testing, not released
-Draft notes: [`RELEASE-NOTES-1.24-beta.md`](RELEASE-NOTES-1.24-beta.md). The interface is unchanged (level 17). It has 1.22's changes and the fixes from a full review of 1.22. Every version's speed, side by side: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
+## 1.24 beta (build 124, 26 Dec 2026)
+The fifth beta: [`RELEASE-NOTES-1.24-beta.md`](RELEASE-NOTES-1.24-beta.md). The interface is unchanged (level 17). It has 1.22's changes and the fixes from a full review of 1.22. Every version's speed, side by side: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
 - **A wake reaches the right program (from Strada).** Below 512 MB every program has its own memory at the same addresses, but MWC looked for sleepers by address alone. With two copies of a program running, a wake could go to the other copy's thread and the right one slept on. `MWC_FutexWake` now looks only at the waker's own task's threads there. Two copies at once lost about 1 wake a run on 1.21 and 1.22, and none in 13,000 (Pi 4) and 12,000 (ARMX6) on 1.24.
 - **Suspending a running thread takes 1.7 µs on a Pi 4 and 2.2 on an ARMX6,** not half a millisecond: its core is told, instead of finding out at its next tick. A garbage collector does this to every thread.
 - **`MWC_Kill` of one thread** waits for that thread alone. It waited for every core to be idle, so another busy thread cost 125 ms and gave an error.

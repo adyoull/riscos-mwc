@@ -1,9 +1,10 @@
-# MWC 1.24 beta: draft (26 December 2026)
-
-> **Not released yet.** 1.21 is the latest release.
+# MWC 1.24 beta (26 December 2026)
 
 ## What's changed since the 1.21 beta
 
+- **A program that gives memory back no longer crashes.** On 1.18 to 1.21, one that
+  had used the other cores could stop with "SIGSEGV" when it handed memory back to
+  RISC OS, even after its threads had finished.
 - **Two programs' threads no longer get in each other's way.** If two copies of
   a program ran at once, or two programs that happened to use the same address,
   one could be left waiting because its wake-up went to the other.
@@ -12,9 +13,6 @@
 - **A program that grows its memory no longer holds up the desktop.** Growing to
   198 MB in 4 MB steps stopped the ARMX6's desktop for up to 7 seconds at a
   time. Now the longest is 0.28 of a second.
-- **A program that gives memory back no longer crashes.** On 1.18 to 1.21, one that
-  had used the other cores could stop with "SIGSEGV" when it handed memory back to
-  RISC OS, even after its threads had finished.
 - **ARMX6: drawing doesn't fall back to a slower way** because another core was
   busy with a big block of new code (error &824410).
 - **Stopping one thread works while another is busy.** It took an eighth of a
@@ -63,7 +61,7 @@ another, swap them in your boot sequence and restart.
 A program written for a different multicore module gets no cores from MWC. An
 MWC program still runs with that module, but on one core.
 
-This will be the fifth beta. It has been tested on two machines and in an emulator;
+This is the fifth beta. It has been tested on two machines and in an emulator;
 it needs trying on more. Keep a copy of anything you'd miss, and be ready to
 restart the machine.
 
@@ -73,7 +71,7 @@ restart the machine.
 |---|---|
 | Raspberry Pi 4, 400, CM4 (RISC OS 5.30/5.31) | One Pi 4 |
 | i.MX6 Quad, Dual, DualLite and Solo boards | One ARMX6 (i.MX6 Quad) |
-| RISC OS on Linux | A Pi 4, and in an emulator (QEMU) |
+| RISC OS on Linux | 1.24 in an emulator (QEMU) only; earlier versions on a Pi 4 too |
 
 **It isn't for a Raspberry Pi 2 or 3, a Zero 2, or any other board,** and refuses
 to load there. The 1.18 beta didn't check, so don't use that one on them.
@@ -125,8 +123,8 @@ Pi 4 and the ARMX6.
   can't mend. They have to be linked again with
   [a newer one](https://github.com/adyoull/riscos-unixlib/releases):
   - before 5.0.3.19, `pthread_join` can wait for ever for a thread that ended
-    without `pthread_exit` (rare), and a program whose code is outside its slot can lose its
-    memory in `Wimp_Initialise`, which stops the desktop;
+    without `pthread_exit` (rare), and a program whose code is outside its slot
+    can lose its memory in `Wimp_Initialise`, which stops the desktop;
   - before 5.0.3.18, a thread that crashes as it starts can go unreported, and
     the program wait for ever;
   - before 5.0.3.17, `pthread_join` can wait for ever;
@@ -151,6 +149,12 @@ Pi 4 and the ARMX6.
 - **USB:** both test machines stopped inside RISC OS's USBDriver module on 22
   December, when a KVM switch they share changed over. The Pi 4 did it again
   with MWC not loaded, so MWC isn't needed to cause it.
+- **ARMX6: one test program ended with "Illegal Instruction", once,** in about
+  40 runs. 36,000 more thread joins didn't bring it back, and the cause isn't
+  known. If a program of yours does it, please report it with all the registers.
+- **i.MX6, for driver writers:** `MWC_CacheOp` 2 (invalidate) called on core 0 for
+  more than 256 MB is refused, but only after the L2 cache has been invalidated.
+  Keep to 256 MB a call.
 - **`!Cores`:** opening its icon bar menu froze the ARMX6's desktop once, on 20
   December, with an earlier version. The cause wasn't found.
 - **RISC OS on Linux: `MRS CPSR` on a worker** can stop the thread with an
@@ -159,8 +163,8 @@ Pi 4 and the ARMX6.
   rare in programs: UnixLib's `_swix` isn't affected.
 - **RISC OS on Linux: a program can crash as it starts,** with "UnixLib detected
   recursion of signal SIGSEGV". In the emulator it happened to one small test
-  about once in 25 to 30 runs, with 1.20, 1.21 and 1.24 alike. The cause isn't known,
-  and it hasn't been looked for on real hardware.
+  about once in 25 to 30 runs, with 1.20 and 1.21, and it has been seen
+  since. The cause isn't known, and it hasn't been looked for on real hardware.
 - **RISC OS on Linux:** thread priorities share time by weight, not strictly.
 - **Limits:** 255 threads at once. `Wimp_Poll` can't be called from a worker
   thread.

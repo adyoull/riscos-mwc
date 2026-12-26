@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 # Makes the release zips, with RISC OS file types: python3 release.py OUTDIR
 import hashlib, os, struct, sys, time, zipfile
-TOP = os.path.dirname(os.path.abspath(__file__)); OUT = sys.argv[1]; NAME = '1.21-beta'
+TOP = os.path.dirname(os.path.abspath(__file__)); OUT = sys.argv[1]; NAME = '1.24-beta'
 STAMP = time.localtime()[:6]; CS = int((time.time() + 2208988800) * 100)
 TYPES = {'.md': 'fff', '.png': 'b60'}
 
@@ -37,7 +37,7 @@ def check_diagrams():
         for f in made:
             a, b = Image.open(os.path.join(t, f)).convert('RGB'), Image.open(os.path.join(TOP, f)).convert('RGB')
             if a.size != b.size or ImageChops.difference(a, b).getbbox(): bad.append(f + ': out of date, run art/diagram.py and art/stamp.py')
-    for f in made + ['docs/images/mwc-benchmarks.png']:
+    for f in made + ['docs/images/mwc-benchmarks.png', 'docs/images/mwc-progress.png']:
         if '](%s)' % f not in readme: bad.append(f + ': not in README.md')
     if bad: sys.exit('release.py stopped:\n  ' + '\n  '.join(bad))
 

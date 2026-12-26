@@ -7,7 +7,7 @@
 
 MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cores under the stock RISC OS 5 ROM, using modules only. Core 0 keeps running RISC OS, the desktop and every task, as it always has; only the threads a program sends out run on cores 1–3 (just core 1 on a dual-core CPU). **MWC manages those threads pre-emptively, with priorities, while RISC OS itself stays co-operative.** UnixLib (5.0.3.13 and later) puts a program's pthreads on the workers when the program opts in; MWCJobs does the same for DDE C and BBC BASIC programs without UnixLib.
 
-- **Version:** 1.24 (build 124, 26 Dec 2026), **in testing**: what's new is in its [draft release notes](RELEASE-NOTES-1.24-beta.md). The latest release is **1.21, the fourth beta**: [`RELEASE-NOTES-1.21-beta.md`](RELEASE-NOTES-1.21-beta.md) says what to try, how to install it, and the known problems. Since 1.05 the version is the build number: `MWC_Info` r0 = 124.
+- **Version:** 1.24 (build 124, 26 Dec 2026), **the fifth beta**: [`RELEASE-NOTES-1.24-beta.md`](RELEASE-NOTES-1.24-beta.md) says what to try, how to install it, and the known problems. Since 1.05 the version is the build number: `MWC_Info` r0 = 124.
 - **Interface:** level 17 ([`INTERFACE.md`](INTERFACE.md)): 1.20 added cleaning every core's L1 cache (`MWC_CacheOp` 4), for drivers. 1.17 added thread priority (level 16).
 - **What changed in each version:** [`CHANGELOG.md`](CHANGELOG.md), and what it did to the speed: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
 - **For application writers:** [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) (the full guide, with examples) and [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) (how to keep worker threads fast). For DDE C and BBC BASIC, without UnixLib: [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md).
@@ -104,7 +104,7 @@ MWC is the result of three months of work, from late September to late December 
 | 23 December | 1.19, the second beta: long file reads on a worker no longer stop the desktop |
 | 24 December | 1.20, the third beta: a quick way to clean every core's cache, for graphics drivers |
 | 25 December | 1.21: a memory error that arrives late no longer stops the wrong program's thread |
-| 26 December | 1.24, in testing: threads stop in microseconds, wakes stay in their own program, and memory can grow and shrink under them |
+| 26 December | 1.24, the fifth beta: threads stop in microseconds, wakes stay in their own program, and memory can grow and shrink under them |
 
 ## Builds
 
@@ -278,7 +278,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 - [`docs/AI-GUIDE.md`](docs/AI-GUIDE.md): rules, recipes and checks for AI coding agents.
 - [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md): MWCJobs, for DDE C and BBC BASIC.
 - [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md): each version's speed, what got faster or slower, and why.
-- [`RELEASE-NOTES-1.21-beta.md`](RELEASE-NOTES-1.21-beta.md): the current beta; `release.py` makes its zips. The earlier ones: [1.20](RELEASE-NOTES-1.20-beta.md), [1.19](RELEASE-NOTES-1.19-beta.md), [1.18](RELEASE-NOTES-1.18-beta.md).
+- [`RELEASE-NOTES-1.24-beta.md`](RELEASE-NOTES-1.24-beta.md): the current beta; `release.py` makes its zips. The earlier ones: [1.21](RELEASE-NOTES-1.21-beta.md), [1.20](RELEASE-NOTES-1.20-beta.md), [1.19](RELEASE-NOTES-1.19-beta.md), [1.18](RELEASE-NOTES-1.18-beta.md).
 - [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md): what keeps worker threads fast.
 - [`docs/WHY-SLOWER-THAN-ONE-CORE.md`](docs/WHY-SLOWER-THAN-ONE-CORE.md): the 9 Dec design review of where threads waited on core 0, and what was done about each point.
 - [`rol/src/README.md`](rol/src/README.md): the RISC OS on Linux build.

@@ -25,7 +25,7 @@ is with MWC than on one core, see [Benchmarks in the README](../README.md#benchm
 
 The same programs on every version, one after another on the same day (26
 December 2026), two runs each in a different order. The figures are the middle
-of the two. **1.24 is in testing;** the others are the released betas. 1.22 and
+of the two. All five are released betas. 1.22 and
 1.23 were test builds: see [memory that grows](#memory-that-grows-122).
 
 ### What programs see
