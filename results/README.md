@@ -9,3 +9,6 @@ The `.txt` files are the programs' own output and are kept as they were written.
 `a` an ARMX6; one folder a run). `O` is `mwcbench`, `A` to `C` sysbench cpu, threads and
 memory, `Z` 7-Zip; the number is the version. `art/progress.py` reads them, and
 [`docs/BENCHMARKS.md`](../docs/BENCHMARKS.md) says what they mean.
+
+`slotback`: a program that gives slot memory back after its threads have ended
+(`tests/capture/slotback.c`), 1.21 against 1.24. Without a last line "after", it crashed.

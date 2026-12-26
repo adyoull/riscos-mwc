@@ -130,11 +130,14 @@ And two that are right or wrong, on both machines:
   first. The other half came with 1.24, and we don't know why yet. On a worker,
   1.24 was 4% slower for 8 MB and 10% for 4 KB in these runs, but only 1% for
   both in an earlier set (`results/b124/`). That isn't explained either.
-- **Cleaning 4 KB on core 0, Pi 4 (1.24).** 5% here, but in the earlier set it was
-  up to 40% slower for memory in the slot (0.73 µs, from 0.53) in three runs of
-  four. MWC now looks first whether core 0 has the pages mapped, which may be why.
-- **SWIs sent to core 0, Pi 4 (1.24).** About 0.4 µs slower than 1.21 in every run,
-  though faster than 1.18. We don't know why.
+- **Cleaning 4 KB on core 0, Pi 4 (1.24).** 5% slower for memory in the slot. MWC now
+  looks first whether core 0 has the pages mapped. (Three runs in `results/b124/`
+  show 0.73 µs. They were made with an earlier build of 1.24, which asked RISC OS
+  for the slot's size every time.)
+- **SWIs sent to core 0, Pi 4 (1.24).** 3.5 to 3.8 µs in fourteen runs, against 3.0
+  to 3.6 in six on 1.21. The added code takes only a few nanoseconds, so it's
+  probably a matter of timing: whether the call arrives just before or just after
+  core 0 goes to sleep. It's still faster than 1.18.
 - **Making and ending a thread.** Most of it came with 1.21, on the ARMX6: MWC looks
   for a late memory error as a thread leaves a core and before the next starts, so
   that one program's error doesn't stop another's thread. `MWC_ThreadFree` also
@@ -159,10 +162,14 @@ running:
 | ARMX6, up to 198 MB | 7,009 ms | 280 ms |
 
 A slot that shrank under running threads crashed 1.21 in 3 runs of 3 on the Pi 4.
-On 1.24 it ran for 125 seconds on each machine with no wrong words. The benchmark
-itself shows something like it: its last step gives back memory it grew, and it never
-got past that on 1.18 to 1.21 (16 runs of 16). On 1.24 it always does. We haven't
-looked into that one further, and its figures are written before then.
+On 1.24 it ran for 125 seconds on each machine with no wrong words.
+
+**The threads needn't be running.** On 1.18 to 1.21, a program that has used MWC
+threads can crash when it takes more memory and then gives it back, or gives some
+back twice, even if every thread has ended. `tests/capture/slotback.c` shows it on
+both machines: 1.21 crashes in both cases, and 1.24 passes. The benchmark itself did it
+too. Its last step gives memory back, and it never got past that on 1.18 to 1.21 (16
+runs of 16). Its figures are written before then.
 
 **Still slow, and not MWC's:** RISC OS maps out what core 0 has touched, page by
 page, at each poll. Keep that to about 32 MB. See

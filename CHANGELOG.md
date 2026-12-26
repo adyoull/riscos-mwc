@@ -12,14 +12,14 @@ Draft notes: [`RELEASE-NOTES-1.24-beta.md`](RELEASE-NOTES-1.24-beta.md). The int
 - **`MWC_CacheOp` accepts all of a program's memory.** Memory not touched since the last `Wimp_Poll`, or only just added to the slot, gave error 21.
 - **A conditional `MWC_CacheOp` or code sync** that stopped part way for an interrupt could be left unfinished. It carries on now.
 - **The program's exit handler** is found and put back when &8000 isn't mapped in, and `*RMKill MWC` can't slip through under a live program for the same reason.
-- **A slot that shrinks:** what the threads had written to the pages it lost is cleaned out of the caches before they go to anyone else.
+- **A slot that shrinks:** what the threads had written to the pages it lost is cleaned out of the caches.
 - **An upgrade that runs out of memory** no longer leaves every worker thread held.
 - **ARMX6:** a doorbell can't be missed as a worker goes to sleep. The benchmark shows no difference.
 - **Tested** in an emulator (`tests/fixes124`) and on the Pi 4 and the ARMX6: MWCTest44, 46, 49 and 52, `OS_Exit`, `jointest`, `StartFlt`, MWCJobs, and a slot growing and shrinking for 125 s with no wrong words. The changes were checked twice by a second AI session that hadn't written them; the two faults it found are mended. Strada and Reel haven't been run on it yet. Results: `results/b124/`, `results/progress/`.
 
 ## 1.22 (build 122, 25 Dec 2026): a test build, not released
 - **A big slot that grows no longer stops the desktop (from Strada).** Each time a slot grew, MWC touched every page of it, and RISC OS mapped them all out again at the next `Wimp_Poll`. MWC now reads the pages from the kernel's own list. The longest poll while a slot grew 4 MB at a time: 7,009 to 280 ms on the ARMX6 (198 MB), and 248 to 279 down to 17 to 33 ms on the Pi 4 (66 MB).
-- **A slot that shrinks while threads run no longer ends the program.** 1.21 crashed within seconds, 3 times in 3, on the Pi 4.
+- **A program that gives slot memory back no longer crashes.** On 1.21 and earlier it could, once it had used MWC threads, and even after they had all ended: taking memory and then giving it back, or giving some back twice, was enough. MWC read through the whole slot while RISC OS was part way through taking pages away. With threads running it crashed within seconds, 3 times in 3, on the Pi 4. Test: `tests/capture/slotback.c`, on the Pi 4 and the ARMX6: 1.21 fails, 1.24 passes.
 - **Advice for programs:** keep what core 0 touches between two polls to about 32 MB. RISC OS maps those pages out at the poll.
 - 1.23 was an experiment on the ARMX6, and isn't in 1.24. Results: `results/b122/`.
 

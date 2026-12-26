@@ -1,0 +1,4 @@
+MWC 1.24, case 2, slot 4096000
+before
+after the first
+after

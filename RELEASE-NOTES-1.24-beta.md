@@ -13,8 +13,9 @@
 - **A program that grows its memory no longer holds up the desktop.** Growing to
   198 MB in 4 MB steps stopped the ARMX6's desktop for up to 7 seconds at a
   time. Now the longest is 0.28 of a second.
-- **A program can give memory back while its threads run.** On 1.21 that could
-  crash it.
+- **A program that gives memory back no longer crashes.** On 1.18 to 1.21, one that
+  had used the other cores could stop with "SIGSEGV" when it handed memory back to
+  RISC OS, even after its threads had finished.
 - **ARMX6: drawing doesn't fall back to a slower way** because another core was
   busy with a big block of new code (error &824410).
 - **Stopping one thread works while another is busy.** It took an eighth of a

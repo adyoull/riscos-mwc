@@ -532,8 +532,9 @@ parks the threads for you. With the SWIs, use `MWC_Park` and `MWC_Resume`.
 - **Growing the slot** while threads run is fine: MWC sees it. From 1.22 it's
   cheap too. Before, each growth made MWC touch the whole slot.
 - **Don't shrink the slot, or free memory,** that a thread may still use.
-  Shrinking away memory that no thread uses is safe from 1.22. With 1.21 and
-  earlier, stop the threads first.
+  Shrinking away memory that no thread uses is safe from 1.22. On 1.21 and
+  earlier, never make the slot smaller once you've used a thread: it can crash
+  the program, even after they've all ended.
 - **Touch no more than about 32 MB on core 0 between two polls.** RISC OS maps
   those pages out one by one at `Wimp_Poll`, and the desktop waits: normally
   4 to 5 ms a MB on the ARMX6, and up to 92 while workers stream memory. Let

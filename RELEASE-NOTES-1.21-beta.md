@@ -109,6 +109,12 @@ Pi 4 and the ARMX6.
 
 ## Known problems
 
+- **A program can crash when it gives memory back** (found on 26 December, after
+  the release; 1.18 to 1.20 too, on the Pi 4 and the i.MX6). It must have used
+  MWC threads. Taking more memory for its slot and then giving it back, or giving
+  some back twice, can stop it with "SIGSEGV", even if its threads have ended.
+  The next version mends it. Until then, don't make the slot smaller in a program
+  that uses MWC.
 - **Programs linked with an older UnixLib** have faults that a newer MWC
   can't mend. They have to be linked again with
   [a newer one](https://github.com/adyoull/riscos-unixlib/releases):
