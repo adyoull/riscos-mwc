@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Andrew Youll. MIT licence
 import sys,re,glob
 S={}
 for v,fs in (a.split('=') for a in sys.argv[1:]):
