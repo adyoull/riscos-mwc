@@ -1,0 +1,41 @@
+10 REM MWCL8: a slot that grows and shrinks under a thread (RISC OS on Linux)
+20 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+30 DIM c% 400,b% 64,s% 8192
+40 FOR i%=0 TO 60 STEP 4:b%!i%=0:NEXT
+50 FOR o%=0 TO 2 STEP 2:P%=c%
+60 [OPT o%
+70 .t MOV R4,R0
+80 .p LDR R5,[R4]:LDR R6,[R4,#4]:LDR R7,[R4,#16]:ADD R7,R7,#1:STR R7,[R4,#16]:STR R6,[R4,#8]
+90 MOV R8,R5
+100 .a CMP R8,R6:BCS d
+110 EOR R9,R8,R7:STR R9,[R8]:ADD R8,R8,#1024:B a
+120 .d MOV R8,R5
+130 .e CMP R8,R6:BCS p
+140 EOR R9,R8,R7:LDR R10,[R8]:CMP R9,R10:LDRNE R9,[R4,#12]:ADDNE R9,R9,#1:STRNE R9,[R4,#12]
+150 ADD R8,R8,#1024:B e
+160 ]:NEXT
+170 SYS "Wimp_SlotSize",-1,-1 TO z%:l%=&8000+z%
+180 g%=0:k%=0:b%!0=l%:b%!4=l%
+190 SYS "MWC_ThreadCreate",t,b%,(s%+8192) AND NOT 7,0,0 TO h%
+200 q%=TIME:REPEAT
+210 n%=(RND(1024))*4096:SYS "Wimp_SlotSize",z%+n%,-1 TO m%
+220 IF m%>z% THEN g%+=1:b%!4=&8000+m%:PROCw ELSE k%+=1
+230 y%=l%+(RND(8)-1)*4096:IF y%>&8000+m% THEN y%=l%
+235 b%!4=y%
+240 PROCw:SYS "Wimp_SlotSize",b%!4-&8000,-1 TO m%
+250 b%!4=l%:PROCw:SYS "Wimp_SlotSize",z%,-1 TO m%
+260 UNTIL TIME-q%>3000
+270 SYS "MWC_ThreadInfo",h% TO x%
+280 PRINT "MWCL8: slot ";z% DIV 1024;"K; grown and shrunk ";g%;" times (";k%;" not), ";b%!16;" passes, ";b%!12;" wrong words, thread state ";x%
+290 ok%=b%!12=0 AND g%>20 AND x%<3
+300 SYS "Wimp_SlotSize",z%+1048576,-1 TO m%:b%!4=&8000+m%:PROCw
+310 SYS "Wimp_SlotSize",z%,-1 TO m%
+320 q%=TIME:REPEAT:SYS "MWC_ThreadInfo",h% TO x%,,y%,,f%:UNTIL x%=5 OR TIME-q%>300
+330 PRINT "shrunk with the thread still using it: state ";x%;", kind ";y%;", address in the lost part ";f%>=l% AND f%<l%+1048576
+340 IF x%<>5 THEN ok%=FALSE
+390 IF ok% THEN PRINT "PASS" ELSE PRINT "FAIL"
+400 END
+410 DEF PROCw:LOCAL u%,v%
+420 v%=b%!16:u%=TIME:REPEAT:UNTIL b%!16-v%>=2 OR TIME-u%>300
+430 IF TIME-u%>300 THEN SYS "MWC_ThreadInfo",h% TO x%,,y%,,f%:PRINT "stuck: state ";x%;" kind ";y%;" at &";~f%:SYS "MWC_TaskExit":END
+440 ENDPROC

@@ -1,0 +1,12 @@
+10 REM MWCL9: *RMKill MWC under a live program (RISC OS on Linux)
+20 REM Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+30 DIM c% 64,s% 4096
+40 P%=c%:[OPT 0
+50 .t B t
+60 ]
+70 SYS "MWC_ThreadCreate",t,0,(s%+4096) AND NOT 7,0,0 TO h%
+80 SYS "XOS_CLI","RMKill MWC" TO e%;f%
+90 IF f% AND 1 THEN PRINT "RMKill MWC: refused, &";~!e%;" ";$(e%+4) ELSE PRINT "RMKill MWC: it went, under a live thread"
+100 IF f% AND 1 THEN SYS "MWC_ThreadInfo",h% TO x%:PRINT "the thread: state ";x%
+110 IF f% AND 1 THEN PRINT "PASS" ELSE PRINT "FAIL"
+120 END

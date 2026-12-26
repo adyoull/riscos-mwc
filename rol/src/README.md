@@ -1,11 +1,11 @@
-# MWC 1.21 for RISC OS on Linux (module source), interface level 17
+# MWC 1.24 for RISC OS on Linux (module source), interface level 17
 
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
 
 - the same SWI chunk (&5B140, ROOL's allocation; &5E700 before build 101) and names;
 - the same interface level (17);
-- the same version number (1.21, as native 1.21; since native 1.05 the version is the build number).
+- the same version number (1.24, as native 1.24; since native 1.05 the version is the build number).
 
 The aim is that programs behave the same on both.
 
@@ -18,7 +18,7 @@ The aim is that programs behave the same on both.
   - The task's Wimp slot is a memfd mapped `MAP_SHARED`, so the task and its threads see the same application memory.
 - **Shared block:** thread records, counters and helper commands are in a memfd ("MWC shared"). The helpers inherit it through fork.
 - **SWIs from an aux thread** reach the helper by the kernel's fast SWI entry (`prctl PR_RISCOS_SWI`), or by SIGSYS from seccomp if the fast entry isn't there.
-  - **Answered in the helper:** MWC_Info, ThreadExit, FutexWait/Wake (Linux futexes), Yield, ThreadInfo, ReadCounter, CacheOp, CurrentCore, OS_SynchroniseCodeAreas (cacheflush) and OS_ReadMonotonicTime (from the counter).
+  - **Answered in the helper:** MWC_Info, ThreadExit, FutexWait/Wake (Linux futexes), Yield, ThreadInfo, ReadCounter, CacheOp, CurrentCore, and OS_SynchroniseCodeAreas of a range (cacheflush). OS_ReadMonotonicTime goes to core 0 here (see below).
   - **Forwarded to core 0:** everything else, as native does:
     1. The helper sends SIGUSR2, which arrives as HAL IRQ 524.
     2. Core 0 adds a callback, which serves the request in the task's own turn.
@@ -26,6 +26,13 @@ The aim is that programs behave the same on both.
 - **Kill / suspend / faults** use tgkill SIGUSR1 / SIGUSR2 and SEGV/BUS/ILL handlers.
   - The suspended context is saved like native: r0–r15, CPSR, FPSCR and D0–D31.
   - Fault records use native's kinds.
+
+## 1.24 (26 Dec 2026): new dynamic areas, code syncs, `*RMKill`
+There was no 1.22 or 1.23 of this build. Most of the faults native 1.24 mends aren't here: Linux finds a sleeping thread by the memory's file, so a wake can't reach another task's thread at the same address, and suspend and kill are signals to the one thread. These were:
+- **A thread could fault at good memory in a dynamic area made after its helper.** `ros_fd_of` found RISC OS's file by its inode number alone, and a file on a disc can have the same number. It checks the device too now (`mdev`).
+- **Two threads touching such an area at the same moment:** one mapped it, and the other took its own fault for a real one and ended. `MWC_FutexWait` could say the address wasn't readable, and `MWC_FutexWake` could miss a sleeper, for the same reason. They look again now.
+- **`*RMKill MWC`, or `RMLoad` over it, under a live program** went ahead, and left the program's exit handler pointing at freed memory. It's refused now, as on native. If only the helper of an ended program is left, it's still allowed. **The first change from 1.21 isn't protected:** 1.21's own code runs then, and lets itself be replaced under a live program. Quit programs that use MWC first.
+- **`OS_SynchroniseCodeAreas` without a range, on a worker,** goes to core 0 now, as on native. Linux's `cacheflush` ends at the first page that isn't mapped, so the helper never did the dynamic areas. It's slow and holds up core 0, so give a range. A range with a page the helper hasn't mapped goes to core 0 too, and so does IXSupport's `cacheflush`. This comes from reading the source: QEMU's cache operations never fault, so it wasn't seen to go wrong there.
 
 ## 1.21 (25 Dec 2026): a fault's state before its word
 - **`mwcl_end_fault` (`header.s`):** a faulted thread's state is 5 before its handle is in the task's fault word, then the forward word, then its joiners are woken. The word came first before, and core 0 could look, find no fault, and never look again (from UnixLib). It uses no stack after the state is stored, as a client may free it then.
@@ -79,7 +86,7 @@ A review of 1.17 found most of these by reading; `MWCTest49` then reproduced the
   - page moves: the narrowed holds and `MWC$PageHold` (1.07, 1.09), the cache clean before a move (1.08), the doorbells that stop held threads at once and the patch list (1.09). Threads share the slot through a memfd, and Linux moves pages and keeps the caches coherent itself;
   - the clock hold and cap, `*MWCVoltage`, the Cortex-A9 errata and SCU bits (builds 95–106): Linux runs the cores and sets their speed;
   - core 0's interrupt and exception history, the callback frame guard and the interrupt-to-callback check (builds 90–99): diagnostics for the ARMX6's 0 A.D. crashes, on native hardware;
-  - OS_ReadMonotonicTime on the workers (1.07): the helper has always answered it here, from the counter.
+  - OS_ReadMonotonicTime on the workers (1.07): it goes to core 0 here, which UnixLib relies on.
 - **Tested under QEMU, 2 cores (core 0 + 1 worker), 19 Dec:** `*Help MWC`, the MWC$ variables, MWCTest21a, 30, 31, filet2 (6,111 reads), fres (20,000 faults, after fixing the test's own stale SWI number), and the new MWCTest109k (`*MWCKill` by handle and `all`) pass. Each hardware command answers with its name. MWCTest19a's thread starts take about 1.9 ms under QEMU's emulation, as before (its deadlines are on time). Results: `results/rol-1.09-qemu-2cores-19dec.txt`.
 - **Left as it was:** build 89 keeps SPSR_svc across the OS_AddCallBack that MWC's doorbell interrupt and ticker make. Here the IRQ 524 handler and the ticker make the same call. But the port emulates the processor modes (its HAL PSR device), and native measured that MWC wasn't a source of such changes, so it isn't copied without testing on the port.
 
@@ -141,7 +148,7 @@ From ROM 5.31-34, every dynamic area that isn't a PMP or sparse is a `MAP_SHARED
 
 - **Which SWIs are answered in the helper, as native answers them on the worker:**
   - MWC's own (as INTERFACE.md's table);
-  - OS_SynchroniseCodeAreas.
+  - OS_SynchroniseCodeAreas of a range (1.24: the whole form goes to core 0).
 - **Every other SWI goes to core 0, as on native.** That includes OS_ReadMonotonicTime: UnixLib uses a forwarded one to wake core 0 for an aux thread's exit or signal. Until 9 Dec this build answered it in the helper, so the forward word was never set and Strada's tasks didn't end.
 - **The one ROL-only exception:** IXSupport_LinuxSyscall for calls that don't depend on the process is made in the helper. These are gettimeofday, sched_yield, nanosleep, clock_gettime/getres/nanosleep and their 64-bit forms, getrandom, and ARM's `cacheflush` (&F0002), which Strada's JIT uses for OS_SynchroniseCodeAreas on ROL. Native has no IXSupport. `*MWCInfo` counts these, and lists the others sent to core 0 by number.
 - **The forward word** (MWC_SetForwardWord) is set by the helper when a thread forwards a SWI or faults, as native's worker does. It's in the RMA, which the helper shares from ROM 5.31-34; otherwise core 0 sets it as it serves.
@@ -187,6 +194,7 @@ This produces `out/MWC,ffa` and checks that the module is position-independent.
 
 Tests:
 
+- 1.24: `test/MWCL6` (new areas, code syncs, kill), `MWCL7` (futex wakes with two copies running as Wimp tasks: `MWCL7 A <results>` and `MWCL7 B <results>`), `MWCL8` (a slot that grows and shrinks) and `MWCL9` (`*RMKill`).
 - `test/MWCL3` (2 or more workers) shows three threads running at once on different worker cores and moving between them.
 - `test/MWCL2,fff` (BASIC, run by `MWCL2go`) covers:
 

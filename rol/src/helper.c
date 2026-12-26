@@ -207,7 +207,7 @@ find_fn (struct mline *m, void *c)
 
 /* the fd number in RISC OS's process of the file with this inode (areas'
    are 1024 and up), or -1 */
-static int
+int
 ros_fd_of (uint32_t ino)
 {
   char path[48], buf[1024];
@@ -247,7 +247,8 @@ ros_fd_of (uint32_t ino)
 	      uint32_t st[26];		/* struct stat64 (104 bytes) */
 	      last = lsys (NR_stat64, (unsigned) fp, (unsigned) st, 0, 0);
 	      lastino = st[24];
-	      if (last == 0 && st[24] == ino && st[25] == 0)	/* st_ino at 96 (EABI stat64) */
+	      if (last == 0 && st[24] == ino && st[25] == 0	/* st_ino at 96 (EABI stat64) */
+		  && st[0] == sh->mdev)		/* (1.24) */
 		found = num;
 	    }
 	  o += (int) reclen;
@@ -279,7 +280,7 @@ stat_ino_is (int n, uint32_t ino)
   *e = 0;
   uint32_t st[26];
   return lsys (NR_stat64, (unsigned) fp, (unsigned) st, 0, 0) == 0
-	 && st[24] == ino && st[25] == 0;
+	 && st[24] == ino && st[25] == 0 && st[0] == sh->mdev;
 }
 
 /* RISC OS's fd for a memory file, through a small per-helper cache (an
@@ -397,6 +398,19 @@ need (uint32_t lo, uint32_t hi)
       && own.m.off + (lo - own.m.lo) == ros.m.off + (lo - ros.m.lo))
     return 3;
   return map_line (&ros.m);
+}
+
+/* (1.24) Is the page at A here now, with every access allowed? Two threads can
+   touch a new area at the same time: one maps it, and the other, which had
+   faulted already, finds it the same as RISC OS's (need: 3). That's no fault
+   of its own. (All of RISC OS's memory files are mapped rwx, but for PMP pages
+   marked unavailable, so going on can't fault there for ever.) */
+static int
+mapped_now (uint32_t a)
+{
+  struct find own = { a, a + 1, { 0 } };
+  return maps_scan (0, find_fn, &own) == 1 && own.m.shared && own.m.memfd
+	 && own.m.prot == 7;
 }
 
 /* Make every RISC OS memory-file mapping here the same as RISC OS's, or
@@ -882,7 +896,7 @@ futex_wait_swi (struct mthread *t, uint32_t *r)
     t->state = TS_FUTEX;
   sh->futex_sleeps++;
   int e = futex_wait (w, r[1], tsp);
-  if (e == -EFAULT && need ((uint32_t) w, (uint32_t) w + 4) == 1)
+  if (e == -EFAULT && (need ((uint32_t) w, (uint32_t) w + 4) & 1))	/* (1.24: or 3) */
     e = futex_wait (w, r[1], tsp);
   if (t && t->state == TS_FUTEX)
     t->state = TS_RUNNING;
@@ -916,7 +930,7 @@ copy_thread_mem (void *to, const void *from, unsigned n, int to_thread)
       if (got == (int) n)
 	return 0;
       uint32_t a = (uint32_t) there.base & ~0xFFFu;
-      if (pass || need (a, ((uint32_t) there.base + n + 0xFFF) & ~0xFFFu) != 1)
+      if (pass || !(need (a, ((uint32_t) there.base + n + 0xFFF) & ~0xFFFu) & 1))
 	break;
     }
   return -1;
@@ -1009,7 +1023,8 @@ helper_swi (uint32_t *r)
 	case 4:				/* FutexWake */
 	  {
 	    int n = futex_wake ((volatile uint32_t *) r[0], (int) r[1]);
-	    if (n == -EFAULT && need (r[0], r[0] + 4) == 1)
+	    if (n == -EFAULT && (need (r[0], r[0] + 4) & 1))	/* (1.24: or 3,
+						   another thread has just mapped it) */
 	      n = futex_wake ((volatile uint32_t *) r[0], (int) r[1]);
 	    sh->futex_wakes++;
 	    r[0] = n < 0 ? 0 : (uint32_t) n;
@@ -1141,11 +1156,13 @@ helper_swi (uint32_t *r)
     }
   else if (base == 0x6E)		/* OS_SynchroniseCodeAreas */
     {
-      if (r[0] & 1)
-	lsys (NR_cacheflush, r[1], r[2] + 1, 0, 0);
-      else
-	lsys (NR_cacheflush, 0x8000, 0x20000000, 0, 0);
-      return;
+      /* (1.24) Linux stops at the first page that isn't mapped here, with
+	 -EFAULT, and leaves the rest. So the whole form (r0 bit 0 clear) did
+	 the slot only, no dynamic area. That form goes to core 0, as native's
+	 does (RISC OS does each area it has); so does a range with part of it
+	 not mapped here, an area made since the fork, say. */
+      if ((r[0] & 1) && lsys (NR_cacheflush, r[1], r[2] + 1, 0, 0) != -EFAULT)
+	return;
     }
   else if (base == 0x59EC0)		/* IXSupport_LinuxSyscall: r7 number */
     {
@@ -1162,13 +1179,24 @@ helper_swi (uint32_t *r)
 	case 264: case 406:		/* clock_getres(64) */
 	case 265: case 407:		/* clock_nanosleep(64) */
 	case 384:			/* getrandom */
+	  r[0] = (uint32_t) lsys6 (r[0], r[1], r[2], r[3], r[4], r[5], (int) r[7]);
+	  sh->lsys_local++;
+	  return;
 	case 0xF0002:			/* ARM cacheflush (start, end): by address,
 					   and the helper maps the same memory at
 					   the same addresses (Strada's JIT on ROL
 					   uses it for OS_SynchroniseCodeAreas) */
-	  r[0] = (uint32_t) lsys6 (r[0], r[1], r[2], r[3], r[4], r[5], (int) r[7]);
-	  sh->lsys_local++;
-	  return;
+	  {
+	    int e = lsys (NR_cacheflush, r[0], r[1], r[2], 0);
+	    if (e != -EFAULT)
+	      {
+		r[0] = (uint32_t) e;
+		sh->lsys_local++;
+		return;
+	      }
+	    sh->lsys_fwd++;		/* (1.24) part isn't mapped here: core 0 */
+	    break;
+	  }
 	default:
 	  sh->lsys_fwd++;
 	  if (r[7] < 512)
@@ -1236,9 +1264,13 @@ helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
   uint32_t *r = (uint32_t *) (uc + 32);	/* r0-r15, CPSR */
   trace ("signal sig/addr", (uint32_t) sig, info->addr);
   if (sig == SIGSEGV && (info->code == 1 || info->code == 2) /* MAPERR, ACCERR */
-      && info->addr < 0xFFFF0000u	/* (level 14: not a null check's &FFFFFFFC) */
-      && need (info->addr & ~0xFFFu, (info->addr & ~0xFFFu) + 4096) == 1)
-    return;				/* RISC OS's memory, mapped here now: again */
+      && info->addr < 0xFFFF0000u)	/* (level 14: not a null check's &FFFFFFFC) */
+    {
+      int k = need (info->addr & ~0xFFFu, (info->addr & ~0xFFFu) + 4096);
+      if (k == 1 || (k == 3 && mapped_now (info->addr)))
+	return;				/* RISC OS's memory, mapped here now (1.24:
+					   or by another thread just before): again */
+    }
   struct mthread *t = self ();
   if (!t)
     {

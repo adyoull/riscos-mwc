@@ -7,7 +7,7 @@
 
 MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cores under the stock RISC OS 5 ROM, using modules only. Core 0 keeps running RISC OS, the desktop and every task, as it always has; only the threads a program sends out run on cores 1–3 (just core 1 on a dual-core CPU). **MWC manages those threads pre-emptively, with priorities, while RISC OS itself stays co-operative.** UnixLib (5.0.3.13 and later) puts a program's pthreads on the workers when the program opts in; MWCJobs does the same for DDE C and BBC BASIC programs without UnixLib.
 
-- **Version:** 1.24 (build 124, 26 Dec 2026), **in testing**: what's new is in its [draft release notes](RELEASE-NOTES-1.24-beta.md). The latest release is **1.21, the fourth beta**: [`RELEASE-NOTES-1.21-beta.md`](RELEASE-NOTES-1.21-beta.md) says what to try, how to install it, and the known problems. There is no 1.24 for RISC OS on Linux yet, so that build is still 1.21. Since 1.05 the version is the build number: `MWC_Info` r0 = 124.
+- **Version:** 1.24 (build 124, 26 Dec 2026), **in testing**: what's new is in its [draft release notes](RELEASE-NOTES-1.24-beta.md). The latest release is **1.21, the fourth beta**: [`RELEASE-NOTES-1.21-beta.md`](RELEASE-NOTES-1.21-beta.md) says what to try, how to install it, and the known problems. Since 1.05 the version is the build number: `MWC_Info` r0 = 124.
 - **Interface:** level 17 ([`INTERFACE.md`](INTERFACE.md)): 1.20 added cleaning every core's L1 cache (`MWC_CacheOp` 4), for drivers. 1.17 added thread priority (level 16).
 - **What changed in each version:** [`CHANGELOG.md`](CHANGELOG.md), and what it did to the speed: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
 - **For application writers:** [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) (the full guide, with examples) and [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) (how to keep worker threads fast). For DDE C and BBC BASIC, without UnixLib: [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md).
@@ -114,7 +114,7 @@ MWC is the result of three months of work, from late September to late December 
 | Native, Cortex-A9 | `dist/MWC-A9,ffa` (`!Cores.Modules.iMX6`) | i.MX6 Quad, Dual, DualLite and Solo boards (the ARMX6) | EPIT2 as the counter, each core's private timer for slices (following the CPU clock, 1.11); SGI 0 doorbells written to the GIC (1.11) |
 | RISC OS on Linux | `rol/MWC,ffa` (`!Cores.Modules.Linux`) | RISC OS on Linux (QEMU, Pi) | Linux threads in a helper process per task ([`rol/src/README.md`](rol/src/README.md)) |
 
-All three have the same module name, SWIs and interface level, and in a release the same version number, so a program behaves the same on each. While 1.24 is in testing the RISC OS on Linux one is still 1.21.
+All three have the same module name, SWIs, interface level and version number, so a program behaves the same on each.
 
 **Building the native modules:** `./build.sh` (GNU binutils, `arm-none-eabi-as/ld/objcopy`). It writes both `dist/MWC,ffa` and `dist/MWC-A9,ffa` from `mwc.s` (the A9 one with `--defsym PLAT_A9=1`), and makes the help string and `MWC$Version` from `BUILD`. The ROL module: `make` in `rol/src` (needs the riscos-crossdev toolchain).
 

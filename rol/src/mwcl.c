@@ -988,11 +988,14 @@ mod_init (const char *tail, int instance, void *pwp)
   unsigned size = (sizeof (struct mshared) + 4095) & ~4095u;
   lsys (NR_ftruncate, (unsigned) fd, size, 0, 0);
   int a = lsys6 (0, size, 3 /* RW */, 1 /* MAP_SHARED */, (unsigned) fd, 0, NR_mmap2);
+  uint32_t mst[26] = { 0 };		/* struct stat64 (104 bytes) */
+  lsys (NR_fstat64, (unsigned) fd, (unsigned) mst, 0, 0);
   lsys (6 /* close */, (unsigned) fd, 0, 0, 0);
   if (a < 0 && a > -4096)
     return ERR (e_mem);
   sh = (struct mshared *) a;
   memset (sh, 0, sizeof *sh);
+  sh->mdev = mst[0];
   /* the helpers' own stacks (fork copies it: one is enough) */
   int st = lsys6 (0, 65536, 3, 0x22 /* MAP_PRIVATE|ANON */, (unsigned) -1, 0, NR_mmap2);
   if (st < 0 && st > -4096)
@@ -1058,13 +1061,13 @@ mod_init (const char *tail, int instance, void *pwp)
 oserror *
 mod_final (int fatal)
 {
-  (void) fatal;
+  /* (1.24) fatal too (*RMKill, or RMLoad over us), as native: a live program's
+     exit handler is in this module, so it would crash as it ends. A program
+     has gone, with only its helper left, if RISC OS has closed its slot. */
   for (unsigned i = 0; i < MAXHELPERS; i++)
-    if (sh && sh->helpers[i].inuse)
-      {
-	if (!fatal)
-	  return ERR (e_inuse);
-      }
+    if (sh && sh->helpers[i].inuse
+	&& (!fatal || ros_fd_of (sh->helpers[i].task) >= 0))
+      return ERR (e_inuse);
   if (sh)
     for (unsigned i = 0; i < MAXHELPERS; i++)
       if (sh->helpers[i].inuse)
@@ -1776,7 +1779,7 @@ mod_command (int index, const char *tail, int argc)
       newline ();
       return 0;
     }
-  write0 ("MWC 1.21 (RISC OS on Linux): ");
+  write0 ("MWC 1.24 (RISC OS on Linux): ");
   write_dec (sh->workers);
   write0 (" worker cores (Linux threads in a helper process per task), counter ");
   write_dec (sh->freq);

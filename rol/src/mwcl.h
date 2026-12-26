@@ -9,8 +9,8 @@
 #include "mwtypes.h"
 #include "cmodule.h"
 
-#define MWC_VERSION	121		/* aligned with native MWC 1.21 (build 121;
-				   since 1.05 the version is the build: 121 = 1.21) */
+#define MWC_VERSION	124		/* aligned with native MWC 1.24 (build 124;
+				   since 1.05 the version is the build: 124 = 1.24) */
 #define MWC_LEVEL	17
 #define MWC_CHUNK	0x5B140u
 
@@ -23,6 +23,7 @@
 #define NR_open		5
 #define NR_close	6
 #define NR_stat64	195
+#define NR_fstat64	197
 #define NR_getdents64	217
 #define NR_fork		2
 #define NR_getpid	20
@@ -168,6 +169,8 @@ struct mshared {
   uint32_t freq;
   uint32_t anchor_lo, anchor_hi, anchor_cs;
   uint32_t workers;
+  uint32_t mdev;		/* (1.24) st_dev of every memory file: an inode number
+				   alone may be another file's, on a disc say */
   volatile uint32_t serving;	/* handle of the thread core 0 serves now */
   volatile uint32_t pending;	/* a forwarded SWI waits (here, not in the module's
 				   statics: the helpers may not share the RMA) */
@@ -286,6 +289,8 @@ struct mline { uint32_t lo, hi, off; uint32_t ino; char shared; char memfd;
 	       char slot; char mwc; char gen; char prot; };
 /* each line of /proc/<pid>/maps (pid 0: self) until fn returns nonzero */
 int maps_scan (int pid, int (*fn) (struct mline *, void *), void *ctx);
+/* RISC OS's fd for the memory file with this inode, or -1 */
+int ros_fd_of (uint32_t ino);
 void helper_main (void *h) __attribute__ ((noreturn));
 
 

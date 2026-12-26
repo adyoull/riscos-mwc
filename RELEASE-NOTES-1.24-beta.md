@@ -1,7 +1,6 @@
 # MWC 1.24 beta: draft (26 December 2026)
 
-> **Not released yet.** 1.21 is the latest release. Still to do: the RISC OS on
-> Linux module.
+> **Not released yet.** 1.21 is the latest release.
 
 ## What's changed since the 1.21 beta
 
@@ -20,6 +19,9 @@
   busy with a big block of new code (error &824410).
 - **Stopping one thread works while another is busy.** It took an eighth of a
   second and gave an error.
+- **RISC OS on Linux: two threads can use new memory at the same moment.** One of
+  them could be stopped for it. And `*RMKill MWC` is refused while a program is
+  using it, as on the other machines.
 - **Cleaning the caches works on all of a program's memory,** including memory it
   has only just been given.
 
@@ -37,7 +39,9 @@ wrong program's thread. `Docs.CHANGELOG/md` has the full list.
 
 ## Updating from an earlier beta
 
-1. Quit `!Cores` and any program that uses MWC.
+1. Quit `!Cores` and any program that uses MWC. On RISC OS on Linux this matters
+   most: 1.21 doesn't stop you replacing it under a running program, which then
+   fails.
 2. Copy the new `!Cores` over the old one.
 3. Restart. On an ARMX6, shut down, then switch it off and on.
 
@@ -155,7 +159,7 @@ Pi 4 and the ARMX6.
   rare in programs: UnixLib's `_swix` isn't affected.
 - **RISC OS on Linux: a program can crash as it starts,** with "UnixLib detected
   recursion of signal SIGSEGV". In the emulator it happened to one small test
-  about once in 25 to 30 runs, with 1.20 and 1.21 alike. 1.24 hasn't been tried there. The cause isn't known,
+  about once in 25 to 30 runs, with 1.20, 1.21 and 1.24 alike. The cause isn't known,
   and it hasn't been looked for on real hardware.
 - **RISC OS on Linux:** thread priorities share time by weight, not strictly.
 - **Limits:** 255 threads at once. `Wimp_Poll` can't be called from a worker
@@ -169,13 +173,13 @@ after a restart with MWC not loaded.
 
 ## Files
 
-The modules in `!Cores.Modules`, version 1.24 (RISC OS on Linux: still 1.21), interface level 17:
+The modules in `!Cores.Modules`, all version 1.24, interface level 17:
 
 | Module | MD5 |
 |---|---|
 | `Pi4` | 2a5f385fca615f3412e5348c18ea7113 |
 | `iMX6` | b50775dc880358b8e4e5c8ac485eec80 |
-| `Linux` (1.21) | 45c6a34b7c2f0bd8e457ab5251237cb7 |
+| `Linux` | 7f29714cd325121c9959f680dee4ca72 |
 
 Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). There is no
 warranty.

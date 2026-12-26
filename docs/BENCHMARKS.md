@@ -201,7 +201,7 @@ run since 1.18. That's about 5% slower for calculation than 996 MHz, and 11% fas
 
 - FFmpeg, Lumen and Java on 1.24. (Strada and Reel run well on it: see the
   [change log](../CHANGELOG.md). Their speed hasn't been compared.)
-- 1.24 on RISC OS on Linux: there isn't one yet.
+- RISC OS on Linux: 1.24 has only run in an emulator, where times mean little.
 - **How long the longest `Wimp_Poll` takes** isn't in the tables. It was
   anywhere from 17 to 117 ms on the Pi 4 and 48 to 484 on the ARMX6, whichever
   the version, depending on what else the desktop had to do.

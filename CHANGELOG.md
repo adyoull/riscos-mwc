@@ -3,7 +3,7 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## 1.24 (build 124, 26 Dec 2026): in testing, not released
-Draft notes: [`RELEASE-NOTES-1.24-beta.md`](RELEASE-NOTES-1.24-beta.md). The interface is unchanged (level 17). It has 1.22's changes and the fixes from a full review of 1.22. Native builds only: RISC OS on Linux is still at 1.21. Every version's speed, side by side: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
+Draft notes: [`RELEASE-NOTES-1.24-beta.md`](RELEASE-NOTES-1.24-beta.md). The interface is unchanged (level 17). It has 1.22's changes and the fixes from a full review of 1.22. Every version's speed, side by side: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
 - **A wake reaches the right program (from Strada).** Below 512 MB every program has its own memory at the same addresses, but MWC looked for sleepers by address alone. With two copies of a program running, a wake could go to the other copy's thread and the right one slept on. `MWC_FutexWake` now looks only at the waker's own task's threads there. Two copies at once lost about 1 wake a run on 1.21 and 1.22, and none in 13,000 (Pi 4) and 12,000 (ARMX6) on 1.24.
 - **Suspending a running thread takes 1.7 µs on a Pi 4 and 2.2 on an ARMX6,** not half a millisecond: its core is told, instead of finding out at its next tick. A garbage collector does this to every thread.
 - **`MWC_Kill` of one thread** waits for that thread alone. It waited for every core to be idle, so another busy thread cost 125 ms and gave an error.
@@ -15,7 +15,14 @@ Draft notes: [`RELEASE-NOTES-1.24-beta.md`](RELEASE-NOTES-1.24-beta.md). The int
 - **A slot that shrinks:** what the threads had written to the pages it lost is cleaned out of the caches.
 - **An upgrade that runs out of memory** no longer leaves every worker thread held.
 - **ARMX6:** a doorbell can't be missed as a worker goes to sleep. The benchmark shows no difference.
-- **Tested** in an emulator (`tests/fixes124`) and on the Pi 4 and the ARMX6: MWCTest44, 46, 49 and 52, `OS_Exit`, `jointest`, `StartFlt`, MWCJobs, and a slot growing and shrinking for 125 s with no wrong words. The changes were checked twice by a second AI session that hadn't written them; the two faults it found are mended. **Strada** ran on both machines with four tabs, a task each: no hangs or faults, and 4,320 of 4,346 pictures of a video shown on the Pi 4. **Reel** on the ARMX6 showed 842 of 842 pictures of a 720p film decoded on the workers, every one with the hardware decoder, and 835 of 845 with another program touching 32 MB every three seconds. Results: `results/b124/`, `results/progress/`.
+- **RISC OS on Linux** (`rol/src/README.md`): most of the native faults aren't there, but these were:
+  - two threads that touched a new dynamic area at the same moment: one could end for it (44 times in 300 rounds on 1.21, none in 3,200 on 1.24);
+  - memory made after a program's threads could be taken for a file on a disc with the same number, and fault;
+  - `*RMKill MWC` went ahead under a live program. It's refused now;
+  - a code sync without a range missed dynamic areas. It goes to core 0 now. Found by reading; the emulator can't show it.
+
+  Tested in QEMU: `rol/test/MWCL6` to `MWCL9`, MWCTest48 and 49, and MWCJobs. Not yet on real hardware, nor with Strada.
+- **Tested** the native builds in an emulator (`tests/fixes124`) and on the Pi 4 and the ARMX6: MWCTest44, 46, 49 and 52, `OS_Exit`, `jointest`, `StartFlt`, MWCJobs, and a slot growing and shrinking for 125 s with no wrong words. The changes were checked twice by a second AI session that hadn't written them; the two faults it found are mended. **Strada** ran on both machines with four tabs, a task each: no hangs or faults, and 4,320 of 4,346 pictures of a video shown on the Pi 4. **Reel** on the ARMX6 showed 842 of 842 pictures of a 720p film decoded on the workers, every one with the hardware decoder, and 835 of 845 with another program touching 32 MB every three seconds. Results: `results/b124/`, `results/progress/`.
 
 ## 1.22 (build 122, 25 Dec 2026): a test build, not released
 - **A big slot that grows no longer stops the desktop (from Strada).** Each time a slot grew, MWC touched every page of it, and RISC OS mapped them all out again at the next `Wimp_Poll`. MWC now reads the pages from the kernel's own list. The longest poll while a slot grew 4 MB at a time: 7,009 to 280 ms on the ARMX6 (198 MB), and 248 to 279 down to 17 to 33 ms on the Pi 4 (66 MB).
