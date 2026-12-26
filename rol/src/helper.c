@@ -1236,9 +1236,17 @@ helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
   uint32_t *r = (uint32_t *) (uc + 32);	/* r0-r15, CPSR */
   trace ("signal sig/addr", (uint32_t) sig, info->addr);
   if (sig == SIGSEGV && (info->code == 1 || info->code == 2) /* MAPERR, ACCERR */
-      && info->addr < 0xFFFF0000u	/* (level 14: not a null check's &FFFFFFFC) */
-      && need (info->addr & ~0xFFFu, (info->addr & ~0xFFFu) + 4096) == 1)
-    return;				/* RISC OS's memory, mapped here now: again */
+      && info->addr < 0xFFFF0000u)	/* (level 14: not a null check's &FFFFFFFC) */
+    {
+      int n = need (info->addr & ~0xFFFu, (info->addr & ~0xFFFu) + 4096);
+      /* 1: RISC OS's memory, mapped here now: again.
+	 3: it's here already, though nothing was when the thread touched it
+	 (MAPERR): the watcher, or another thread's fault, mapped it between
+	 the fault and the look.  Again too.  (Memory that's here but refuses
+	 the access is ACCERR, a real fault.) */
+      if (n == 1 || (n == 3 && info->code == 1))
+	return;
+    }
   struct mthread *t = self ();
   if (!t)
     {
