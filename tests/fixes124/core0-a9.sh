@@ -1,0 +1,4 @@
+# Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+E=$1/a9.elf; cp $2 img.bin
+s(){ echo "img+0x$(arm-none-eabi-nm $E | awk -v s=$1 '$3==s{print $1}')"; }
+arm-none-eabi-as u.S -o u.o && arm-none-eabi-ld -Ttext=0x60100000 u.o -o u.elf --defsym=wkstart_a="$(s wk_start)" --defsym=exith_a="$(s exit_h)" --defsym=lost_a="$(s lost_clean)" --defsym=l2loc_a="$(s l2loc)" --defsym=slot_a="$(s slot_in)" --defsym=serve_a="$(s serve_body)" --defsym=svc_a="$(s mod_service)" --defsym=refresh_a="$(s refresh)" --defsym=cacheop0_a="$(s swi_cacheop)" --defsym=vtab_a="$(s wk_vtab)" --defsym=l2va_a="$(s a9_l2va)" --defsym=epva_a="$(s a9_epva)" --defsym=cxblk_a="$(s a9_cxblk)" --defsym=gicd_a="$(s a9_gicdva)" && timeout 25 qemu-system-arm -M vexpress-a9 -m 256 -nographic -no-reboot -audio none -kernel u.elf 2>/dev/null | tr -d '\0'

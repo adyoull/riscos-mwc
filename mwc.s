@@ -1,4 +1,4 @@
-@ MWC (MultiWorkerCores) 1.22 (build 122, 25 Dec 2026), interface level 17:
+@ MWC (MultiWorkerCores) 1.24 (build 124, 26 Dec 2026), interface level 17:
 @ user-mode threads on the other cores of a multicore RISC OS machine, as a
 @ relocatable module on the stock ROM. Native builds for the Raspberry Pi 4
 @ (generic timer, GIC PPIs numbered by the BCM2711 HAL) and, with
@@ -112,7 +112,7 @@
         .endif
         .endm
 
-        .equ BUILD,      122               @ test build number (worker image)
+        .equ BUILD,      124               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -768,7 +768,10 @@
         .equ T_ANYG,     524    @ (0.28) MW_SMPTK when probed while another task was paged in
         .equ T_PUSHT,    528    @ (b74) counter (low word) when queued; bit 0: a worker was idle then
         .equ T_PRIO,     532    @ (b117, level 16) priority, -16 to 15: 0 normal, higher first
-        .equ T_SIZE,     536    @ (b117: 532 before) (b74: 528 before) (0.21: 512 before; 0.15-0.20 had T_RTRY/T_FWDT on top of T_NAME)
+        .equ T_COP,      536    @ (b124) what T_CRES belongs to: the operation + 1,
+        .equ T_CSTA,     540    @ ... the range's start
+        .equ T_CPC,      544    @ ... and the SWI's return address
+        .equ T_SIZE,     552    @ (b124: 536 before) (b117: 532 before) (b74: 528 before) (0.21: 512 before; 0.15-0.20 had T_RTRY/T_FWDT on top of T_NAME)
         .equ TMAGIC,     0x5443574D       @ "MWCT"
         .equ FB_SIZE,    344    @ (0.45) a fault block: kind, FSR, FAR, pc, r0-r15, CPSR, FPSCR, D0-D31
 
@@ -797,7 +800,7 @@
         .if     (D2_LLWHO + 24) > D2_SIZE
         .error  "D2 fields run past D2_SIZE"
         .endif
-        .if     (T_PRIO + 4) > T_SIZE
+        .if     (T_CPC + 4) > T_SIZE
         .error  "T fields run past T_SIZE"
         .endif
         .if     (HB_UNCAPFAIL + 4) > HB_RING
@@ -2389,7 +2392,7 @@ upgrade:
         cmp     r0, #0
         bne     8f                        @ threads still there: can't move
         bl      build_block               @ MW_WB, MW_SC, MW_IMG = the new one
-        bvs     9f
+        bvs     10f
         ldr     r8, [r11, #MW_WB]
         str     r8, [r10, #SC_MOVETO]     @ move, cores
         dsb
@@ -2442,6 +2445,12 @@ upgrade:
         adrl    r0, e_old
 9:      SETV
         pop     {r4-r10, pc}
+10:     ldr     r1, [r10, #SC_HOLD]       @ (b124) no memory for it: the hold off
+        sub     r1, r1, #1                @ (it stayed, and the old block's next
+        str     r1, [r10, #SC_HOLD]       @ load ran no threads). r0 = the error
+        dsb
+        sev
+        b       9b
 @ (b90) Core r7 didn't move within a second. Before b90 the old block
 @ kept SC_MOVETO and SC_HOLD set, so a later load reused it with every
 @ idle core leaving for the abandoned block: no threads ran. Now: take
@@ -3245,7 +3254,10 @@ live_tasks:
 2:      bl      cur_id
         ldr     r1, [r4, #TK_ID]
         cmp     r0, r1
-        addeq   r5, r5, #1
+        beq     21f
+        bl      env_task                  @ (b124) &8000 not mapped
+        cmp     r0, r4
+21:     addeq   r5, r5, #1
 3:      ldr     r4, [r4, #TK_NEXT]
         b       1b
 8:      mov     r0, r5
@@ -3516,6 +3528,76 @@ wait_idle:
 8:      mov     r0, #0
         pop     {r4-r8, r10, r12, pc}
 
+@ (b124) Wait until no core runs the one thread r0 (a TCB; wait_idle(0)
+@ waited for every core to be idle: 125 ms, and an error, whenever another
+@ thread was busy). Rings the core that has it. r0 = 0, or 1 after about
+@ 125 ms. Keeps r4-r11.
+wait_thr:
+        push    {r4-r8, r10, r12, lr}
+        mov     r4, r0
+        RDCNT   r5, r6
+        ldr     r7, [r11, #MW_FREQ]
+        lsr     r7, r7, #3
+        ldr     r10, [r11, #MW_SC]
+        mrs     r8, cpsr                  @ (as wait_idle: a worker that chose it
+        cpsid   i                         @ under the lock has said so)
+        WCALL   IMG_LOCK
+        WCALL   IMG_UNLOCK
+        msr     cpsr_c, r8
+        mov     r0, r4
+        bl      ring_thr
+1:      mov     r1, #1
+2:      ldr     r2, [r11, #MW_NW]
+        cmp     r1, r2
+        bhi     8f
+        add     r3, r10, r1, lsl #2
+        ldr     r3, [r3, #SC_CUR]
+        cmp     r3, r4
+        bne     3f
+        ldr     r0, [r11, #MW_WB]         @ (a core that stopped never lets go)
+        cmp     r0, #0
+        addne   r0, r0, #WH_D2
+        ldrne   r0, [r0, r1, lsl #2]
+        cmpne   r0, #0
+        ldrne   r0, [r0, #D2_FAULT]
+        cmpne   r0, #0
+        beq     5f
+3:      add     r1, r1, #1
+        b       2b
+5:      RDCNT   r0, r2
+        sub     r0, r0, r5
+        cmp     r0, r7
+        blo     1b
+        mov     r0, #1
+        pop     {r4-r8, r10, r12, pc}
+8:      dmb
+        mov     r0, #0
+        pop     {r4-r8, r10, r12, pc}
+
+@ (b124) Ring the core that runs thread r0, if one does: it sees that the
+@ thread is suspended or killed now, not at its next tick (up to 1 ms).
+@ Not with the scheduler's lock held. Keeps r4-r12.
+ring_thr:
+        push    {r12, lr}
+        mov     r1, #0
+        ldr     r2, [r11, #MW_SC]
+        ldr     r3, [r2, #SC_CUR+4]
+        cmp     r3, r0
+        orreq   r1, r1, #2
+        ldr     r3, [r2, #SC_CUR+8]
+        cmp     r3, r0
+        orreq   r1, r1, #4
+        ldr     r3, [r2, #SC_CUR+12]
+        cmp     r3, r0
+        orreq   r1, r1, #8
+        ldr     r0, [r11, #MW_DB]
+        cmp     r1, #0
+        cmpne   r0, #0
+        beq     9f
+        dsb                               @ what it's to see is out first
+        DBRING
+9:      pop     {r12, pc}
+
 @ Lock held, r10 = SC: stop TCB r0 (it's reaped here unless a core runs it,
 @ which reaps it at its next tick or SWI). Keeps r4-r11.
 kill_tcb:
@@ -3640,6 +3722,31 @@ serve_over:
         str     r0, [r11, #MW_NOBLK]
         bx      lr
 
+@ (b124) The task record whose exit handler is in the environment now, that
+@ is the task paged in -> r0, or 0. cur_id can't tell when &8000 isn't mapped
+@ (lazy task swapping). Keeps r1-r12.
+env_task:
+        push    {r1-r4, lr}
+        mov     r0, #11
+        mov     r1, #0
+        mov     r2, #0
+        mov     r3, #0
+        swi     XOS_ChangeEnvironment     @ read it
+        bvs     8f
+        adrl    r0, exit_h
+        cmp     r1, r0
+        bne     8f
+        ldr     r0, [r11, #MW_TASKS]
+1:      cmp     r0, #0
+        beq     9f
+        cmp     r0, r2
+        beq     9f
+        ldr     r0, [r0, #TK_NEXT]
+        b       1b
+8:      mov     r0, #0
+9:      CLRV
+        pop     {r1-r4, pc}
+
 @ Free task r0: kill its threads, wait, free them, its table and the record.
 @ Not while core 0 is running a SWI for one of its threads.
 free_task:
@@ -3702,12 +3809,10 @@ free_task:
         str     r0, [r5]
 6:      ldr     r0, [r4, #TK_EXITSET]     @ our exit handler still in place? Put
         cmp     r0, #0                    @ the old one back (only possible while
-        beq     65f                       @ the task is paged in)
-        bl      cur_id
-        ldr     r1, [r4, #TK_ID]
-        cmp     r0, r1
-        bne     65f
-        mov     r0, #11
+        beq     65f                       @ the task is paged in: then it's this
+        mov     r0, #11                   @ record's. b124: not by cur_id, 0 if
+                                          @ &8000 isn't mapped: the handler was
+                                          @ left, with its record freed)
         mov     r1, #0
         mov     r2, #0
         mov     r3, #0
@@ -3783,17 +3888,17 @@ ttb_drop:
         bhi     9f
         add     r0, r4, #WH_D2
         ldr     r0, [r0, r3, lsl #2]
-        ldr     r1, [r0, #D2_TTBDROP]
-        cmp     r1, #0
-        bne     5f
+        ldr     r1, [r0, #D2_CURTTB]      @ (b124: not D2_TTBDROP, which a core
+        cmp     r1, r7                    @ that took a thread didn't clear)
+        beq     5f
         add     r3, r3, #1
         b       4b
 5:      RDCNT    r0, r1
         sub     r0, r0, r6
         cmp     r0, r2
-        blo     3b
-        mov     r0, #1                    @ (b107) a worker may stay on it
-        str     r0, [r11, #MW_ORPHAN]
+        blo     3b                        @ (b124: MW_ORPHAN was set here, for
+                                          @ good; pmv_class sees for itself a
+                                          @ worker on a table no task lists)
 9:      pop     {r0-r7, pc}
 
 @ Chain onto the current exit handler for task r0 (paged in now), unless
@@ -4251,7 +4356,7 @@ refresh:
         ldrne   r0, [r11, #MW_WITO]
         addne   r0, r0, #1
         strne   r0, [r11, #MW_WITO]
-        strne   r4, [r11, #MW_ORPHAN]     @ (b107)
+                                          @ (b124: no MW_ORPHAN, as ttb_drop)
         ldr     r1, [r11, #MW_THREADS]
 1:      cmp     r1, #0
         beq     2f
@@ -4264,6 +4369,11 @@ refresh:
         b       1b
 2:      ldr     r0, [r9, #TK_TTB]         @ (0.35) idle workers off the old
         bl      ttb_drop                  @ table before it's freed (review)
+        cmp     r4, #0                    @ (b124) pages the slot has lost: out of
+        moveq   r0, r9                    @ the caches, as task_clean does for a
+        moveq   r1, r6                    @ task's last ones
+        moveq   r2, r7
+        bleq    lost_clean
         ldr     r2, [r9, #TK_BLOCK]
         str     r5, [r9, #TK_BLOCK]
         str     r6, [r9, #TK_L1]
@@ -4292,11 +4402,75 @@ refresh:
 9:      mov     r1, #0
         str     r1, [r11, #MW_INREF]
         ldr     r1, [r9, #TK_BLOCK]       @ (b107) an old table stays: it may
-        cmp     r1, #0                    @ not match the slot now
-        movne   r1, #1
-        strne   r1, [r11, #MW_ORPHAN]
+        cmp     r1, #0                    @ not match the slot now, so
+        movne   r1, #1                    @ pmv_class holds every worker till
+        strne   r1, [r9, #TK_STALE]       @ one is made (b124: at the next
+        movne   r1, #0                    @ check. MW_ORPHAN was for good)
+        strne   r1, [r9, #TK_LIMIT]
         SETV
         pop     {r4-r10, pc}
+
+@ (b124) Task r0 gets a new table (r1 = its L1, r2 = megabytes) and no core
+@ is on the old one, which goes next: clean every page the old one maps and
+@ the new one doesn't, at the same place. (The kernel cleans a page it takes
+@ from a slot only if core 0 has it mapped in; a worker's lines of it could be
+@ written over its next owner's data.) The entries they share are cleared in
+@ the old table, and task_clean does the rest. Keeps r4-r12.
+lost_clean:
+        push    {r4-r10, lr}
+        mov     r9, r0
+        mov     r8, r1
+        mov     r7, r2
+        ldr     r0, [r9, #TK_L1]
+        cmp     r0, #0
+        beq     9f
+        mov     r10, #0                   @ pages lost
+        mov     r5, #0                    @ megabyte
+1:      ldr     r0, [r9, #TK_NMB]
+        cmp     r5, r0
+        bhs     6f
+        ldr     r1, [r9, #TK_L1]
+        ldr     r0, [r1, r5, lsl #2]
+        and     r0, r0, #3
+        cmp     r0, #1
+        bne     5f
+        mov     r0, r5
+        bl      l2loc
+        mov     r6, r0                    @ the old one's table
+        mov     r4, #0                    @ the new one's, if it has one
+        cmp     r5, r7
+        bhs     2f
+        ldr     r0, [r8, r5, lsl #2]
+        and     r0, r0, #3
+        cmp     r0, #1
+        bne     2f
+        mov     r0, r5
+        mov     r1, r8
+        bl      l2loc
+        mov     r4, r0
+2:      mov     r3, #0
+3:      ldr     r0, [r6, r3, lsl #2]
+        tst     r0, #2
+        beq     4f
+        cmp     r4, #0
+        moveq   r1, #0
+        ldrne   r1, [r4, r3, lsl #2]
+        tst     r1, #2
+        addeq   r10, r10, #1
+        beq     4f
+        eor     r1, r1, r0
+        lsrs    r1, r1, #12
+        streq   r1, [r6, r3, lsl #2]      @ the same page: not lost
+        addne   r10, r10, #1
+4:      add     r3, r3, #1
+        cmp     r3, #256
+        blo     3b
+5:      add     r5, r5, #1
+        b       1b
+6:      cmp     r10, #0
+        movne   r4, r9
+        blne    task_clean                @ (keeps every register)
+9:      pop     {r4-r10, pc}
 
 @ If the task paged in now has threads and its slot has changed, refresh it.
 refresh_if_changed:
@@ -5710,7 +5884,8 @@ isfree: push    {r0-r3, lr}
         ldr     r1, [r4, #T_CTX]          @ r0 of the call
         mov     r2, #0                    @ r2 = how many registers it takes
         cmp     r0, #0x42                 @ OS_ReadMonotonicTime: none
-        beq     5f
+        cmpne   r0, #0x6E                 @ (b124) nor OS_SynchroniseCodeAreas
+        beq     7f                        @ (serve_body does it itself)
         cmp     r0, #0x6D                 @ (0.46) OS_PlatformFeatures 0, and
         bne     0f                        @ (0.46c) 34 (CPU features, r1 the
         cmp     r1, #0                    @ feature): table reads, r0-r1
@@ -6504,6 +6679,9 @@ serve_body:
         beq     20f
         mov     r0, #0
         str     r0, [r4, #T_RTRY]
+        bic     r0, r12, #0x20000         @ (b124) the whole form of
+        cmp     r0, #0x6E                 @ OS_SynchroniseCodeAreas: every core's
+        beq     23f                       @ L1 cleaned, then the instruction side
         ldr     r0, [r11, #MW_PRBON]      @ (0.21) a probe: keep the thread's
         cmp     r0, #0                    @ registers and the timeout, and ask
         beq     40f                       @ with timeout 0
@@ -6648,6 +6826,21 @@ serve_body:
         ldrne   r0, [r11, #MW_SLOTSV]
         addne   r0, r0, #1
         strne   r0, [r11, #MW_SLOTSV]
+        b       21f
+23:     mov     r6, #3                    @ (b124) (a core slow to answer: again)
+24:     bl      l1_all
+        bvc     25f
+        subs    r6, r6, #1
+        bne     24b
+25:     mov     r0, #0
+        dsb     ish
+        mcr     p15, 0, r0, c7, c1, 0     @ ICIALLUIS
+        mcr     p15, 0, r0, c7, c1, 6     @ BPIALLIS
+        dsb     ish
+        isb
+        ldr     r0, [r4, #T_CTX+64]
+        bic     r0, r0, #0x10000000       @ V clear, registers kept
+        str     r0, [r4, #T_CTX+64]
         b       21f
 20:     ldr     r0, [r11, #MW_RFLT]
         add     r0, r0, #1
@@ -7411,6 +7604,53 @@ l1_all: push    {r0-r10, r12, lr}
         CLRV
         bx      lr
 
+@ (b124) Map in the pages of the slot from r1 to r2 (exclusive) that core 0
+@ hasn't touched since the task was paged in: the MMU's check of an address
+@ (cacheop, a9_l2op) doesn't make the OS do it, so a good buffer gave "can't
+@ be read". Only pages inside the slot, and only those with no entry. Keeps
+@ every register.
+slot_in:
+        push    {r0-r7, lr}
+        cmp     r2, r1
+        bls     9f
+        lsr     r4, r1, #12               @ page
+        sub     r5, r2, #1
+        lsr     r5, r5, #12               @ the last one
+        cmp     r4, #8
+        movlo   r4, #8
+        cmp     r5, #0x20000              @ (512 MB)
+        movhs   r5, #0x20000
+        subhs   r5, r5, #1
+        ldr     r6, [r11, #MW_L2PT]
+        ldr     r7, [r11, #MW_L1PT]
+        mov     r3, #0                    @ the slot's end (a page number), asked
+1:      cmp     r4, r5                    @ for at the first page with no entry
+        bhi     9f
+        lsr     r0, r4, #8
+        ldr     r0, [r7, r0, lsl #2]
+        and     r0, r0, #3
+        cmp     r0, #1
+        bne     2f
+        ldr     r0, [r6, r4, lsl #2]
+        tst     r0, #3
+        bne     2f
+        cmp     r3, #0
+        bne     3f
+        mvn     r0, #0
+        swi     XOS_ReadDynamicArea       @ r0 = &8000, r1 = size
+        bvs     9f
+        add     r0, r0, r1
+        lsrs    r3, r0, #12
+        beq     9f
+3:      cmp     r4, r3                    @ past it: the MMU's check says no
+        bhs     9f
+        lsl     r0, r4, #12
+        ldrb    r0, [r0]                  @ (a lazy fix-up, as the kernel's own)
+2:      add     r4, r4, #1
+        b       1b
+9:      CLRV
+        pop     {r0-r7, pc}
+
 @ MWC_CacheOp (level 5): r0 = 0 clean and invalidate, 1 clean,
 @ 2 invalidate (to the point of coherency), r1 start, r2 end (exclusive).
 @ Registers kept. From a worker thread it's done on the worker (f_cache);
@@ -7419,6 +7659,9 @@ swi_cacheop:
         cmp     r0, #4                    @ (b120) every core's L1 data cache
         beq     l1_all
         push    {r0, lr}
+        cmp     r0, #2
+        cmpls   r1, #0x20000000
+        bllo    slot_in                   @ (b124)
         .ifdef  PLAT_A9                   @ (b65) the outer cache: an
         cmp     r0, #2                    @ invalidate first (so the L1 can't
         bleq    a9_l2op                   @ refill from stale L2 lines after)
@@ -7593,9 +7836,15 @@ swi_susp:
         cmpne   r1, #8
         bne     5f                        @ running, or in a SWI: not yet
 4:      add     r6, r4, #T_CTX
-5:      WCALL   IMG_UNLOCK
+5:      ldr     r7, [r4, #T_STATE]
+        WCALL   IMG_UNLOCK
         msr     cpsr_c, r8
-        mov     r0, r6
+        cmp     r7, #1                    @ (b124) running: its core's doorbell,
+        bne     6f                        @ so it stops now, not at its next tick
+        tst     r5, #1                    @ (the first call only)
+        moveq   r0, r4
+        bleq    ring_thr
+6:      mov     r0, r6
         CLRV
         pop     {r4-r8, r10, pc}
 9:      SETV
@@ -7695,17 +7944,28 @@ swi_wake0:
         ldr     r10, [r11, #MW_SC]
         mov     r4, r0
         mov     r5, r1
-        mrs     r8, cpsr
+        mov     r6, #0                    @ (b124) the paged-in task's sleepers
+        cmp     r4, #0x20000000           @ only, for an address in its slot
+        bhs     1f                        @ (no record: it has no threads)
+        bl      cur_idt
+        bl      find_task
+        movs    r6, r0
+        beq     2f
+1:      mrs     r8, cpsr
         cpsid   i
         WCALL   IMG_LOCK
         mov     r0, r4
         mov     r1, r5
+        mov     r2, r6
         WCALL   IMG_WAKE
         mov     r4, r0
         WCALL   IMG_UNLOCK
         msr     cpsr_c, r8
         sev
         mov     r0, r4
+        CLRV
+        pop     {r4-r10, pc}
+2:      mov     r0, #0
         CLRV
         pop     {r4-r10, pc}
 
@@ -7876,12 +8136,16 @@ kill_entry:
         cmp     r0, #0
         adrleq  r0, e_badth
         beq     9f
+        push    {r5}
+        mov     r5, r4
         mov     r0, #0
         mov     r1, r4
         bl      kill_some
         mov     r4, r0
-        mov     r0, #0
-        b       5f
+        mov     r0, r5                    @ (b124) only that thread
+        bl      wait_thr
+        pop     {r5}
+        b       6f
 2:      bl      cur_idt
         cmp     r0, #0
         beq     4f
@@ -7900,7 +8164,7 @@ kill_entry:
         mov     r4, r0
         mov     r0, #0
 5:      bl      wait_idle
-        cmp     r0, #0
+6:      cmp     r0, #0
         adrlne  r0, e_stuck
         bne     9f
         mov     r0, r4
@@ -8530,7 +8794,10 @@ s_newapp:                                 @ the application space is being reuse
         add     r0, r0, #1
         str     r0, [r11, #MW_FREED]
         b       9b
-.Lna2:  mov     r0, #5                    @ (b85) &8000 not mapped (lazy task
+.Lna2:  bl      env_task                  @ (b124) its exit handler names it (a
+        cmp     r0, #0                    @ task kept past Wimp_CloseDown has no
+        bne     .Lna3                     @ Wimp handle now)
+        mov     r0, #5                    @ (b85) &8000 not mapped (lazy task
         swi     XWimp_ReadSysInfo         @ swapping): the record by the Wimp
         bvs     9b                        @ task now, as WimpCloseDown does (not
         cmp     r0, #0                    @ cur_idt: the slot is being replaced)
@@ -8585,8 +8852,10 @@ s_closedown:
         cmp     r1, #0                    @ itself (r0 = 0) and goes on running:
         beq     23f                       @ on one core its threads would too,
         ldr     r1, [r0, #TK_ID]          @ till it exits (UnixLib's P125: a
-        cmp     r1, r5                    @ thread ended holding its lock hung
-        bne     23f                       @ core 0). So if MWC's exit handler is
+        cmp     r5, #0                    @ thread ended holding its lock hung
+        cmpne   r1, r5                    @ core 0). (b124: &8000 not mapped,
+        bne     23f                       @ r5 = 0: the handler alone says.)
+                                          @ So if MWC's exit handler is
         push    {r0}                      @ still the current one (it ends them
         mov     r0, #11                   @ at OS_Exit), keep the threads; it is
         mov     r1, #0                    @ a plain program from now on. Else
@@ -8616,11 +8885,18 @@ s_closedown:
         mov     r1, #0                    @ then kill only
         bl      kill_some
         b       9b
-3:      bl      free_task
+3:      mov     r6, r0
+        bl      free_task
         ldr     r0, [r11, #MW_FREED]
         add     r0, r0, #1
         str     r0, [r11, #MW_FREED]
-        b       1b
+        ldr     r0, [r11, #MW_TASKS]      @ (b124) still listed (a core didn't
+31:     cmp     r0, #0                    @ let go in 125 ms): on to the next,
+        beq     1b                        @ not the same one again and again
+        cmp     r0, r6
+        beq     22b
+        ldr     r0, [r0, #TK_NEXT]
+        b       31b
 s_unsafe:
         ldr     r0, [r11, #MW_UNSAFE]
         add     r0, r0, #1
@@ -12515,9 +12791,14 @@ sched_idle:
         ldr     r3, [r12, #D2_TICKS]      @ (b64) WFI comes back early on the
         ldr     r4, [r12, #D2_DBW]        @ ARMX6 too (about 450 times a tick,
 .Lidle_w2:                                @ nothing pending: b63's record). So
-        cpsie   i                         @ sleep again, looking only at this
+        dsb                               @ sleep again, looking only at this
         wfi                               @ core's own data, until the timer
-        cpsid   i                         @ has ticked or the doorbell rang
+        cpsie   i                         @ has ticked or the doorbell rang.
+        isb                               @ (b124) IRQs masked at the WFI (one
+        cpsid   i                         @ that waits still wakes it): let in
+                                          @ before, a doorbell could be taken
+                                          @ just ahead of the WFI, which then
+                                          @ slept to the timer, up to 10 ms
         ldr     r1, [r12, #D2_WAKEW]
         add     r1, r1, #1                @ (WFI returns, for *MWCInfo)
         str     r1, [r12, #D2_WAKEW]
@@ -12698,7 +12979,11 @@ run:    LATEABT D2_LAN                           @ (b121) not for this thread to
         bl      setttb
         mov     r0, r4
         str     r1, [r12, #D2_CURTTB]
-3:      ldr     r1, [r0, #T_TP]
+3:      ldr     r1, [r12, #D2_TTBDROP]    @ (b124) asked to leave a table: this
+        cmp     r1, #0                    @ thread's is another (else it stayed
+        movne   r1, #0                    @ set, and every tick went the long way)
+        strne   r1, [r12, #D2_TTBDROP]
+        ldr     r1, [r0, #T_TP]
         mcr     p15, 0, r1, c13, c0, 3    @ TPIDRURO: the thread pointer
         ldr     r1, [r0, #T_TPRW]
         mcr     p15, 0, r1, c13, c0, 2    @ TPIDRURW: as the thread left it
@@ -12756,11 +13041,11 @@ run:    LATEABT D2_LAN                           @ (b121) not for this thread to
 @ r1 = TTBR0 for application space (0 = the OS's own table). Corrupts r2.
 setttb: cmp     r1, #0
         bne     1f
+        ldr     r2, [r12, #D2_OSTTBR]     @ (b124) TTBR0 first: with N = 0 it
+        mcr     p15, 0, r2, c2, c0, 0     @ covers everything, and the private
+        isb                               @ table is only 2K
         mov     r2, #0
         mcr     p15, 0, r2, c2, c0, 2
-        isb
-        ldr     r2, [r12, #D2_OSTTBR]
-        mcr     p15, 0, r2, c2, c0, 0
         b       2f
 1:      ldr     r2, [r12, #D2_OSTTBR]
         mcr     p15, 0, r2, c2, c0, 1     @ TTBR1 = the OS's table
@@ -13151,11 +13436,17 @@ sc_pushq:
         .endif
         bx      lr
 @ Wake up to r1 threads sleeping on address r0 (lock held) -> r0 woken.
-@ Corrupts r1-r6.
+@ (b124) r2 = the waker's task: below 512 MB every task has its own memory
+@ at the same addresses, so only its threads (another copy of a program
+@ sleeps at the same address: its thread was woken, and the right one slept
+@ on). 0, or from 512 MB up: any task's. Corrupts r1-r6.
 sc_wake:
-        push    {r7-r9, lr}
+        push    {r7-r9, r11, lr}
         mov     r6, #0
         mov     r7, r0
+        mov     r11, r2
+        cmp     r7, #0x20000000
+        movhs   r11, #0
         cmp     r1, #4
         bhi     10f
 @ (b118) A few: the highest priority first, and of those the one that has
@@ -13172,6 +13463,10 @@ sc_wake:
         beq     22f
         ldr     r2, [r5, #T_WADDR]
         cmp     r2, r7
+        bne     21f
+        cmp     r11, #0                   @ (b124)
+        ldrne   r2, [r5, #T_TASK]
+        cmpne   r2, r11
         bne     21f
         ldr     r2, [r5, #T_PRIO]
         cmp     r2, r3
@@ -13201,6 +13496,11 @@ sc_wake:
         cmp     r2, r7
         addne   r4, r5, #T_NEXT
         bne     11b
+        cmp     r11, #0                   @ (b124)
+        ldrne   r2, [r5, #T_TASK]
+        cmpne   r2, r11
+        addne   r4, r5, #T_NEXT
+        bne     11b
         ldr     r2, [r5, #T_NEXT]
         str     r2, [r4]
         mov     r2, #0
@@ -13213,7 +13513,7 @@ sc_wake:
         add     r2, r2, r6
         str     r2, [r10, #SC_WAKES]
         mov     r0, r6
-        pop     {r7-r9, pc}
+        pop     {r7-r9, r11, pc}
 @ Thread r0 has ended with state r1 (3 finished, 4 killed, 5 faulted): count
 @ it and wake anyone waiting on its state word (lock held). Corrupts r0-r6.
 sc_reap:
@@ -13238,6 +13538,7 @@ sc_reap:
         str     r3, [r2, #TK_THREADS]
         add     r0, r0, #T_STATE
         mvn     r1, #0
+        mov     r2, #0                    @ (b124: the RMA's: any task)
         bl      sc_wake
         pop     {pc}
 @ Take TCB r0 off the run queue if it's there (lock held). r0 = 1 if it was.
@@ -13499,8 +13800,11 @@ v_svc:  cpsid   af                        @ (0.45) no SError or FIQ in MWC's cod
         cmp     r9, #64
         bhs     fwd
         mrs     r8, spsr                  @ (0.38) MWC's own SWIs done here
-        bic     r8, r8, #0x10000000       @ return V clear unless an error
-        msr     spsr_cxsf, r8             @ (a woken FutexWait included)
+        bic     r3, r8, #0x10000000       @ return V clear unless an error
+        msr     spsr_cxsf, r3             @ (a woken FutexWait included). (b124)
+                                          @ r8 = the PSR as it was, for a SWI
+                                          @ that's to be done again (r3 is in
+                                          @ the frame)
         cmp     r9, #2
         beq     t_exit
         cmp     r9, #3
@@ -13530,62 +13834,61 @@ v_svc:  cpsid   af                        @ (0.45) no SError or FIQ in MWC's cod
 @ can't read: cleaned by address as far as it can be, then the whole
 @ form's ICIALLUIS. r0 bit 0 clear: this core's L1 data cache cleaned by
 @ set/way, then ICIALLUIS and BPIALLIS (every core). Counted for *MWCInfo.
+@ (b124) By address it stops at a page boundary when an interrupt waits, as
+@ MWC_CacheOp does: it used to run to the end with interrupts off, however
+@ big the range, so this core answered no doorbell (MWC_CacheOp 4 gave up on
+@ it after 5 ms). And the whole form also goes to core 0, which has every
+@ core clean its L1 (serve_body): the code may have been written on another
+@ core, by another thread or before this one moved, and set/way operations
+@ reach only this core's.
 f_sync: ldmia   sp, {r0-r2}
+        mrs     r8, spsr
+        ldr     r11, [r12, #D2_CUR]
         tst     r0, #1
         beq     1f
         add     r2, r2, #1                @ (cacheop's end is exclusive)
         sub     r3, r2, r1
         cmp     r3, #0x100000
-        bhi     7f
-        mov     r0, #3                    @ code sync by address
-        mov     r3, #0                    @ don't stop for interrupts
+        movls   r0, #3                    @ code sync by address
+        movhi   r0, #1                    @ too big: clean by address (PoC),
+        movls   r4, #4                    @ then the whole form's ICIALLUIS
+        movhi   r4, #5                    @ r4 = the tag (T_COP)
+        mov     r5, r1
+        bl      cres_get
+        mov     r3, #1                    @ stop for interrupts
         bl      cacheop
+        cmp     r0, #1
+        ldreq   r2, [sp, #8]
+        addeq   r2, r2, #1
+        beq     cres_stop
+        mov     r3, #0
+        str     r3, [r11, #T_COP]
         cmp     r0, #0
         bne     8f
+        cmp     r4, #5
+        beq     81f
         ldr     r0, [r10, #SC_SYNCR]
         add     r0, r0, #1
         str     r0, [r10, #SC_SYNCR]
         dsb     ish
         isb
         b       9f
-7:      mov     r0, #1                    @ too big: clean by address (PoC)
-        mov     r3, #0
-        bl      cacheop
-        cmp     r0, #0
-        beq     81f
-8:      ldmia   sp, {r0-r2}               @ (couldn't: the whole form)
-        b       2f
 81:     ldr     r0, [r10, #SC_SYNCX]
         add     r0, r0, #1
         str     r0, [r10, #SC_SYNCX]
         b       3f
-1:      ldr     r0, [r10, #SC_SYNCW]
-        add     r0, r0, #1
-        str     r0, [r10, #SC_SYNCW]
-        b       21f
-82:     ldr     r0, [r10, #SC_SYNCX]
+8:      bl      stale_try                 @ a page not in this table yet: again
+        ldr     r0, [r10, #SC_SYNCX]      @ (else the whole form)
         add     r0, r0, #1
         str     r0, [r10, #SC_SYNCX]
         b       21f
-2:      tst     r0, #1                    @ a range that fell back: counted
-        bne     82b
-21:     mov     r0, #0                    @ L1 data, by set/way
-        mcr     p15, 2, r0, c0, c0, 0     @ CSSELR
-        isb
-        mrc     p15, 1, r0, c0, c0, 0     @ CCSIDR
-        and     r1, r0, #7
-        add     r1, r1, #4                @ log2 line bytes
-        ubfx    r2, r0, #3, #10           @ ways - 1
-        ubfx    r3, r0, #13, #15          @ sets - 1
-        clz     r4, r2                    @ way shift
-5:      mov     r5, r3                    @ set
-6:      lsl     r6, r2, r4
-        orr     r6, r6, r5, lsl r1
-        mcr     p15, 0, r6, c7, c10, 2    @ DCCSW
-        subs    r5, r5, #1
-        bpl     6b
-        subs    r2, r2, #1
-        bpl     5b
+1:      ldr     r0, [r10, #SC_SYNCW]
+        add     r0, r0, #1
+        str     r0, [r10, #SC_SYNCW]
+21:     bl      l1_clean                  @ this core's L1 (review: whatever the
+        movw    r11, #0x6E                @ others say), then (b124) every
+                                          @ core's, through core 0
+        b       fwd
 3:      dsb
         mov     r0, #0
         mcr     p15, 0, r0, c7, c1, 0     @ ICIALLUIS
@@ -13629,10 +13932,10 @@ f_counter:
 
 @ MWC_Core0Wait from a worker thread: an error (it would hold core 0).
 f_nopoll:                                 @ (0.47)
-        adr     r0, e_nopoll
+        adrl    r0, e_nopoll
         b       1f
 f_c0only:
-        adr     r0, e_c0only
+        adrl    r0, e_c0only
         b       1f
 @ (b119) OS_Exit and its like from a worker thread: an error for the X form;
 @ without the X the caller expects no return, so the thread ends (as the
@@ -13664,17 +13967,11 @@ f_noexit:
 @ workers), and returns to the SWI instruction with r1 moved on, so the
 @ interrupt is taken in USR mode as usual and the SWI then carries on.
 f_cache:
-        ldr     r8, [r12, #D2_CUR]
+        ldr     r11, [r12, #D2_CUR]
         ldmia   sp, {r0-r2}
-        ldr     r3, [r8, #T_CEND]         @ stopped part way through this range?
-        cmp     r3, r2
-        bne     3f
-        ldr     r3, [r8, #T_CRES]
-        cmp     r3, r1
-        bls     3f
-        cmp     r3, r2
-        movlo   r1, r3                    @ then go on from there
-3:
+        mov     r5, r1
+        add     r4, r0, #1
+        bl      cres_get                  @ stopped part way through this range?
         .ifdef  PLAT_A9
 @ (b65) and the outer cache: before the L1 for an invalidate (so the L1
 @ can't refill from stale L2 lines after), after it for a clean. (b118) In
@@ -13731,24 +14028,95 @@ f_cache:
         mov     r3, #1
         bl      cacheop
 5:
-        mrs     r9, spsr
         cmp     r0, #1
-        bne     1f
-        str     r1, [r8, #T_CRES]         @ (r1-r2 as given stay in the frame)
-        ldr     r2, [sp, #8]
-        str     r2, [r8, #T_CEND]
-        ldr     r2, [sp, #52]
-        sub     r2, r2, #4                @ (the SWI again)
-        str     r2, [sp, #52]
-        b       2f
-1:      mov     r3, #0
-        str     r3, [r8, #T_CEND]
+        ldreq   r4, [sp]                  @ (its tag again: r4 and r5 were a
+        addeq   r4, r4, #1                @ piece of the range)
+        ldreq   r5, [sp, #4]
+        ldreq   r2, [sp, #8]
+        beq     cres_stop
+        mov     r3, #0
+        str     r3, [r11, #T_COP]
         cmp     r0, #0
-        biceq   r9, r9, #0x10000000       @ done: V clear
-        strne   r0, [sp]                  @ an error: r0 and V set
-        orrne   r9, r9, #0x10000000
+        beq     2f                        @ done (V is clear already)
+        mov     r4, r0
+        adrl    r3, e_cachemem            @ (b124) can't be read: or is this
+        cmp     r0, r3                    @ table behind the slot? Asked once
+        bleq    stale_try
+        str     r4, [sp]                  @ an error: r0 and V set
+        mrs     r9, spsr
+        orr     r9, r9, #0x10000000
         msr     spsr_cxsf, r9
 2:      ldmfd   sp!, {r0-r12, pc}^
+
+@ (b124) A cache operation (r4 = its tag, r5 = the range's start, r2 = its end,
+@ exclusive) that this thread (r11) stopped part way, at this SWI? Then r1
+@ moves on to where it stopped. Corrupts r3.
+cres_get:
+        ldr     r3, [r11, #T_COP]
+        cmp     r3, r4
+        ldreq   r3, [r11, #T_CSTA]
+        cmpeq   r3, r5
+        ldreq   r3, [r11, #T_CEND]
+        cmpeq   r3, r2
+        bxne    lr
+        ldr     r3, [sp, #52]             @ the SWI's return address
+        push    {r4}
+        ldr     r4, [r11, #T_CPC]
+        cmp     r3, r4
+        pop     {r4}
+        bxne    lr
+        ldr     r3, [r11, #T_CRES]
+        cmp     r3, r1
+        bxls    lr
+        cmp     r3, r2
+        movlo   r1, r3
+        bx      lr
+
+@ (b124) Stopped at r1 for an interrupt: note where (r4, r5, r2 as cres_get),
+@ and back to the SWI instruction with the thread's registers and flags as
+@ they were (V too: v_svc cleared it, and a conditional SWI wasn't done
+@ again). r8 = its PSR.
+cres_stop:
+        dsb                               @ (it may go on on another core)
+        str     r4, [r11, #T_COP]
+        str     r5, [r11, #T_CSTA]
+        str     r2, [r11, #T_CEND]
+        str     r1, [r11, #T_CRES]
+        ldr     r2, [sp, #52]
+        str     r2, [r11, #T_CPC]
+        sub     r2, r2, #4                @ (the SWI again)
+        str     r2, [sp, #52]
+        msr     spsr_cxsf, r8
+        ldmfd   sp!, {r0-r12, pc}^
+
+@ (b124) A SWI done here (its frame at sp, r8 = the thread's PSR, the lock not
+@ held) can't read address r1 in its slot. That may only mean the slot has
+@ grown since the private table was made, as for tfchk: the first time at an
+@ address, core 0 is asked for a new table and the SWI is done again. Comes
+@ back, r1 and r4-r12 kept, if it isn't that.
+stale_try:
+        cmp     r1, #0x20000000
+        bxhs    lr
+        ldr     r3, [r12, #D2_CUR]
+        ldr     r0, [r3, #T_RTRY]
+        cmp     r0, r1                    @ asked already: an error, then. And
+        moveq   r0, #0                    @ (review) forgotten, or tfchk would
+        streq   r0, [r3, #T_RTRY]         @ take a fault there for a real one
+        bxeq    lr                        @ after the slot has grown
+        ldr     r0, [r3, #T_TASK]
+        cmp     r0, #0
+        bxeq    lr
+        str     r1, [r3, #T_RTRY]
+        mvn     r0, #0
+        str     r0, [r3, #T_SWI]          @ -1: refresh only, then retry
+        ldr     r0, [sp, #52]
+        sub     r0, r0, #4                @ (the SWI again)
+        str     r0, [sp, #52]
+        msr     spsr_cxsf, r8
+        mov     r0, #0
+        TMRCTL  r0
+        bl      savectx
+        b       fwdq
 
 @ Cache maintenance by address, to the point of coherency, on this core:
 @ broadcast to every core (RISC OS maps memory Shareable on a multicore
@@ -13792,9 +14160,11 @@ cacheop:
         beq     2f
         mrc     p15, 0, r11, c12, c1, 0   @ ISR: an IRQ waiting?
         tst     r11, #0x80
-        movne   r1, r4
-        movne   r0, #1
-        bne     9f
+        beq     2f
+        dsb                               @ (b124) what's done, before the L2's part
+        mov     r1, r4
+        mov     r0, #1
+        b       9f
 2:      cpsid   i                         @ (PAR is this core's: no IRQ between)
         cmp     r0, #2
         mcrne   p15, 0, r4, c7, c8, 2     @ ATS1CUR
@@ -13816,7 +14186,8 @@ cacheop:
         cmp     r0, #1
         bhi     3f
         beq     21f
-20:     mcr     p15, 0, r10, c7, c14, 1   @ DCCIMVAC
+co_first:                                 @ (b124) an abort from here to co_last:
+20:     mcr     p15, 0, r10, c7, c14, 1   @ DCCIMVAC       (co_bad)
         add     r10, r10, r6
         cmp     r10, r3
         blo     20b
@@ -13851,10 +14222,15 @@ cacheop:
         beq     4f
         cmp     r11, r10
         mcrhs   p15, 0, r11, c7, c14, 1
+co_last:
 4:      mov     r4, r3
         mov     r9, #1
         b       1b
+co_bad: msr     cpsr_c, r7                @ (b124) from v_dabt: the page went
+                                          @ after it was checked (core 0 gave up
+                                          @ a dynamic area)
 5:      adr     r0, e_cachemem
+        mov     r1, r4                    @ (b124) where
         b       9f
 6:      dsb
 7:      mov     r0, #0
@@ -13965,10 +14341,12 @@ fw_ld:  ldrt    r0, [r2]                  @ as the thread (an abort comes back a
         mov     r0, #1
         str     r0, [sp, #0]
         ldmfd   sp!, {r0-r12, pc}^
-fw_bad: ldr     r0, [r10, #SC_FWBAD]      @ (0.37)
+fw_bad: bl      sc_unlock
+        ldr     r1, [sp]                  @ (b124) or not in this table yet
+        bl      stale_try
+        ldr     r0, [r10, #SC_FWBAD]      @ (0.37)
         add     r0, r0, #1
         str     r0, [r10, #SC_FWBAD]
-        bl      sc_unlock
         mov     r0, #3
         str     r0, [sp, #0]
         ldmfd   sp!, {r0-r12, pc}^
@@ -13991,6 +14369,8 @@ killself:                                 @ lock held, frame on the SVC stack
 
 f_wake: bl      sc_lock
         ldr     r0, [sp, #0]
+        ldr     r1, [r12, #D2_CUR]        @ (b124) this thread's task's
+        ldr     r2, [r1, #T_TASK]
         ldr     r1, [sp, #4]
         bl      sc_wake
         mov     r4, r0
@@ -14071,6 +14451,8 @@ fr_ld:  ldrt    r5, [r6], #4
         ldr     r10, [r12, #D2_SCHED]
         b       requeue
 fr_bad: add     sp, sp, #FB_SIZE
+        mov     r1, r6                    @ (b124) or not in this table yet
+        bl      stale_try
 fr_err: adrl    r0, e_rctx
         str     r0, [sp]
         mrs     r9, spsr
@@ -14136,8 +14518,15 @@ fwdq:   RDCNT    r0, r1       @ (0.16) when it was sent
         add     r1, r10, r1, lsl #2
         mov     r0, #0
         str     r0, [r1, #SC_BUSY]
+        ldr     r4, [r12, #D2_CUR]        @ (level 7) the task's poll word. (b124)
+        ldr     r4, [r4, #T_TASK]         @ Its address under the lock: core 0
+        cmp     r4, #0                    @ may have the thread from here on
+        ldrne   r4, [r4, #TK_FWDW]
         bl      sc_unlock
-        bl      set_fwdw                  @ (level 7: the task's poll word)
+        cmp     r4, #0
+        movne   r1, #1
+        strne   r1, [r4]
+        dmb
         ldr     r0, [r10, #SC_NODB]       @ (b93) doorbell off: core 0's ticker
         cmp     r0, #0                    @ serves it
         bne     sched_idle
@@ -14542,7 +14931,14 @@ v_dabt: cpsid   f                         @ (0.45)
         pop     {r0-r3}
         adrl    lr, fd_bad
         movs    pc, lr
-5:      adrl    r3, fr_ld                 @ (0.45) a context block read?
+5:      adrl    r3, co_first              @ (b124) a cache operation by address?
+        sub     r1, r2, r3
+        cmp     r1, #(co_last - co_first)
+        bhs     51f
+        pop     {r0-r3}
+        adrl    lr, co_bad
+        movs    pc, lr
+51:     adrl    r3, fr_ld                 @ (0.45) a context block read?
         cmp     r2, r3
         bne     1f
         pop     {r0-r3}
