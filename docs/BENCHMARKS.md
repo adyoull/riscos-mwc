@@ -197,6 +197,31 @@ compared with the tables above.
 run since 1.18. That's about 5% slower for calculation than 996 MHz, and 11% faster than the
 852 MHz before it. [The README](../README.md#the-armx6s-clock-cap) says why.
 
+## 1.27 against 1.24
+
+28 December 2026, one after the other: two runs each on the ARMX6 (the second
+is given) and one on the Pi 4. 1.27 changes what happens when a page move never
+ends, and adds a few instructions to each move and each centisecond.
+
+| | Pi 4, 1.24 | Pi 4, 1.27 | ARMX6, 1.24 | ARMX6, 1.27 |
+|---|---|---|---|---|
+| Three threads' work against one's | 3.0x | 3.0x | 3.0x | 3.0x |
+| sysbench cpu, 4 threads (events a second) | 392 | 392 | 164 | 165 |
+| sysbench threads, 4 threads (events a second) | 2,090 | 2,099 | 895 | 899 |
+| sysbench memory, 4 threads (MiB a second) | 3,013 | 2,947 | 860 | 849 |
+| 7-Zip compressing / decompressing (MIPS) | 4,205 / 6,120 | 4,168 / 6,120 | 1,662 / 2,321 | 1,663 / 2,322 |
+| Make and end a thread (µs) | 5.64 | 5.58 | 6.76 | 6.74 |
+| Futex there and back, two workers (µs) | 0.29 | 0.28 | 3.76 | 3.77 |
+| SWI sent to core 0 (µs) | 3.86 | 3.88 | 6.76 | 6.65 |
+| Suspend a running thread (µs) | 1.67 | 1.69 | 2.14 | 2.16 |
+| Kill one thread while another is busy (µs) | 1.48 | 1.62 | 3.39 | 3.31 |
+| Clean 4 KB, core 0, slot (µs) | 0.55 | 0.57 | 8.75 | 8.80 |
+
+**The same,** within what two runs of one version differ by. Two short tests
+on the Pi 4 were higher in this one run: a kill (1.62 µs, from 1.48), and waking
+a worker after 1.3 s of rest (2.7 µs, from 1.5). Both are a mean of few, 1.27
+didn't change that code, and the ARMX6 shows neither. They weren't run again.
+
 ## Not measured
 
 - FFmpeg, Lumen and Java on 1.24. (Strada and Reel run well on it: see the

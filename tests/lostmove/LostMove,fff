@@ -1,0 +1,39 @@
+REM LostMove: what MWC does when a page move never ends
+REM Copyright (c) 2026 Andrew Youll. MIT licence
+REM Run it with a threaded program busy in another window, output redirected.
+REM It says "pages are about to move" for its own page at &9000 (nothing moves),
+REM waits 6 s in user mode, then says "moved". MWC 1.24 holds every worker all
+REM that time; 1.27 gives the move up after 3 s and says so in *MWCInfo.
+REM A test aid only: the GPU drivers hear these calls too.
+ON ERROR PRINT REPORT$;" at ";ERL:PROCsafe:END
+DIM b% 64,v% 64
+held%=FALSE
+SYS "OS_ReadVarVal","MWC$Version",v%,60,0,3 TO ,,n%:v%?n%=13:PRINT "MWC ";$v%
+DIM pad% 16384
+page%=(pad%+4095) AND NOT 4095:!page%=1
+b%!0=0:b%!4=page%:b%!8=0
+SYS "OS_Memory",&2A00,b%,1:REM logical address in, page number and physical address out
+b%!12=b%!0:b%!16=b%!4:b%!20=b%!8:REM the same after as before
+PRINT "page ";b%!0;" at &";~b%!4;", physical &";~b%!8
+PRINT "--- before":*MWCInfo
+held%=TRUE
+SYS "OS_ServiceCall",0,&8E,b%,1
+PROCwait(100)
+PRINT "--- 1 s after Unsafe":*MWCInfo
+PROCwait(100)
+PRINT "--- 2 s: the ticks above should not have moved since":*MWCInfo
+PROCwait(300)
+PRINT "--- 5 s: 1.27 has let go":*MWCInfo
+PROCwait(100)
+PROCsafe
+PRINT "--- after a late Safe":*MWCInfo
+PROCwait(100)
+PRINT "--- 1 s later":*MWCInfo
+END
+DEF PROCsafe
+IF held% THEN held%=FALSE:SYS "OS_ServiceCall",0,&8F,1,b%,b%+12
+ENDPROC
+DEF PROCwait(n%)
+LOCAL t%
+t%=TIME+n%:REPEAT UNTIL TIME>=t%
+ENDPROC

@@ -1,0 +1,4 @@
+MWCL8: slot 1024K; grown and shrunk 1217 times (0 not), 6335745 passes, 0 wrong words, thread state 1
+shrunk with the thread still using it: state 5, kind 4, address in the lost part -1
+PASS
+

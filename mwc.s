@@ -1,4 +1,4 @@
-@ MWC (MultiWorkerCores) 1.24 (build 124, 26 Dec 2026), interface level 17:
+@ MWC (MultiWorkerCores) 1.27 (build 127, 28 Dec 2026), interface level 17:
 @ user-mode threads on the other cores of a multicore RISC OS machine, as a
 @ relocatable module on the stock ROM. Native builds for the Raspberry Pi 4
 @ (generic timer, GIC PPIs numbered by the BCM2711 HAL) and, with
@@ -112,7 +112,7 @@
         .endif
         .endm
 
-        .equ BUILD,      124               @ test build number (worker image)
+        .equ BUILD,      127               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -530,7 +530,26 @@
         .equ EX_LATER,   516              @ ... tables not made during a slot's growth (s_moved)
         .equ EX_LZSV,    520              @ ... in a service call: touch nothing the kernel hasn't mapped
         .equ EX_LZPT,    524              @ ... the last table has pages left out (refresh: check it again)
-        .equ EX_END,     528
+        .equ EX_LTK,     528              @ (b126) a page move that never ends: centiseconds since the outermost Unsafe,
+        .equ EX_LSP,     532              @ ... sp_svc in Unsafe's handler (moves inside one another: the highest),
+        .equ EX_LN,      536              @ ... its pages (over 4: any table may map them),
+        .equ EX_LPA,     540              @ ... their physical addresses (4 words),
+        .equ EX_LLA,     556              @ ... the first one's logical address,
+        .equ EX_LPEND,   560              @ ... lost_cb is asked for
+        .equ EX_LKEPT,   564              @ ... a task may be kept off the cores (TK_HOLD bit 3)
+        .equ EX_LOSTN,   568              @ ... moves given up on (for *MWCInfo),
+        .equ EX_LOSTT,   572              @ ... the last: cs held,
+        .equ EX_LOSTP,   576              @ ... its pages,
+        .equ EX_LOSTL,   580              @ ... its first page's logical address,
+        .equ EX_LOSTK,   584              @ ... tasks kept off the cores for their tables, in all
+        .equ EX_LOSTR,   588              @ ... and given a new table since
+        .equ EX_LWAIT,   592              @ ... a new table was refused: ticks before trying again
+        .equ EX_CBPN,    596              @ (b127) callback frames whose PSR isn't user mode's: how many,
+        .equ EX_CBPV,    600              @ ... the last one's PSR as found, before we serve
+        .equ EX_CBPA,    604              @ ... its PSR after
+        .equ EX_CBPC,    608              @ ... its pc
+        .equ EX_END,     612
+        .equ LOST_CS,    300              @ (b126) give a page move up after this long
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
 @ (b112) Layout checks: the blocks' fields stay inside them.
@@ -779,7 +798,7 @@
         .equ TK_NEXT,    0
         .equ TK_ID,      4      @ physical page at &8000: which task is paged in
         .equ TK_WIMP,    8
-        .equ TK_HOLD,    12     @ bit 0 parked (MWC_Park), bit 1 table being replaced
+        .equ TK_HOLD,    12     @ bit 0 parked (MWC_Park), bit 1 table being replaced, 2 its pages moving, 3 (b126) a move that never ended may have moved them
         .equ TK_TTB,     16
         .equ TK_BLOCK,   20
         .equ TK_L1,      24
@@ -1113,6 +1132,7 @@ syn_kill:
         ERR e_gates, 14, "The PiMWC gate programs have used the worker cores: restart the machine first"
         ERR e_badswi, 15, "MWC: unknown SWI"
         ERR e_stuck, 16, "MWC: a worker core didn't stop its threads"
+        ERR e_kept, 40, "MWC: this program's threads are stopped: RISC OS broke off while moving its memory"
         ERR e_fromaux, 17, "MWC: a thread can't end its own task"
         ERR e_noinit, 19, "MWC isn't initialised"
         ERR e_inuse, 18, "MWC is in use: a task that has used it is still running (quit it first)"
@@ -2304,6 +2324,11 @@ find_workers:
         ldr     r1, [r11, #MW_NW]
         cmp     r0, r1
         bne     7f
+        ldr     r1, [r4, #WH_BUILD]
+        cmp     r1, #2                    @ (b126) nothing holds the workers as a
+        ldrhs   r1, [r4, #WH_SC]          @ module loads: a count left up is an
+        movhs   r0, #0                    @ older MWC's, from a page move that
+        strhs   r0, [r1, #SC_HOLD]        @ never ended
         ldr     r0, [r4, #WH_BUILD]
         cmp     r0, #BUILD
         beq     6f
@@ -3139,6 +3164,9 @@ mod_final:
         adrlne  r0, e_stuck               @ fatal or not, rather than free the
         bne     8f                        @ memory it's using
 12:     bl      watch_free                @ (b96)
+        ldr     r0, [r11, #MW_HDEPTH]     @ (b126) a move that never ended: let
+        cmp     r0, #0                    @ go, or the next MWC finds the hold
+        blne    lost_release
         .ifdef  PLAT_A9
         adrl    r0, cap_auto              @ (1.06) not yet run: drop it
         mov     r1, r11
@@ -3191,6 +3219,9 @@ mod_final:
         swi     XOS_RemoveTickerEvent
         subs    r2, r2, #1
         bne     53b
+        adrl    r0, lost_cb               @ (b126) (one at most)
+        mov     r1, r11
+        swi     XOS_RemoveCallBack
         mov     r2, #8
 51:     adrl    r0, hub_cb
         mov     r1, r11
@@ -4336,6 +4367,15 @@ capture:
 refresh:
         push    {r4-r10, lr}
         mov     r9, r0
+        ldr     r0, [r9, #TK_HOLD]        @ (b126) kept after a page move that
+        tst     r0, #8                    @ never ended: only from its own slot
+        beq     3f                        @ (its page at &8000 may be another
+        bl      kept_here                 @ task's now)
+        beq     3f
+        adrl    r0, e_kept
+        SETV
+        pop     {r4-r10, pc}
+3:
         mov     r0, #1
         str     r0, [r11, #MW_INREF]
         bl      capture
@@ -4392,7 +4432,12 @@ refresh:
         swine   XOS_Module
         bl      bump_gen
         ldr     r1, [r9, #TK_HOLD]
-        bic     r1, r1, #2
+        tst     r1, #8                    @ (b126) kept after a page move that
+        addne   r2, r11, #MW_EXT          @ never ended: this table is right
+        ldrne   r0, [r2, #EX_LOSTR]
+        addne   r0, r0, #1
+        strne   r0, [r2, #EX_LOSTR]
+        bic     r1, r1, #10
         str     r1, [r9, #TK_HOLD]
         bl      bump_rel
         mov     r0, #0
@@ -5507,6 +5552,335 @@ pmv_whole:
         bl      pmv_unmark
         pop     {pc}
 
+@ (b126) A page move that never ends. The kernel makes Service_PagesUnsafe and
+@ PagesSafe inside one SWI. If that SWI aborts in between (seen on an ARMX6:
+@ the kernel's page copy, &FC02C738), Safe never comes, and every worker was
+@ held until a restart. tick_h counts how long a move has been outstanding.
+@ After 3 s it asks for a callback, and the move is given up there if the SVC
+@ stack is shallower than it was in Unsafe's handler: the SWI has gone, as its
+@ frames would be below us.
+@ What the kernel had moved by then isn't known, so a task whose private table
+@ maps one of the pages stays off the cores (TK_HOLD bit 3) until it's paged in
+@ and has a new table from the kernel's. Everything else goes on.
+
+@ Unsafe's handler: r2 = block, r3 = entries, sp + 0 = its frame. Keeps all.
+lost_note:
+        push    {r0-r6, lr}
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r11, #MW_HDEPTH]
+        cmp     r0, #0
+        beq     2f
+        ldr     r0, [r1, #EX_LSP]         @ inside another: that one's pages stay
+        cmp     sp, r0                    @ noted, and the shallower stack (the
+        strhi   sp, [r1, #EX_LSP]         @ outer may be going on when this ends)
+        ldr     r4, [r1, #EX_LN]
+        cmp     r4, #4
+        bhi     9f
+3:      subs    r3, r3, #1                @ if it moves one of the same pages, its
+        blo     9f                        @ Safe changes the tables: any may have
+        ldr     r0, [r2, #8]              @ mapped it
+        bfc     r0, #0, #12
+        add     r2, r2, #12
+        add     r5, r1, #EX_LPA
+        mov     r6, r4
+4:      subs    r6, r6, #1
+        blo     3b
+        ldr     lr, [r5], #4
+        cmp     lr, r0
+        bne     4b
+        mov     r0, #5
+        str     r0, [r1, #EX_LN]
+        b       9f
+2:      str     sp, [r1, #EX_LSP]
+        str     r0, [r1, #EX_LTK]
+        str     r0, [r1, #EX_LLA]
+        str     r3, [r1, #EX_LN]
+        cmp     r3, #0
+        beq     9f
+        ldr     r0, [r2, #4]
+        str     r0, [r1, #EX_LLA]
+        cmp     r3, #4
+        bhi     9f
+        add     r4, r1, #EX_LPA
+1:      ldr     r0, [r2, #8]
+        bfc     r0, #0, #12
+        str     r0, [r4], #4
+        add     r2, r2, #12
+        subs    r3, r3, #1
+        bne     1b
+9:      pop     {r0-r6, pc}
+
+@ From tick_h (IRQ or SVC mode, IRQs off), r12 = MW: count, and ask for
+@ lost_cb when it has something to do. Keeps every register.
+lost_tick:
+        push    {r0-r4, lr}
+        add     r4, r12, #MW_EXT
+        ldr     r0, [r12, #MW_HDEPTH]
+        cmp     r0, #0
+        beq     1f
+        ldr     r0, [r4, #EX_LTK]
+        add     r0, r0, #1
+        str     r0, [r4, #EX_LTK]
+        cmp     r0, #LOST_CS
+        bhs     2f
+        b       9f
+1:      ldr     r0, [r4, #EX_LKEPT]
+        cmp     r0, #0
+        beq     9f
+        ldr     r0, [r4, #EX_LWAIT]       @ (refused just now)
+        subs    r0, r0, #1
+        strhs   r0, [r4, #EX_LWAIT]
+        bhs     9f
+2:      ldr     r0, [r4, #EX_LPEND]
+        cmp     r0, #0
+        bne     9f
+        mov     r0, #1
+        str     r0, [r4, #EX_LPEND]
+        mrs     r3, cpsr
+        bic     r0, r3, #0x1f
+        orr     r0, r0, #0x93             @ SVC, IRQs off
+        msr     cpsr_c, r0
+        mrs     r2, spsr                  @ (as addcb)
+        push    {r2, lr}
+        adrl    r0, lost_cb
+        mov     r1, r12
+        swi     XOS_AddCallBack
+        movvs   r0, #0
+        strvs   r0, [r4, #EX_LPEND]
+        pop     {r2, lr}
+        msr     spsr_cxsf, r2
+        msr     cpsr_c, r3
+9:      pop     {r0-r4, pc}
+
+@ The callback: SVC, r12 = MW. Keeps every register.
+lost_cb:
+        push    {r0-r12, lr}
+        mov     r11, r12
+        add     r4, r11, #MW_EXT
+        mov     r0, #0
+        str     r0, [r4, #EX_LPEND]
+        ldr     r0, [r11, #MW_HDEPTH]
+        cmp     r0, #0
+        beq     5f
+        ldr     r0, [r4, #EX_LTK]
+        cmp     r0, #LOST_CS
+        blo     9f
+        ldr     r0, [r4, #EX_LSP]         @ still inside the SWI (a handler of
+        cmp     sp, r0                    @ Unsafe waiting in an UpCall, say):
+        bls     9f                        @ the next tick asks again
+        bl      lost_release
+5:      ldr     r0, [r4, #EX_LKEPT]
+        cmp     r0, #0
+        blne    lost_mend
+9:      CLRV
+        pop     {r0-r12, pc}
+
+@ Give the outstanding move(s) up. r11 = MW. Keeps r4-r12.
+lost_release:
+        push    {r4-r10, lr}
+        add     r4, r11, #MW_EXT
+        mov     r6, #0                    @ tasks kept
+        str     r6, [r4, #EX_LWAIT]
+        ldr     r0, [r4, #EX_LOSTN]
+        add     r0, r0, #1
+        str     r0, [r4, #EX_LOSTN]
+        ldr     r0, [r4, #EX_LTK]
+        str     r0, [r4, #EX_LOSTT]
+        ldr     r0, [r4, #EX_LN]
+        str     r0, [r4, #EX_LOSTP]
+        ldr     r0, [r4, #EX_LLA]
+        str     r0, [r4, #EX_LOSTL]
+        ldr     r9, [r11, #MW_TASKS]      @ the tasks to keep (none is on a
+1:      cmp     r9, #0                    @ core: those that map the pages are
+        beq     3f                        @ held already, or every worker is)
+        ldr     r0, [r9, #TK_BLOCK]
+        cmp     r0, #0
+        beq     2f
+        bl      lost_maps
+        beq     2f
+        ldr     r0, [r9, #TK_HOLD]
+        orr     r0, r0, #8
+        str     r0, [r9, #TK_HOLD]
+        mov     r0, #0                    @ (whatever next looks at its slot
+        str     r0, [r9, #TK_LIMIT]       @ makes the new table too)
+        add     r6, r6, #1
+        str     r6, [r4, #EX_LKEPT]
+        ldr     r0, [r4, #EX_LOSTK]
+        add     r0, r0, #1
+        str     r0, [r4, #EX_LOSTK]
+2:      ldr     r9, [r9, #TK_NEXT]
+        b       1b
+3:      dsb                               @ kept before they're let go
+        bl      pmv_unmark
+        cmp     r6, #0                    @ lines a held worker fetched through
+        beq     5f                        @ a kept task's table meanwhile: out,
+        ldr     r9, [r11, #MW_TASKS]      @ as Safe does (pmv_reclean), once no
+6:      cmp     r9, #0                    @ worker is on that table
+        beq     7f
+        ldr     r0, [r9, #TK_HOLD]
+        tst     r0, #8
+        ldrne   r0, [r9, #TK_TTB]
+        blne    ttb_drop
+        ldr     r9, [r9, #TK_NEXT]
+        b       6b
+7:      ldr     r5, [r4, #EX_LN]
+        cmp     r5, #4
+        bhi     5f
+        add     r7, r4, #EX_LPA
+8:      subs    r5, r5, #1
+        blo     5f
+        ldr     r0, [r7], #4
+        bl      pa_clean
+        b       8b
+5:
+        ldr     r5, [r11, #MW_HDEPTH]     @ the full holds: one for each move
+        sub     r5, r5, #1                @ inside another, and the outermost's
+        ldr     r0, [r11, #MW_HKIND]      @ if its kind is 0 (from the start or
+        cmp     r0, #0                    @ by pmv_whole)
+        addeq   r5, r5, #1
+        mov     r0, #0
+        str     r0, [r11, #MW_HKIND]
+        str     r0, [r11, #MW_HDEPTH]
+        mov     r0, #0                    @ no stale translation or code first
+        dsb
+        mcr     p15, 0, r0, c8, c3, 0     @ TLBIALLIS
+        mcr     p15, 0, r0, c7, c1, 0     @ ICIALLUIS
+        mcr     p15, 0, r0, c7, c1, 6     @ BPIALLIS
+        dsb
+        isb
+        ldr     r10, [r11, #MW_SC]
+        ldr     r0, [r10, #SC_HOLD]
+        subs    r0, r0, r5
+        movmi   r0, #0
+        str     r0, [r10, #SC_HOLD]
+        bl      bump_gen
+        bl      bump_rel
+        pop     {r4-r10, pc}
+
+@ Might task r9's private table map a page of the move? NE if so. Keeps
+@ r4-r12.
+lost_maps:
+        push    {r4-r8, lr}
+        add     r4, r11, #MW_EXT
+        ldr     r8, [r4, #EX_LN]
+        cmp     r8, #4
+        bhi     8f
+        ldr     r0, [r9, #TK_HOLD]        @ found by pmv_class (a move inside it
+        tst     r0, #4                    @ may have changed the table since)
+        bne     8f
+        ldr     r0, [r11, #MW_HDEPTH]     @ or one inside it never ended either
+        cmp     r0, #1
+        bhi     8f
+        cmp     r8, #0
+        beq     9f                        @ (EQ)
+        mov     r5, #0                    @ megabyte
+1:      ldr     r0, [r9, #TK_NMB]
+        cmp     r5, r0
+        bhs     7f
+        ldr     r1, [r9, #TK_L1]
+        ldr     r0, [r1, r5, lsl #2]
+        ands    r0, r0, #3
+        beq     5f
+        cmp     r0, #1
+        bne     8f                        @ a section: may be
+        mov     r0, r5
+        bl      l2loc
+        mov     r6, r0
+        mov     r7, #0
+2:      ldr     r0, [r6, r7, lsl #2]
+        ands    r1, r0, #3
+        beq     4f
+        cmp     r1, #1
+        beq     8f                        @ a 64K page: may be
+        bfc     r0, #0, #12
+        add     r1, r4, #EX_LPA
+        mov     r3, r8
+3:      ldr     r2, [r1], #4
+        cmp     r2, r0
+        beq     8f
+        subs    r3, r3, #1
+        bne     3b
+4:      add     r7, r7, #1
+        cmp     r7, #256
+        blo     2b
+5:      add     r5, r5, #1
+        b       1b
+7:      cmp     r0, r0                    @ EQ: no
+        b       9f
+8:      movs    r0, #1                    @ NE: it might
+9:      pop     {r4-r8, pc}
+
+@ Is kept task r9 the one paged in, with its slot there to read? EQ if so.
+@ Its exit handler says, or else its Wimp task handle. Keeps r1-r12.
+kept_here:
+        push    {r1, lr}
+        bl      cur_id
+        cmp     r0, #0
+        beq     8f
+        bl      env_task
+        cmp     r0, r9
+        beq     9f
+        ldr     r1, [r9, #TK_WIMP]
+        cmp     r1, #0
+        beq     8f
+        mov     r0, #5
+        swi     XWimp_ReadSysInfo
+        movvs   r0, #0
+        cmp     r0, r1
+        b       9f
+8:      movs    r0, #1                    @ NE
+9:      pop     {r1, pc}
+
+@ In a callback: if the task paged in was kept, a new table for it. Then see
+@ whether any still is. r11 = MW. Keeps r4-r12.
+lost_mend:
+        push    {r4-r6, lr}
+        add     r4, r11, #MW_EXT
+        ldr     r0, [r11, #MW_INREF]
+        cmp     r0, #0
+        movne   r0, #100
+        strne   r0, [r4, #EX_LWAIT]
+        bne     9f
+        mov     r0, #0                    @ (nothing to come back for if the slot
+        str     r0, [r4, #EX_LKEPT]       @ can't be read: cur_idt touches it)
+        bl      cur_idt
+        movs    r5, r0
+        beq     4f                        @ no slot to read
+        bl      env_task                  @ its exit handler names it best: its
+        cmp     r0, #0                    @ page at &8000 may have moved
+        beq     1f
+        ldr     r1, [r0, #TK_HOLD]
+        and     r1, r1, #9                @ (a parked parent isn't paged in)
+        cmp     r1, #8
+        bne     1f
+        str     r5, [r0, #TK_ID]
+        b       2f
+1:      mov     r0, r5                    @ else that page (refresh asks the Wimp)
+        bl      find_task
+        movs    r6, r0
+        beq     4f
+        ldr     r1, [r6, #TK_HOLD]
+        and     r1, r1, #9
+        cmp     r1, #8
+        bne     4f
+        mov     r0, r6
+2:      mov     r1, #0
+        str     r1, [r0, #TK_STALE]       @ (as refresh_if_changed)
+        bl      refresh
+        movvs   r0, #100                  @ no memory for it: again in a second
+        strvs   r0, [r4, #EX_LWAIT]
+4:      mov     r0, #0
+        ldr     r1, [r11, #MW_TASKS]
+3:      cmp     r1, #0
+        beq     5f
+        ldr     r2, [r1, #TK_HOLD]
+        tst     r2, #8
+        movne   r0, #1
+        ldr     r1, [r1, #TK_NEXT]
+        b       3b
+5:      str     r0, [r4, #EX_LKEPT]
+9:      pop     {r4-r6, pc}
+
 @ Physical page number r0 -> its physical address (OS_Memory 0). Keeps r4-r11.
 pagephys:
         push    {r4, lr}
@@ -6174,6 +6548,21 @@ hub_cb: push    {r0-r12, lr}
         ldmia   r0, {r2-r8}               @ interrupted program's r0-r6 and PSR
         stmia   r1, {r2-r8}               @ while we serve with IRQs on
         bl      serve
+        add     r0, r11, #MW_CBF
+        ldr     r0, [r0, #36]             @ (b127) a PSR that isn't user mode's:
+        and     r1, r0, #0x1F             @ noted, never changed (UnixLib met one
+        cmp     r1, #0x10                 @ once on an ARMX6: was it there before
+        beq     2f                        @ us, or not?)
+        add     r1, r11, #MW_EXT
+        str     r0, [r1, #EX_CBPV]
+        ldr     r0, [sp, #56+36]
+        str     r0, [r1, #EX_CBPA]
+        ldr     r0, [sp, #56+44]
+        str     r0, [r1, #EX_CBPC]
+        ldr     r0, [r1, #EX_CBPN]
+        add     r0, r0, #1
+        str     r0, [r1, #EX_CBPN]
+2:
         add     r0, r11, #MW_EXT          @ (b118)
         mov     r1, #0
         str     r1, [r0, #EX_USBN]
@@ -7346,6 +7735,7 @@ speed_log:
 tick_h: push    {r0, r1, lr}
         mov     r0, #1                    @ (b98) the interrupt history
         bl      hist_rec
+        bl      lost_tick                 @ (b126)
         add     r1, r12, #MW_EXT          @ (b118) a file SWI left while
         ldr     r0, [r1, #EX_USBHELD]     @ USBDriver waited: ask again
         cmp     r0, #0
@@ -7664,8 +8054,11 @@ swi_cacheop:
         bllo    slot_in                   @ (b124)
         .ifdef  PLAT_A9                   @ (b65) the outer cache: an
         cmp     r0, #2                    @ invalidate first (so the L1 can't
-        bleq    a9_l2op                   @ refill from stale L2 lines after)
-        push    {r1, r2}
+        bne     2f                        @ refill from stale L2 lines after),
+        sub     r3, r2, r1                @ but not a range cacheop refuses
+        cmp     r3, #0x10000000           @ (b127: the L2's part was done, and
+        blls    a9_l2op                   @ what was only in the L2 lost)
+2:      push    {r1, r2}
         .endif
         mov     r3, #0
         bl      cacheop
@@ -8940,7 +9333,8 @@ s_unsafe:
         strlo   r6, [r11, #MW_HLOW]
 2:      add     r4, r4, #1
         b       1b
-3:      add     r1, r11, #MW_EXT          @ (b109) every page cleaned unless
+3:      bl      lost_note                 @ (b126)
+        add     r1, r11, #MW_EXT          @ (b109) every page cleaned unless
         mvn     r0, #0                    @ pmv_class finds which a private
         str     r0, [r1, #EX_FMASK]       @ table maps
         ldr     r0, [r11, #MW_HDEPTH]     @ (b107) hold only what has to be:
@@ -9884,6 +10278,43 @@ cmd_info:
         ldr     r0, [r11, #MW_KEPTCD]
         bl      pdec
         bl      pnl
+        ldr     r0, [r11, #MW_HDEPTH]     @ (b126)
+        cmp     r0, #0
+        beq     1f
+        PS      "  a page move hasn't ended: "
+        add     r4, r11, #MW_EXT
+        ldr     r0, [r4, #EX_LTK]
+        bl      pdec
+        PS      " cs so far, first page at &"
+        ldr     r0, [r4, #EX_LLA]
+        bl      phex
+        PS      " (workers that could reach the pages are held; given up after 300 cs)"
+        bl      pnl
+1:      add     r4, r11, #MW_EXT
+        ldr     r0, [r4, #EX_LOSTN]
+        cmp     r0, #0
+        beq     1f
+        PS      "  page moves that never ended (the OS stopped inside one), given up: "
+        ldr     r0, [r4, #EX_LOSTN]
+        bl      pdec
+        PS      "; the last held the workers for "
+        ldr     r0, [r4, #EX_LOSTT]
+        bl      pdec
+        PS      " cs, pages "
+        ldr     r0, [r4, #EX_LOSTP]
+        bl      pdec
+        PS      " (5: 5 or more, or some moved twice), the first at &"
+        ldr     r0, [r4, #EX_LOSTL]
+        bl      phex
+        PS      "; tasks kept until their table is made again "
+        ldr     r0, [r4, #EX_LOSTK]
+        bl      pdec
+        PS      ", made again "
+        ldr     r0, [r4, #EX_LOSTR]
+        bl      pdec
+        PS      ". Restart the computer when you can."
+        bl      pnl
+1:
         PS      "  callback frame guard (b90): checked "
         add     r4, r11, #MW_CBF
         ldr     r0, [r4, #CBF_N]
@@ -9908,6 +10339,22 @@ cmd_info:
         bl      phex
         PS      " (put back), after SWI &"
         ldr     r0, [r4, #CBF_SWI]
+        bl      phex
+81:     add     r4, r11, #MW_EXT          @ (b127)
+        ldr     r0, [r4, #EX_CBPN]
+        cmp     r0, #0
+        beq     81f
+        PS      "; PSR not user mode's "
+        ldr     r0, [r4, #EX_CBPN]
+        bl      pdec
+        PS      ", last &"
+        ldr     r0, [r4, #EX_CBPV]
+        bl      phex
+        PS      " (after us &"
+        ldr     r0, [r4, #EX_CBPA]
+        bl      phex
+        PS      ") at pc &"
+        ldr     r0, [r4, #EX_CBPC]
         bl      phex
 81:     bl      pnl                       @ (b91)
         push    {r4, r5}
@@ -10071,7 +10518,11 @@ cmd_info:
         tst     r0, #1
         beq     71f
         PS      ", parked"
-71:     bl      pnl
+71:     ldr     r0, [r7, #TK_HOLD]
+        tst     r0, #8
+        beq     72f
+        PS      ", kept until its table is made again"
+72:     bl      pnl
         ldr     r7, [r7, #TK_NEXT]
         b       7b
 8:      ldr     r7, [r11, #MW_THREADS]
@@ -15934,6 +16385,9 @@ a9_l2op:
         beq     9f
         mov     r6, r1                    @ the range as asked (for partial lines)
         mov     r7, r2
+        cmn     r7, #32                   @ (b127) past the last line but one: the
+        mvncs   r7, #31                   @ line's address would wrap to 0 and never
+                                          @ get there (no program's memory is there)
         bic     r4, r1, #31               @ r4 = this line
         cmp     r0, #1
         movweq  r8, #0x7B0                @ clean line by PA
@@ -15988,8 +16442,8 @@ a9_l2op:
 6:      msr     cpsr_c, r12
         orr     r4, r4, #0xFF0
         orr     r4, r4, #0x00F
-        add     r4, r4, #1                @ the next page
-        b       1b
+        adds    r4, r4, #1                @ the next page
+        bne     1b                        @ (b127: the top page was the last)
 8:      bl      l2_waybusy
         bne     8b
         mov     r3, #0

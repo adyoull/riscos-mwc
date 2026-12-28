@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 # MWC developer-guide diagrams, in the style of RISC3D's art/diagram.py.
-# Brought up to MWC 1.24 (26 Dec 2026).
+# Brought up to MWC 1.27 (28 Dec 2026).
 # python3 art/diagram.py  ->  docs/images/mwc-*.png, jobs/MWCJobs/images/mwcjobs-how-it-works.png
 import math, os
 from PIL import Image, ImageDraw, ImageFont
@@ -66,7 +66,7 @@ class Pic:
 
 
 # 1. How MWC works -------------------------------------------------------
-p = Pic(1400, 1060, 'How MWC works (1.24)')
+p = Pic(1400, 1060, 'How MWC works (1.27)')
 p.box(400, 75, 600, 105, 'A program', ['Reel, FFmpeg, Strada ... written with pthreads,',
                                         'as on Linux'], GREY)
 p.box(400, 215, 600, 130, 'UnixLib 5.0.3.13 and later', ['pthread_create: on a worker if MWC is loaded',
@@ -156,7 +156,7 @@ p.center('Futexes, Yield, ThreadExit, CacheOp, ReadCounter and OS_ReadMonotonicT
 p.save('mwc-forwarded-swi.png')
 
 # 4. A page move with threads running (1.08, 1.09) ------------------------
-p = Pic(1400, 1090, 'A page move with threads running (1.12)')
+p = Pic(1400, 1120, 'A page move with threads running (1.27)')
 p.label(110, 80, 'RISC OS (core 0)', p.fb, NAVY); p.label(830, 80, 'MWC', p.fb, NAVY)
 p.line([(700, 70), (700, 890)], col=DGREY, width=2)
 p.box(60, 120, 580, 115, 'A page is to move', ['a PMP claim by page number, a dynamic area', 'needing a specific page, the GPU or VPU'], GREY)
@@ -175,7 +175,8 @@ p.center('Threads stopped per move (MWCTest46): Pi 4 893 \u00b5s \u2192 20 \u00b
 p.center('Strada stage 2 on the Pi: 805 ms of page-move holds a run with 1.07, none with 1.09.', 935, p.fr, SOFT)
 p.center('*Set MWC$PageHold all (before loading) holds every thread for every move, as 1.07 did.', 965, p.fr, SOFT)
 p.center('Finding the tasks (1.12): Pi 4 94 \u00b5s \u2192 60 \u00b5s; ARMx6 463 \u00b5s \u2192 245 \u00b5s per move.', 995, p.fr, SOFT)
-p.center('RISC OS on Linux needs none of this: Linux moves the pages and keeps the caches coherent.', 1025, p.fr, SOFT)
+p.center('If RISC OS crashes inside the move, Safe never comes: MWC lets the threads go on after 3 s (1.27).', 1025, p.fr, SOFT)
+p.center('RISC OS on Linux needs none of this: Linux moves the pages and keeps the caches coherent.', 1055, p.fr, SOFT)
 p.save('mwc-page-move.png')
 
 # 5. Which MWC loads (1.16) -------------------------------------------------

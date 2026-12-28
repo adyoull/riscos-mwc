@@ -36,7 +36,7 @@ all fit, and the memory bar stays at the bottom.
 
 The module
 ----------
-MWC 1.24 beta (build 124, 26 Dec 2026), interface level 17. !Cores holds the
+MWC 1.27 beta (build 127, 28 Dec 2026), interface level 17. !Cores holds the
 module for each kind of machine in !Cores.Modules:
 
   iMX6    i.MX6 Quad/Dual/DualLite/Solo boards (the ARMX6)

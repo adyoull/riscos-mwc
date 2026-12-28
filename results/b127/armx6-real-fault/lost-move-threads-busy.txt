@@ -1,0 +1,306 @@
+Program renumbered
+MWC 1.26
+page 287828 at &A000, physical &56454000
+--- before
+MWC 1.26: 3 worker cores, EPIT2 counter 66000000 Hz, worker block &201D6000 (cores moved here from an older MWC)
+  core 1: running &201D26B4, ticks 23039 (11154 ran on), runs 1486854, waits for work 13742, queue looks 1487291, SWIs sent to core 0 6 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 441; starts with a worker idle 622406, average 2 us, longest 108 us
+  core 2: running &201D28F4, ticks 23406 (11167 ran on), runs 1487199, waits for work 12993, queue looks 1487204, SWIs sent to core 0 0 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 16; starts with a worker idle 641427, average 2 us, longest 9 us
+  core 3: running &201D2474, ticks 23407 (11172 ran on), runs 1485028, waits for work 13860, queue looks 1485036, SWIs sent to core 0 21 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 16; starts with a worker idle 564142, average 2 us, longest 9 us
+  CPU clock: 'slow' held at 'fast' while workers had work 0 times; held now: 0
+  threads: 3 live, 10 created, 7 finished, 0 killed, 0 faulted
+  Cortex-A9 errata bits (diagnostic register), before -> after: core 0 &00600850 -> &00600850 core 1 &00000000 -> &00000000 core 2 &00000000 -> &00000000 core 3 &00000000 -> &00000000; SCU diagnostic (764369) &00000000 -> &00000000; L2C-310 ID &410000C7 ctrl &00000001 aux &12070000 prefetch &1000000F power &00000000 (prefetch at load &1000000F -> &1000000F); GPT_CR &1C0001C9 -> &1C0001C9; CPU clock 948 MHz, slice 474000 ticks (measured at load 509900), changed 4 times
+  core 0: Wimp task &000039D0 since its Wimp_Poll returned, 21 ms ago; paged in &56456000
+  core 0's pc while a task kept it over 1 s (2858 samples in all; newest first):
+    user pc &FC1B8244, lr &FC1B6FC8, 14340 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 14360 ms ago
+    user pc &FC1B822C, lr &FC1B6FC8, 14380 ms ago
+    user pc &FC1B7944, lr &FC1B6FC8, 14400 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 14420 ms ago
+    user pc &FC1B6E98, lr &FC1B713C, 14440 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 14460 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 14480 ms ago
+  futex sleeps 34, wakes 34, timeouts 0; waits not slept: word changed 12, deadline passed 0, word unreadable 0; low threads stopped for higher ones 0
+  code syncs on workers (OS_SynchroniseCodeAreas): by address 0, whole asked for 0, range done whole 0
+  SWIs for core 0 27, served 27, doorbells 45, callbacks 27, serving paused at the limit 0 (ended early, core 0 idle: 0; serves with no limit, core 0's task waiting for its threads: 21), file calls left while USB waited 0, core-0 waits not slept for a callback 0; V3DRender GPU waits 0, SWIs served inside them 0, GPU waits left for later 0 (GPU closes 0, sync-file waits 0, not readable 0; probed: done 0, not done 0)
+  late aborts (b121): none
+  L1 caches cleaned on every core (b120): 0 times, longest 0 us; a worker didn't answer 0
+  waits for core 0: 27, average 6 us, longest 33 us (SWI &00020023, called from pc &00084C60 lr &A9600F2C); under 10 us 24, 100 us 3, 1 ms 0, 10 ms 0, longer 0
+  core 0 ran them in average 3 us, longest 9 us (SWI &00020023); doorbells with core 0 in user mode 16, elsewhere 29
+  SWIs sent to core 0, most costly first (since load or *MWCInfo reset):
+    &00000023 OS_ReadVarVal: 6 calls, waited 117 us, core 0 ran them 40 us; longest 33 us, from pc &00084C60 lr &A9600F2C
+    &00000000 OS_WriteC: 19 calls, waited 49 us, core 0 ran them 46 us; longest 7 us, from pc &00084880 lr &00093DD0
+    &0000000C OS_GBPB: 2 calls, waited 12 us, core 0 ran them 6 us; longest 6 us, from pc &0008D888 lr &00096604
+  workers held for page moves (Service_PagesUnsafe to Safe): 1 times, 0 us in all, longest 0 us; pages 1 (mapped below 512 MB 1, not mapped 0)
+  page moves (b107; narrowing on, the default; MWC$PageHold all turns it off): only the tasks that map them held 0, no worker held (none can reach the pages) 0, made whole (new table meanwhile) 0; cleaned out of the caches first (b108) 1 (at 'Nowhere' 0, not cleaned 0), again at Safe 1, slot pages as threads ended 16016; (b109) skipped (no private table maps them) 0; time cleaning at Unsafe 9 us, at Safe 8 us; narrowed holds 0 us in all, longest 0 us (pmv_class 1 us, waiting for threads 0 us, pages_safe 1 us; narrowed moves patched straight from the list 0; doorbells rung 0, doorbell device ID 1); slots cleaned as threads ended 2 times, 66464 us (L2 by way 2 times, longest 1200 us with IRQs off); core 0 ACTLR &00000041, SCU diagnostic &00000000; every worker held because: table no task lists 0, kernel maps a page high 0, page not in a table or the free pool 1, slot change unchecked 0, over 4 pages or nested 0, other 0
+  page moves with no private table to patch 0; SWIs served in another task's turn (no Wimp context needed) 0; MWC's Wimp task not running
+  pages moved: unsafe 1, safe 1, table entries patched 0; tasks ended by the OS 0; kept past Wimp_CloseDown till exit 0
+  page moves that never ended (the OS stopped inside one), given up: 1; the last held the workers for 300 cs, pages 1 (5: 5 or more, or some moved twice), the first at &0000A000; tasks kept until their table is made again 0, made again 0. Restart the computer when you can.
+  callback frame guard (b90): checked 27, changed 0; the frame's PSR word last &20000010
+  interrupt-to-callback check (b91): compared 14, different 0, callbacks with nothing to compare 13
+  forwarded SWIs that act on core 0's program (OS_Exit, OS_SetCallBack...): 0
+  ; exit handler chained again 3; tables captured 3 (pages not mapped in: from RISC OS's list 22660, touched 0; lists not usable 0, check 0; put off while growing 0); after a slot SWI 0; faults retried 0 (0 refreshed); &8000 mapped in for the task check 0; first move &00000000 00000000 00000000 00000000 00000000 00000000 
+  service &00000053 r0 &00000000 r2 &2B8039C0 paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC2FB5B0 paged in &00000000
+  service &0000002A r0 &00000100 r2 &00008000 paged in &00000000
+  service &00000053 r0 &00000000 r2 &2BC039FC paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC2FB5B0 paged in &00000000
+  service &00000053 r0 &00000000 r2 &2BE039FC paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC1B3708 paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC1B3708 paged in &00000000
+  task &14DFF000 (Wimp &2BA039C0): 3 live threads, table 32 MB, slot end &01F48000
+    &201D2474: state 1, slices 24, moves 0, cores &00000008, result &00000000
+    &201D26B4: state 1, slices 4, moves 0, cores &00000002, result &00000000
+    &201D28F4: state 1, slices 8, moves 1, cores &00000006, result &00000000
+--- 1 s after Unsafe
+MWC 1.26: 3 worker cores, EPIT2 counter 66000000 Hz, worker block &201D6000 (cores moved here from an older MWC)
+  core 1: idle, ticks 23049 (11163 ran on), runs 1486854, waits for work 3977552, queue looks 1487291, SWIs sent to core 0 6 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 441; starts with a worker idle 622406, average 2 us, longest 108 us
+  core 2: idle, ticks 23415 (11175 ran on), runs 1487199, waits for work 3981633, queue looks 1487204, SWIs sent to core 0 0 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 16; starts with a worker idle 641427, average 2 us, longest 9 us
+  core 3: idle, ticks 23416 (11180 ran on), runs 1485028, waits for work 3982967, queue looks 1485036, SWIs sent to core 0 21 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 16; starts with a worker idle 564142, average 2 us, longest 9 us
+  CPU clock: 'slow' held at 'fast' while workers had work 0 times; held now: 0
+  threads: 3 live, 10 created, 7 finished, 0 killed, 0 faulted
+  Cortex-A9 errata bits (diagnostic register), before -> after: core 0 &00600850 -> &00600850 core 1 &00000000 -> &00000000 core 2 &00000000 -> &00000000 core 3 &00000000 -> &00000000; SCU diagnostic (764369) &00000000 -> &00000000; L2C-310 ID &410000C7 ctrl &00000001 aux &12070000 prefetch &1000000F power &00000000 (prefetch at load &1000000F -> &1000000F); GPT_CR &1C0001C9 -> &1C0001C9; CPU clock 948 MHz, slice 474000 ticks (measured at load 509900), changed 4 times
+  core 0: Wimp task &000039D0 since its Wimp_Poll returned, 1021 ms ago; paged in &56456000
+  core 0's pc while a task kept it over 1 s (2859 samples in all; newest first):
+    user pc &FC1B7004, lr &FC1B7000, 2 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 15341 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 15361 ms ago
+    user pc &FC1B822C, lr &FC1B6FC8, 15381 ms ago
+    user pc &FC1B7944, lr &FC1B6FC8, 15401 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 15421 ms ago
+    user pc &FC1B6E98, lr &FC1B713C, 15441 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 15461 ms ago
+  futex sleeps 34, wakes 34, timeouts 0; waits not slept: word changed 12, deadline passed 0, word unreadable 0; low threads stopped for higher ones 0
+  code syncs on workers (OS_SynchroniseCodeAreas): by address 0, whole asked for 0, range done whole 0
+  SWIs for core 0 27, served 27, doorbells 45, callbacks 27, serving paused at the limit 0 (ended early, core 0 idle: 0; serves with no limit, core 0's task waiting for its threads: 21), file calls left while USB waited 0, core-0 waits not slept for a callback 0; V3DRender GPU waits 0, SWIs served inside them 0, GPU waits left for later 0 (GPU closes 0, sync-file waits 0, not readable 0; probed: done 0, not done 0)
+  late aborts (b121): none
+  L1 caches cleaned on every core (b120): 0 times, longest 0 us; a worker didn't answer 0
+  waits for core 0: 27, average 6 us, longest 33 us (SWI &00020023, called from pc &00084C60 lr &A9600F2C); under 10 us 24, 100 us 3, 1 ms 0, 10 ms 0, longer 0
+  core 0 ran them in average 3 us, longest 9 us (SWI &00020023); doorbells with core 0 in user mode 16, elsewhere 29
+  SWIs sent to core 0, most costly first (since load or *MWCInfo reset):
+    &00000023 OS_ReadVarVal: 6 calls, waited 117 us, core 0 ran them 40 us; longest 33 us, from pc &00084C60 lr &A9600F2C
+    &00000000 OS_WriteC: 19 calls, waited 49 us, core 0 ran them 46 us; longest 7 us, from pc &00084880 lr &00093DD0
+    &0000000C OS_GBPB: 2 calls, waited 12 us, core 0 ran them 6 us; longest 6 us, from pc &0008D888 lr &00096604
+  workers held for page moves (Service_PagesUnsafe to Safe): 2 times, 0 us in all, longest 0 us; pages 2 (mapped below 512 MB 2, not mapped 0)
+  page moves (b107; narrowing on, the default; MWC$PageHold all turns it off): only the tasks that map them held 0, no worker held (none can reach the pages) 0, made whole (new table meanwhile) 0; cleaned out of the caches first (b108) 2 (at 'Nowhere' 0, not cleaned 0), again at Safe 1, slot pages as threads ended 16016; (b109) skipped (no private table maps them) 0; time cleaning at Unsafe 20 us, at Safe 8 us; narrowed holds 0 us in all, longest 0 us (pmv_class 123 us, waiting for threads 0 us, pages_safe 1 us; narrowed moves patched straight from the list 0; doorbells rung 0, doorbell device ID 1); slots cleaned as threads ended 2 times, 66464 us (L2 by way 2 times, longest 1200 us with IRQs off); core 0 ACTLR &00000041, SCU diagnostic &00000000; every worker held because: table no task lists 0, kernel maps a page high 0, page not in a table or the free pool 2, slot change unchecked 0, over 4 pages or nested 0, other 0
+  page moves with no private table to patch 0; SWIs served in another task's turn (no Wimp context needed) 0; MWC's Wimp task not running
+  pages moved: unsafe 2, safe 1, table entries patched 0; tasks ended by the OS 0; kept past Wimp_CloseDown till exit 0
+  a page move hasn't ended: 100 cs so far, first page at &0000A000 (workers that could reach the pages are held; given up after 300 cs)
+  page moves that never ended (the OS stopped inside one), given up: 1; the last held the workers for 300 cs, pages 1 (5: 5 or more, or some moved twice), the first at &0000A000; tasks kept until their table is made again 0, made again 0. Restart the computer when you can.
+  callback frame guard (b90): checked 27, changed 0; the frame's PSR word last &20000010
+  interrupt-to-callback check (b91): compared 14, different 0, callbacks with nothing to compare 13
+  forwarded SWIs that act on core 0's program (OS_Exit, OS_SetCallBack...): 0
+  ; exit handler chained again 3; tables captured 3 (pages not mapped in: from RISC OS's list 22660, touched 0; lists not usable 0, check 0; put off while growing 0); after a slot SWI 0; faults retried 0 (0 refreshed); &8000 mapped in for the task check 0; first move &00000000 00000000 00000000 00000000 00000000 00000000 
+  service &00000053 r0 &00000000 r2 &2B8039C0 paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC2FB5B0 paged in &00000000
+  service &0000002A r0 &00000100 r2 &00008000 paged in &00000000
+  service &00000053 r0 &00000000 r2 &2BC039FC paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC2FB5B0 paged in &00000000
+  service &00000053 r0 &00000000 r2 &2BE039FC paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC1B3708 paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC1B3708 paged in &00000000
+  task &14DFF000 (Wimp &2BA039C0): 3 live threads, table 32 MB, slot end &01F48000
+    &201D2474: state 0, slices 24, moves 0, cores &00000008, result &00000000
+    &201D26B4: state 0, slices 4, moves 0, cores &00000002, result &00000000
+    &201D28F4: state 0, slices 8, moves 1, cores &00000006, result &00000000
+--- 2 s: the ticks above should not have moved since
+MWC 1.26: 3 worker cores, EPIT2 counter 66000000 Hz, worker block &201D6000 (cores moved here from an older MWC)
+  core 1: idle, ticks 23049 (11163 ran on), runs 1486854, waits for work 8031654, queue looks 1487291, SWIs sent to core 0 6 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 441; starts with a worker idle 622406, average 2 us, longest 108 us
+  core 2: idle, ticks 23415 (11175 ran on), runs 1487199, waits for work 8031337, queue looks 1487204, SWIs sent to core 0 0 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 16; starts with a worker idle 641427, average 2 us, longest 9 us
+  core 3: idle, ticks 23416 (11180 ran on), runs 1485028, waits for work 8034782, queue looks 1485036, SWIs sent to core 0 21 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 16; starts with a worker idle 564142, average 2 us, longest 9 us
+  CPU clock: 'slow' held at 'fast' while workers had work 0 times; held now: 0
+  threads: 3 live, 10 created, 7 finished, 0 killed, 0 faulted
+  Cortex-A9 errata bits (diagnostic register), before -> after: core 0 &00600850 -> &00600850 core 1 &00000000 -> &00000000 core 2 &00000000 -> &00000000 core 3 &00000000 -> &00000000; SCU diagnostic (764369) &00000000 -> &00000000; L2C-310 ID &410000C7 ctrl &00000001 aux &12070000 prefetch &1000000F power &00000000 (prefetch at load &1000000F -> &1000000F); GPT_CR &1C0001C9 -> &1C0001C9; CPU clock 948 MHz, slice 474000 ticks (measured at load 509900), changed 4 times
+  core 0: Wimp task &000039D0 since its Wimp_Poll returned, 2031 ms ago; paged in &56456000
+  core 0's pc while a task kept it over 1 s (2909 samples in all; newest first):
+    user pc &FC1B7FC4, lr &FC1B7000, 13 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 33 ms ago
+    user pc &FC1C2530, lr &FC1BAED0, 53 ms ago
+    user pc &FC1B70E0, lr &FC1B713C, 73 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 93 ms ago
+    user pc &FC1C251C, lr &FC1B713C, 113 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 133 ms ago
+    user pc &FC1B83B4, lr &FC1B6FC8, 153 ms ago
+  futex sleeps 34, wakes 34, timeouts 0; waits not slept: word changed 12, deadline passed 0, word unreadable 0; low threads stopped for higher ones 0
+  code syncs on workers (OS_SynchroniseCodeAreas): by address 0, whole asked for 0, range done whole 0
+  SWIs for core 0 27, served 27, doorbells 45, callbacks 27, serving paused at the limit 0 (ended early, core 0 idle: 0; serves with no limit, core 0's task waiting for its threads: 21), file calls left while USB waited 0, core-0 waits not slept for a callback 0; V3DRender GPU waits 0, SWIs served inside them 0, GPU waits left for later 0 (GPU closes 0, sync-file waits 0, not readable 0; probed: done 0, not done 0)
+  late aborts (b121): none
+  L1 caches cleaned on every core (b120): 0 times, longest 0 us; a worker didn't answer 0
+  waits for core 0: 27, average 6 us, longest 33 us (SWI &00020023, called from pc &00084C60 lr &A9600F2C); under 10 us 24, 100 us 3, 1 ms 0, 10 ms 0, longer 0
+  core 0 ran them in average 3 us, longest 9 us (SWI &00020023); doorbells with core 0 in user mode 16, elsewhere 29
+  SWIs sent to core 0, most costly first (since load or *MWCInfo reset):
+    &00000023 OS_ReadVarVal: 6 calls, waited 117 us, core 0 ran them 40 us; longest 33 us, from pc &00084C60 lr &A9600F2C
+    &00000000 OS_WriteC: 19 calls, waited 49 us, core 0 ran them 46 us; longest 7 us, from pc &00084880 lr &00093DD0
+    &0000000C OS_GBPB: 2 calls, waited 12 us, core 0 ran them 6 us; longest 6 us, from pc &0008D888 lr &00096604
+  workers held for page moves (Service_PagesUnsafe to Safe): 2 times, 0 us in all, longest 0 us; pages 2 (mapped below 512 MB 2, not mapped 0)
+  page moves (b107; narrowing on, the default; MWC$PageHold all turns it off): only the tasks that map them held 0, no worker held (none can reach the pages) 0, made whole (new table meanwhile) 0; cleaned out of the caches first (b108) 2 (at 'Nowhere' 0, not cleaned 0), again at Safe 1, slot pages as threads ended 16016; (b109) skipped (no private table maps them) 0; time cleaning at Unsafe 20 us, at Safe 8 us; narrowed holds 0 us in all, longest 0 us (pmv_class 123 us, waiting for threads 0 us, pages_safe 1 us; narrowed moves patched straight from the list 0; doorbells rung 0, doorbell device ID 1); slots cleaned as threads ended 2 times, 66464 us (L2 by way 2 times, longest 1200 us with IRQs off); core 0 ACTLR &00000041, SCU diagnostic &00000000; every worker held because: table no task lists 0, kernel maps a page high 0, page not in a table or the free pool 2, slot change unchecked 0, over 4 pages or nested 0, other 0
+  page moves with no private table to patch 0; SWIs served in another task's turn (no Wimp context needed) 0; MWC's Wimp task not running
+  pages moved: unsafe 2, safe 1, table entries patched 0; tasks ended by the OS 0; kept past Wimp_CloseDown till exit 0
+  a page move hasn't ended: 201 cs so far, first page at &0000A000 (workers that could reach the pages are held; given up after 300 cs)
+  page moves that never ended (the OS stopped inside one), given up: 1; the last held the workers for 300 cs, pages 1 (5: 5 or more, or some moved twice), the first at &0000A000; tasks kept until their table is made again 0, made again 0. Restart the computer when you can.
+  callback frame guard (b90): checked 27, changed 0; the frame's PSR word last &20000010
+  interrupt-to-callback check (b91): compared 14, different 0, callbacks with nothing to compare 13
+  forwarded SWIs that act on core 0's program (OS_Exit, OS_SetCallBack...): 0
+  ; exit handler chained again 3; tables captured 3 (pages not mapped in: from RISC OS's list 22660, touched 0; lists not usable 0, check 0; put off while growing 0); after a slot SWI 0; faults retried 0 (0 refreshed); &8000 mapped in for the task check 0; first move &00000000 00000000 00000000 00000000 00000000 00000000 
+  service &00000053 r0 &00000000 r2 &2B8039C0 paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC2FB5B0 paged in &00000000
+  service &0000002A r0 &00000100 r2 &00008000 paged in &00000000
+  service &00000053 r0 &00000000 r2 &2BC039FC paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC2FB5B0 paged in &00000000
+  service &00000053 r0 &00000000 r2 &2BE039FC paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC1B3708 paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC1B3708 paged in &00000000
+  task &14DFF000 (Wimp &2BA039C0): 3 live threads, table 32 MB, slot end &01F48000
+    &201D2474: state 0, slices 24, moves 0, cores &00000008, result &00000000
+    &201D26B4: state 0, slices 4, moves 0, cores &00000002, result &00000000
+    &201D28F4: state 0, slices 8, moves 1, cores &00000006, result &00000000
+--- 5 s: 1.26 has let go
+MWC 1.26: 3 worker cores, EPIT2 counter 66000000 Hz, worker block &201D6000 (cores moved here from an older MWC)
+  core 1: running &201D26B4, ticks 25066 (13180 ran on), runs 1486855, waits for work 11998686, queue looks 1487292, SWIs sent to core 0 6 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 441; starts with a worker idle 622407, average 7 us, longest 2989994 us
+  core 2: running &201D28F4, ticks 25433 (13193 ran on), runs 1487200, waits for work 11997937, queue looks 1487205, SWIs sent to core 0 0 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 16; starts with a worker idle 641428, average 7 us, longest 2989995 us
+  core 3: running &201D2474, ticks 25434 (13198 ran on), runs 1485029, waits for work 11998857, queue looks 1485037, SWIs sent to core 0 21 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 16; starts with a worker idle 564142, average 2 us, longest 9 us
+  CPU clock: 'slow' held at 'fast' while workers had work 0 times; held now: 0
+  threads: 3 live, 10 created, 7 finished, 0 killed, 0 faulted
+  Cortex-A9 errata bits (diagnostic register), before -> after: core 0 &00600850 -> &00600850 core 1 &00000000 -> &00000000 core 2 &00000000 -> &00000000 core 3 &00000000 -> &00000000; SCU diagnostic (764369) &00000000 -> &00000000; L2C-310 ID &410000C7 ctrl &00000001 aux &12070000 prefetch &1000000F power &00000000 (prefetch at load &1000000F -> &1000000F); GPT_CR &1C0001C9 -> &1C0001C9; CPU clock 948 MHz, slice 474000 ticks (measured at load 509900), changed 4 times
+  core 0: Wimp task &000039D0 since its Wimp_Poll returned, 5041 ms ago; paged in &56456000
+  core 0's pc while a task kept it over 1 s (3060 samples in all; newest first):
+    user pc &FC1B8244, lr &FC1B6FC8, 2 ms ago
+    user pc &FC1B7138, lr &0000003A, 22 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 42 ms ago
+    user pc &FC1B6FD8, lr &FC1B6FC8, 62 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 82 ms ago
+    user pc &FC1B6FC8, lr &FC1B6FC8, 102 ms ago
+    user pc &FC1C251C, lr &FC1B713C, 122 ms ago
+    user pc &FC1C251C, lr &FC1B713C, 142 ms ago
+  futex sleeps 34, wakes 34, timeouts 0; waits not slept: word changed 12, deadline passed 0, word unreadable 0; low threads stopped for higher ones 0
+  code syncs on workers (OS_SynchroniseCodeAreas): by address 0, whole asked for 0, range done whole 0
+  SWIs for core 0 27, served 27, doorbells 45, callbacks 27, serving paused at the limit 0 (ended early, core 0 idle: 0; serves with no limit, core 0's task waiting for its threads: 21), file calls left while USB waited 0, core-0 waits not slept for a callback 0; V3DRender GPU waits 0, SWIs served inside them 0, GPU waits left for later 0 (GPU closes 0, sync-file waits 0, not readable 0; probed: done 0, not done 0)
+  late aborts (b121): none
+  L1 caches cleaned on every core (b120): 0 times, longest 0 us; a worker didn't answer 0
+  waits for core 0: 27, average 6 us, longest 33 us (SWI &00020023, called from pc &00084C60 lr &A9600F2C); under 10 us 24, 100 us 3, 1 ms 0, 10 ms 0, longer 0
+  core 0 ran them in average 3 us, longest 9 us (SWI &00020023); doorbells with core 0 in user mode 16, elsewhere 29
+  SWIs sent to core 0, most costly first (since load or *MWCInfo reset):
+    &00000023 OS_ReadVarVal: 6 calls, waited 117 us, core 0 ran them 40 us; longest 33 us, from pc &00084C60 lr &A9600F2C
+    &00000000 OS_WriteC: 19 calls, waited 49 us, core 0 ran them 46 us; longest 7 us, from pc &00084880 lr &00093DD0
+    &0000000C OS_GBPB: 2 calls, waited 12 us, core 0 ran them 6 us; longest 6 us, from pc &0008D888 lr &00096604
+  workers held for page moves (Service_PagesUnsafe to Safe): 2 times, 0 us in all, longest 0 us; pages 2 (mapped below 512 MB 2, not mapped 0)
+  page moves (b107; narrowing on, the default; MWC$PageHold all turns it off): only the tasks that map them held 0, no worker held (none can reach the pages) 0, made whole (new table meanwhile) 0; cleaned out of the caches first (b108) 2 (at 'Nowhere' 0, not cleaned 0), again at Safe 1, slot pages as threads ended 16016; (b109) skipped (no private table maps them) 0; time cleaning at Unsafe 20 us, at Safe 8 us; narrowed holds 0 us in all, longest 0 us (pmv_class 123 us, waiting for threads 0 us, pages_safe 1 us; narrowed moves patched straight from the list 0; doorbells rung 0, doorbell device ID 1); slots cleaned as threads ended 2 times, 66464 us (L2 by way 2 times, longest 1200 us with IRQs off); core 0 ACTLR &00000041, SCU diagnostic &00000000; every worker held because: table no task lists 0, kernel maps a page high 0, page not in a table or the free pool 2, slot change unchecked 0, over 4 pages or nested 0, other 0
+  page moves with no private table to patch 0; SWIs served in another task's turn (no Wimp context needed) 0; MWC's Wimp task not running
+  pages moved: unsafe 2, safe 1, table entries patched 0; tasks ended by the OS 0; kept past Wimp_CloseDown till exit 0
+  page moves that never ended (the OS stopped inside one), given up: 2; the last held the workers for 300 cs, pages 1 (5: 5 or more, or some moved twice), the first at &0000A000; tasks kept until their table is made again 0, made again 0. Restart the computer when you can.
+  callback frame guard (b90): checked 27, changed 0; the frame's PSR word last &20000010
+  interrupt-to-callback check (b91): compared 14, different 0, callbacks with nothing to compare 13
+  forwarded SWIs that act on core 0's program (OS_Exit, OS_SetCallBack...): 0
+  ; exit handler chained again 3; tables captured 3 (pages not mapped in: from RISC OS's list 22660, touched 0; lists not usable 0, check 0; put off while growing 0); after a slot SWI 0; faults retried 0 (0 refreshed); &8000 mapped in for the task check 0; first move &00000000 00000000 00000000 00000000 00000000 00000000 
+  service &00000053 r0 &00000000 r2 &2B8039C0 paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC2FB5B0 paged in &00000000
+  service &0000002A r0 &00000100 r2 &00008000 paged in &00000000
+  service &00000053 r0 &00000000 r2 &2BC039FC paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC2FB5B0 paged in &00000000
+  service &00000053 r0 &00000000 r2 &2BE039FC paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC1B3708 paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC1B3708 paged in &00000000
+  task &14DFF000 (Wimp &2BA039C0): 3 live threads, table 32 MB, slot end &01F48000
+    &201D2474: state 1, slices 25, moves 0, cores &00000008, result &00000000
+    &201D26B4: state 1, slices 5, moves 0, cores &00000002, result &00000000
+    &201D28F4: state 1, slices 9, moves 1, cores &00000006, result &00000000
+--- after a late Safe
+MWC 1.26: 3 worker cores, EPIT2 counter 66000000 Hz, worker block &201D6000 (cores moved here from an older MWC)
+  core 1: running &201D26B4, ticks 26065 (14179 ran on), runs 1486856, waits for work 11998686, queue looks 1487293, SWIs sent to core 0 6 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 441; starts with a worker idle 622407, average 7 us, longest 2989994 us
+  core 2: running &201D28F4, ticks 26432 (14191 ran on), runs 1487201, waits for work 11997937, queue looks 1487206, SWIs sent to core 0 0 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 16; starts with a worker idle 641428, average 7 us, longest 2989995 us
+  core 3: running &201D2474, ticks 26434 (14197 ran on), runs 1485030, waits for work 11998857, queue looks 1485038, SWIs sent to core 0 21 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 16; starts with a worker idle 564143, average 2 us, longest 9 us
+  CPU clock: 'slow' held at 'fast' while workers had work 0 times; held now: 0
+  threads: 3 live, 10 created, 7 finished, 0 killed, 0 faulted
+  Cortex-A9 errata bits (diagnostic register), before -> after: core 0 &00600850 -> &00600850 core 1 &00000000 -> &00000000 core 2 &00000000 -> &00000000 core 3 &00000000 -> &00000000; SCU diagnostic (764369) &00000000 -> &00000000; L2C-310 ID &410000C7 ctrl &00000001 aux &12070000 prefetch &1000000F power &00000000 (prefetch at load &1000000F -> &1000000F); GPT_CR &1C0001C9 -> &1C0001C9; CPU clock 948 MHz, slice 474000 ticks (measured at load 509900), changed 4 times
+  core 0: Wimp task &000039D0 since its Wimp_Poll returned, 6041 ms ago; paged in &56456000
+  core 0's pc while a task kept it over 1 s (3110 samples in all; newest first):
+    user pc &FC1B8244, lr &FC1B6FC8, 3 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 23 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 43 ms ago
+    user pc &FC1B7944, lr &FC1B6FC8, 63 ms ago
+    user pc &FC1C253C, lr &FC1BAED0, 83 ms ago
+    user pc &FC1B8240, lr &FC1B6FC8, 103 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 123 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 143 ms ago
+  futex sleeps 34, wakes 34, timeouts 0; waits not slept: word changed 12, deadline passed 0, word unreadable 0; low threads stopped for higher ones 0
+  code syncs on workers (OS_SynchroniseCodeAreas): by address 0, whole asked for 0, range done whole 0
+  SWIs for core 0 27, served 27, doorbells 45, callbacks 27, serving paused at the limit 0 (ended early, core 0 idle: 0; serves with no limit, core 0's task waiting for its threads: 21), file calls left while USB waited 0, core-0 waits not slept for a callback 0; V3DRender GPU waits 0, SWIs served inside them 0, GPU waits left for later 0 (GPU closes 0, sync-file waits 0, not readable 0; probed: done 0, not done 0)
+  late aborts (b121): none
+  L1 caches cleaned on every core (b120): 0 times, longest 0 us; a worker didn't answer 0
+  waits for core 0: 27, average 6 us, longest 33 us (SWI &00020023, called from pc &00084C60 lr &A9600F2C); under 10 us 24, 100 us 3, 1 ms 0, 10 ms 0, longer 0
+  core 0 ran them in average 3 us, longest 9 us (SWI &00020023); doorbells with core 0 in user mode 16, elsewhere 29
+  SWIs sent to core 0, most costly first (since load or *MWCInfo reset):
+    &00000023 OS_ReadVarVal: 6 calls, waited 117 us, core 0 ran them 40 us; longest 33 us, from pc &00084C60 lr &A9600F2C
+    &00000000 OS_WriteC: 19 calls, waited 49 us, core 0 ran them 46 us; longest 7 us, from pc &00084880 lr &00093DD0
+    &0000000C OS_GBPB: 2 calls, waited 12 us, core 0 ran them 6 us; longest 6 us, from pc &0008D888 lr &00096604
+  workers held for page moves (Service_PagesUnsafe to Safe): 2 times, 0 us in all, longest 0 us; pages 2 (mapped below 512 MB 2, not mapped 0)
+  page moves (b107; narrowing on, the default; MWC$PageHold all turns it off): only the tasks that map them held 0, no worker held (none can reach the pages) 0, made whole (new table meanwhile) 0; cleaned out of the caches first (b108) 2 (at 'Nowhere' 0, not cleaned 0), again at Safe 2, slot pages as threads ended 16016; (b109) skipped (no private table maps them) 0; time cleaning at Unsafe 20 us, at Safe 17 us; narrowed holds 0 us in all, longest 0 us (pmv_class 123 us, waiting for threads 0 us, pages_safe 215 us; narrowed moves patched straight from the list 0; doorbells rung 0, doorbell device ID 1); slots cleaned as threads ended 2 times, 66464 us (L2 by way 2 times, longest 1200 us with IRQs off); core 0 ACTLR &00000041, SCU diagnostic &00000000; every worker held because: table no task lists 0, kernel maps a page high 0, page not in a table or the free pool 2, slot change unchecked 0, over 4 pages or nested 0, other 0
+  page moves with no private table to patch 0; SWIs served in another task's turn (no Wimp context needed) 0; MWC's Wimp task not running
+  pages moved: unsafe 2, safe 2, table entries patched 0; tasks ended by the OS 0; kept past Wimp_CloseDown till exit 0
+  page moves that never ended (the OS stopped inside one), given up: 2; the last held the workers for 300 cs, pages 1 (5: 5 or more, or some moved twice), the first at &0000A000; tasks kept until their table is made again 0, made again 0. Restart the computer when you can.
+  callback frame guard (b90): checked 27, changed 0; the frame's PSR word last &20000010
+  interrupt-to-callback check (b91): compared 14, different 0, callbacks with nothing to compare 13
+  forwarded SWIs that act on core 0's program (OS_Exit, OS_SetCallBack...): 0
+  ; exit handler chained again 3; tables captured 3 (pages not mapped in: from RISC OS's list 22660, touched 0; lists not usable 0, check 0; put off while growing 0); after a slot SWI 0; faults retried 0 (0 refreshed); &8000 mapped in for the task check 0; first move &00046454 0000A000 56454000 00046454 0000A000 56454000 
+  service &00000053 r0 &00000000 r2 &2B8039C0 paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC2FB5B0 paged in &00000000
+  service &0000002A r0 &00000100 r2 &00008000 paged in &00000000
+  service &00000053 r0 &00000000 r2 &2BC039FC paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC2FB5B0 paged in &00000000
+  service &00000053 r0 &00000000 r2 &2BE039FC paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC1B3708 paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC1B3708 paged in &00000000
+  task &14DFF000 (Wimp &2BA039C0): 3 live threads, table 32 MB, slot end &01F48000
+    &201D2474: state 1, slices 26, moves 0, cores &00000008, result &00000000
+    &201D26B4: state 1, slices 6, moves 0, cores &00000002, result &00000000
+    &201D28F4: state 1, slices 10, moves 1, cores &00000006, result &00000000
+--- 1 s later
+MWC 1.26: 3 worker cores, EPIT2 counter 66000000 Hz, worker block &201D6000 (cores moved here from an older MWC)
+  core 1: running &201D26B4, ticks 27075 (15188 ran on), runs 1486856, waits for work 11998686, queue looks 1487293, SWIs sent to core 0 6 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 441; starts with a worker idle 622407, average 7 us, longest 2989994 us
+  core 2: running &201D28F4, ticks 27441 (15200 ran on), runs 1487201, waits for work 11997937, queue looks 1487206, SWIs sent to core 0 0 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 16; starts with a worker idle 641428, average 7 us, longest 2989995 us
+  core 3: running &201D2474, ticks 27442 (15205 ran on), runs 1485030, waits for work 11998857, queue looks 1485038, SWIs sent to core 0 21 (monotonic time read here 0), thread faults 0 (handed to the thread 0), other IRQs 0, doorbells 16; starts with a worker idle 564143, average 2 us, longest 9 us
+  CPU clock: 'slow' held at 'fast' while workers had work 0 times; held now: 0
+  threads: 3 live, 10 created, 7 finished, 0 killed, 0 faulted
+  Cortex-A9 errata bits (diagnostic register), before -> after: core 0 &00600850 -> &00600850 core 1 &00000000 -> &00000000 core 2 &00000000 -> &00000000 core 3 &00000000 -> &00000000; SCU diagnostic (764369) &00000000 -> &00000000; L2C-310 ID &410000C7 ctrl &00000001 aux &12070000 prefetch &1000000F power &00000000 (prefetch at load &1000000F -> &1000000F); GPT_CR &1C0001C9 -> &1C0001C9; CPU clock 948 MHz, slice 474000 ticks (measured at load 509900), changed 4 times
+  core 0: Wimp task &000039D0 since its Wimp_Poll returned, 7051 ms ago; paged in &56456000
+  core 0's pc while a task kept it over 1 s (3160 samples in all; newest first):
+    user pc &FC1B7FD8, lr &FC1B7000, 13 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 33 ms ago
+    user pc &FC1C251C, lr &FC1B713C, 53 ms ago
+    user pc &FC1B7FC4, lr &FC1B7000, 73 ms ago
+    user pc &FC1B7FC4, lr &FC1B7000, 93 ms ago
+    user pc &FC1B8240, lr &FC1B6FC8, 113 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 133 ms ago
+    user pc &FC1B8244, lr &FC1B6FC8, 153 ms ago
+  futex sleeps 34, wakes 34, timeouts 0; waits not slept: word changed 12, deadline passed 0, word unreadable 0; low threads stopped for higher ones 0
+  code syncs on workers (OS_SynchroniseCodeAreas): by address 0, whole asked for 0, range done whole 0
+  SWIs for core 0 27, served 27, doorbells 45, callbacks 27, serving paused at the limit 0 (ended early, core 0 idle: 0; serves with no limit, core 0's task waiting for its threads: 21), file calls left while USB waited 0, core-0 waits not slept for a callback 0; V3DRender GPU waits 0, SWIs served inside them 0, GPU waits left for later 0 (GPU closes 0, sync-file waits 0, not readable 0; probed: done 0, not done 0)
+  late aborts (b121): none
+  L1 caches cleaned on every core (b120): 0 times, longest 0 us; a worker didn't answer 0
+  waits for core 0: 27, average 6 us, longest 33 us (SWI &00020023, called from pc &00084C60 lr &A9600F2C); under 10 us 24, 100 us 3, 1 ms 0, 10 ms 0, longer 0
+  core 0 ran them in average 3 us, longest 9 us (SWI &00020023); doorbells with core 0 in user mode 16, elsewhere 29
+  SWIs sent to core 0, most costly first (since load or *MWCInfo reset):
+    &00000023 OS_ReadVarVal: 6 calls, waited 117 us, core 0 ran them 40 us; longest 33 us, from pc &00084C60 lr &A9600F2C
+    &00000000 OS_WriteC: 19 calls, waited 49 us, core 0 ran them 46 us; longest 7 us, from pc &00084880 lr &00093DD0
+    &0000000C OS_GBPB: 2 calls, waited 12 us, core 0 ran them 6 us; longest 6 us, from pc &0008D888 lr &00096604
+  workers held for page moves (Service_PagesUnsafe to Safe): 2 times, 0 us in all, longest 0 us; pages 2 (mapped below 512 MB 2, not mapped 0)
+  page moves (b107; narrowing on, the default; MWC$PageHold all turns it off): only the tasks that map them held 0, no worker held (none can reach the pages) 0, made whole (new table meanwhile) 0; cleaned out of the caches first (b108) 2 (at 'Nowhere' 0, not cleaned 0), again at Safe 2, slot pages as threads ended 16016; (b109) skipped (no private table maps them) 0; time cleaning at Unsafe 20 us, at Safe 17 us; narrowed holds 0 us in all, longest 0 us (pmv_class 123 us, waiting for threads 0 us, pages_safe 215 us; narrowed moves patched straight from the list 0; doorbells rung 0, doorbell device ID 1); slots cleaned as threads ended 2 times, 66464 us (L2 by way 2 times, longest 1200 us with IRQs off); core 0 ACTLR &00000041, SCU diagnostic &00000000; every worker held because: table no task lists 0, kernel maps a page high 0, page not in a table or the free pool 2, slot change unchecked 0, over 4 pages or nested 0, other 0
+  page moves with no private table to patch 0; SWIs served in another task's turn (no Wimp context needed) 0; MWC's Wimp task not running
+  pages moved: unsafe 2, safe 2, table entries patched 0; tasks ended by the OS 0; kept past Wimp_CloseDown till exit 0
+  page moves that never ended (the OS stopped inside one), given up: 2; the last held the workers for 300 cs, pages 1 (5: 5 or more, or some moved twice), the first at &0000A000; tasks kept until their table is made again 0, made again 0. Restart the computer when you can.
+  callback frame guard (b90): checked 27, changed 0; the frame's PSR word last &20000010
+  interrupt-to-callback check (b91): compared 14, different 0, callbacks with nothing to compare 13
+  forwarded SWIs that act on core 0's program (OS_Exit, OS_SetCallBack...): 0
+  ; exit handler chained again 3; tables captured 3 (pages not mapped in: from RISC OS's list 22660, touched 0; lists not usable 0, check 0; put off while growing 0); after a slot SWI 0; faults retried 0 (0 refreshed); &8000 mapped in for the task check 0; first move &00046454 0000A000 56454000 00046454 0000A000 56454000 
+  service &00000053 r0 &00000000 r2 &2B8039C0 paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC2FB5B0 paged in &00000000
+  service &0000002A r0 &00000100 r2 &00008000 paged in &00000000
+  service &00000053 r0 &00000000 r2 &2BC039FC paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC2FB5B0 paged in &00000000
+  service &00000053 r0 &00000000 r2 &2BE039FC paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC1B3708 paged in &00000000
+  service &0000002A r0 &00000100 r2 &FC1B3708 paged in &00000000
+  task &14DFF000 (Wimp &2BA039C0): 3 live threads, table 32 MB, slot end &01F48000
+    &201D2474: state 1, slices 26, moves 0, cores &00000008, result &00000000
+    &201D26B4: state 1, slices 6, moves 0, cores &00000002, result &00000000
+    &201D28F4: state 1, slices 10, moves 1, cores &00000006, result &00000000
+

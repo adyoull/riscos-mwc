@@ -1,0 +1,20 @@
+read &10: faulted 10, finished 0, stuck 0 of 40; longest pair 28393 us
+read past the area's end: faulted 10, finished 0, stuck 0 of 40; longest pair 6163 us
+read 3 GB - 4 KB: faulted 10, finished 0, stuck 0 of 40; longest pair 24234 us
+read &5000 (below the slot): faulted 0, finished 10, stuck 0 of 40; longest pair 8003 us
+read MWC's own block: faulted 0, finished 10, stuck 0 of 40; longest pair 10433 us
+read unused &70000000: faulted 10, finished 0, stuck 0 of 40; longest pair 17806 us
+write &10: faulted 10, finished 0, stuck 0 of 40; longest pair 25525 us
+write past the area's end: faulted 10, finished 0, stuck 0 of 40; longest pair 10979 us
+write 3 GB - 4 KB: faulted 10, finished 0, stuck 0 of 40; longest pair 13495 us
+write &5000 (below the slot): faulted 0, finished 10, stuck 0 of 40; longest pair 17036 us
+write unused &70000000: faulted 10, finished 0, stuck 0 of 40; longest pair 12226 us
+run &10: faulted 10, finished 0, stuck 0 of 40; longest pair 17999 us
+run past the area's end: faulted 10, finished 0, stuck 0 of 40; longest pair 14001 us
+run 3 GB - 4 KB: faulted 10, finished 0, stuck 0 of 40; longest pair 25868 us
+run MWC's own block: faulted 10, finished 0, stuck 0 of 40; longest pair 7392 us
+run unused &70000000: faulted 10, finished 0, stuck 0 of 40; longest pair 10805 us
+whole sync, core 0 busy in user mode: done, 114906 us each, flags or registers wrong 0 (0 0)
+whole sync, core 0 in Core0Wait: done, 125476 us each, flags or registers wrong 0 (0 0)
+range past the area's end: done, 136 us each, wrong 0 (0)
+end

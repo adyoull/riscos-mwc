@@ -1,0 +1,8 @@
+MWCL6: MWC 1.27, 2 worker cores
+  1 two threads touch a new area, 300 times: 0 threads faulted, 0 stuck (no area 0)
+  2 MWC_FutexWait there, 300 times: 0 said the address isn't readable, 0 faulted, 0 stuck
+  3 sync of an area not touched on the worker: state 3, sent to core 0 0; Linux's own answer there 0 (right: 0)
+    whole: state 3, registers kept, sent to core 0 1 (right: 1); Linux's cacheflush of &8000 to &20000000 gives 0
+  4 code written on core 0, synced and run on a worker, 400 times: 0 wrong
+  5 one thread killed beside a busy one, 200 times: 0 not ended; 2712 us average, longest 33110; the busy one: state 1 (right: 1)
+PASS

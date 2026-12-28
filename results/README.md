@@ -13,5 +13,10 @@ memory, `Z` 7-Zip; the number is the version. `art/progress.py` reads them, and
 `slotback`: a program that gives slot memory back after its threads have ended
 (`tests/capture/slotback.c`), 1.21 against 1.24. Without a last line "after", it crashed.
 
+`b127`: 1.27, 28 December 2026. `pi4` and `armx6`: a page move that never ends (`LOut`, `KOut`),
+slot memory given back, `bench` against 1.24, FFmpeg's MD5s, and Reel's log. `armx6-real-fault`:
+the ARMX6 that met the real fault, on 1.24 and then with the test build 1.26 loaded over it.
+`linux`: RISC OS on Linux in QEMU.
+
 `b125`: 1.24 against a test build with two changes to cache cleaning, ARMX6, four runs each.
 No gain, so the changes were dropped.

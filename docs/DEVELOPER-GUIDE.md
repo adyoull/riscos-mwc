@@ -3,7 +3,7 @@
 Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](../LICENSE)).
 
 How to make a RISC OS program use a multicore machine's other cores with MWC
-(MultiWorkerCores). For MWC 1.24, interface level 17.
+(MultiWorkerCores). For MWC 1.27, interface level 17.
 
 > ## Only one multicore module at a time
 >
@@ -177,7 +177,7 @@ UnixLib and MWCJobs follow this rule for you.
 
 | From | Ask |
 |---|---|
-| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.24`) and `MWC$Cores` (worker cores + 1) |
+| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.27`) and `MWC$Cores` (worker cores + 1) |
 | C with UnixLib | `sysconf (_SC_NPROCESSORS_ONLN)`, after asking for MWC: 1 means no |
 | C or BASIC with MWCJobs | `mwcj_cores ()` or `FNmwcj_cores`: 0 means no |
 | SWIs | `XOS_SWINumberFromString` for `MWC_Info`; if V is clear, call it |
@@ -424,6 +424,27 @@ to wait. `jobs/make/mwcjobs.s` has a tested one.
 [`INTERFACE.md`](../INTERFACE.md) has every register, flag and error.
 `test/mwctest*.bas` and `tests/a9/` have more working code.
 
+### From a module
+
+A thread always belongs to a task, so a module can't make its own. It can use
+the ones its front end makes:
+
+- The front end makes the threads. They sleep in `MWC_FutexWait` on a word in
+  a dynamic area or the RMA (anywhere from &20000000 up).
+- The module puts a job in that area, does a `DMB`, changes the word and calls
+  `MWC_FutexWake`. It wakes the threads whichever task is paged in, from a
+  callback too.
+- A thread may run code in the RMA. It makes no SWIs in the job, and never
+  touches another program's slot.
+- **Without MWC, or if the front end goes, the module does the job itself.** So
+  core 0 takes jobs from the same list, and waits only for ones a thread has
+  begun.
+- Don't shrink or free memory a job is using, and refuse `*RMKill` while a
+  thread can be in the module's code.
+
+RDPServer compresses its screen this way: 59 ms on core 0 alone on a Pi 4, and
+21 on four cores.
+
 ## 9. What a worker thread may do
 
 | Do | Don't |
@@ -552,7 +573,8 @@ parks the threads for you. With the SWIs, use `MWC_Park` and `MWC_Resume`.
 - **Memory shared with a device:** `MWC_CacheOp` cleans or invalidates a range
   from a worker.
 - **When RISC OS moves memory,** MWC holds the threads that use it, for about
-  20 µs on a Pi 4 and 99 µs on an ARMX6. You don't have to do anything.
+  20 µs on a Pi 4 and 99 µs on an ARMX6. You don't have to do anything. (If
+  RISC OS crashes in the middle, they go on after 3 seconds, from 1.27.)
 
   ![A page move with threads running](images/mwc-page-move.png)
 
@@ -752,7 +774,7 @@ The rest are for finding faults in MWC itself: see [the README](../README.md#com
 
 | Variable | Set by | Meaning |
 |---|---|---|
-| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.24`, `17`, `4` |
+| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.27`, `17`, `4` |
 | `MWC$ClockCap` | You, before loading (i.MX6) | The cap in MHz, or `off` |
 
 ### Limits

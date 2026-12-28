@@ -1,4 +1,4 @@
-# Getting the most from MWC (1.24)
+# Getting the most from MWC (1.27)
 
 **Only one multicore module at a time.** Don't run MWC at the same time as any other module that uses the processor's other cores. They can't share them: the hardware won't work properly, and RISC OS will crash. To change from one to another, swap them in your boot sequence and restart.
 
@@ -8,7 +8,7 @@ Worker threads run user code at full speed. Every SWI they make that isn't answe
 
 ## Is MWC there?
 - **Obey, !Run files, launchers and BASIC:** while MWC is loaded it sets three variables, removed when it goes:
-  - `MWC$Version`, e.g. `1.24`;
+  - `MWC$Version`, e.g. `1.27`;
   - `MWC$Level`, e.g. `17`;
   - `MWC$Cores`, worker cores + 1, e.g. `4`.
 
@@ -60,6 +60,8 @@ Every thread starts at priority 0. `MWC_SetPriority` sets one from -16 to 15. On
 
 ## Page moves (1.08, 1.09)
 When the OS moves physical pages (a PMP claiming a specific page, the GPU or VPU taking memory), MWC stops only the threads of tasks whose memory includes a moving page, for about 20 µs on a Pi 4 and 99 µs on the i.MX6 (1.09). From 1.12 finding the tasks concerned is faster too (60 µs a move on a Pi 4, 245 µs on the i.MX6). Other programs' threads carry on. Nothing for a program to do; `*MWCInfo` shows the count and timings under "page moves".
+
+If RISC OS crashes in the middle of a move, threads go on after 3 seconds (1.27). Your program needs no change, but the user should save and restart: `*MWCInfo` says "page moves that never ended".
 
 ## Threads and memory
 - **Size thread pools to the worker count + 1** (`MWC_Info` r1) and block in futexes or condition variables, not spin loops.

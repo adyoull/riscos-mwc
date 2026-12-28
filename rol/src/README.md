@@ -1,11 +1,11 @@
-# MWC 1.24 for RISC OS on Linux (module source), interface level 17
+# MWC 1.27 for RISC OS on Linux (module source), interface level 17
 
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
 
 - the same SWI chunk (&5B140, ROOL's allocation; &5E700 before build 101) and names;
 - the same interface level (17);
-- the same version number (1.24, as native 1.24; since native 1.05 the version is the build number).
+- the same version number (1.27, as native 1.27; since native 1.05 the version is the build number).
 
 The aim is that programs behave the same on both.
 
@@ -26,6 +26,13 @@ The aim is that programs behave the same on both.
 - **Kill / suspend / faults** use tgkill SIGUSR1 / SIGUSR2 and SEGV/BUS/ILL handlers.
   - The suspended context is saved like native: r0–r15, CPSR, FPSCR and D0–D31.
   - Fault records use native's kinds.
+
+## 1.27 (28 Dec 2026): one more case of new memory
+**From David Sharp's pull request.** Between a thread's fault and `need`, another thread (or the helper's watcher) can map the page, and `need` then finds nothing to do (3). 1.24 went on if the page was there with every access allowed. Now it also goes on when the signal said that nothing was mapped (`SEGV_MAPERR`), whatever the access: the fault is out of date, and if the access isn't allowed, the next try says so (`SEGV_ACCERR`). `try_again` stops at 64 tries running at one place, each within a second of the last, because a 32-bit ARM Linux says `SEGV_MAPERR` for some faults at memory that is mapped.
+
+Left as it is: memory mapped by another thread that isn't open to every access, when the fault was `SEGV_ACCERR`. RISC OS on Linux has no such areas that we know of.
+
+Native 1.27's other changes don't apply here: Linux moves the pages, so there is no hold to give up, and it keeps the caches coherent.
 
 ## 1.24 (26 Dec 2026): new dynamic areas, code syncs, `*RMKill`
 There was no 1.22 or 1.23 of this build. Most of the faults native 1.24 mends aren't here: Linux finds a sleeping thread by the memory's file, so a wake can't reach another task's thread at the same address, and suspend and kill are signals to the one thread. These were:

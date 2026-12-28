@@ -1,0 +1,4 @@
+RMKill MWC: refused, &824412 
+the thread: state 1
+PASS
+

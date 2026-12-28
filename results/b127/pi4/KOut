@@ -1,0 +1,7 @@
+MWC 1.27, level 17
+page 303361 at &0005C000, physical &52101000
+before: thread running yes
+  3.000 s: thread running
+went on before the late Safe
+after a late Safe: thread running yes
+ended; the page's count and the thread's: 765699404 765699404 (same)

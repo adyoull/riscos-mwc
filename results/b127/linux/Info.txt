@@ -1,0 +1,12 @@
+MWC 1.27 (RISC OS on Linux): 2 worker cores (Linux threads in a helper process per task), counter 62500000 Hz
+  threads made 1971, finished 1637, killed 203, faulted 131 (handed to the thread 0); kept past Wimp_CloseDown till exit 0; futex sleeps 600, wakes 3, timeouts 0; SWIs sent to core 0 801, served 801
+  last thread fault: &F7889670, data abort at pc &00009618, address &00108000, FSR &00000001; registers (r0-r12, sp, lr, pc, cpsr):
+    00009770 00009770 0000B7C0 00000000 00009770 00108000 00208000 0060AF64
+    00108000 00702F64 0040D363 0000B7BC 000095D0 0000B7A0 24A6A1D8 00009618
+    80800010
+  forward round trip 128027 us average (to served: 1820 us, longest 9156 us); callbacks 828, finding the task 28 us each; served in another task's turn (no Wimp context needed) 0
+  mapping syncs: full 606, by range 0; 1236 us each on average
+  core 0: a call waits 0 (for its task's turn 0), callback queued 0, ticker on, ticks 7710, IRQ 524 claimed, callbacks while busy 0
+  dynamic areas mapped into helpers 979, dropped 602; private memory refused 0; resyncs on map generation 0
+  Linux calls (IXSupport_LinuxSyscall) made in helpers 2, sent to core 0 0
+

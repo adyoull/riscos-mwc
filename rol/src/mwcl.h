@@ -9,8 +9,8 @@
 #include "mwtypes.h"
 #include "cmodule.h"
 
-#define MWC_VERSION	124		/* aligned with native MWC 1.24 (build 124;
-				   since 1.05 the version is the build: 124 = 1.24) */
+#define MWC_VERSION	127		/* aligned with native MWC 1.27 (build 127;
+				   since 1.05 the version is the build: 127 = 1.27) */
 #define MWC_LEVEL	17
 #define MWC_CHUNK	0x5B140u
 
@@ -126,6 +126,8 @@ struct mthread {
   volatile uint32_t ending;	/* (1.21) faulted: its task isn't told yet (MWC_ThreadFree waits) */
   uint32_t end_data[2];		/* ... what it's told: this handle, and 1 */
   uint32_t end_iov[8];		/* ... from where, to where (mwcl_end_fault) */
+  uint32_t again_addr, again_pc, again_n; /* (1.27) an access tried again: where, and how often */
+  uint64_t again_t0;		/* ... when last */
 };
 
 struct mhelper {

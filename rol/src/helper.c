@@ -1258,6 +1258,30 @@ fault_fsr (uint32_t ec, int sig, int code)
 
 struct siginfo_arm { int signo, errno_, code; uint32_t addr; };
 
+/* (1.27) May this thread try the access again? Not without end: a 32-bit
+   ARM Linux says MAPERR for some faults at memory that is mapped (a
+   misaligned LDM or STM it does itself). 64 times running at the same place,
+   each within a second of the last, is a real fault. */
+static int
+try_again (uint32_t addr, uint32_t pc)
+{
+  struct mthread *t = self ();
+  uint64_t now = read_cntvct ();
+  if (!t)
+    return 1;
+  if (t->again_n && t->again_addr == addr && t->again_pc == pc
+      && now - t->again_t0 < sh->freq)
+    {
+      t->again_t0 = now;
+      return ++t->again_n <= 64;
+    }
+  t->again_addr = addr;
+  t->again_pc = pc;
+  t->again_t0 = now;
+  t->again_n = 1;
+  return 1;
+}
+
 void
 helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
 {
@@ -1267,9 +1291,15 @@ helper_signal (int sig, struct siginfo_arm *info, uint8_t *uc)
       && info->addr < 0xFFFF0000u)	/* (level 14: not a null check's &FFFFFFFC) */
     {
       int k = need (info->addr & ~0xFFFu, (info->addr & ~0xFFFu) + 4096);
-      if (k == 1 || (k == 3 && mapped_now (info->addr)))
+      if (k == 1 || (k == 3 && (info->code == 1 || mapped_now (info->addr))
+		     && try_again (info->addr, r[15])))
 	return;				/* RISC OS's memory, mapped here now (1.24:
-					   or by another thread just before): again */
+					   or by another thread just before): again.
+					   (1.27, from David Sharp) Nothing was
+					   mapped there at the fault and it is now, so
+					   the fault is out of date whatever the
+					   access; if that isn't allowed, the next try
+					   says so (ACCERR) */
     }
   struct mthread *t = self ();
   if (!t)
