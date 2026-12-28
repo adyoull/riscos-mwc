@@ -199,15 +199,15 @@ run since 1.18. That's about 5% slower for calculation than 996 MHz, and 11% fas
 
 ## 1.27 against 1.24
 
-28 December 2026, one after the other: two runs each on the ARMX6 (the second
-is given) and one on the Pi 4. 1.27 changes what happens when a page move never
+28 December 2026, one after the other: one run each. (The ARMX6 did two, and
+the second replaced the first.) 1.27 changes what happens when a page move never
 ends, and adds a few instructions to each move and each centisecond.
 
 | | Pi 4, 1.24 | Pi 4, 1.27 | ARMX6, 1.24 | ARMX6, 1.27 |
 |---|---|---|---|---|
 | Three threads' work against one's | 3.0x | 3.0x | 3.0x | 3.0x |
 | sysbench cpu, 4 threads (events a second) | 392 | 392 | 164 | 165 |
-| sysbench threads, 4 threads (events a second) | 2,090 | 2,099 | 895 | 899 |
+| sysbench threads, 4 threads (events a second) | 2,090 | 2,099 | 894 | 898 |
 | sysbench memory, 4 threads (MiB a second) | 3,013 | 2,947 | 860 | 849 |
 | 7-Zip compressing / decompressing (MIPS) | 4,205 / 6,120 | 4,168 / 6,120 | 1,662 / 2,321 | 1,663 / 2,322 |
 | Make and end a thread (µs) | 5.64 | 5.58 | 6.76 | 6.74 |
@@ -221,12 +221,14 @@ ends, and adds a few instructions to each move and each centisecond.
 on the Pi 4 were higher in this one run: a kill (1.62 µs, from 1.48), and waking
 a worker after 1.3 s of rest (2.7 µs, from 1.5). Both are a mean of few, 1.27
 didn't change that code, and the ARMX6 shows neither. They weren't run again.
+How many times a second the desktop polls (26,913 on the Pi 4, from 61,142) varies
+that much between runs of one version: 1.24 gave 30,514 and 52,392 before.
 
 ## Not measured
 
 - FFmpeg, Lumen and Java on 1.24. (Strada and Reel run well on it: see the
   [change log](../CHANGELOG.md). Their speed hasn't been compared.)
-- RISC OS on Linux: 1.24 has only run in an emulator, where times mean little.
+- RISC OS on Linux: 1.24 and 1.27 have only run in an emulator, where times mean little.
 - **How long the longest `Wimp_Poll` takes** isn't in the tables. It was
   anywhere from 17 to 117 ms on the Pi 4 and 48 to 484 on the ARMX6, whichever
   the version, depending on what else the desktop had to do.
@@ -246,4 +248,5 @@ didn't change that code, and the ARMX6 shows neither. They weren't run again.
 - **The logs** are in `results/progress/`, one folder a run (`p` Pi 4, `a` ARMX6).
   `python3 art/progress.py -v` prints every run, and makes the chart. Two are left
   out, 1.19's sysbench cpu and 1.24's 7-Zip in the first Pi 4 run: a command sent to the
-  machine meanwhile cut their output short.
+  machine meanwhile cut their output short. 1.27's are in `results/b127/pi4/bench` and
+  `results/b127/armx6/bench`.

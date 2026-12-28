@@ -3,16 +3,18 @@
 ## What's changed since the 1.24 beta
 
 - **The other cores no longer stop for good if RISC OS crashes while it's moving
-  memory.** On 1.24 and earlier no program could use them again until a restart,
-  and one that needed them stayed blank or waited for ever. Now they carry on
-  after 3 seconds. RISC OS itself has gone wrong by then, so save your work and
-  restart. (Pi 4 and i.MX6)
-- **RISC OS on Linux: two threads can use new memory at the same moment** in one
-  more case that could stop one of them. Thanks to David Sharp.
-- **i.MX6: a cache operation that's too big is refused before it does anything.**
-  It could lose data. No program is known to have done it.
-- **`*MWCInfo`** says when RISC OS hasn't finished moving memory, and counts the
-  times MWC gave up waiting.
+  memory.** On 1.24 and earlier, programs could be unable to use them again until a
+  restart, and stayed blank or waited for ever. Now they carry on after 3 seconds.
+  RISC OS itself has gone wrong by then, so save your work and restart. We tested
+  this by imitating the crash; 1.27 hasn't met a real one yet. (Pi 4 and i.MX6)
+- **RISC OS on Linux: a program's thread could be stopped by mistake** when two
+  threads used new memory at the same moment. One more case of this is cured.
+  Thanks to David Sharp.
+- **i.MX6, for driver writers:** `MWC_CacheOp` 2 on more than 256 MB is refused
+  before it does anything. Before, it could lose data. No program is known to
+  have done it.
+- **`*MWCInfo`** (Pi 4 and i.MX6) says when RISC OS hasn't finished moving memory,
+  and counts the times MWC gave up waiting.
 
 **Speed:** the same as 1.24, on a Pi 4 and an ARMX6. `Docs.docs.BENCHMARKS/md` has the
 figures.
