@@ -1,0 +1,18 @@
+Additions By Martin Eastwood
+SPDX-License-Identifier: MIT
+
+Native MWC 1.21, interface 17, on real dual-core Titanium
+RISC OS 5.49 (22 Nov 2026), 27 December 2026
+MWC-Ti SHA-256 faa6d6e0da9129b4e4a8ca5e894795785b4a006a16240bcae282b367d1cfd6b7
+
+Full power cycle
+  MWC_Info reported one worker and a 6144000 Hz generic counter.
+  MWC_ReadStats was sampled from caller core 0.
+  Baseline: core 1 runs 0, busy ticks 0, threads finished 0, faults 0.
+  BASIC:    core 1 runs 2, busy ticks 0x00F88716, threads finished 2, faults 0.
+  DDE C:    core 1 runs 4, busy ticks 0x01F117DD, threads finished 4, faults 0.
+  Window checksums: BASIC FC256A09, DDE C B5C456E4.
+
+Warm OS_Reset
+  RISC OS came back. The boot release register retained 0x20.
+  MWC refused to load. Native demo runs were unavailable on that boot.

@@ -1,0 +1,45 @@
+Additions By Martin Eastwood
+SPDX-License-Identifier: MIT
+
+MWC-Power 1.21 for dual-core Titanium
+=====================================
+
+Tested on RISC OS 5.49 with Ti549G20 (TiPCIFix 0.20) softloaded.
+This ZIP does not include the ROM or its NVMe changes. Earlier ROMs
+froze during warm reset tests. Use a fresh directory and keep core 1
+free. Do not load MWC-Ti, SMPLib, SMPHelper or another core manager.
+
+Make MWCTitanium current. At the star prompt, type each line separately.
+
+Set MWC$TiTrial 549
+RMLoad MWC-Power
+Unset MWC$TiTrial
+MWCInfo
+
+Unset the variable even if loading fails. It enables the trial for this
+load and does not check the ROM version. If core 1 was already released,
+save your work and power-cycle the board before retrying.
+
+Core 0 runs RISC OS. Core 1 is the single worker in both timing passes.
+Open A15Jobs. Run each demo separately and close it when finished.
+
+  RunBASIC   BBC BASIC Mandelbrot   FC256A09
+  RunC       DDE C Mandelbrot       B5C456E4
+
+Check the title bar for the checksum. Each demo completes two jobs on
+core 1. Use *MWCInfo for native worker details. !Cores is for A15Emulate.
+
+Warm restart
+------------
+Save your work, finish all jobs and close the demos. With MWC-Power
+loaded, enter *MWCReset to restart the computer. The command waits for
+core 1 to acknowledge shutdown and checks that it is off before reset.
+
+If cancelled, check the error, finish any active jobs and retry
+*MWCReset. If it still fails, save your work and power-cycle the board.
+Do not bypass the check with OS_Reset. Repeat the load commands after
+each restart before running the demos.
+
+Module source and build notes are in native-titanium. BASIC source is
+in basic. DDE C and assembler sources are in A15Jobs.c, h and s.
+Original MWC by Andrew Youll. See native-titanium.LICENSE.
