@@ -11,7 +11,7 @@ MWC on the Elesar Titanium (AM5728, two Cortex-A15 cores), with one worker core.
 - The hardware test log, `titanium/tests/Titanium.txt`.
 
 **By Andrew Youll,** on top of that:
-- Martin's port brought up to MWC 1.27, so it has every fix since 1.21. The Titanium's errors are now &824440 to &82444B (64 to 75), as 1.27 uses 40.
+- Martin's port brought up to MWC 1.27, so it has every fix since 1.21. The Titanium's errors are now &824440 to &82444C (64 to 76), as 1.27 uses 40.
 - The other ways of stopping core 1 that Martin's released module didn't use are left out. Without them his 1.21 source still made the same module, byte for byte.
 - **Cortex-A15 erratum 798181:** after a page of memory moves, core 1 could still be using the old one. Core 0 now does the extra step ARM asks for, then waits for core 1 to finish (5 ms at most). In `titanium.inc` (`a15_tlb`) and `mwc.s` (`A15TLB`, `l1_answer`).
 - **`*MWCInfo` shows the A15's settings:** its revision, whether the ROM has turned on the workarounds for errata 798870 and 801819, and how often core 1 was asked for 798181. MWC doesn't change those two settings.
@@ -21,6 +21,13 @@ MWC on the Elesar Titanium (AM5728, two Cortex-A15 cores), with one worker core.
 - **Not cured by MWC:** TI's erratum i729 says memory can hang after a warm restart, unless the board turns it into a full reset or resets the memory itself. That may be why some ROMs froze. ARM's 799271 has no cure; ARM believes it is very rare on two cores.
 - **Core 0 has a doorbell,** as on the Pi 4 and i.MX6. In the port as it came, a RISC OS call from the worker core waited for core 0's next clock tick, up to about 10 ms. The worker now sets off an interrupt line that nothing on the chip uses (159), which RISC OS passes to MWC like any device's. MWC tries it as it loads, and goes back to the tick if it doesn't work. `*MWCInfo` says which, and `*MWCDoorbell off` goes back to the tick for comparison. `tests/a15/doortest.py`.
 - **Erratum 798870:** ROOL's current Titanium ROM source turns its workaround on, so MWC only reports it.
+- **From a second review, by a session that hadn't seen the code:**
+  - The word that tells the chip's ROM to start core 1 is cleared once it has started. It outlasts a restart, so one that MWC didn't hear of could have sent core 1 to memory that was something else's by then.
+  - If core 1 starts but MWC can't load, core 1 is stopped again, or a new error (&82444C) says to switch off and on.
+  - A restart no longer waits for ever for a core 1 that can't answer.
+  - The clock MWC times by is measured at load. TI's manual says software must set its rate, and ROOL's ROM source doesn't. If it isn't what we assumed, the measured rate is used.
+  - After a cancelled `*MWCReset`, a program can still end tidily. An idle worker's timeouts could be up to about 10 ms late, rarely; mended.
+  - `*MWCInfo` shows the clock rate, whether the two cores' clocks agree, and how many doorbells core 1 has had.
 - `tests/a15/a15test.py` checks the 798181 code on two emulated Cortex-A15s. The emulator doesn't have the fault itself, so only a Titanium can show the cure.
 
 ## 1.27 beta (build 127, 28 Dec 2026)

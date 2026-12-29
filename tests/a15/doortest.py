@@ -3,6 +3,9 @@
 they are) on QEMU's "virt" machine: two Cortex-A15s and a GICv2. RISC OS's part
 (device vectors, the HAL's IRQ calls) is a small stand-in, written from what
 ROOL's Titanium HAL does. Five cases: all well, and four ways it can fail.
+Then ti_rate, which times the counter against the centisecond clock: a wrong
+rate is put right, a right one is left exactly as it was, and a clock that
+stands still changes nothing.
 Needs arm-none-eabi binutils and qemu-system-arm.
 Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE)."""
 import os, re, subprocess, sys, tempfile
@@ -11,7 +14,7 @@ m = open(TOP + '/mwc.s', encoding='latin-1').read(); t = open(TOP + '/titanium.i
 def cut(s, a, b): i = s.index(a); return s[i:s.index(b, i)]
 equ = '\n'.join(l for l in m.split('\n') if re.match(r'\s*\.equ (MW_|EX_|SC_|XOS_)\w*,', l) and not re.search(r'SC_A15|EX_PHMODE', l))
 equ += '\n' + '\n'.join(l for l in t.split('\n') if re.match(r'\s*\.equ TI_(DOOR|SGI)', l))
-code = cut(t, 'ti_door:', '@ ---- Cortex-A15 errata') + cut(t, 'ti_ring:', '@ Once on core 1')
+code = cut(t, 'ti_rate:', '        ERR e_ti_stopping') + cut(t, 'ti_door:', '@ ---- Cortex-A15 errata') + cut(t, 'ti_ring:', '@ Once on core 1')
 N = 20000
 src = '''.syntax unified
 .arch armv7ve
@@ -124,6 +127,22 @@ next: ldr r0, =mode
 5: add r10, r10, #1
  cmp r10, #5
  blo next
+ ldr r7, =rates
+6: ldmia r7!, {r0, r1}           @ MW_FREQ to start with, does the clock run?
+ cmp r0, #0
+ beq 7f
+ str r0, [r11, #MW_FREQ]
+ ldr r0, =runs
+ str r1, [r0]
+ mov r0, #0
+ add r1, r11, #MW_EXT
+ str r0, [r1, #EX_TI_RATE]
+ bl ti_rate
+ ldr r0, [r11, #MW_FREQ]
+ ldr r1, =srate
+ bl say
+ b 6b
+7:
  ldr r0, =0x84000008
  hvc #0
 
@@ -184,6 +203,19 @@ svch: push {r0-r4, lr}
  ldr r2, [lr, #-4]
  bic r2, r2, #0xFF000000
  bic r2, r2, #0x20000
+ cmp r2, #0x42                    @ OS_ReadMonotonicTime
+ bne 7f
+ ldr r2, =runs
+ ldr r2, [r2]
+ cmp r2, #0
+ mrrc p15, 1, r0, r1, c14
+ ldr r1, =625000                  @ QEMU's counter: 62.5 MHz
+ udiv r0, r0, r1
+ mulne r0, r2, r0
+ moveq r0, #0
+ str r0, [sp]
+ b 9f
+7:
  ldr r3, =claims
  cmp r2, #0x4B
  beq 1f
@@ -245,6 +277,9 @@ sheld: .asciz "held="
 son: .asciz "on="
 slate: .asciz "late="
 sirqs: .asciz "irqs="
+srate: .asciz "rate="
+ .balign 4
+rates: .word 32000000, 1, 62500000, 1, 62000000, 1, 6144000, 0, 0, 0
  .balign 4
 ''' + re.sub(r'adrl(\s+)(\w+), hub_irq', r'ldr\1\2, =hub_irq', code) + r'''
  .ltorg
@@ -258,6 +293,7 @@ mode: .space 64
 claims: .space 64
 late: .space 64
 done: .space 64
+runs: .space 64
  .space 4096
 stk0: .space 4096
 stk1: .space 4096
@@ -277,6 +313,9 @@ def case(step, claimed, ticker, held, on): return [('step', step), ('claimed', c
 want = (case(0, 1, 0, 1, 1) + [('late', 0), ('irqs', N + 1)] +     # works; every ring answered
         case(1, 0, 1, 0, 1) +                                      # in use: left alone
         case(2, 0, 1, 0, 0) + case(3, 0, 1, 0, 0) + case(4, 0, 1, 0, 0))
+rates = [x for k, x in v if k == 'rate']; v = [i for i in v if i[0] != 'rate']
+right = len(rates) == 4 and abs(rates[0] - 62500000) < 625000 and rates[1:] == [62500000, 62000000, 6144000]
+print('rates', rates)
 for i in v: print('%s=%d' % i, end=' ')
-print(); ok = v == want and 'CHANGED' not in o
+print(); ok = v == want and right and 'CHANGED' not in o
 print('PASS' if ok else 'FAIL'); sys.exit(not ok)

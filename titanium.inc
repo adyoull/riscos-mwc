@@ -3,7 +3,7 @@
 @ SPDX-License-Identifier: MIT
 @
 @ From github.com/RiscOSOne/MWC (a8c02fa), brought up to MWC 1.27: the errors
-@ are 64 to 75 (40 is in use), and the ways of stopping core 1 that his
+@ are 64 to 76 (40 is in use), and the ways of stopping core 1 that his
 @ released module doesn't use are left out (they're in his repository).
 @ The Titanium code is his; "Cortex-A15 errata" below is Andrew Youll's.
 @
@@ -383,6 +383,79 @@ ti_reset_syntax:
 ti_reset_help:
         .asciz "Stops CPU1 before restarting. If shutdown fails the desktop stays up."
         .balign 4
+        ERR e_ti_start, 76, "MWC: core 1 didn't start, or didn't stop again. Switch the computer off and on before you restart it"
+
+@ (Andrew Youll) Core 1 has read the ROM's words, or never will: clear the
+@ one that says "go" (it outlasts a restart), or a restart MWC doesn't hear
+@ of could send core 1 to memory that is something else's by then. The
+@ address stays, so a second load still finds core 1 in use. r11 = MW.
+@ Keeps every register and flag.
+ti_unboot:
+        push    {r0, r1, lr}
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_TI_WUGEN]
+        mov     r1, #0
+        str     r1, [r0, #TI_AUX_STATUS]
+        dsb     sy
+        pop     {r0, r1, pc}
+
+@ A load that failed once core 1 was let go (r0 = the error): stop it again,
+@ as nothing of MWC will be left to do it at a restart. If it can't be
+@ stopped, say what to do. Returns r0; keeps the rest.
+ti_failed:
+        push    {r0-r4, r12, lr}
+        add     r4, r11, #MW_EXT
+        ldr     r1, [r4, #EX_TI_ACTIVE]
+        cmp     r1, #0
+        beq     1f
+        bl      ti_unboot
+        bl      ti_stop
+        bvc     1f
+        adrl    r0, e_ti_start
+        str     r0, [sp]
+1:      pop     {r0-r4, r12, pc}
+
+@ (Andrew Youll) How fast does the counter run? The ROM leaves CNTFRQ 0, and
+@ RISC OS doesn't set the counter's increment, whose reset value is for a
+@ crystal no Titanium has (SPRUHZ6L tables 4-4, 4-18, 4-20). So time it: 20 cs
+@ of the monotonic clock. Within 1/64 of what MW_FREQ says: that stands. If
+@ it can't be timed (no ticks), too. r11 = MW, SVC mode. Corrupts r0-r3.
+ti_rate:
+        push    {r4-r8, lr}
+        mrs     r8, cpsr
+        cpsie   i
+        mov     r7, #0x1000000            @ (a limit, should the clock stand still)
+        swi     0x20042                   @ XOS_ReadMonotonicTime
+        mov     r4, r0
+1:      subs    r7, r7, #1
+        beq     9f
+        swi     0x20042
+        cmp     r0, r4
+        beq     1b                        @ to the start of a centisecond
+        RDCNT   r5, r6
+        mov     r4, r0
+2:      subs    r7, r7, #1
+        beq     9f
+        swi     0x20042
+        sub     r1, r0, r4
+        cmp     r1, #20
+        blo     2b
+        RDCNT   r0, r6
+        sub     r0, r0, r5
+        mov     r2, #100
+        mul     r0, r0, r2
+        udiv    r0, r0, r1                @ Hz
+        add     r1, r11, #MW_EXT
+        str     r0, [r1, #EX_TI_RATE]
+        ldr     r1, [r11, #MW_FREQ]
+        subs    r2, r0, r1
+        rsblo   r2, r2, #0
+        cmp     r2, r1, lsr #6
+        strhi   r0, [r11, #MW_FREQ]
+9:      msr     cpsr_c, r8
+        CLRV
+        pop     {r4-r8, pc}
+
         ERR e_ti_stopping, 71, "MWC: CPU1 shutdown started. Use MWCReset to retry"
         ERR e_ti_ack, 72, "MWCReset cancelled: no CPU1 acknowledgement"
         ERR e_ti_active, 73, "MWCReset cancelled: CPU1 not active"
@@ -531,9 +604,12 @@ ti_prereset:
         beq     .Lti_reset_done
         @ A direct OS_Reset is already committed. Never release the
         @ worker image on failure. MWCReset stops CPU1 before OS_Reset.
-.Lc1_committed:
+        @ (Andrew Youll) But not for ever: core 1 may be past answering, and
+        @ the HAL's reset is of the whole chip, core 1 too. With the ROM's
+        @ "go" word cleared it then waits in the ROM.
         bl      ti_stop
-        bvs     .Lc1_committed
+        blvs    ti_stop
+        blvs    ti_unboot
 .Lti_reset_done:
         pop     {r0-r12, pc}
 @ ---- Core 0's doorbell (Andrew Youll, 29 Dec 2026) --------------------
@@ -717,8 +793,41 @@ a15_dummy:
 @ *MWCInfo: what a tester should send. The settings are the ROM's: MWC only
 @ reads them.
 a15_info:
-        push    {r4, lr}
+        push    {r4, r5, lr}
+        add     r4, r11, #MW_EXT
+        ldr     r4, [r4, #EX_A15N]
+        RDCNT   r5, r0
         bl      a15_tlb                   @ (core 1's ACTLR, up to date)
+        PS      "  Counter: "
+        ldr     r0, [r11, #MW_FREQ]
+        bl      pdec
+        PS      " Hz in use, measured "
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_TI_RATE]
+        bl      pdec
+        PS      ", CNTFRQ "
+        mrc     p15, 0, r0, c14, c0, 0
+        bl      pdec
+        add     r0, r11, #MW_EXT          @ core 1 asked just now, and answered?
+        ldr     r0, [r0, #EX_A15N]
+        cmp     r0, r4
+        beq     8f
+        ldr     r4, [r11, #MW_SC]
+        ldr     r0, [r4, #SC_A15REQ]
+        ldr     r1, [r4, #SC_A15ACK]
+        cmp     r0, r1
+        bne     8f
+        PS      "; core 1's less core 0's &"  @ (small, and not negative, if they agree)
+        ldr     r0, [r4, #SC_A15CNT]
+        sub     r0, r0, r5
+        bl      phex
+        b       9f
+8:      PS      "; core 1's not known"
+9:
+        PS      "; NSACR &"               @ (bit 18: we may change ACTLR.SMP)
+        mrc     p15, 0, r0, c1, c1, 2
+        bl      phex
+        bl      pnl
         PS      "  Cortex-A15: MIDR &"
         mrc     p15, 0, r0, c0, c0, 0
         bl      phex
@@ -802,7 +911,7 @@ a15_info:
         ldr     r0, [r11, #MW_TPRO0]
         bl      phex
         bl      pnl
-        pop     {r4, pc}
+        pop     {r4, r5, pc}
 a15_ws: push    {lr}                      @ r0 = an ACTLR: write streaming
         mvn     r0, r0
         tst     r0, #0x1E000000           @ bits 25-28 all set: turned off
@@ -876,6 +985,10 @@ ti_reset_park:
         mov     r0, #0
         TMRCTL  r0
         isb
+        mov     r1, #0                    @ (Andrew Youll) off a program's table:
+        bl      setttb                    @ it may end, and free it, if the
+        mov     r0, #0                    @ reset is cancelled
+        str     r0, [r12, #D2_CURTTB]
         ldr     r1, [r12, #D2_DBELL]
         add     r1, r1, #0x1000
         str     r0, [r1]                 @ silence this banked GIC interface

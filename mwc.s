@@ -579,7 +579,8 @@
         .equ EX_TI_MA0,  636              @ TI's erratum i878: MPU_MA's register as found
         .equ EX_TI_MA1,  640              @ ... and as we left it (both 0: not mapped)
         .equ EX_TI_DOOR, 644              @ core 0's doorbell: 0 works, else the step that failed
-        .equ EX_END,     648
+        .equ EX_TI_RATE, 648              @ the counter's rate as measured at load (Hz; 0: it wasn't)
+        .equ EX_END,     652
         .equ LOST_CS,    300              @ (b126) give a page move up after this long
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
@@ -674,6 +675,7 @@
         .equ SC_A15REQ,  1472             @ erratum 798181: core 0 asks core 1 for DMB, CLREX
         .equ SC_A15ACK,  1476             @ ... the last one core 1 has done
         .equ SC_A15ACR,  1480             @ ... core 1's ACTLR then
+        .equ SC_A15CNT,  1488             @ ... and its counter (low) then
         .equ SC_A15DEV,  1484             @ erratum 799270: a device register core 1 can read
         .endif
         .equ SC_L1REQ,   1504             @ (b120) not 0: every worker cleans its L1 data cache now, then waits for 0
@@ -1378,6 +1380,9 @@ mod_init:
         movteq  r0, #(TI_COUNTER_HZ >> 16)
         .endif
         str     r0, [r11, #MW_FREQ]
+        .ifdef  PLAT_TI
+        bl      ti_rate                   @ is it? (measured)
+        .endif
         .endif
         bl      mk_div                    @ (b61) the divisions by it, once
         .ifdef  DOORBELL_WFI              @ (the A9 and the Titanium's A15)
@@ -2951,6 +2956,9 @@ start_cores:
         cmp     r0, r1
         adrlne  r0, e_start
         bne     84f
+        .ifdef  PLAT_TI
+        bl      ti_unboot                 @ the ROM mustn't send core 1 here again
+        .endif
         .ifdef  PLAT_A9
         ldr     r0, [r6, #D1_DIAGB]       @ (b95) for *MWCInfo
         add     r1, r11, #4032
@@ -2979,7 +2987,11 @@ start_cores:
         add     sp, sp, #64
         CLRV
         pop     {r4-r10, pc}
-84:     b       90f                       @ error after starting some cores
+84:
+        .ifdef  PLAT_TI
+        bl      ti_failed                 @ stop it again if it can be
+        .endif
+        b       90f                       @ error after starting some cores
                                           @ (b118) the bootstrap memory stays
                                           @ claimed: a core that comes late
                                           @ still runs in it and on its table
@@ -7947,6 +7959,7 @@ mod_swi:
         ldr     lr, [lr, #EX_TI_ACTIVE]
         cmp     lr, #1
         cmpne   r10, #15                @ ReadStats
+        cmpne   r10, #11                  @ TaskExit: a program may still end
         adrlne  r0, e_ti_stopping
         bne     2f
         .endif
@@ -9770,7 +9783,7 @@ cmd_info:
         PS      ", other IRQs "
         ldr     r0, [r8, #D2_OTHER]
         bl      pdec
-        .ifdef  PLAT_A9
+        .ifdef  DOORBELL_WFI
         PS      ", doorbells "            @ (b75)
         ldr     r0, [r8, #D2_DBW]
         bl      pdec
@@ -15723,7 +15736,7 @@ tick:   mov     r1, #0
         ldr     r3, [r12, #D2_CUR]
         cmp     r3, #0
         bne     1f
-        .ifdef  PLAT_A9                   @ (b61) idle (the A9's 1 ms wake):
+        .ifdef  DOORBELL_WFI              @ (b61) idle (the A9's 1 ms wake):
         sev                               @ the WFE wakes whenever this came
         .endif
         pop     {r0-r12, lr}
@@ -15837,6 +15850,8 @@ l1_answer:
         clrex
         mrc     p15, 0, r0, c1, c0, 1
         str     r0, [r9, #SC_A15ACR]
+        RDCNT   r0, r1
+        str     r0, [r9, #SC_A15CNT]
         dmb
         str     r8, [r9, #SC_A15ACK]
         dsb

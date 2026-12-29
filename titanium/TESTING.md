@@ -18,8 +18,10 @@
    Don't load it at start-up. `MWC$TiTrial` only says that you mean to try it.
 4. Send the whole of `*MWCInfo`'s output: `MWCInfo { > MWCInfoTxt }`.
 5. Look for "core 0's doorbell" in it. "line 159" means the worker core can call core 0 at once; "none, the ticker" means it waits for the clock tick, and the step number says why. Either is safe.
+   Look at its "Counter" line too: the measured rate should be close to the one in use, "core 1's less core 0's" a small number, and bit 18 of NSACR set (so its fourth digit from the left, of eight, is 4 to 7 or C to F).
 6. Run `jobs/MWCJobs` (`RunBASIC`, `RunC`, then `Test`).
-7. **To restart:**
+7. Then a program that uses UnixLib's threads, which hasn't been tried on a Titanium: FFmpeg, for example, with `Set UnixLib$MWC 1` first. It needs UnixLib 5.0.3.19 or later. Look in `*MWCInfo` afterwards for threads that ran on core 1, and for faults.
+8. **To restart:**
    - **With Martin's ROM** (RISC OS 5.49 with TiPCIFix 0.20, Ti549G20): use `*MWCReset` and nothing else. Any other restart can hang the machine if core 1 doesn't stop. If it says it was cancelled, let any running jobs finish and try again. If it still won't, save your work and switch off and on.
    - **With any other ROM:** switch off and on. Martin found that earlier ROMs froze on a restart. Ti549G20 isn't in his download.
    - TI lists a fault like that in the chip: memory can hang after a warm restart (erratum i729). So if a restart ever freezes, it may not be MWC's doing; switch off and on.
