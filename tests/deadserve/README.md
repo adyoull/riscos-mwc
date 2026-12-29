@@ -1,0 +1,8 @@
+# A program that crashes inside a call for its thread
+
+Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+
+- **`DeadServe die`** makes RISC OS crash in a call that core 0 is running for a worker (a wrong MessageTrans call), while other threads run, wait or are queued. The program ends with a report.
+- **`DeadServe check LOG`**, in a slot of the same size, then has threads of its own do 60 items, and adds a line to LOG: PASS if all were done and MWC has no stuck thread. Run it several times: which memory it gets isn't certain.
+- To make it: as `tests/errors/ErrCopy` (its README).
+- **`deadserve_test.py`** runs both native builds' real code for all of this in an emulator, with the programs that must be left alone: in a TaskWindow, parked, in the desktop, or that got over the crash.

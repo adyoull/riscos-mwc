@@ -112,7 +112,7 @@
         .endif
         .endm
 
-        .equ BUILD,      129               @ test build number (worker image)
+        .equ BUILD,      130               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -445,6 +445,8 @@
         .equ HB_VBOMHZ,  364              @ ... and the clock then (MHz; 0: none yet)
         .equ HB_RING,    1024             @ ... 4096 entries: return pc, then PSR(low 8) | type<<8 | tick<<16
         .equ HB_SIZE,    1024+32768
+        .equ MW_TASKNEW, 4020             @ (b130) a program has started in memory MWC couldn't name: (1): free_dead looks
+        .equ MW_ANYDEAD, 4024             @ ... a record may have TK_DEAD set: pfilt looks for a sign of life
         .equ MW_LSWI,    4028             @ (b90) the SWI serve_body ran last
         .equ MW_MONO,    3912             @ (b107) OS_ReadSysInfo 6 item 77: the kernel's MetroGnome (0: none)
         .equ MW_HDEPTH,  3916             @ (b107) Service_PagesUnsafe outstanding (nesting)
@@ -552,7 +554,8 @@
         .equ EX_CBPV,    600              @ ... the last one's PSR as found, before we serve
         .equ EX_CBPA,    604              @ ... its PSR after
         .equ EX_CBPC,    608              @ ... its pc
-        .equ EX_END,     612
+        .equ EX_ORPHN,   612              @ (b130) threads ended whose SWI on core 0 never came back
+        .equ EX_END,     616
         .equ LOST_CS,    300              @ (b126) give a page move up after this long
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
@@ -822,7 +825,11 @@
         .equ TK_STALE,   64     @ (b107) a slot change seen while its &8000 wasn't mapped: unchecked
         .equ TK_PART,    68     @ (b122) the slot's end when its table was made: TK_LIMIT, but
                                 @ kept when that is 0 (pages left out: check it again)
-        .equ TK_SIZE,    72
+        .equ TK_NEW,     72     @ (b130) a program has started in memory MWC couldn't name since: this record
+                                @ may be an ended program's (1; 2: its table made afresh since, not looked at yet)
+        .equ TK_PLAIN,   76     @ ... 1: no Wimp handle when the record was made (not in a TaskWindow either)
+        .equ TK_DEAD,    80     @ ... 1: a SWI served for it never came back (orphans): perhaps it ended there
+        .equ TK_SIZE,    84
 @ (b112) Layout checks: each block's last field inside it.
         .if     (D2_LLWHO + 24) > D2_SIZE
         .error  "D2 fields run past D2_SIZE"
@@ -839,7 +846,7 @@
         .if     (MW_CBF + ICB_RN + 52) > MW_EXT
         .error  "MW_CBF's block runs into MW_EXT"
         .endif
-        .if     (TK_PART + 4) > TK_SIZE
+        .if     (TK_DEAD + 4) > TK_SIZE
         .error  "TK fields run past TK_SIZE"
         .endif
 
@@ -3002,7 +3009,17 @@ pfilt:  push    {r0-r6, lr}
         str     r0, [r4, #C0_STLO]
         str     r1, [r4, #C0_STHI]
         str     r2, [r12, #MW_HOLD]       @ (0.13)
-        pop     {r0-r6, pc}
+        ldr     r0, [r12, #MW_ANYDEAD]    @ (b130) the task paged in is calling
+        cmp     r0, #0                    @ Wimp_Poll: if one of its SWIs crashed,
+        beq     1f                        @ it got over it (free_dead)
+        push    {r11}
+        mov     r11, r12
+        bl      env_task
+        pop     {r11}
+        cmp     r0, #0
+        movne   r1, #0
+        strne   r1, [r0, #TK_DEAD]
+1:      pop     {r0-r6, pc}
 
 @ r4 = C0, r0/r1 = the counter now: add the time since C0_ST to whoever
 @ had core 0 (a task, or the Wimp). Corrupts r2, r3, r5, r6.
@@ -3747,7 +3764,8 @@ stale_serve:
         beq     1f
         cmp     sp, r1
         blo     9f                        @ inside it: it's being served now
-1:      bl      serve_over
+1:      bl      orphans                   @ (b130)
+        bl      serve_over
 9:      pop     {r0, r1, pc}
 @ The serve is over, and what it had marked: a probe, a GPU wait's handler
 @ it was in (upc_h). r11 = MW. Corrupts r0 (= 0).
@@ -4540,11 +4558,19 @@ refresh_if_changed:
         mov     r4, r0
         mov     r0, #0                    @ (b107) checked now
         str     r0, [r4, #TK_STALE]
+        add     r1, r11, #MW_EXT          @ (b130) perhaps another program now, and
+        ldr     r1, [r1, #EX_LZSV]        @ no larger or smaller: afresh, once
+        ldr     r0, [r4, #TK_NEW]         @ (not inside the kernel's own change
+        cmp     r0, #1                    @ of the slot)
+        cmpeq   r1, #0
+        moveq   r0, #2
+        streq   r0, [r4, #TK_NEW]
+        beq     1f
         bl      app_limit
         ldr     r1, [r4, #TK_LIMIT]
         cmp     r0, r1
         beq     9f
-        mov     r0, r4
+1:      mov     r0, r4
         bl      refresh
 9:      CLRV
         pop     {r4, pc}
@@ -4561,7 +4587,7 @@ get_task:
         bl      find_task
         cmp     r0, #0
         bne     5f
-        mov     r0, #6
+2:      mov     r0, #6
         mov     r3, #TK_SIZE
         swi     XOS_Module
         bvs     9f
@@ -4577,6 +4603,9 @@ get_task:
         swi     XWimp_ReadSysInfo
         movvs   r0, #0
         str     r0, [r5, #TK_WIMP]
+        cmp     r0, #0                    @ (b130)
+        moveq   r0, #1
+        streq   r0, [r5, #TK_PLAIN]
         mov     r0, r5
         bl      refresh
         bvs     8f
@@ -4591,16 +4620,51 @@ get_task:
 5:      mov     r5, r0
         mov     r0, #0                    @ (b107) checked now
         str     r0, [r5, #TK_STALE]
-        bl      app_limit
+        ldr     r1, [r5, #TK_NEW]         @ (b130) an ended program's, whose first
+        ldr     r2, [r5, #TK_DEAD]
+        mov     r6, r1
+        orrs    r1, r1, r2                @ page this one has been given? It could
+        bne     7f                        @ be the same size, and then its threads
+4:      bl      app_limit                 @ ran with the old one's table
         ldr     r1, [r5, #TK_LIMIT]
         cmp     r0, r1
         beq     6f
-        mov     r0, r5
+3:      mov     r0, r5
         bl      refresh
         bvs     9f
 6:      mov     r0, r5
         CLRV
         pop     {r4-r6, pc}
+7:      str     r0, [r5, #TK_NEW]         @ (looked at now)
+        bl      stale_serve               @ It's this program's own if its exit
+        ldr     r0, [r11, #MW_SERVING]    @ handler is MWC's. If not, and it has no
+        cmp     r0, #0                    @ thread left alive, a new record: what
+        bne     3b                        @ the old program asked for (its fault
+        bl      env_task                  @ entry, its forward word) goes with it.
+        cmp     r0, r5                    @ Otherwise only a new table.
+        moveq   r0, #0                    @ (it got over a SWI that crashed)
+        streq   r0, [r5, #TK_DEAD]
+        beq     3b
+        cmp     r6, #0                    @ (no program has started since: its own)
+        beq     3b
+        ldr     r0, [r5, #TK_DEAD]        @ known to have ended: its threads too
+        cmp     r0, #0
+        bne     71f
+        ldr     r0, [r5, #TK_THREADS]
+        cmp     r0, #0
+        bne     3b
+71:
+        mov     r0, r5
+        bl      free_task
+        ldr     r0, [r11, #MW_FREED]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_FREED]
+        mov     r0, r4                    @ (a core didn't let go: still there)
+        bl      find_task
+        cmp     r0, #0
+        beq     2b
+        mov     r5, r0
+        b       3b
 8:      push    {r0}
         mov     r0, #7
         mov     r2, r5
@@ -6034,6 +6098,9 @@ hub_irq:
         pop     {r0-r4, r9, r11, pc}
 
 @ Ask for a callback if any thread waits for core 0. Any mode; r11 = MW.
+addcb_any:                                @ (b130) with nothing queued, or paused, too
+        push    {r0-r3, lr}
+        b       5f
 addcb:  push    {r0-r3, lr}
         ldr     r0, [r11, #MW_DEFER]      @ (level 8) paused: the ticker resumes
         cmp     r0, #0
@@ -6042,7 +6109,7 @@ addcb:  push    {r0-r3, lr}
         ldr     r0, [r0, #SC_FWDHEAD]
         cmp     r0, #0
         beq     9f
-        ldr     r0, [r11, #MW_CBPEND]
+5:      ldr     r0, [r11, #MW_CBPEND]
         cmp     r0, #0
         bne     9f
         mov     r0, #1
@@ -6777,11 +6844,14 @@ serve:  push    {r0, lr}
         cmp     r0, #0                    @ only if we're deeper on the same
         beq     1f                        @ stack. A served SWI that never came
         cmp     sp, r0                    @ back (the task ended inside it)
-        bhs     1f                        @ leaves a stale mark: ignore it
+        bhs     2f                        @ leaves a stale mark: ignore it
         mov     r0, #1
         str     r0, [r11, #MW_CBAGAIN]
         b       9f
-1:      str     sp, [r11, #MW_INSRV]
+1:      ldr     r0, [r11, #MW_TASKNEW]    @ (b130)
+        cmp     r0, #0
+        blne    free_dead
+        str     sp, [r11, #MW_INSRV]
         bl      serve_body
         mov     r0, #0
         str     r0, [r11, #MW_INSRV]
@@ -6791,6 +6861,101 @@ serve:  push    {r0, lr}
         strne   r0, [r11, #MW_CBAGAIN]
         blne    addcb
 9:      pop     {r0, pc}
+2:      bl      orphans                   @ (b130) and its thread may be waiting
+        b       1b
+
+@ (b130) The serve that was running seems never to have come back (its mark is
+@ stale), and none is running now. A plain program's thread in state 7 (core 0
+@ running its SWI) would then wait for ever: it counted as live, so MWC
+@ couldn't be replaced and the clock cap stayed on. End it, and note its task
+@ (TK_DEAD). Plain programs only: TaskWindow puts the SVC stack away in the
+@ middle of a SWI and brings it back later, so for a program in one the SWI
+@ may only be waiting. (A Wimp task that ends is seen by s_closedown.)
+@ SVC mode. Keeps every register.
+orphans:
+        push    {r0-r10, r12, lr}
+        ldr     r10, [r11, #MW_SC]
+        cmp     r10, #0
+        beq     9f
+        mrs     r8, cpsr
+        cpsid   i
+        WCALL   IMG_LOCK
+        ldr     r9, [r11, #MW_THREADS]
+1:      cmp     r9, #0
+        beq     3f
+        ldr     r0, [r9, #T_STATE]
+        cmp     r0, #7
+        bne     2f
+        ldr     r1, [r9, #T_TASK]
+        ldr     r0, [r1, #TK_PLAIN]
+        cmp     r0, #0
+        beq     2f
+        ldr     r0, [r1, #TK_WIMP]
+        cmp     r0, #0
+        bne     2f
+        mov     r0, #1
+        str     r0, [r1, #TK_DEAD]
+        str     r0, [r11, #MW_ANYDEAD]
+        ldr     r0, [r11, #MW_SERVING]    @ its marks go too (not a GPU wait's
+        cmp     r0, r9                    @ that's beginning: upc_h's)
+        moveq   r0, #0
+        streq   r0, [r11, #MW_SERVING]
+        streq   r0, [r11, #MW_PRBON]
+        streq   r0, [r11, #MW_PRBANY]
+        mov     r0, r9
+        mov     r1, #4
+        WCALL   IMG_REAP
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_ORPHN]
+        add     r0, r0, #1
+        str     r0, [r1, #EX_ORPHN]
+2:      ldr     r9, [r9, #T_LINK]
+        b       1b
+3:      WCALL   IMG_UNLOCK
+        msr     cpsr_c, r8
+        sev
+9:      pop     {r0-r10, r12, pc}
+
+@ (b130) In a callback, before a new program runs (MW_TASKNEW): free the
+@ records of plain programs that ended inside a
+@ served SWI (TK_DEAD), whose exit handler has gone, and a program has started
+@ since (TK_NEW). Their other threads would go on in memory that's the next
+@ program's now. Keeps every register.
+free_dead:
+        push    {r0-r4, r12, lr}
+        mov     r0, #0
+        str     r0, [r11, #MW_TASKNEW]
+1:      bl      env_task
+        mov     r3, r0
+        mov     r2, #0                    @ (any left?)
+        ldr     r4, [r11, #MW_TASKS]
+2:      cmp     r4, #0
+        beq     9f
+        ldr     r0, [r4, #TK_DEAD]
+        orr     r2, r2, r0
+        cmp     r3, #0
+        bne     3f
+        cmp     r0, #1
+        bne     3f
+        ldr     r1, [r4, #TK_NEW]
+        cmp     r1, #1
+        bne     3f
+        ldr     r1, [r4, #TK_WIMP]
+        cmp     r1, #0
+        bne     3f
+        mov     r0, #2                    @ (once: if a core doesn't let go it
+        str     r0, [r4, #TK_DEAD]        @ stays, till get_task looks)
+        mov     r0, r4
+        bl      free_task
+        ldr     r0, [r11, #MW_FREED]
+        add     r0, r0, #1
+        str     r0, [r11, #MW_FREED]
+        b       1b
+3:      ldr     r4, [r4, #TK_NEXT]
+        b       2b
+9:      str     r2, [r11, #MW_ANYDEAD]
+        CLRV
+        pop     {r0-r4, r12, pc}
 
 @ (0.46) Which file handles that forwarded SWIs asked about are on a local
 @ disc filing system now: MW_FHOK for this serve (isfree serves OS_GBPB,
@@ -9243,6 +9408,9 @@ s_moved:
         str     r0, [r1, #EX_LZSV]
         b       9b
 s_newapp:                                 @ the application space is being reused
+        ldr     r0, [r11, #MW_SERVING]    @ (b130) the last program ended inside a
+        cmp     r0, #0                    @ served SWI? The next serve sees that
+        blne    addcb_any                 @ and ends its thread (orphans)
         bl      cur_id
         cmp     r0, #0
         beq     .Lna2
@@ -9258,7 +9426,24 @@ s_newapp:                                 @ the application space is being reuse
         add     r0, r0, #1
         str     r0, [r11, #MW_FREED]
         b       9b
-.Lna2:  bl      env_task                  @ (b124) its exit handler names it (a
+.Lna2:  ldr     r1, [r11, #MW_TASKS]      @ (b130) no name for it. A plain program
+        mov     r3, #1                    @ that ended without MWC's exit handler
+.Lna5:  cmp     r1, #0                    @ (it put its own back) has left its
+        beq     .Lna6                     @ record, and this one may get its memory:
+        ldr     r0, [r1, #TK_WIMP]        @ get_task and refresh_if_changed look
+        ldr     r2, [r1, #TK_HOLD]
+        and     r2, r2, #1                @ (not one parked by its owner)
+        orrs    r0, r0, r2
+        bne     .Lna7
+        str     r3, [r1, #TK_NEW]
+        str     r3, [r11, #MW_TASKNEW]    @ (free_dead, at the next serve)
+        ldr     r2, [r1, #TK_DEAD]
+        cmp     r2, #1
+        bleq    addcb_any
+.Lna7:
+        ldr     r1, [r1, #TK_NEXT]
+        b       .Lna5
+.Lna6:  bl      env_task                  @ (b124) its exit handler names it (a
         cmp     r0, #0                    @ task kept past Wimp_CloseDown has no
         bne     .Lna3                     @ Wimp handle now)
         mov     r0, #5                    @ (b85) &8000 not mapped (lazy task
@@ -10347,6 +10532,10 @@ cmd_info:
         bl      pdec
         PS      "; kept past Wimp_CloseDown till exit "
         ldr     r0, [r11, #MW_KEPTCD]
+        bl      pdec
+        PS      "; threads ended whose SWI on core 0 never came back "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_ORPHN]
         bl      pdec
         bl      pnl
         ldr     r0, [r11, #MW_HDEPTH]     @ (b126)
