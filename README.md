@@ -125,17 +125,20 @@ All three have the same module name, SWIs, interface level and version number, s
 - **Programs are written for one multicore module.** One made for a different module gets no cores from MWC, and an MWC program runs on one core with that module. [More](docs/DEVELOPER-GUIDE.md#programs-belong-to-one-module-or-the-other).
 - **Only one multicore module at a time.** With two, RISC OS will crash ([why](#only-one-multicore-module)). To change from one to another, swap them in your boot sequence and restart.
 
-- **There are two folders called `!Cores`,** and each has its own place:
+- **There are two folders called `!Cores`,** and each has its own place (in the release's zip they are `Resources.!Cores` and `Utilities.!Cores`):
 
   | Copy | To | What it is |
   |---|---|---|
   | `cores/Resources/!Cores` | `!Boot.Resources` | MWC itself: the three modules (`Modules.iMX6`, `Pi4` and `Linux`) and `LoadMWC`, which loads the one that fits the machine. **Leave it there:** MWC loads from it at start-up. |
-  | `cores/Utilities/!Cores` | `Utilities`, or anywhere | The desktop monitor. Move it or delete it as you like: MWC still loads. |
+  | `cores/Utilities/!Cores` | `Utilities`, or anywhere except `!Boot.Resources` | The desktop monitor. Move it or delete it as you like: MWC still loads. |
 
   Up to 1.27 the modules were inside the desktop `!Cores`, so moving it stopped MWC loading. Each module checks the machine first and refuses on one that isn't its own, so the same copy works on a Pi 4, an i.MX6 board and RISC OS on Linux. !Cores 0.6.4 shows up to 16 cores, each thread's priority (Menu on a thread sets it) and, from a click in the Tasks tab, a task's details. If MWC isn't loaded, it says what's missing.
 
-- **At start-up:** copy `cores/PreDesk-MWC` to `!Boot.Choices.Boot.PreDesk`. It runs `<Boot$Dir>.Resources.!Cores.LoadMWC`.
-- **Updating from 1.27 or earlier:** copy all three, over the old ones. An old `PreDesk-MWC` still works while the new `!Cores` is in `Utilities`, but not once it's moved, so replace it (and put your `MWC$ClockCap` line back if you had set one). You can then delete `Modules` from the `!Cores` in `Utilities`.
+- **At start-up:** copy `cores/PreDesk-MWC` to `!Boot.Choices.Boot.PreDesk`. It runs `LoadMWC` in `!Boot.Resources.!Cores`.
+- **Updating from 1.27 or earlier:** copy all three, `Resources.!Cores` first, over any old ones.
+  - If your old start-up file has another name (`MWC`, say), delete it. If you had set `MWC$ClockCap` in it, set it again in the new one.
+  - You can delete the `Modules` folder in your old desktop `!Cores`.
+  - If you do only some of this: an old `PreDesk-MWC` works while the desktop `!Cores` is in `Utilities`, but not once it's moved.
 
   ![Which MWC loads](docs/images/mwc-which-build.png)
 

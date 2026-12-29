@@ -19,12 +19,12 @@ REM    scrolled, or a change of tab then, ended the program; rows of the last
 REM    tab could be clicked; the priority menu checks it's still the same
 REM    thread; windows size freely; only the rows in view are drawn.
 REM 0.6.2 (22 Dec 2026): About on the icon bar menu.
-REM 0.6.4 (29 Dec 2026): MWC's modules are in !Boot.Resources.!Cores, so this
-REM    can be anywhere. When MWC isn't loaded, it says what's missing.
 REM 0.6.3 (23 Dec 2026): up to 16 cores (RISC OS on Linux uses all that Linux
 REM    has); with more than four they get small cards on the Resources tab. If
 REM    the cards don't all fit they scroll, between the history above and MWC
 REM    and Memory, which stay at the bottom.
+REM 0.6.4 (29 Dec 2026): MWC's modules are in !Boot.Resources.!Cores, so this
+REM    can be anywhere. When MWC isn't loaded, it says what's missing.
 REM Multicore project, 2026-12-01.
 ON ERROR PROCerror : END
 NC%=15 : REM the most worker cores shown
@@ -950,11 +950,13 @@ ENDPROC
 REM MWC isn't loaded: what's missing, looked for once
 DEF PROCnomwc(x%,y%)
 LOCAL t%,f%
-IF hint%=0 THEN hint%=2 : SYS "XOS_File",17,"<Boot$Dir>.Resources.!Cores.LoadMWC" TO t% ;f% : IF (f% AND 1)<>0 OR t%=0 THEN hint%=1
+IF hint%=0 THEN hint%=2 : SYS "XOS_File",17,"<Boot$Dir>.Resources.!Cores.Modules.Pi4" TO t% ;f% : IF (f% AND 1)<>0 OR t%=0 THEN hint%=1
 PROCtx(x%,y%,msg$)
 IF RIGHT$(msg$,6)<>"loaded" THEN ENDPROC
-IF hint%=1 THEN PROCtx(x%,y%-44,"Its modules aren't in !Boot.Resources.!Cores. Please copy the !Cores") : PROCtx(x%,y%-80,"in MWC's Resources folder to !Boot.Resources, then restart.")
-IF hint%=2 THEN PROCtx(x%,y%-44,"Either it isn't loaded at start-up (is PreDesk-MWC in") : PROCtx(x%,y%-80,"!Boot.Choices.Boot.PreDesk?), or it can't run on this machine.")
+IF hint%=1 THEN PROCtx(x%,y%-44,"Its modules aren't in !Boot.Resources.!Cores. Please copy the !Cores") : PROCtx(x%,y%-80,"from MWC's Resources folder to !Boot.Resources, then restart.")
+IF hint%=2 THEN PROCtx(x%,y%-44,"Its modules are there, but weren't loaded at start-up. Please copy the new") : PROCtx(x%,y%-80,"PreDesk-MWC to !Boot.Choices.Boot.PreDesk, over any old one, then restart.")
+IF hint%=2 THEN PROCtx(x%,y%-124,"If it's there already, MWC can't run on this machine.")
+PROCtg(x%,y%-168,"(To restart an ARMX6, switch it off and on.)")
 ENDPROC
 
 DEF PROCdraw(ox%,oy%)

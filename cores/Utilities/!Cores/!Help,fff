@@ -36,14 +36,13 @@ all fit, and the memory bar stays at the bottom.
 
 The module
 ----------
-This !Cores can be anywhere on the disc. MWC itself is in another one,
-!Boot.Resources.!Cores, which holds the module for each kind of machine.
-Leave that one where it is: MWC loads from it when the computer starts.
+This !Cores can be anywhere on the disc except !Boot.Resources. MWC itself
+is in another one, !Boot.Resources.!Cores, which holds the module for each
+kind of machine. Leave that one where it is: MWC loads from it when the
+computer starts.
 
-PreDesk-MWC (from MWC's release), in !Boot.Choices.Boot.PreDesk, loads it
-with this line:
-
-  Run <Boot$Dir>.Resources.!Cores.LoadMWC
+PreDesk-MWC (from MWC's release), in !Boot.Choices.Boot.PreDesk, loads it,
+by running <Boot$Dir>.Resources.!Cores.LoadMWC.
 
 If MWC isn't loaded, this window says what's missing. The LoadMWC in this
 !Cores is only for start-up files made for MWC 1.27 or earlier.
@@ -62,6 +61,7 @@ Commands
                          loading to leave it off)
 
 Programs use the worker cores only when they ask to (UnixLib 5.0.3.13
-and later, the MWCJobs library for DDE C and BASIC, or MWC's SWIs). Without MWC they run on core 0, as before.
+and later, the MWCJobs library for DDE C and BASIC, or MWC's SWIs).
+Without MWC they run on core 0, as before.
 
 Copyright (c) 2026 Andrew Youll. MIT licence.

@@ -7,4 +7,8 @@
 | On an i.MX6, MWC holds the CPU at 948 MHz while a program uses the other
 | cores. If such a program crashes, take the bar off the next line:
 | Set MWC$ClockCap 852
-IfThere <Boot$Dir>.Resources.!Cores.LoadMWC Then Run <Boot$Dir>.Resources.!Cores.LoadMWC
+| (An older MWC, still in Utilities, is used only if that isn't there.)
+Set MWC$Load <Boot$Dir>.^.Utilities.!Cores.LoadMWC
+IfThere <Boot$Dir>.Resources.!Cores.LoadMWC Then Set MWC$Load <Boot$Dir>.Resources.!Cores.LoadMWC
+IfThere <MWC$Load> Then Run <MWC$Load>
+Unset MWC$Load

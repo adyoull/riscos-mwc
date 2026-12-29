@@ -14,7 +14,7 @@ in !Boot.Choices.Boot.PreDesk, runs it at start-up. Double-clicking this
 !Cores runs it too. It opens no window.
 
 To see what the cores are doing, use the !Cores in Utilities. You can keep
-that one anywhere. Its help has the rest.
+that one anywhere but here in !Boot.Resources. Its help has the rest.
 
 ONLY ONE MULTICORE MODULE AT A TIME: don't load any other module that uses
 the processor's other cores while MWC is loaded. They can't share them: the
