@@ -1,4 +1,4 @@
-REM !Cores 0.6.3: a system monitor for multicore RISC OS with MWC. It looks
+REM !Cores 0.6.4: a system monitor for multicore RISC OS with MWC. It looks
 REM like RISC OS (grey window, bevelled groups, white wells, Homerton) and
 REM works like the Linux System Monitor and RISC3D's stats panel.
 REM  Resources: a 60 s CPU history (core 0 and each worker), a card per
@@ -19,6 +19,8 @@ REM    scrolled, or a change of tab then, ended the program; rows of the last
 REM    tab could be clicked; the priority menu checks it's still the same
 REM    thread; windows size freely; only the rows in view are drawn.
 REM 0.6.2 (22 Dec 2026): About on the icon bar menu.
+REM 0.6.4 (29 Dec 2026): MWC's modules are in !Boot.Resources.!Cores, so this
+REM    can be anywhere. When MWC isn't loaded, it says what's missing.
 REM 0.6.3 (23 Dec 2026): up to 16 cores (RISC OS on Linux uses all that Linux
 REM    has); with more than four they get small cards on the Resources tab. If
 REM    the cards don't all fit they scroll, between the history above and MWC
@@ -59,7 +61,7 @@ SYS "Font_FindFont",,"Homerton.Bold",10*16,10*16,0,0 TO fb%
 SYS "Font_FindFont",,"Homerton.Medium",10*16,10*16,0,0 TO fm%
 SYS "Font_FindFont",,"Corpus.Medium",9*16,9*16,0,0 TO fc%
 SYS "Font_FindFont",,"Homerton.Bold",18*16,18*16,0,0 TO fbig%
-idle0=0 : mwc%=FALSE : lvl%=0 : nw%=0 : nwall%=0 : nt%=0 : nk%=0 : pn%=0 : prevnow=0 : msg$="" : fwdr=0 : waitr=0 : waker=0 : live%=0 : made%=0 : prevfwd=0 : prevwait=0 : prevwake=0 : hp%=0 : hn%=0 : ver%=0 : fr=1
+idle0=0 : mwc%=FALSE : lvl%=0 : nw%=0 : nwall%=0 : nt%=0 : nk%=0 : pn%=0 : prevnow=0 : msg$="" : hint%=0 : fwdr=0 : waitr=0 : waker=0 : live%=0 : made%=0 : prevfwd=0 : prevwait=0 : prevwake=0 : hp%=0 : hn%=0 : ver%=0 : fr=1
 pvh%=0 : poy%=0 : pane%=0 : popen%=FALSE : pext%=0 : curh%=0 : menuth%=0 : curmenu%=0 : dwin%=0 : dopen%=FALSE : dh%=0 : dname$="" : dext%=2000 : dconH%=900 : cw%=576
 menub%=0 : throws%=0 : vis%=TRUE : vlo%=0 : vhi%=0 : ndo%=-1 : nxo%=-1
 tab%=0 : rows%=0 : visH%=1600 : sized%=FALSE : nm%=0 : nd%=0 : mp%=0 : mn%=0 : conH%=1600 : ext%=0 : rx%=0 : totalmem=0 : freemem=0 : appmem=0 : rmamem=0 : damem=0 : sysmem=0 : nc0%=0 : nq0%=0 : c0cur%=0 : idlep=0 : c0ok%=FALSE : nx%=0
@@ -140,7 +142,7 @@ b%!40=0 : b%!44=-272 : b%!48=704 : b%!52=0
 b%!56=&119 : b%!60=0 : b%!64=1 : b%!68=0
 b%!72=ab% : b%!76=-1 : b%!80=16 : b%!84=10
 RESTORE +0
-DATA Name,"!Cores",Purpose,"Shows what each core is doing",Author,"Andrew Youll",Licence,"MIT",Version,"0.6.3 (23 Dec 2026)"
+DATA Name,"!Cores",Purpose,"Shows what each core is doing",Author,"Andrew Youll",Licence,"MIT",Version,"0.6.4 (29 Dec 2026)"
 FOR i%=0 TO 4
   READ l$,v$ : IF i%=2 THEN v$=c$+" 2026 "+v$
   y%=-12-i%*52 : p%=b%+88+i%*64
@@ -233,7 +235,7 @@ REM ---- sampling ----
 DEF PROCsample
 LOCAL n%,f%,now,dt,c%,o%,busy,h%,i%,j%,k%,d,s%,a1%,a2%,a3%,a4%,lo%,hi%,mv%
 SYS "XOS_SWINumberFromString",,"MWC_ReadStats" TO ;f% : IF (f% AND 1)=0 THEN SYS "XMWC_ReadStats",st%,2048 TO n% ;f%
-IF (f% AND 1)<>0 OR n%>2048 THEN mwc%=FALSE : msg$="MWC 0.03 or later isn't loaded" : ENDPROC
+IF (f% AND 1)<>0 OR n%>2048 THEN mwc%=FALSE : msg$="MWC isn't loaded" : ENDPROC
 IF st%!0<2 THEN mwc%=FALSE : msg$="This MWC is too old (interface level 2 needed)" : ENDPROC
 SYS "XMWC_Info" TO ver% ;f%
 mwc%=TRUE : lvl%=st%!0 : nw%=st%!4 : nwall%=nw% : fr=st%!8 : now=FNu64(st%+12)
@@ -945,6 +947,16 @@ f%=INT((w%-4)*pc/100+0.5) : IF f%>w%-4 THEN f%=w%-4
 IF f%>0 THEN PROCbox(x%+2,y%+2,f%,h%-4,r%,g%,b2%)
 ENDPROC
 
+REM MWC isn't loaded: what's missing, looked for once
+DEF PROCnomwc(x%,y%)
+LOCAL t%,f%
+IF hint%=0 THEN hint%=2 : SYS "XOS_File",17,"<Boot$Dir>.Resources.!Cores.LoadMWC" TO t% ;f% : IF (f% AND 1)<>0 OR t%=0 THEN hint%=1
+PROCtx(x%,y%,msg$)
+IF RIGHT$(msg$,6)<>"loaded" THEN ENDPROC
+IF hint%=1 THEN PROCtx(x%,y%-44,"Its modules aren't in !Boot.Resources.!Cores. Please copy the !Cores") : PROCtx(x%,y%-80,"in MWC's Resources folder to !Boot.Resources, then restart.")
+IF hint%=2 THEN PROCtx(x%,y%-44,"Either it isn't loaded at start-up (is PreDesk-MWC in") : PROCtx(x%,y%-80,"!Boot.Choices.Boot.PreDesk?), or it can't run on this machine.")
+ENDPROC
+
 DEF PROCdraw(ox%,oy%)
 bg%=&DDDDDD00
 PROCbox(ox%,oy%-3200,W%,3200,221,221,221)
@@ -955,7 +967,7 @@ PROCbutton(ox%+394,oy%-56,120,44,"Memory",tab%=3)
 rx%=ox%+W%-16
 IF mwc% THEN PROCtg(ox%+560,oy%-42,"MWC "+FNver+",  "+STR$nwall%+" worker cores"+FNshown) ELSE PROCtg(ox%+560,oy%-42,"MWC isn't loaded")
 IF tab%=3 THEN PROCmemory(ox%,oy%) : ENDPROC
-IF NOT mwc% THEN PROCtx(ox%+24,oy%-100,msg$) : conH%=300 : ENDPROC
+IF NOT mwc% THEN PROCnomwc(ox%+24,oy%-100) : conH%=300 : ENDPROC
 IF tab%=0 THEN PROCresources(ox%,oy%)
 IF tab%=1 THEN PROCtasks(ox%,oy%)
 IF tab%=2 THEN PROCthreads(ox%,oy%)

@@ -44,7 +44,7 @@ OS will crash.
 - MUST NOT start the cores yourself (`HAL_SMPStartup`), or write, load or
   bundle another multicore module.
 - MUST NOT load MWC from the program, or put a copy of it in the application.
-  Users install it with `!Cores`.
+  Users install it themselves, in `!Boot.Resources.!Cores`.
 - MUST put this in the program's `!Help`: "MWC makes this faster, but it isn't
   needed. Don't load any other multicore module at the same time: the machine
   will crash."

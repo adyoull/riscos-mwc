@@ -47,7 +47,7 @@ def check_modules():
     level = re.match(r'# MWC interface, level (\d+)', open(os.path.join(TOP, 'INTERFACE.md'), encoding='utf-8').read()).group(1)
     notes = open(os.path.join(TOP, 'RELEASE-NOTES-%s.md' % NAME), encoding='utf-8').read(); bad = []
     for m, f in (('Pi4', 'dist/MWC,ffa'), ('iMX6', 'dist/MWC-A9,ffa'), ('Linux', 'rol/MWC,ffa')):
-        d = open(os.path.join(TOP, 'cores/!Cores/Modules/%s,ffa' % m), 'rb').read()
+        d = open(os.path.join(TOP, 'cores/Resources/!Cores/Modules/%s,ffa' % m), 'rb').read()
         if d != open(os.path.join(TOP, f), 'rb').read(): bad.append('!Cores.Modules.%s is not %s' % (m, f))
         if b'MWC\t\t%s (' % NAME.split('-')[0].encode() not in d: bad.append(m + ': the help text has another version')
         if m != 'Linux' and b'MWC$Level\0%s\0' % level.encode() not in d: bad.append(m + ': MWC$Level is not ' + level)
@@ -61,7 +61,8 @@ os.makedirs(OUT, exist_ok=True)
 a = os.path.join(OUT, 'MWC-%s.zip' % NAME); b = os.path.join(OUT, 'MWCJobs-%s.zip' % NAME)
 with zipfile.ZipFile(a, 'w') as z:
     add(z, 'RELEASE-NOTES-%s.md' % NAME, 'MWC/ReadMe.md'); add(z, 'LICENSE', 'MWC/LICENSE')
-    tree(z, 'cores/!Cores', 'MWC/!Cores'); add(z, 'cores/PreDesk-MWC,feb', 'MWC/PreDesk-MWC')
+    tree(z, 'cores/Resources/!Cores', 'MWC/Resources/!Cores'); tree(z, 'cores/Utilities/!Cores', 'MWC/Utilities/!Cores')
+    add(z, 'cores/PreDesk-MWC,feb', 'MWC/PreDesk-MWC')
     tree(z, 'jobs/MWCJobs', 'MWC/MWCJobs')
     for f in ('README.md', 'INTERFACE.md', 'CHANGELOG.md', 'LICENSE'): add(z, f, 'MWC/Docs/' + f)
     for f in sorted(os.listdir(TOP)):

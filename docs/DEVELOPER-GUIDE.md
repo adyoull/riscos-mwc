@@ -118,7 +118,9 @@ module has its own SWIs and its own rules for threads.
   one from `!Run`.
 - **Don't put a copy of MWC in your application either.** Another copy may be
   a different version from the one that's running. Ask users to install
-  `!Cores`, which holds the right build for each machine.
+  MWC, which has the right build for each machine. **Don't look for the module
+  by its file name:** it's in `!Boot.Resources.!Cores` now and was in
+  `Utilities.!Cores` before. Ask `MWC_Info` whether MWC is there.
 - **Say so in your `!Help`.** For example:
 
   > This program goes faster with MWC, which runs it on the processor's other

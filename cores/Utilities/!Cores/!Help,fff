@@ -1,7 +1,7 @@
 !Cores: what the cores are doing
 ================================
 
-!Cores 0.6.3 shows each core's load and every thread MWC is running on the
+!Cores 0.6.4 shows each core's load and every thread MWC is running on the
 worker cores: its name, task, core, priority and time.
 
 MWC (MultiWorkerCores) runs programs' threads on a multicore machine's
@@ -36,18 +36,17 @@ all fit, and the memory bar stays at the bottom.
 
 The module
 ----------
-MWC 1.27 beta (build 127, 28 Dec 2026), interface level 17. !Cores holds the
-module for each kind of machine in !Cores.Modules:
+This !Cores can be anywhere on the disc. MWC itself is in another one,
+!Boot.Resources.!Cores, which holds the module for each kind of machine.
+Leave that one where it is: MWC loads from it when the computer starts.
 
-  iMX6    i.MX6 Quad/Dual/DualLite/Solo boards (the ARMX6)
-  Pi4     Raspberry Pi 4
-  Linux   RISC OS on Linux
+PreDesk-MWC (from MWC's release), in !Boot.Choices.Boot.PreDesk, loads it
+with this line:
 
-!Cores.LoadMWC loads the one that fits; the others refuse harmlessly.
-Load it early in the boot sequence: copy PreDesk-MWC (from MWC's
-release) to !Boot.Choices.Boot.PreDesk, or put this line there:
+  Run <Boot$Dir>.Resources.!Cores.LoadMWC
 
-  Run <Boot$Dir>.^.Utilities.!Cores.LoadMWC
+If MWC isn't loaded, this window says what's missing. The LoadMWC in this
+!Cores is only for start-up files made for MWC 1.27 or earlier.
 
 Commands
 --------

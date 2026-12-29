@@ -112,9 +112,9 @@ MWC is the result of three months of work, from late September to late December 
 
 | Build | File | Machines | How the cores are reached |
 |---|---|---|---|
-| Native, Cortex-A72 | `dist/MWC,ffa` (`!Cores.Modules.Pi4`) | Raspberry Pi 4 (BCM2711 HAL) | generic timer, PPI 30 per core; HAL doorbell device |
-| Native, Cortex-A9 | `dist/MWC-A9,ffa` (`!Cores.Modules.iMX6`) | i.MX6 Quad, Dual, DualLite and Solo boards (the ARMX6) | EPIT2 as the counter, each core's private timer for slices (following the CPU clock, 1.11); SGI 0 doorbells written to the GIC (1.11) |
-| RISC OS on Linux | `rol/MWC,ffa` (`!Cores.Modules.Linux`) | RISC OS on Linux (QEMU, Pi) | Linux threads in a helper process per task ([`rol/src/README.md`](rol/src/README.md)) |
+| Native, Cortex-A72 | `dist/MWC,ffa` (`Modules.Pi4`) | Raspberry Pi 4 (BCM2711 HAL) | generic timer, PPI 30 per core; HAL doorbell device |
+| Native, Cortex-A9 | `dist/MWC-A9,ffa` (`Modules.iMX6`) | i.MX6 Quad, Dual, DualLite and Solo boards (the ARMX6) | EPIT2 as the counter, each core's private timer for slices (following the CPU clock, 1.11); SGI 0 doorbells written to the GIC (1.11) |
+| RISC OS on Linux | `rol/MWC,ffa` (`Modules.Linux`) | RISC OS on Linux (QEMU, Pi) | Linux threads in a helper process per task ([`rol/src/README.md`](rol/src/README.md)) |
 
 All three have the same module name, SWIs, interface level and version number, so a program behaves the same on each.
 
@@ -125,13 +125,21 @@ All three have the same module name, SWIs, interface level and version number, s
 - **Programs are written for one multicore module.** One made for a different module gets no cores from MWC, and an MWC program runs on one core with that module. [More](docs/DEVELOPER-GUIDE.md#programs-belong-to-one-module-or-the-other).
 - **Only one multicore module at a time.** With two, RISC OS will crash ([why](#only-one-multicore-module)). To change from one to another, swap them in your boot sequence and restart.
 
-- **!Cores** (`cores/!Cores`) is the desktop monitor and the modules' home: copy it to `Utilities`. It holds all three builds in `!Cores.Modules` (`iMX6`, `Pi4`, `Linux`), and `!Cores.LoadMWC` loads the one that fits the machine (1.16). Each module checks the machine first and refuses on one that isn't its own, so the same copy works on a Pi 4, an i.MX6 board and RISC OS on Linux. !Cores 0.6.3 shows up to 16 cores, each thread's priority (Menu on a thread sets it) and, from a click in the Tasks tab, a task's details.
+- **There are two folders called `!Cores`,** and each has its own place:
 
-- **At start-up:** copy `cores/PreDesk-MWC` to `!Boot.Choices.Boot.PreDesk`. It runs `<Boot$Dir>.^.Utilities.!Cores.LoadMWC`; change the path if `!Cores` is elsewhere.
+  | Copy | To | What it is |
+  |---|---|---|
+  | `cores/Resources/!Cores` | `!Boot.Resources` | MWC itself: the three modules (`Modules.iMX6`, `Pi4` and `Linux`) and `LoadMWC`, which loads the one that fits the machine. **Leave it there:** MWC loads from it at start-up. |
+  | `cores/Utilities/!Cores` | `Utilities`, or anywhere | The desktop monitor. Move it or delete it as you like: MWC still loads. |
+
+  Up to 1.27 the modules were inside the desktop `!Cores`, so moving it stopped MWC loading. Each module checks the machine first and refuses on one that isn't its own, so the same copy works on a Pi 4, an i.MX6 board and RISC OS on Linux. !Cores 0.6.4 shows up to 16 cores, each thread's priority (Menu on a thread sets it) and, from a click in the Tasks tab, a task's details. If MWC isn't loaded, it says what's missing.
+
+- **At start-up:** copy `cores/PreDesk-MWC` to `!Boot.Choices.Boot.PreDesk`. It runs `<Boot$Dir>.Resources.!Cores.LoadMWC`.
+- **Updating from 1.27 or earlier:** copy all three, over the old ones. An old `PreDesk-MWC` still works while the new `!Cores` is in `Utilities`, but not once it's moved, so replace it (and put your `MWC$ClockCap` line back if you had set one). You can then delete `Modules` from the `!Cores` in `Utilities`.
 
   ![Which MWC loads](docs/images/mwc-which-build.png)
 
-- **Loading by hand:** `*RMLoad` the module for the machine, e.g. `*RMLoad <path>.!Cores.Modules.Pi4`. MWC refuses to load where it can't run (beside the SMP module, without the timer it needs, with long-descriptor page tables), so a loaded MWC always has at least one worker core. From 1.16 each build also checks the machine before touching any hardware: the native builds refuse on RISC OS on Linux, the A9 build on a Cortex-A9 that isn't an i.MX6 (it checks the chip's private memory region, then its ID register), and the RISC OS on Linux build without IXSupport. From 1.19 the Pi 4 build refuses on a Pi 2, Pi 3 or Zero 2 (error 39) and on a board that isn't a Pi (error 38); 1.18 didn't check.
+- **Loading by hand:** `*RMLoad` the module for the machine, e.g. `*RMLoad <Boot$Dir>.Resources.!Cores.Modules.Pi4`. MWC refuses to load where it can't run (beside the SMP module, without the timer it needs, with long-descriptor page tables), so a loaded MWC always has at least one worker core. From 1.16 each build also checks the machine before touching any hardware: the native builds refuse on RISC OS on Linux, the A9 build on a Cortex-A9 that isn't an i.MX6 (it checks the chip's private memory region, then its ID register), and the RISC OS on Linux build without IXSupport. From 1.19 the Pi 4 build refuses on a Pi 2, Pi 3 or Zero 2 (error 39) and on a board that isn't a Pi (error 38); 1.18 didn't check.
 - **Updating:** a newer build loaded over a running MWC moves the worker cores to the new code with no restart, as long as no MWC thread is alive. While one is (or MWC still counts one, from a program that was killed), the load is refused with "The worker cores run a different MWC". Quit the programs that use MWC, or reload the running build once to clear its count, then load the new one.
 - **The ARMX6:** `LoadMWC` picks the A9 build. Its clock cap (below) is on by default, because that board's supply can't hold four busy cores at 1020 MHz.
 

@@ -1,0 +1,5 @@
+| Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+| MWC's modules, for !Boot.Resources. This loads the one that fits this
+| machine; PreDesk-MWC does the same at start-up. The window that shows the
+| cores is the other !Cores, which can be anywhere.
+Run <Obey$Dir>.LoadMWC

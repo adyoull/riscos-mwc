@@ -2,7 +2,7 @@
 
 **Now (28 Dec 2026): ROL MWC 1.27, interface level 17**, the same version and level as native. A thread that touches memory another has just mapped tries again, whatever access that memory allows (from a pull request by David Sharp). There was no 1.22, 1.23, 1.25 or 1.26 here. 1.24 mended threads that could fault at good memory in a new dynamic area, and refuses `*RMKill MWC` under a live program. 1.21 tells a program of a faulted thread only once the thread's state says so. 1.19 and 1.20 were 1.18 with the new number, and `MWC_CacheOp` 4, which has nothing to do here. 1.18 fixes thread control (suspend, kill, exit) and forwarded SWIs: see `src/README.md` and `../results/b118/`. 1.17 added thread priority, which here becomes each Linux thread's nice value (4 nice steps a priority step, weighted, not strict; above 0 needs CAP_SYS_NICE or RLIMIT_NICE): see `../INTERFACE.md`, "Level 16", and `../results/b117/`. 
 
-The module is `MWC,ffa` here, and `!Cores` carries it as `Modules.Linux`. `!Cores.LoadMWC` loads it when the IXSupport module is there, and since 1.16 it refuses to load on native hardware. It has been tested on a Pi 4 and under QEMU. [`src/README.md`](src/README.md) says how it works and how it differs from native.
+The module is `MWC,ffa` here, and `!Boot.Resources.!Cores` holds it as `Modules.Linux`. `LoadMWC` there loads it when the IXSupport module is there, and since 1.16 it refuses to load on native hardware. It has been tested on a Pi 4 and under QEMU. [`src/README.md`](src/README.md) says how it works and how it differs from native.
 
 The rest of this file is the history of how it got here.
 

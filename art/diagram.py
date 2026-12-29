@@ -83,7 +83,7 @@ p.box(400, 380, 600, 130, 'MWC module', ['starts cores 1-3 on the stock ROM (Pi 
                                           'or Linux threads on RISC OS on Linux; 1 ms slices;',
                                           "each thread sees its task's memory"], CYAN)
 p.arrow(700, 345, 700, 378)
-p.box(40, 380, 300, 130, '!Cores.LoadMWC', ['at start-up, loads the', 'build for this machine', '(1.16)'], GREY)
+p.box(40, 380, 300, 130, 'LoadMWC', ['in !Boot.Resources.!Cores:', 'at start-up, loads the', 'build for this machine'], GREY)
 p.arrow(340, 445, 398, 445)
 p.line([(700, 510), (700, 545)]); p.line([(330, 545), (1070, 545)])
 p.arrow(330, 545, 330, 598); p.arrow(1070, 545, 1070, 598)
@@ -181,7 +181,7 @@ p.save('mwc-page-move.png')
 
 # 5. Which MWC loads (1.16) -------------------------------------------------
 p = Pic(1400, 1120, 'Which MWC loads?')
-p.box(450, 75, 500, 90, '!Cores.LoadMWC', ['from PreDesk-MWC at start-up'], GREY)
+p.box(450, 75, 500, 90, 'LoadMWC', ['in !Boot.Resources.!Cores, run by PreDesk-MWC'], GREY)
 p.diamond(700, 250, 440, 120, ['Is IXSupport loaded?', '(RISC OS on Linux)'])
 p.arrow(700, 165, 700, 188)
 p.box(1010, 205, 360, 90, 'Modules.Linux', ['Linux threads in a helper'], CYAN)
@@ -199,7 +199,7 @@ p.arrow(700, 715, 700, 798, 'no: it refuses', lx=14, ly=-12, font=p.fl, lcol=RED
 p.center('Each module checks before it touches any hardware, and refuses with an error on a machine', 950, p.fr, SOFT)
 p.center("that isn't its own: native builds on RISC OS on Linux (35), the A9 build on other boards (36),", 980, p.fr, SOFT)
 p.center('the Pi 4 build on a Pi 2 or 3 (39) or another board (38). LoadMWC hides those errors.', 1010, p.fr, SOFT)
-p.center('One !Cores, with all three builds in !Cores.Modules, serves every machine.', 1050, p.fr, SOFT)
+p.center('!Boot.Resources.!Cores holds all three builds, so one install serves every machine.', 1050, p.fr, SOFT)
 p.save('mwc-which-build.png')
 
 # 6. MWCJobs ----------------------------------------------------------------
