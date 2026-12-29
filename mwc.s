@@ -112,7 +112,7 @@
         .endif
         .endm
 
-        .equ BUILD,      128               @ test build number (worker image)
+        .equ BUILD,      129               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -794,7 +794,11 @@
         .equ T_COP,      536    @ (b124) what T_CRES belongs to: the operation + 1,
         .equ T_CSTA,     540    @ ... the range's start
         .equ T_CPC,      544    @ ... and the SWI's return address
-        .equ T_SIZE,     552    @ (b124: 536 before) (b117: 532 before) (b74: 528 before) (0.21: 512 before; 0.15-0.20 had T_RTRY/T_FWDT on top of T_NAME)
+        .equ T_ENEXT,    552    @ (b129) the next of the thread's own error blocks to use (0 to 3)
+        .equ T_EBUF,     576    @ ... the four blocks: a forwarded SWI's error is copied here
+        .equ T_EN,       4      @ (a power of two)
+        .equ T_ESIZE,    256
+        .equ T_SIZE,     T_EBUF + T_EN*T_ESIZE    @ (b129: 552 before) (b124: 536 before) (b117: 532 before) (b74: 528 before) (0.21: 512 before; 0.15-0.20 had T_RTRY/T_FWDT on top of T_NAME)
         .equ TMAGIC,     0x5443574D       @ "MWCT"
         .equ FB_SIZE,    344    @ (0.45) a fault block: kind, FSR, FAR, pc, r0-r15, CPSR, FPSCR, D0-D31
 
@@ -823,7 +827,7 @@
         .if     (D2_LLWHO + 24) > D2_SIZE
         .error  "D2 fields run past D2_SIZE"
         .endif
-        .if     (T_CPC + 4) > T_SIZE
+        .if     (T_CPC + 4) > T_ENEXT || (T_ENEXT + 4) > T_EBUF
         .error  "T fields run past T_SIZE"
         .endif
         .if     (HB_UNCAPFAIL + 4) > HB_RING
@@ -7105,6 +7109,7 @@ serve_body:
         swi     XOS_CallASWIR12
         ldr     r10, [sp]
         add     r10, r10, #T_CTX
+        blvs    err_own                   @ (b129) before another error goes in its place
         stm     r10, {r0-r9}
         ldr     r1, [r10, #64]
         bic     r1, r1, #0x30000000
@@ -7296,6 +7301,68 @@ serve_body:
         blne    refresh_if_changed
         pop     {r4-r10, pc}
         .ltorg
+
+@ (b129, from Strada) A forwarded SWI failed: r0 = its error, r10 = the thread's
+@ T_CTX, still with the registers it called with. A module (or the kernel) has
+@ one error block, or a few, and core 0 can put another error there before the
+@ thread has read this one. So it's copied, now, to a block of the thread's own,
+@ and r0 changed to that. Left as they are: a block the program passed in
+@ (OS_GenerateError and MessageTrans_ErrorLookup give it back), application
+@ memory, one of the thread's own already, and an address that can't be read.
+@ The thread's last four errors stay good, until it's freed. IRQs off for the
+@ copy (at most 256 bytes). Keeps r1-r12 and the flags.
+err_own:
+        push    {r1-r9, lr}
+        mrs     r9, apsr
+        cmp     r0, #0x20000000
+        blo     9f
+        mov     r2, #0
+1:      ldr     r3, [r10, r2, lsl #2]
+        cmp     r3, r0
+        beq     9f
+        add     r2, r2, #1
+        cmp     r2, #10
+        blo     1b
+        add     r4, r10, #T_EBUF-T_CTX
+        sub     r3, r0, r4
+        cmp     r3, #T_EN*T_ESIZE
+        blo     9f
+        ldr     r2, [r10, #T_ENEXT-T_CTX]
+        add     r4, r4, r2, lsl #8        @ (T_ESIZE)
+        mov     r1, #0                    @ bytes done
+        mov     r5, r0
+        mrs     r8, cpsr
+        cpsid   i
+        b       3f
+2:      tst     r5, #0xFF                 @ a new page?
+        bne     4f
+        tst     r5, #0xF00
+        bne     4f
+3:      mcr     p15, 0, r5, c7, c8, 0     @ ATS1CPR
+        isb
+        mrc     p15, 0, r3, c7, c4, 0     @ PAR
+        tst     r3, #1
+        bne     5f
+4:      ldrb    r3, [r5], #1
+        strb    r3, [r4, r1]
+        add     r1, r1, #1
+        cmp     r1, #4                    @ the number, then the text
+        bls     2b
+        cmp     r3, #0
+        beq     6f
+        cmp     r1, #T_ESIZE-1
+        blo     2b
+5:      cmp     r1, #4                    @ not even the number there: as it was
+        blo     7f
+        mov     r3, #0
+        strb    r3, [r4, r1]
+6:      mov     r0, r4
+        add     r2, r2, #1
+        and     r2, r2, #T_EN-1
+        str     r2, [r10, #T_ENEXT-T_CTX]
+7:      msr     cpsr_c, r8
+9:      msr     apsr_nzcvq, r9
+        pop     {r1-r9, pc}
 
 @ (level 8) Flags HS if this window's serving (so far, plus this callback's
 @ time) has reached SERVE_PCT % of 10 ms (freq / (10000 / PCT) ticks).

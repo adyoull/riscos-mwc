@@ -707,6 +707,38 @@ needs_no_task_ (struct mthread *t, uint32_t *why)
   return 1;
 }
 
+/* (1.29, from Strada; as native) A forwarded SWI failed with error E. A module
+   (or the kernel) has one error block, or a few, and core 0 can put another
+   error there before the thread has read this one: so it's copied, now, to a
+   block of the thread's own. Not one the program passed in (OS_GenerateError and
+   MessageTrans_ErrorLookup give it back), application memory, one of the
+   thread's own already, or an address that can't be read. t->fwd_r still has
+   the registers it called with. The thread's last four errors stay good. */
+static uint32_t
+own_error (struct mthread *t, uint32_t e)
+{
+  if (e < 0x20000000u || e - (uint32_t) t->ebuf < sizeof t->ebuf)
+    return e;
+  for (int i = 0; i < 10; i++)
+    if (t->fwd_r[i] == e)
+      return e;
+  char *to = (char *) t->ebuf[t->enext & 3];
+  uint32_t left = 4096 - (e & 4095), n = left < 255 ? left : 255;
+  /* Linux copies it, so an address that isn't mapped is an answer, not a
+     fault; in two parts, as it stops only between them */
+  const uint32_t l[2] = { (uint32_t) to, 255 }, r[4] = { e, n, e + n, 255 - n };
+  int got = lsys6 (sh->ros_pid, (unsigned) l, 1, (unsigned) r, n < 255 ? 2 : 1, 0,
+		   NR_process_vm_readv);
+  if (got == -38 || got == -1)		/* ENOSYS, EPERM: it is RISC OS's own */
+    for (got = 0; got < 255 && (got <= 4 || to[got - 1]); got++)
+      to[got] = ((const volatile char *) e)[got];
+  if (got < 4)
+    return e;
+  to[got < 255 ? got : 255] = 0;
+  t->enext = (t->enext + 1) & 3;
+  return (uint32_t) to;
+}
+
 static int busy;			/* serving now (core 0 only) */
 static uint32_t busy_in;		/* (1.18) the task paged in as it serves */
 static uint32_t deferred_in;		/* (1.18) the task paged in at the last look */
@@ -786,7 +818,7 @@ serve_callback (void)
 	continue;			/* killed or freed by it: no answer to give */
       t->fwd_fl = fl;
       if (e)
-	r.r[0] = (uint32_t) e;
+	r.r[0] = own_error (t, (uint32_t) e);
       for (int k = 0; k < 10; k++)
 	t->fwd_r[k] = r.r[k];
       t->fwd_v = e ? 1 : 0;
@@ -1779,7 +1811,7 @@ mod_command (int index, const char *tail, int argc)
       newline ();
       return 0;
     }
-  write0 ("MWC 1.27 (RISC OS on Linux): ");
+  write0 ("MWC 1.29 (RISC OS on Linux): ");
   write_dec (sh->workers);
   write0 (" worker cores (Linux threads in a helper process per task), counter ");
   write_dec (sh->freq);
