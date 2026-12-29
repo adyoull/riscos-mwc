@@ -2,6 +2,25 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## Titanium test build (Cortex-A15; not released, not run on a Titanium yet)
+MWC on the Elesar Titanium (AM5728, two Cortex-A15 cores), with one worker core. `build.sh` makes it as `dist/test/MWC-Ti`, beside the Pi 4 and i.MX6 modules, which don't change by a byte. How to try it: [`titanium/TESTING.md`](titanium/TESTING.md).
+
+**By Martin Eastwood** ([RiscOSOne/MWC](https://github.com/RiscOSOne/MWC), his port only, not the rest of his repository; MIT licence). He ported MWC 1.21 and tested it on a real Titanium:
+- `titanium.inc`: checking for a Titanium, starting core 1 and switching it off, its interrupts and doorbell, and `*MWCReset`.
+- The `PLAT_TI` parts of `mwc.s`: the virtual timer, core 1's interrupt handling and start-up, and stopping it before a restart.
+- The hardware test log, `titanium/tests/Titanium.txt`.
+
+**By Andrew Youll,** on top of that:
+- Martin's port brought up to MWC 1.27, so it has every fix since 1.21. The Titanium's errors are now &824440 to &82444B (64 to 75), as 1.27 uses 40.
+- The other ways of stopping core 1 that Martin's released module didn't use are left out. Without them his 1.21 source still made the same module, byte for byte.
+- **Cortex-A15 erratum 798181:** after a page of memory moves, core 1 could still be using the old one. Core 0 now does the extra step ARM asks for, then waits for core 1 to finish (5 ms at most). In `titanium.inc` (`a15_tlb`) and `mwc.s` (`A15TLB`, `l1_answer`).
+- **`*MWCInfo` shows the A15's settings:** its revision, whether the ROM has turned on the workarounds for errata 798870 and 801819, and how often core 1 was asked for 798181. MWC doesn't change those two settings.
+- **From a review of the port:** a program's private page table is no longer freed while core 1 sleeps on it (core 1 is woken first); a restart works if core 1 has stopped at a fault; core 0's thread register is cleared at load, as on the i.MX6, or UnixLib could take core 0 for a worker.
+- **Cortex-A15 erratum 799270:** core 1 starts and stops taking the other core's cache and TLB messages (ACTLR.SMP) with the extra read ARM asks for. Without it, switching core 1 off for a restart could lock up.
+- **TI's erratum i878:** the processor can lock up if it writes to memory directly and through the chip's L3 bus (to the memory controllers or tiled memory) at the same time. MWC sets the two register bits TI gives, which make it far less likely.
+- **Not cured by MWC:** TI's erratum i729 says memory can hang after a warm restart, unless the board turns it into a full reset or resets the memory itself. That may be why some ROMs froze. ARM's 799271 has no cure; ARM believes it is very rare on two cores.
+- `tests/a15/a15test.py` checks the 798181 code on two emulated Cortex-A15s. The emulator doesn't have the fault itself, so only a Titanium can show the cure.
+
 ## 1.27 beta (build 127, 28 Dec 2026)
 The sixth beta: [`RELEASE-NOTES-1.27-beta.md`](RELEASE-NOTES-1.27-beta.md). The interface is unchanged (level 17). There was no 1.25 release (a trial, dropped); 1.26 was a test build with the first change below.
 - **A page move that never ends no longer stops the worker cores for good (from Strada; native builds).** RISC OS says before it moves a page of memory, and again after, and MWC holds the threads that could touch it in between. If RISC OS crashes in the middle, the second message never comes. On 1.24 and earlier the threads it held, sometimes every program's, then didn't run again until a restart, and new ones could be made that never started. It happened once, on an ARMX6, as the video chip was given memory: RISC OS's list of pages was already wrong. Now MWC gives the move up after 3 seconds, once core 0 has left the SWI that was making it, and lets the threads go on. A program whose own memory may have moved stays stopped until it's next paged in and MWC has read its memory again. `*MWCInfo` says when a move hasn't ended, and how many were given up. **RISC OS itself has gone wrong by then, so save your work and restart.**

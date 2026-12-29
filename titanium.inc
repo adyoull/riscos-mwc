@@ -1,5 +1,11 @@
+@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 @ Additions By Martin Eastwood
 @ SPDX-License-Identifier: MIT
+@
+@ From github.com/RiscOSOne/MWC (a8c02fa), brought up to MWC 1.27: the errors
+@ are 64 to 75 (40 is in use), and the ways of stopping core 1 that his
+@ released module doesn't use are left out (they're in his repository).
+@ The Titanium code is his; "Cortex-A15 errata" below is Andrew Youll's.
 @
 @ AM5728 platform code for MWC. The 5.31 Titanium HAL has no SMP startup
 @ or doorbell device, but still owns the distributor and core 0's IRQs.
@@ -15,40 +21,20 @@
         .equ TI_COUNTER_HZ, 6144000       @ fixed AM5728 generic timer clock
 
         .macro TI_PRIMARY_CODE
-        .ifdef TI_WARM
-        ERR e_ti_layout, 44, "MWC: expected 2 GiB Titanium with final page outside OS RAM"
-        ERR e_ti_park, 45, "MWC: could not verify the Titanium parking page"
-        .endif
 ti_name: .asciz "SMPLib"
         .balign 4
-        ERR e_ti_platform, 40, "MWC: this build requires Titanium and a Cortex-A15"
-        ERR e_ti_coherency, 41, "MWC: Titanium core 0 is outside the coherent cluster"
-        ERR e_ti_busy, 42, "MWC: Titanium core 1 was already released (cold restart required)"
+        ERR e_ti_platform, 64, "MWC: this build requires Titanium and a Cortex-A15"
+        ERR e_ti_coherency, 65, "MWC: Titanium core 0 is outside the coherent cluster"
+        ERR e_ti_busy, 66, "MWC: Titanium core 1 was already released (cold restart required)"
 
 @ Check the ROM's platform name and the CPU before touching board MMIO.
 @ r7 = one worker on success. May clobber r0-r4, r8-r9 and r12.
-        .ifdef TI_REQUIRE_BOX
-        .ifdef TI_POWER
 ti_fs:  .asciz "MWC$TiTrial"
-        .else
-ti_fs:  .asciz "TiBoxFS"
-        .endif
         .balign 4
-        .ifdef TI_GLOBAL
-        ERR e_ti_emu, 43, "MWC: global warm reset test requires TitaniumEmu with TiBoxFS"
-        .else
-        .ifdef TI_POWER
-        ERR e_ti_emu, 43, "MWC: Titanium hardware trial is not enabled"
-        ERR e_ti_power, 46, "MWC: CPU1 power controller unavailable or not ON"
-        .else
-        ERR e_ti_emu, 43, "MWC: requires TitaniumEmu with TiBoxFS and PSCI"
-        .endif
-        .endif
-        .endif
+        ERR e_ti_emu, 67, "MWC: Titanium hardware trial is not enabled"
+        ERR e_ti_power, 70, "MWC: CPU1 power controller unavailable or not ON"
 ti_identify:
         push    {lr}
-        .ifdef TI_REQUIRE_BOX
-        .ifdef TI_POWER
         sub     sp, sp, #8
         adr     r0, ti_fs
         mov     r1, sp
@@ -69,14 +55,6 @@ ti_identify:
         adrl    r0, e_ti_emu
         b       .Lti_reject
 .Ltrial_on:
-        .else
-        mov     r0, #18
-        adr     r1, ti_fs
-        swi     XOS_Module
-        adrvs   r0, e_ti_emu
-        bvs     .Lti_reject
-        .endif
-        .endif
         mov     r0, #18
         adr     r1, ti_name
         swi     XOS_Module
@@ -143,14 +121,30 @@ ti_platform:
         tst     r0, #0x40                @ ACTLR.SMP
         adrleq  r0, e_ti_coherency
         beq     .Lti_reject
-        CLRV
+        @ (Andrew Youll) TI's erratum i878 (SPRZ429): the processor can lock up
+        @ when it writes to memory by both its paths at once. Bits 1 and 2 of
+        @ this MPU_MA register make that far less likely. Left set for good.
+        mov     r0, #13
+        movw    r1, #0xF000
+        movt    r1, #0x482A
+        mov     r2, #0x1000
+        swi     0x20068                   @ XOS_Memory 13: map in IO
+        bvs     1f
+        ldr     r0, [r3, #0x400]
+        add     r1, r11, #MW_EXT
+        str     r0, [r1, #EX_TI_MA0]
+        orr     r0, r0, #6
+        str     r0, [r3, #0x400]
+        dsb     sy
+        ldr     r0, [r3, #0x400]
+        str     r0, [r1, #EX_TI_MA1]
+1:      CLRV
         pop     {pc}
 
 @ Map MPU_WUGEN and reject a previously released core before allocating
 @ bootstrap RAM. On success, r0 is the MPU_WUGEN logical address.
 ti_prepare_core:
         push    {lr}
-        .ifdef TI_POWER
         @ SPRUHZ6L tables 4-39 and 4-41. An echo page reading zero
         @ must never be mistaken for a completed OFF transition.
         mov     r0, #13
@@ -161,67 +155,18 @@ ti_prepare_core:
         popvs   {pc}
         add     r0, r11, #MW_EXT
         str     r3, [r0, #EX_TI_C1]
-        .endif
-        .ifdef TI_GLOBAL
-        @ Map the device PRM page now, never in the reset notification.
-        mov     r0, #13
-        movw    r1, #0x7000
-        movt    r1, #0x4ae0
-        mov     r2, #4096
-        swi     0x20068
-        popvs   {pc}
-        add     r3, r3, #0xd00
-        add     r0, r11, #MW_EXT
-        str     r3, [r0, #EX_TI_PRM]
-        .endif
         mov     r0, #13
         movw    r1, #(TI_WUGEN & 0xffff)
         movt    r1, #(TI_WUGEN >> 16)
         mov     r2, #0x1000
         swi     0x20068
         popvs   {pc}
-        .ifdef TI_POWER
         add     r0, r11, #MW_EXT
         str     r3, [r0, #EX_TI_WUGEN]
-        .endif
-        .ifdef TI_GLOBAL
-        add     r0, r11, #MW_EXT
-        str     r3, [r0, #EX_TI_WUGEN]
-        .endif
-        .ifdef TI_EMU
-        @ Require an offline secondary even when the boot words are empty.
-        push    {r3, r12}
-        @ Check both operations before releasing the secondary.
-        .irp    fn, 2, 4
-        movw    r0, #10                   @ PSCI_FEATURES
-        movt    r0, #0x8400
-        movw    r1, #\fn
-        movt    r1, #0x8400
-        smc     #0
-        cmp     r0, #0
-        popmi   {r3, r12}
-        adrlmi  r0, e_ti_emu
-        bmi     .Lti_reject
-        .endr
-        bl      ti_affinity
-        pop     {r3, r12}
-        cmp     r0, #1
-        adrlne  r0, e_ti_busy
-        bne     .Lti_reject
-        add     r0, r11, #MW_EXT
-        str     r3, [r0, #EX_TI_WUGEN]
-        .endif
-        .ifdef TI_WARM
-        add     r0, r11, #MW_EXT
-        str     r3, [r0, #EX_TI_WUGEN]
-        bl      ti_page
-        pop     {pc}
-        .endif
         ldr     r0, [r3, #TI_AUX_STATUS]
         tst     r0, #0xf0
         adrlne  r0, e_ti_busy
         bne     .Lti_reject
-        .ifdef TI_POWER
         @ Leave C1 off across OS_Reset. Wake only on a new load with
         @ both boot words clear and the exact forced-off signature.
         ldr     r0, [r3, #TI_AUX_ENTRY]
@@ -256,19 +201,12 @@ ti_prepare_core:
         adrl    r0, e_ti_power
         b       .Lti_reject
 .Lc1_ready:
-        .endif
         mov     r0, r3
         CLRV
         pop     {pc}
 
 @ r0 = MPU_WUGEN mapping, r1 = physical address of the stage-1 bootstrap.
 ti_start_core:
-        .ifdef TI_WARM
-        ldr     r2, [r0, #TI_AUX_STATUS]
-        tst     r2, #0xf0
-        bne     ti_resume
-        .endif
-        .ifdef TI_POWER
         @ CPU1 may sample the boot words as soon as its clock starts.
         @ Publish the finished stage 1 before leaving OFF. Keep the
         @ cold path to a single release and never wake on stale words.
@@ -425,7 +363,6 @@ ti_start_core:
         mov     r0, r4
         mov     r1, r5
         pop     {r4-r5, lr}
-        .endif
         str     r1, [r0, #TI_AUX_ENTRY]
         dsb     sy
         mov     r1, #TI_AUX_GP_RELEASE   @ AM5728 GP ROM secondary release
@@ -435,214 +372,16 @@ ti_start_core:
         CLRV
         bx      lr
 
-        .ifdef TI_EMU
-@ QEMU implements PSCI on SMC. Ask the worker to stop itself. Never
-@ recycle its bootstrap until AFFINITY_INFO confirms that CPU 1 is off.
-ti_affinity:
-        movw    r0, #4                    @ PSCI AFFINITY_INFO
-        movt    r0, #0x8400
-        mov     r1, #1                    @ core 1
-        mov     r2, #0                    @ query individual CPU
-        smc     #0
-        bx      lr
-
-        .endif
-        .ifdef TI_WARM
-@ The 2 GiB HAL excludes the final page to avoid a wrapped OS_AddRAM end.
-@ Prove the adjacent page belongs to RISC OS and the last one does not.
-@ Never overwrite another resident or trust a stale release flag.
-ti_slot_var: .asciz "MWC$ParkSlot"
-ti_assigned: .ascii "FFFFFF00"
-        .balign 4
-ti_page:
-        push    {r4-r10,lr}
-        mov     r8, r3
-        mov     r10, #0
-        ldr     r9, [r8, #TI_AUX_STATUS]
-        ands    r9, r9, #0xf0
-        beq     .Lti_check_layout
-        cmp     r9, #TI_AUX_GP_RELEASE
-        bne     .Lti_busy
-        ldr     r0, [r8, #TI_AUX_ENTRY]
-        @ Only our parked, request and reply tokens are resumable.
-        @ An interrupted RMload may leave either side of a probe pending.
-        adds    r1, r0, #4096
-        bcc     .Lti_busy
-        bic     r10, r1, #255
-        and     r1, r1, #255
-        cmp     r1, #16
-        bhi     .Lti_busy
-        tst     r1, #3
-        bne     .Lti_busy
-.Lti_check_layout:
-        add     r4, r11, #MW_BUF
-        mvn     r5, #0
-        lsl     r5, r5, #13
-        str     r5, [r4, #8]
-        mov     r1, r4
-        mov     r0, #0xc00
-        mov     r2, #1
-        swi     0x20068
-        bvs     .Lti_layout
-        mvn     r5, #0
-        lsl     r5, r5, #12
-        str     r5, [r4, #8]
-        mov     r1, r4
-        mov     r0, #0xc00
-        mov     r2, #1
-        swi     0x20068
-        bvc     .Lti_layout
-        ldr     r0, [r0]
-        cmp     r0, #252                  @ only OS BadAddress is expected
-        bne     .Lti_layout
-        @ Explicit scratch assignment for the last 256 bytes. This is a
-        @ caller promise of exclusive use across reset, not a RAM claim.
-        cmp     r9, #0
-        bne     .Lti_map
-        adr     r0, ti_slot_var
-        add     r1, r11, #MW_BUF
-        mov     r2, #16
-        mov     r3, #0
-        mov     r4, #0
-        swi     XOS_ReadVarVal
-        bvs     .Lti_map
-        cmp     r2, #8
-        bne     .Lti_fail
-        adr     r0, ti_assigned
-        add     r1, r11, #MW_BUF
-.Lti_arg:
-        ldrb    r3, [r0], #1
-        ldrb    r4, [r1], #1
-        cmp     r3, r4
-        bne     .Lti_fail
-        subs    r2, r2, #1
-        bne     .Lti_arg
-        mov     r10, #3840
-        b       .Lti_selected
-.Lti_map:
-        mov     r0, #14
-        mvn     r1, #0
-        lsl     r1, r1, #12
-        swi     0x20068
-        bvs     .Lti_layout
-        mov     r6, r3
-        add     r2, r2, r10
-        @ Without assignment retain the conservative blank-slot fallback.
-        @ A live worker must already be executing this exact TIP3 stub.
-.Lti_slot:
-        mov     r7, #0
-        mov     r1, #0
-        adrl    r4, ti_spin
-        cmp     r9, #0
-        moveq   r5, #256
-        movne   r5, #160
-.Lti_verify:
-        ldr     r0, [r2, r1]
-        cmp     r9, #0
-        ldrne   r3, [r4, r1]
-        moveq   r3, #0
-        eor     r0, r0, r3
-        orr     r7, r7, r0
-        add     r1, r1, #4
-        cmp     r1, r5
-        blo     .Lti_verify
-        cmp     r7, #0
-        beq     .Lti_release
-        cmp     r9, #0
-        bne     .Lti_release
-        add     r10, r10, #256
-        cmp     r10, #4096
-        addlo   r2, r2, #256
-        blo     .Lti_slot
-.Lti_release:
-        mov     r0, #15
-        mov     r1, r6
-        swi     0x20068
-        bvs     .Lti_fail
-        cmp     r7, #0
-        bne     .Lti_fail
-.Lti_selected:
-        sub     r10, r10, #4096
-        add     r1, r11, #MW_EXT
-        str     r10, [r1, #EX_TI_SLOT]
-        mov     r0, r8
-        CLRV
-        pop     {r4-r10,pc}
-.Lti_layout:
-        adrl    r0, e_ti_layout
-        b       .Lti_error
-.Lti_busy:
-        adrl    r0, e_ti_busy
-        b       .Lti_error
-.Lti_fail:
-        adrl    r0, e_ti_park
-.Lti_error:
-        SETV
-        pop     {r4-r10,pc}
-
-@ A fresh challenge must be answered before the new bootstrap is offered.
-ti_resume:
-        push    {r4-r8,lr}
-        mov     r8, r0
-        mov     r7, r1
-        ldr     r0, [r8, #TI_AUX_ENTRY]
-        @ Alternate token pairs so even a delayed reply to the previous
-        @ request cannot be mistaken for a live worker on this load.
-        add     r2, r11, #MW_EXT
-        ldr     r2, [r2, #EX_TI_SLOT]
-        sub     r1, r0, r2
-        cmp     r1, #16
-        bhi     .Lti_no_ack
-        tst     r1, #3
-        bne     .Lti_no_ack
-        cmp     r1, #8
-        addhi   r0, r2, #4
-        addls   r0, r2, #12
-        add     r3, r0, #4
-        str     r0, [r8, #TI_AUX_ENTRY]
-        dsb     sy
-        RDCNT   r4, r5
-        ldr     r6, [r11, #MW_FREQ]
-.Lti_probe:
-        sev
-        ldr     r0, [r8, #TI_AUX_ENTRY]
-        cmp     r0, r3
-        beq     .Lti_ready
-        @ A previously sampled request can complete over our new token.
-        @ Repost only if that other reply is actually observed.
-        eor     r2, r3, #0x18
-        cmp     r0, r2
-        subeq   r2, r3, #4
-        streq   r2, [r8, #TI_AUX_ENTRY]
-        dsb     sy
-        RDCNT   r0, r1
-        sub     r0, r0, r4
-        cmp     r0, r6
-        blo     .Lti_probe
-.Lti_no_ack:
-        adrl    r0, e_ti_busy
-        SETV
-        pop     {r4-r8,pc}
-.Lti_ready:
-        dsb     sy
-        str     r7, [r8, #TI_AUX_ENTRY]
-        dsb     sy
-        sev
-        CLRV
-        pop     {r4-r8,pc}
-
-        .endif
-        .ifdef TI_POWER
 ti_reset_syntax:
         .asciz "Syntax: *MWCReset"
 ti_reset_help:
         .asciz "Stops CPU1 before restarting. If shutdown fails the desktop stays up."
         .balign 4
-        ERR e_ti_stopping, 47, "MWC: CPU1 shutdown started. Use MWCReset to retry"
-        ERR e_ti_ack, 48, "MWCReset cancelled: no CPU1 acknowledgement"
-        ERR e_ti_active, 49, "MWCReset cancelled: CPU1 not active"
-        ERR e_ti_arm, 50, "MWCReset cancelled: CPU1 power control did not latch"
-        ERR e_ti_off, 51, "MWCReset cancelled: CPU1 did not power off"
+        ERR e_ti_stopping, 71, "MWC: CPU1 shutdown started. Use MWCReset to retry"
+        ERR e_ti_ack, 72, "MWCReset cancelled: no CPU1 acknowledgement"
+        ERR e_ti_active, 73, "MWCReset cancelled: CPU1 not active"
+        ERR e_ti_arm, 74, "MWCReset cancelled: CPU1 power control did not latch"
+        ERR e_ti_off, 75, "MWCReset cancelled: CPU1 did not power off"
 ti_reset_command:
         push    {r1-r12,lr}
         ldr     r11, [r12]
@@ -679,6 +418,8 @@ ti_stop:
         bne     .Lc1_resume
         mov     r0, #2
         str     r0, [r3, #EX_TI_ACTIVE]
+        str     r8, [r10, #SC_A15DEV]     @ for ti_reset_park (erratum 799270)
+        dmb
         mov     r0, #1
         str     r0, [r10, #SC_RSTPARK]
         dsb     sy
@@ -777,134 +518,185 @@ ti_stop:
 .Lc1_done:
         CLRV
         pop     {r4-r10,pc}
-        .endif
-        .ifdef TI_GLOBAL
-ti_prereset:
-        push    {r0-r12,lr}
-        @ The kernel passes the power-off magic through Service_PreReset.
-        movw    r2, #0x4f26
-        movt    r2, #0x4646
-        cmp     r0, r2
-        beq     .Lglobal_return
-        ldr     r11, [r12]
-        cmp     r11, #0
-        beq     .Lglobal_return
-        ldr     r10, [r11, #MW_SC]
-        cmp     r10, #0
-        beq     .Lglobal_return
-        add     r3, r11, #MW_EXT
-        ldr     r8, [r3, #EX_TI_WUGEN]
-        ldr     r9, [r3, #EX_TI_PRM]
-        cmp     r8, #0
-        cmpne   r9, #0
-        beq     .Lglobal_return
-        ldr     r7, [r8, #TI_AUX_STATUS]
-        and     r0, r7, #0xf0
-        cmp     r0, #TI_AUX_GP_RELEASE
-        bne     .Lglobal_return
-        cpsid   if
-        mov     r0, #1
-        str     r0, [r10, #SC_RSTPARK]
-        dsb     sy
-        sev
-        ldr     r0, [r11, #MW_DB]
-        mov     r1, #2
-        DBRING
-        RDCNT   r4, r5
-        ldr     r6, [r11, #MW_TPMS]
-        mov     r0, #100
-        mul     r6, r6, r0
-.Lglobal_wait:
-        ldr     r0, [r10, #SC_RSTPARK]
-        cmp     r0, #2
-        beq     .Lglobal_reset
-        RDCNT   r0, r1
-        sub     r0, r0, r4
-        cmp     r0, r6
-        blo     .Lglobal_wait
-.Lglobal_reset:
-        @ A stalled worker also requires a whole-chip reset. Never
-        @ return to a RAM-only restart once the worker has been released.
-        bic     r7, r7, #TI_AUX_GP_RELEASE
-        str     r7, [r8, #TI_AUX_STATUS]
-        mov     r0, #0
-        str     r0, [r8, #TI_AUX_ENTRY]
-        dsb     sy
-        mov     r0, #1                   @ RST_GLOBAL_WARM_SW only
-        str     r0, [r9]
-        dsb     sy
-.Lglobal_stop:
-        wfi
-        b       .Lglobal_stop
-.Lglobal_return:
-        pop     {r0-r12,pc}
-        .else
-        .ifdef TI_SHUTDOWN
 ti_prereset:
         push    {r0-r12, lr}
         ldr     r11, [r12]
         cmp     r11, #0
         beq     .Lti_reset_done
-        .ifdef TI_POWER
         @ A direct OS_Reset is already committed. Never release the
         @ worker image on failure. MWCReset stops CPU1 before OS_Reset.
 .Lc1_committed:
         bl      ti_stop
         bvs     .Lc1_committed
-        .else
-        ldr     r10, [r11, #MW_SC]
-        cmp     r10, #0
-        beq     .Lti_reset_done
-        add     r3, r11, #MW_EXT
-        ldr     r8, [r3, #EX_TI_WUGEN]
+.Lti_reset_done:
+        pop     {r0-r12, pc}
+@ ---- Cortex-A15 errata (Andrew Youll, 29 Dec 2026) --------------------
+@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+@ The AM5728's cores are r2p2. ARM's list: ARM-EPM-028090.
+@
+@ 798181: after TLBI*IS and DSB, another core may still be finishing
+@ accesses through the old translation. The cure, as Linux does it: a dummy
+@ TLBIMVAIS and DSB here, then a DMB and CLREX on the other core before the
+@ old page is used for anything else. REVIDR bit 4 set: a fixed chip, and
+@ the dummy is enough. Core 1 does its part in l1_answer, from its doorbell
+@ or its idle loop. Interrupts are off while we wait, at most 5 ms: a core 1
+@ that can't answer (it is waiting for a lock we hold, say) is counted, and
+@ we go on as MWC did without this. r11 = MW. Keeps every register and flag.
+a15_tlb:
+        push    {r0-r9, lr}
+        mrs     r9, cpsr
+        cpsid   i
+        bl      a15_dummy
+        mrc     p15, 0, r0, c0, c0, 6     @ REVIDR
+        tst     r0, #0x10
+        bne     .La15_out
+        clrex                             @ (this core's part)
+        dmb
+        ldr     r8, [r11, #MW_SC]
+        ldr     r7, [r11, #MW_WB]
         cmp     r8, #0
-        beq     .Lti_reset_done
-        ldr     r7, [r8, #TI_AUX_STATUS]
-        and     r0, r7, #0xf0
-        cmp     r0, #TI_AUX_GP_RELEASE
-        bne     .Lti_reset_done
-        mov     r0, #1
-        str     r0, [r10, #SC_RSTPARK]
-        dsb     sy
+        cmpne   r7, #0
+        beq     .La15_out                 @ (no worker yet)
+        add     r6, r11, #MW_EXT
+        ldr     r0, [r6, #EX_TI_ACTIVE]
+        cmp     r0, #1
+        bne     .La15_out                 @ (stopping, or off)
+        ldr     r0, [r7, #WH_D2 + 4]
+        cmp     r0, #0
+        beq     .La15_out
+        ldr     r1, [r0, #D2_READY]       @ (still starting)
+        cmp     r1, #0
+        beq     .La15_out
+        ldr     r0, [r0, #D2_FAULT]       @ (stopped at a fault in MWC)
+        cmp     r0, #0
+        bne     .La15_out
+        ldr     r5, [r8, #SC_A15REQ]
+        add     r5, r5, #1
+        dmb
+        str     r5, [r8, #SC_A15REQ]
+        dsb
         sev
         ldr     r0, [r11, #MW_DB]
         mov     r1, #2
-        DBRING
-        RDCNT   r4, r5
-        ldr     r6, [r11, #MW_TPMS]
-        mov     r0, #100
-        mul     r6, r6, r0
-.Lti_park_wait:
-        .ifdef TI_WARM
-        ldr     r0, [r8, #TI_AUX_ENTRY]
-        add     r1, r11, #MW_EXT
-        ldr     r1, [r1, #EX_TI_SLOT]
-        cmp     r0, r1
-        beq     .Lti_reset_done
-        .else
-        bl      ti_affinity
-        cmp     r0, #1                    @ OFF
-        beq     .Lti_off
-        .endif
+        bl      ti_ring
+        RDCNT   r4, r0
+        ldr     r7, [r11, #MW_TPMS]
+        add     r7, r7, r7, lsl #2
+        ldr     r0, [r6, #EX_A15N]
+        add     r0, r0, #1
+        str     r0, [r6, #EX_A15N]
+.La15_wait:
+        ldr     r2, [r8, #SC_A15ACK]
         RDCNT   r0, r1
         sub     r0, r0, r4
-        cmp     r0, r6
-        blo     .Lti_park_wait
-        b       .Lti_reset_done           @ leave the busy guard in place
-        .ifdef TI_EMU
-.Lti_off:
-        bic     r7, r7, #TI_AUX_GP_RELEASE
-        str     r7, [r8, #TI_AUX_STATUS]
-        dsb     sy
+        cmp     r2, r5
+        beq     .La15_done
+        cmp     r0, r7
+        blo     .La15_wait
+        ldr     r1, [r6, #EX_A15BAD]
+        add     r1, r1, #1
+        str     r1, [r6, #EX_A15BAD]
+.La15_done:
+        ldr     r1, [r6, #EX_A15MAX]
+        cmp     r0, r1
+        strhi   r0, [r6, #EX_A15MAX]
+        dmb
+.La15_out:
+        msr     cpsr_cf, r9
+        pop     {r0-r9, pc}
+
+@ The dummy alone: for an address only this core uses.
+a15_dummy:
+        push    {r0}
         mov     r0, #0
-        str     r0, [r8, #TI_AUX_ENTRY]
-        dsb     sy
-        .endif
-        .endif                          @ non-power targets
-.Lti_reset_done:
-        pop     {r0-r12, pc}
-        .endif
-        .endif
+        mcr     p15, 0, r0, c8, c3, 1     @ TLBIMVAIS
+        dsb
+        isb
+        pop     {r0}
+        bx      lr
+
+@ *MWCInfo: what a tester should send. The settings are the ROM's: MWC only
+@ reads them.
+a15_info:
+        push    {r4, lr}
+        bl      a15_tlb                   @ (core 1's ACTLR, up to date)
+        PS      "  Cortex-A15: MIDR &"
+        mrc     p15, 0, r0, c0, c0, 0
+        bl      phex
+        PS      ", REVIDR &"
+        mrc     p15, 0, r0, c0, c0, 6
+        bl      phex
+        PS      ", L2ACTLR &"
+        mrc     p15, 1, r0, c15, c0, 0
+        mov     r4, r0
+        bl      phex
+        PS      ", L2CTLR &"
+        mrc     p15, 1, r0, c9, c0, 2
+        bl      phex
+        PS      ", ACTLR core 0 &"
+        mrc     p15, 0, r0, c1, c0, 1
+        bl      phex
+        PS      ", core 1 &"
+        ldr     r0, [r11, #MW_SC]
+        cmp     r0, #0
+        ldrne   r0, [r0, #SC_A15ACR]
+        bl      phex
+        bl      pnl
+        PS      "  Errata: 798870 "
+        mrc     p15, 0, r0, c0, c0, 6
+        tst     r0, #4                    @ REVIDR bit 2: a fixed chip
+        beq     5f
+        PS      "not needed"
+        b       2f
+5:      tst     r4, #0x80
+        beq     1f
+        PS      "on"
+        b       2f
+1:      PS      "NOT on (the ROM's job)"
+2:      PS      "; 801819 "
+        mrc     p15, 0, r0, c0, c0, 6
+        tst     r0, #8                    @ REVIDR bit 3: a fixed chip
+        beq     3f
+        PS      "not needed"
+        b       4f
+3:      PS      "core 0 "
+        mrc     p15, 0, r0, c1, c0, 1
+        bl      a15_ws
+        PS      ", core 1 "
+        ldr     r0, [r11, #MW_SC]
+        cmp     r0, #0
+        ldrne   r0, [r0, #SC_A15ACR]
+        bl      a15_ws
+4:      PS      "; 798181: core 1 asked "
+        add     r4, r11, #MW_EXT
+        ldr     r0, [r4, #EX_A15N]
+        bl      pdec
+        PS      " times, no answer "
+        ldr     r0, [r4, #EX_A15BAD]
+        bl      pdec
+        PS      ", longest wait "
+        ldr     r0, [r4, #EX_A15MAX]
+        T2US    r0, r0, r1, r11
+        bl      pdec
+        PS      " us; TI i878 &"
+        ldr     r0, [r4, #EX_TI_MA0]
+        bl      phex
+        PS      " -> &"
+        ldr     r0, [r4, #EX_TI_MA1]
+        bl      phex
+        PS      "; core 0's TPIDRURO was &"
+        ldr     r0, [r11, #MW_TPRO0]
+        bl      phex
+        bl      pnl
+        pop     {r4, pc}
+a15_ws: push    {lr}                      @ r0 = an ACTLR: write streaming
+        mvn     r0, r0
+        tst     r0, #0x1E000000           @ bits 25-28 all set: turned off
+        beq     1f
+        PS      "NOT on"
+        pop     {pc}
+1:      PS      "on"
+        pop     {pc}
         .endm
 
         .macro TI_WORKER_CODE
@@ -935,6 +727,9 @@ ti_worker_enable:
         str     r0, [r2, #8]             @ GICC_BPR
         mov     r0, #1
         str     r0, [r2]                 @ GICC_CTLR: Group 0 to IRQ
+        ldr     r2, [r12, #D2_SCHED]     @ (Andrew Youll) for *MWCInfo
+        mrc     p15, 0, r0, c1, c0, 1
+        str     r0, [r2, #SC_A15ACR]
         dsb     sy
         isb
         bx      lr
@@ -955,23 +750,15 @@ ti_worker_eoi:
         dsb     sy
         bx      lr
 
-        .ifdef TI_SHUTDOWN
 ti_reset_park:
         cpsid   aif
         mov     r0, #0
         TMRCTL  r0
         isb
-        .ifdef TI_WARM
-        ldr     r8, [r12, #D2_TI_TTBR]
-        ldr     r7, [r12, #D2_TI_SLOT]
-        .endif
-        .ifndef TI_GLOBAL
         ldr     r1, [r12, #D2_DBELL]
         add     r1, r1, #0x1000
         str     r0, [r1]                 @ silence this banked GIC interface
         dsb     sy
-        .endif
-        .ifdef TI_POWER
         ldr     r1, [r12, #D2_DBELL]
         mvn     r0, #0
         str     r0, [r1, #0x180]         @ banked interrupt disables
@@ -983,17 +770,13 @@ ti_reset_park:
         mov     r0, #2
         str     r0, [r1, #SC_RSTPARK]
         dsb     sy
+        ldr     r7, [r1, #SC_A15DEV]
 .Lc1_grant:
         ldr     r0, [r1, #SC_RSTPARK]
         cmp     r0, #3
         bne     .Lc1_grant
         dmb     sy
         .equ TI_DROP_L1, 1
-        .endif
-        .ifdef TI_WARM
-        .equ TI_DROP_L1, 1
-        .endif
-        .ifdef TI_DROP_L1
         mrc     p15, 0, r0, c1, c0, 0
         bic     r0, r0, #4
         mcr     p15, 0, r0, c1, c0, 0
@@ -1020,118 +803,16 @@ ti_reset_park:
         bge     .Lti_set
         subs    r2, r2, #1
         bge     .Lti_way
-        .ifdef TI_POWER
         dsb     sy
         mrc     p15, 0, r0, c1, c0, 1
         bic     r0, r0, #0x40            @ leave SMP before CPU1 FORCED_OFF
+        ldr     r1, [r7, #TI_AUX_STATUS]  @ (Andrew Youll) erratum 799270: the L2
+        and     r1, r1, #0                @ must have been used just before, or
+        orr     r0, r0, r1                @ core 0 can wait for this core for ever
         mcr     p15, 0, r0, c1, c0, 1
         isb
         dsb     sy
 .Lc1_sleep:
         wfi
         b       .Lc1_sleep
-        .else
-        mov     r0, #0
-        mov     r9, r7
-        dsb     sy
-        mcr     p15, 0, r8, c2, c0, 0
-        isb
-        mcr     p15, 0, r0, c2, c0, 2
-        isb
-        mcr     p15, 0, r0, c8, c7, 0
-        mcr     p15, 0, r0, c7, c5, 0
-        mcr     p15, 0, r0, c7, c5, 6
-        dsb     sy
-        isb
-        @ The private table maps the worker and physical scratch page.
-        @ Keep the old bytes in the secondary CPU, never in OS-owned RAM.
-        mov     r4, r9
-        vldmia  r4!, {d0-d15}
-        vldmia  r4, {d16-d19}
-        dsb     sy
-        adr     r4, ti_spin
-        mov     r5, #0
-.Lti_install:
-        ldr     r6, [r4, r5]
-        str     r6, [r9, r5]
-        add     r5, r5, #4
-        cmp     r5, #160
-        blo     .Lti_install
-        dsb     sy
-        mcr     p15, 0, r0, c7, c5, 0
-        mcr     p15, 0, r0, c7, c5, 6
-        dsb     sy
-        isb
-        bx      r9
-@ Identity mapped on entry. After switching off translation no data,
-@ stack or code from the old RISC OS instance is referenced.
-ti_spin:
-        mrc     p15, 0, r0, c1, c0, 0
-        bic     r0, r0, #1
-        bic     r0, r0, #0x1000
-        dsb     sy
-        mcr     p15, 0, r0, c1, c0, 0
-        isb
-        mov     r0, #0
-        mcr     p15, 0, r0, c8, c7, 0
-        mcr     p15, 0, r0, c7, c5, 0
-        mcr     p15, 0, r0, c7, c5, 6
-        dsb     sy
-        isb
-        movw    r8, #0x1804
-        movt    r8, #0x4828
-        mov     r1, r9                  @ physical slot, also the parked token
-        str     r1, [r8]
-        dsb     sy
-        mov     r3, #0
-.Lti_wait_probe:
-        wfe
-        ldr     r0, [r8]
-        sub     r2, r0, r1
-        cmp     r2, #4
-        cmpne   r2, #12
-        bne     .Lti_check_entry
-        add     r3, r0, #4
-        str     r3, [r8]
-        dsb     sy
-        b       .Lti_wait_probe
-.Lti_check_entry:
-        cmp     r3, #0
-        beq     .Lti_wait_probe
-        tst     r0, #0x80000000
-        beq     .Lti_wait_probe
-        cmn     r0, #4096
-        bcs     .Lti_wait_probe
-        lsls    r2, r0, #20
-        bne     .Lti_wait_probe
-        dsb     sy
-        isb
-        bx      r0
-        .word   0x33504954               @ TIP3: d0-d19 contain the saved bytes
-ti_spin_end:
-        .if (ti_spin_end - ti_spin) != 160
-        .error "Titanium parking code must match d0-d19"
-        .endif
-        .endif
-        .else
-        bl      l1_clean
-        dsb     sy
-        .ifdef TI_GLOBAL
-        @ The scheduler is still allocated. No execution here after reset.
-        ldr     r1, [r12, #D2_SCHED]
-        mov     r0, #2
-        str     r0, [r1, #SC_RSTPARK]
-        dsb     sy
-.Lglobal_idle:
-        wfi
-        b       .Lglobal_idle
-        .else
-        movw    r0, #2                    @ PSCI CPU_OFF, current CPU only
-        movt    r0, #0x8400
-        smc     #0
-1:      wfi                               @ unexpected return, keep guard
-        b       1b
-        .endif
-        .endif
-        .endif
         .endm

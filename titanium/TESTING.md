@@ -1,0 +1,26 @@
+# Testing MWC 1.27 on a Titanium
+
+**A test build: save your work first.** It hasn't run on a Titanium. It is based on Martin Eastwood's MWC-Power 1.21, which has.
+
+**Only one multicore module at a time.** With two, the hardware won't work properly and RISC OS will crash. That includes MWC-Power, MWC-Ti, SMPLib and SMPHelper.
+
+1. Switch the Titanium off and on.
+2. Copy `dist/test/MWC-Ti,ffa` to the Titanium as a module (type `Module`, &FFA).
+3. At the star prompt, in its folder:
+
+       Set MWC$TiTrial 549
+       RMLoad MWC-Ti
+       Unset MWC$TiTrial
+       MWCInfo
+
+   If `RMLoad` gives "Abort on data transfer", please say so: MWC writes one of TI's registers (erratum i878) that we couldn't try. Then switch off and on.
+
+   Don't load it at start-up. `MWC$TiTrial` only says that you mean to try it.
+4. Send the whole of `*MWCInfo`'s output: `MWCInfo { > MWCInfoTxt }`.
+5. Run `jobs/MWCJobs` (`RunBASIC`, `RunC`, then `Test`).
+6. **To restart:**
+   - **With Martin's ROM** (RISC OS 5.49 with TiPCIFix 0.20, Ti549G20): use `*MWCReset` and nothing else. Any other restart can hang the machine if core 1 doesn't stop. If it says it was cancelled, let any running jobs finish and try again. If it still won't, save your work and switch off and on.
+   - **With any other ROM:** switch off and on. Martin found that earlier ROMs froze on a restart. Ti549G20 isn't in his download.
+   - TI lists a fault like that in the chip: memory can hang after a warm restart (erratum i729). So if a restart ever freezes, it may not be MWC's doing; switch off and on.
+
+Copyright (c) 2026 Andrew Youll. MIT licence. Additions by Martin Eastwood.

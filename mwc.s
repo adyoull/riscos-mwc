@@ -7,12 +7,26 @@
 @ Begun 2026-11-30 (0.01, from the PiMWC gate prototypes). Assemble with GNU
 @ as; link at 0; binary.
 @ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+@ The Titanium (Cortex-A15, AM5728) build, --defsym PLAT_TI=1, is Martin
+@ Eastwood's port (github.com/RiscOSOne/MWC, MIT): titanium.inc and the
+@ PLAT_TI parts here. A test build.
         .syntax unified
+        .ifdef PLAT_TI
+        .equ TI_C1_CTRL, 0x800
+        .equ TI_C1_STAT, 0x804
+        .equ TI_C1_CLK, 0xa00
+        .include "titanium.inc"
+        .equ DOORBELL_WFI, 1
+        .endif
+        .ifdef PLAT_A9
+        .equ DOORBELL_WFI, 1
+        .endif
 @ (b61) Two builds from this source: the default is the Raspberry Pi 4 one
 @ (Cortex-A72, the ARM generic timer). --defsym PLAT_A9=1 builds the
 @ Cortex-A9 one (i.MX6, e.g. the ARMX6): no generic timer (the global timer
 @ is the counter, each core's private timer the slice), no hardware divide,
-@ no Hyp mode. Same name, SWIs, version and interface.
+@ no Hyp mode. --defsym PLAT_TI=1 builds the Titanium one (AM5728): the
+@ virtual timer, SGI 1. All share a module name, SWIs, version and interface.
         .ifdef  PLAT_A9
         .arch   armv7-a
         .fpu    neon
@@ -80,7 +94,11 @@
         bl      a9_ptctl
         pop     {r0-r3, r12, lr}
         .else
+        .ifdef PLAT_TI
+        mcr     p15, 0, \r, c14, c3, 1
+        .else
         mcr     p15, 0, \r, c14, c2, 1
+        .endif
         .endif
         .endm
         .macro  TMRVAL r                  @ ... r ticks from now
@@ -90,7 +108,11 @@
         bl      a9_ptval
         pop     {r0-r3, r12, lr}
         .else
+        .ifdef PLAT_TI
+        mcr     p15, 0, \r, c14, c3, 0
+        .else
         mcr     p15, 0, \r, c14, c2, 0
+        .endif
         .endif
         .endm
         .macro  SPIRQ rd                  @ rd = the IRQ mode's sp
@@ -548,7 +570,15 @@
         .equ EX_CBPV,    600              @ ... the last one's PSR as found, before we serve
         .equ EX_CBPA,    604              @ ... its PSR after
         .equ EX_CBPC,    608              @ ... its pc
-        .equ EX_END,     612
+        .equ EX_TI_WUGEN,612              @ (Titanium) MPU_WUGEN, mapped
+        .equ EX_TI_ACTIVE,616             @ ... 1 core 1 running, 2 stopping, 0 off
+        .equ EX_TI_C1,   620              @ ... core 1's power registers, mapped
+        .equ EX_A15N,    624              @ ... erratum 798181: times core 1 was asked,
+        .equ EX_A15BAD,  628              @ ... didn't answer in 5 ms,
+        .equ EX_A15MAX,  632              @ ... the longest wait (counter ticks)
+        .equ EX_TI_MA0,  636              @ TI's erratum i878: MPU_MA's register as found
+        .equ EX_TI_MA1,  640              @ ... and as we left it (both 0: not mapped)
+        .equ EX_END,     644
         .equ LOST_CS,    300              @ (b126) give a page move up after this long
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
@@ -639,6 +669,12 @@
         .equ SC_PREN,    1444             @ ... low threads stopped for higher ones
         .equ SC_PREB,    1448             @ ... +core: a byte, 1 while that core is asked to choose again
         .equ SC_NWK,     1452             @ (b118) the number of worker cores
+        .ifdef  PLAT_TI                   @ (SC_QW's core 2: a Titanium has one worker)
+        .equ SC_A15REQ,  1472             @ erratum 798181: core 0 asks core 1 for DMB, CLREX
+        .equ SC_A15ACK,  1476             @ ... the last one core 1 has done
+        .equ SC_A15ACR,  1480             @ ... core 1's ACTLR then
+        .equ SC_A15DEV,  1484             @ erratum 799270: a device register core 1 can read
+        .endif
         .equ SC_L1REQ,   1504             @ (b120) not 0: every worker cleans its L1 data cache now, then waits for 0
         .equ SC_L1ACK,   1504             @ ... +4*core: the last SC_L1REQ that core has done
         .equ SC_NODB,    1520             @ (b94) *MWCDoorbell off: workers don't ring core 0
@@ -902,15 +938,30 @@
         blne    late_take
         .endm
 
+@ After core 0 drops translations on every core (TLBI*IS; dsb; isb):
+@ Cortex-A15 erratum 798181, a15_tlb in titanium.inc. Nothing on the other
+@ builds. Keeps every register and the flags.
+        .macro A15TLB fn=a15_tlb
+        .ifdef  PLAT_TI
+        push    {lr}
+        bl      \fn
+        pop     {lr}
+        .endif
+        .endm
+
 @ (b111) Ring the doorbells: r0 = the doorbell device, r1 = a mask of
 @ cores. Corrupts r0-r3, r12 and lr, as the HAL's DBellRing. The A9 build
 @ writes GICD_SGIR itself (a9_ring); the Pi calls the HAL.
         .macro DBRING
+        .ifdef PLAT_TI
+        bl      ti_ring
+        .else
         .ifdef  PLAT_A9
         bl      a9_ring
         .else
         ldr     r2, [r0, #68]             @ HALDevice_DBellRing (cores mask)
         blx     r2
+        .endif
         .endif
         .endm
 
@@ -971,6 +1022,14 @@ mod_swinames:
         .byte   0
         .balign 4
 mod_cmds:
+        .ifdef PLAT_TI
+        .asciz  "MWCReset"
+        .balign 4
+        .word   ti_reset_command - mod_base
+        .word   0
+        .word   ti_reset_syntax - mod_base
+        .word   ti_reset_help - mod_base
+        .endif
         .asciz  "MWCInfo"
         .balign 4
         .word   cmd_info - mod_base
@@ -1186,13 +1245,21 @@ pi_kind:
         pop     {r1, r2, pc}
         .endif
 
+        .ifdef PLAT_TI
+        TI_PRIMARY_CODE
+        .endif
+
 @ =========================================================================
 @ Initialisation
 mod_init:
         push    {r7-r12, lr}              @ r12 = the private word pointer
         @ SMP module? We don't run beside it.
         mov     r0, #18
+        .ifdef  PLAT_TI
+        adrl    r1, str_smp
+        .else
         adr     r1, str_smp
+        .endif
         swi     XOS_Module
         adrlvc  r0, e_smp
         bvc     init_err
@@ -1214,6 +1281,10 @@ mod_init:
         add     sp, sp, #64
         adrlvc  r0, e_gates
         bvc     init_err
+        .ifdef PLAT_TI
+        bl      ti_identify
+        bvs     init_err
+        .else
         @ cores
         mvn     r0, #0
         mov     r8, #0
@@ -1277,6 +1348,7 @@ mod_init:
         bne     init_err
         .endif
         .endif
+        .endif
         mrc     p15, 0, r0, c2, c0, 2     @ TTBCR
         cmp     r0, #0
         adrlne  r0, e_ttbcr
@@ -1299,10 +1371,15 @@ mod_init:
         bvs     init_err_free
         .else
         mrc     p15, 0, r0, c14, c0, 0    @ CNTFRQ
+        .ifdef  PLAT_TI
+        cmp     r0, #0                    @ Titanium firmware can leave CNTFRQ unset
+        movweq  r0, #(TI_COUNTER_HZ & 0xffff)
+        movteq  r0, #(TI_COUNTER_HZ >> 16)
+        .endif
         str     r0, [r11, #MW_FREQ]
         .endif
         bl      mk_div                    @ (b61) the divisions by it, once
-        .ifdef  PLAT_A9
+        .ifdef  DOORBELL_WFI              @ (the A9 and the Titanium's A15)
         @ (b71) Core 0's TPIDRURO: UnixLib takes a non-zero value as "this
         @ is a thread on a worker" (the Pi's firmware leaves it 0; RISC OS
         @ doesn't use it). A Cortex-A9 comes out of reset with it unknown,
@@ -1433,6 +1510,10 @@ mod_init:
         bicne   r2, r2, #0xFF0
         bicne   r2, r2, #0x00F
         str     r2, [r3, #EX_SCR]
+        .ifdef PLAT_TI
+        bl      ti_platform
+        bvs     init_err_free
+        .else
         @ the doorbell device and HAL routines
         movw    r0, #0x406
         mov     r1, #0
@@ -1470,6 +1551,7 @@ mod_init:
         swi     XOS_Hardware
         bvs     init_err_free
         str     r0, [r11, #MW_IRQEN]
+        .endif
         @ SWIs found by name
         adrl    r1, str_rama
         swi     XOS_SWINumberFromString
@@ -1511,6 +1593,7 @@ mod_init:
         swi     XOS_AMBControl
         movvs   r1, #0
         str     r1, [r11, #MW_LAZY]
+        .ifndef PLAT_TI
         @ the hub: core 0's doorbell
         ldr     r0, [r11, #MW_DEV0]
         adrl    r1, hub_irq
@@ -1524,6 +1607,7 @@ mod_init:
         mov     r8, #0
         mov     r9, #1                    @ HAL_IRQEnable
         swi     XOS_Hardware
+        .endif
         bl      filter_on
         @ (0.41, level 12) user mode on core 0 may read the counters too
         @ (CNTKCTL.PL0VCTEN/PL0PCTEN), as on the workers, so a library can
@@ -1553,6 +1637,9 @@ mod_init:
         bic     r0, r0, #0xFF0
         bic     r0, r0, #0xF
         str     r0, [r11, #MW_SVCTOP]
+        .ifdef  PLAT_TI
+        ldr     r3, [r11, #MW_DB]         @ already mapped by ti_platform
+        .else
         .ifndef PLAT_A9                   @ (b122, review: a Pi 4's address,
         bl      pi_kind                   @ nothing there on the older ones)
         cmp     r0, #1
@@ -1571,7 +1658,9 @@ mod_init:
         mov     r2, #0x1000
         swi     0x20068                   @ XOS_Memory 13: map in IO
         movvs   r3, #0
-1:      str     r3, [r11, #MW_GICD]
+1:
+        .endif
+        str     r3, [r11, #MW_GICD]
         mov     r0, #1                    @ every 2 cs (0 was refused)
         adrl    r1, smp_tick
         mov     r2, r11
@@ -2324,6 +2413,9 @@ find_workers:
         ldr     r1, [r11, #MW_NW]
         cmp     r0, r1
         bne     7f
+        .ifdef  PLAT_TI
+        b       7f                        @ never take over workers left running
+        .endif
         ldr     r1, [r4, #WH_BUILD]
         cmp     r1, #2                    @ (b126) nothing holds the workers as a
         ldrhs   r1, [r4, #WH_SC]          @ module loads: a count left up is an
@@ -2380,7 +2472,12 @@ find_workers:
         str     r0, [r10, #SC_L1ACK+4]    @ the L1s are counted from 1 again:
         str     r0, [r10, #SC_L1ACK+8]    @ the last load's answers aren't its
         str     r0, [r10, #SC_L1ACK+12]
+        .ifdef  PLAT_TI
+        ldr     r1, [r11, #MW_NODB]       @ this load's core 0 doorbell policy
+        str     r1, [r10, #SC_NODB]
+        .else
         str     r0, [r10, #SC_NODB]       @ *MWCDoorbell off was the last load's
+        .endif
         ldr     r0, [r10, #SC_GEN]        @ and no worker takes a new table for
         add     r0, r0, #1                @ an old one at the same address
         str     r0, [r10, #SC_GEN]
@@ -2579,6 +2676,10 @@ build_block:
         str     r4, [r11, #MW_IMG]
         ldr     r0, [r11, #MW_DB]         @ (b75) for sc_push's doorbells
         str     r0, [r9, #SC_DBDEV]
+        .ifdef PLAT_TI
+        mov     r0, #1
+        str     r0, [r9, #SC_NODB]
+        .endif
         add     r8, r9, #SC_SIZE          @ D2 base
         str     r8, [sp, #20]
         mov     r0, #D2_SIZE
@@ -2639,6 +2740,12 @@ build_block:
         movw    r1, #(SWIBASE & 0xFFFF)
         movt    r1, #(SWIBASE >> 16)
         str     r1, [r8, #D2_SWIBASE]
+        .ifdef PLAT_TI
+        mov     r1, #TI_TIMER_PPI
+        str     r1, [r8, #D2_TIMERDEV]
+        mov     r1, #TI_SGI
+        str     r1, [r8, #D2_DBDEV]
+        .else
         .ifdef  PLAT_A9                   @ the private timer, PPI 29: the i.MX6
         mov     r1, #157                  @ HAL numbers core n's (n > 0) own
         add     r1, r1, r6, lsl #5        @ interrupts 128 + 32n + ID (probe6:
@@ -2668,6 +2775,7 @@ build_block:
         str     r0, [r8, #D2_DBDEV]
         pop     {r0-r3, r12, lr}
         .endif
+        .endif
         add     r6, r6, #1
         cmp     r6, r7
         bls     3b
@@ -2692,6 +2800,11 @@ build_block:
 start_cores:
         push    {r4-r10, lr}
         sub     sp, sp, #64
+        .ifdef PLAT_TI
+        bl      ti_prepare_core
+        bvs     90f
+        str     r0, [sp, #44]             @ MPU_WUGEN mapping
+        .endif
         bl      build_block
         bvs     90f
         ldr     r10, [r11, #MW_WB]
@@ -2806,8 +2919,13 @@ start_cores:
         mov     r0, r7
         ldr     r1, [sp, #12]
         mov     r8, #0
+        .ifdef PLAT_TI
+        ldr     r0, [sp, #44]
+        bl      ti_start_core
+        .else
         mov     r9, #58                   @ HAL_SMPStartup
         swi     XOS_Hardware
+        .endif
         bvs     84f
         RDCNT    r4, r5       @ wait up to a second
 7:      dmb
@@ -3137,6 +3255,13 @@ mod_final:
         ldr     r11, [r12]
         cmp     r11, #0
         beq     9f
+        .ifdef PLAT_TI
+        @ Keep the reset service installed for the lifetime of core 1.
+        ldr     r0, [r11, #MW_SC]
+        cmp     r0, #0
+        adrlne  r0, e_inuse
+        bne     8f
+        .endif
         @ (b118) every reason to refuse comes first, before anything is
         @ undone: a refused RMKill or RMLoad used to leave the clock cap off
         @ with the threads still running.
@@ -3881,7 +4006,7 @@ ttb_drop:
         cmp     r4, #0
         beq     9f
         mov     r6, #0                    @ asked
-        .ifdef  PLAT_A9
+        .ifdef  DOORBELL_WFI
         mov     r2, #0
         .endif
         ldr     r5, [r11, #MW_NW]
@@ -3895,7 +4020,7 @@ ttb_drop:
         moveq   r1, #1
         streq   r1, [r0, #D2_TTBDROP]
         addeq   r6, r6, #1
-        .ifdef  PLAT_A9
+        .ifdef  DOORBELL_WFI
         moveq   r1, #1
         orreq   r2, r2, r1, lsl r3
         .endif
@@ -3908,8 +4033,11 @@ ttb_drop:
         str     r0, [r11, #MW_TTBDROP]
         dsb
         sev
-        .ifdef  PLAT_A9                   @ (b118) asleep in WFI for up to 10 ms:
+        .ifdef  DOORBELL_WFI              @ (b118) asleep in WFI for up to 10 ms:
         mov     r1, r2                    @ their doorbells
+        .ifdef  PLAT_TI
+        ldr     r0, [r11, #MW_DB]         @ (ti_ring takes it in r0)
+        .endif
         DBRING
         .endif
         RDCNT    r6, r1
@@ -4007,6 +4135,7 @@ bump_gen:
         mcr     p15, 0, r0, c8, c3, 0     @ TLBIALLIS
         dsb
         isb
+        A15TLB
         bx      lr
 
 @ Where L2 table i goes in a private table block whose L1 is at r1 -> r0.
@@ -4670,6 +4799,7 @@ pages_safe:
         mcr     p15, 0, r0, c7, c1, 6     @ BPIALLIS
         dsb
         isb
+        A15TLB
         pop     {r4-r10, pc}
 79:
         add     r0, r11, #MW_PSRAW        @ keep the first entries as given
@@ -4868,6 +4998,7 @@ pmv_patch:
         mcr     p15, 0, r0, c7, c1, 6     @ BPIALLIS
         dsb
         isb
+        A15TLB
         ldr     r0, [r11, #MW_SAFE]
         add     r0, r0, #1
         str     r0, [r11, #MW_SAFE]
@@ -5057,6 +5188,7 @@ pa_clean_c:
         mcr     p15, 0, r8, c8, c3, 3     @ (review) TLBIMVAAIS: a worker's
         dsb                               @ speculative walk may have cached
         isb                               @ the alias (TTBR1 is shared)
+        A15TLB  a15_dummy         @ (no thread uses the alias)
         .ifdef  PLAT_A9
         cmp     r4, #0                    @ (b112) task_clean does the L2 by way
         bne     6f
@@ -5748,6 +5880,7 @@ lost_release:
         mcr     p15, 0, r0, c7, c1, 6     @ BPIALLIS
         dsb
         isb
+        A15TLB
         ldr     r10, [r11, #MW_SC]
         ldr     r0, [r10, #SC_HOLD]
         subs    r0, r0, r5
@@ -6274,19 +6407,19 @@ isfree: push    {r0-r3, lr}
         bne     0f                        @ r0-r1 (r2 is a value); OS_GBPB 1-4
         mov     r2, #2                    @ r0-r4
         cmp     r0, #0x09
-        bne     01f
+        bne     .Lfh_not_bget
         cmp     r1, #6
         bhi     8f
         cmp     r1, #4
         beq     8f
-        b       02f
-01:     cmp     r0, #0x0C
-        bne     02f
+        b       .Lfh_handle
+.Lfh_not_bget:     cmp     r0, #0x0C
+        bne     .Lfh_handle
         sub     r3, r1, #1
         cmp     r3, #3
         bhi     8f
         mov     r2, #5
-02:     mov     r3, #64                   @ (b82) the next 64 serves check
+.Lfh_handle:     mov     r3, #64                   @ (b82) the next 64 serves check
         str     r3, [r11, #MW_FHNEED]     @ handles
         ldr     r3, [r11, #MW_NOBLK]      @ not inside a GPU wait (another
         cmp     r3, #0                    @ SWI under way on core 0)
@@ -7202,12 +7335,14 @@ serve_body:
         mcr     p15, 0, r0, c8, c3, 0     @ TLBIALLIS
         dsb     ish
         isb
+        A15TLB
         b       21f
 22:     dsb     ish                       @ (0.45, as for 0x66)
         mov     r0, #0
         mcr     p15, 0, r0, c8, c3, 0     @ TLBIALLIS
         dsb     ish
         isb
+        A15TLB
         ldr     r6, [r11, #MW_CAPTURES]
         bl      refresh_if_changed
         ldr     r0, [r11, #MW_CAPTURES]
@@ -7800,6 +7935,16 @@ mod_swi:
         beq     2f
         mov     r10, r11
         mov     r11, r12
+        .ifdef PLAT_TI
+        @ Do not start new work or wait for a stopped scheduler after
+        @ an aborted reset. Keep the statistics available for diagnosis.
+        add     lr, r11, #MW_EXT
+        ldr     lr, [lr, #EX_TI_ACTIVE]
+        cmp     lr, #1
+        cmpne   r10, #15                @ ReadStats
+        adrlne  r0, e_ti_stopping
+        bne     2f
+        .endif
         cmp     r10, #29                  @ (b117: SetPriority)
         bhs     1f
         adr     r12, swi_table
@@ -8978,6 +9123,10 @@ swi_counter:
 @ =========================================================================
 @ Service calls
 mod_service:
+        .ifdef  PLAT_TI
+        teq     r1, #0x45                 @ Service_PreReset
+        beq     ti_prereset
+        .endif
         .ifdef  PLAT_A9
         teq     r1, #0x45                 @ (b72) PreReset: stop the workers
         beq     s_prereset
@@ -9439,6 +9588,7 @@ s_safe: ldr     r2, [sp, #8]
         mcr     p15, 0, r0, c7, c1, 6     @ BPIALLIS
         dsb
         isb
+        A15TLB
         b       2f
 1:      RDCNT   r5, r6                    @ (b109) timed
         bl      pages_safe_n
@@ -9662,6 +9812,9 @@ cmd_info:
         ldr     r0, [r11, #MW_NW]
         cmp     r7, r0
         bls     2b
+        .ifdef  PLAT_TI
+        bl      a15_info
+        .endif
         PS      "  CPU clock: "           @ (b78)
         ldr     r0, [r11, #MW_BOOSTOK]
         cmp     r0, #0
@@ -10138,7 +10291,11 @@ cmd_info:
         PS      ", doorbell device ID "    @ (0 BCM2836 mailbox, 1 GIC)
         ldr     r0, [r11, #MW_DB]
         cmp     r0, #0
+        .ifdef PLAT_TI
+        movne   r0, #1
+        .else
         ldrhne  r0, [r0, #2]
+        .endif
         bl      pdec
         PS      "); slots cleaned as threads ended "
         add     r1, r11, #MW_EXT
@@ -10833,7 +10990,7 @@ info_smp:
         PS      "  core 0's pc sampler: "
         ldr     r0, [r11, #MW_IRQTOP]
         cmp     r0, #0
-        beq     01f
+        beq     .Lsampler_off
         PS      "on (IRQ stack top &"
         bl      phex
         PS      "), no samples yet; ticks "
@@ -10844,7 +11001,7 @@ info_smp:
         bl      phex
         bl      pnl
         b       9f
-01:     PS      "off"
+.Lsampler_off:     PS      "off"
         bl      pnl
         b       9f
 0:      PS      "  core 0's pc while a task kept it over 1 s ("
@@ -11193,6 +11350,9 @@ cmd_db:
         cmp     r11, #0
         adrleq  r0, e_noinit
         beq     cmd_err
+        .ifdef PLAT_TI
+        b       5f                       @ this HAL cannot dispatch an SGI to DeviceV
+        .endif
         cmp     r1, #0
         beq     5f
         ldrb    r1, [r0, #1]
@@ -13074,6 +13234,9 @@ wk_common:
         str     r0, [r12, #D2_CPSR]
         mov     r0, #0
         TMRCTL     r0    @ timer off
+        .ifdef PLAT_TI
+        bl      ti_worker_enable
+        .else
         ldr     r0, [r12, #D2_TIMERDEV]   @ this core's timer PPI (banked: enabled here)
         ldr     r9, [r12, #D2_HALSB]
         ldr     r3, [r12, #D2_IRQEN]
@@ -13088,6 +13251,7 @@ wk_common:
         blx     r3
         mrc     p15, 0, r12, c13, c0, 4
 1:
+        .endif
         movw    r0, #(MAGIC & 0xFFFF)
         movt    r0, #(MAGIC >> 16)
         str     r0, [r12, #D2_READY]
@@ -13115,7 +13279,13 @@ sched_idle:
         ldr     r1, [r10, #SC_PUSHES]     @ look at the queue once whatever we
         mvn     r1, r1                    @ saw last time: we may have taken
         str     r1, [r12, #D2_SEENP]      @ one thread and left ours queued
-1:      ldr     r1, [r10, #SC_MOVETO]     @ a newer MWC wants this core
+1:
+        .ifdef  PLAT_TI
+        ldr     r1, [r10, #SC_RSTPARK]
+        cmp     r1, #0
+        bne     ti_reset_park
+        .endif
+        ldr     r1, [r10, #SC_MOVETO]     @ a newer MWC wants this core
         cmp     r1, #0
         bne     rehome
         ldr     r1, [r10, #SC_NDLLO]      @ a futex deadline passed?
@@ -13185,7 +13355,7 @@ sched_idle:
         orr     r1, r1, r2                @ while a futex deadline is pending
         ldr     r2, [r12, #D2_WDMW]       @ or the watchdog is on: otherwise
         orr     r1, r1, r2                @ sleep until a SEV (new work, a
-        .ifdef  PLAT_A9                   @ deadline, a hold released, a move)
+        .ifdef  DOORBELL_WFI              @ deadline, a hold released, a move)
         @ (A9) No event stream: the private timer, 1 ms, with IRQs let in
         @ (the tick SEVs when idle, so one just before the WFE isn't lost).
         @ And on the ARMX6 something keeps setting the event register (WFE
@@ -13393,7 +13563,7 @@ run:    LATEABT D2_LAN                           @ (b121) not for this thread to
         bne     2f
 1:      bl      who_set
 2:      str     r0, [r12, #D2_CUR]
-        .ifdef  PLAT_A9
+        .ifdef  DOORBELL_WFI
         mov     r1, #0                    @ (A9) back to WFE when next idle
         str     r1, [r12, #D2_EMPTY]
         .endif
@@ -13850,7 +14020,7 @@ sc_pushq:
         str     r2, [r10, #SC_PUSHES]
         dsb                               @ (0.33) idle workers may be asleep
         sev                               @ without the timer's events
-        .ifdef  PLAT_A9                   @ (b65) and workers in WFI: their
+        .ifdef  DOORBELL_WFI              @ (b65) and workers in WFI: their
         ldr     r2, [r10, #SC_WFIB]       @ doorbells, SGI 0 straight to the
         cmp     r2, #0                    @ GIC (GICD_SGIR), as the HAL's
         bxeq    lr                        @ doorbell device does
@@ -15413,9 +15583,13 @@ v_irq:  cpsid   f                         @ (0.45)
         sub     lr, lr, #4
         push    {r0-r12, lr}
         mrc     p15, 0, r12, c13, c0, 4
+        .ifdef PLAT_TI
+        bl      ti_worker_irq
+        .else
         ldr     r9, [r12, #D2_HALSB]
         ldr     r3, [r12, #D2_IRQSRC]
         blx     r3
+        .endif
         mrc     p15, 0, r12, c13, c0, 4
         cmn     r0, #1
         beq     8f
@@ -15430,6 +15604,9 @@ v_irq:  cpsid   f                         @ (0.45)
         ldr     r1, [r12, #D2_DBW]
         add     r1, r1, #1
         str     r1, [r12, #D2_DBW]
+        .ifdef PLAT_TI
+        bl      ti_worker_eoi
+        .else
         .ifndef PLAT_A9
         push    {r0, r1}                  @ (b109) the device's own clear
         ldr     r0, [r12, #D2_DBELL]      @ first, as core 0's hub_irq (the
@@ -15442,11 +15619,19 @@ v_irq:  cpsid   f                         @ (0.45)
         ldr     r2, [r12, #D2_IRQCLR]
         blx     r2
         mrc     p15, 0, r12, c13, c0, 4
+        .endif
         .ifdef  PLAT_A9
         ldr     r1, [r12, #D2_SCHED]      @ (b72) the restart's doorbell?
         ldr     r1, [r1, #SC_RSTPARK]
         cmp     r1, #0
         bne     a9_resetpark
+        .else
+        .ifdef  PLAT_TI
+        ldr     r1, [r12, #D2_SCHED]
+        ldr     r1, [r1, #SC_RSTPARK]
+        cmp     r1, #0
+        bne     ti_reset_park
+        .endif
         .endif
         bl      l1_answer                 @ (b120) core 0 wants our L1 cleaned?
         ldr     r3, [r12, #D2_CUR]        @ (b109) a hold (pages moving, a
@@ -15483,9 +15668,13 @@ v_irq:  cpsid   f                         @ (0.45)
         ldr     r1, [r12, #D2_OTHER]
         add     r1, r1, #1
         str     r1, [r12, #D2_OTHER]
+        .ifdef PLAT_TI
+        bl      ti_worker_eoi
+        .else
         ldr     r9, [r12, #D2_HALSB]
         ldr     r2, [r12, #D2_IRQCLR]
         blx     r2
+        .endif
         pop     {r0-r12, lr}
         movs    pc, lr
 8:      ldr     r1, [r12, #D2_SPUR]
@@ -15496,9 +15685,13 @@ v_irq:  cpsid   f                         @ (0.45)
 tick:   mov     r1, #0
         TMRCTL     r1    @ timer off (level-triggered)
         isb
+        .ifdef PLAT_TI
+        bl      ti_worker_eoi
+        .else
         ldr     r9, [r12, #D2_HALSB]
         ldr     r2, [r12, #D2_IRQCLR]
         blx     r2                        @ EOI
+        .endif
         mrc     p15, 0, r12, c13, c0, 4
         ldr     r1, [r12, #D2_TICKS]
         add     r1, r1, #1
@@ -15509,6 +15702,13 @@ tick:   mov     r1, #0
         ldr     r3, [r3, #SC_RSTPARK]
         cmp     r3, #0
         bne     a9_resetpark
+        .else
+        .ifdef  PLAT_TI
+        ldr     r3, [r12, #D2_SCHED]
+        ldr     r3, [r3, #SC_RSTPARK]
+        cmp     r3, #0
+        bne     ti_reset_park
+        .endif
         .endif
         ldr     r3, [r12, #D2_CUR]
         cmp     r3, #0
@@ -15604,6 +15804,12 @@ fault:  mrc     p15, 0, r12, c13, c0, 4
         cmp     r0, #0
         bne     a9_resetpark
         .endif
+        .ifdef  PLAT_TI
+        ldr     r0, [r12, #D2_SCHED]
+        ldr     r0, [r0, #SC_RSTPARK]
+        cmp     r0, #0
+        bne     ti_reset_park
+        .endif
         b       2b
 
 @ (b120) A worker (r12 = D2): core 0 wants every L1 data cache cleaned
@@ -15612,6 +15818,20 @@ fault:  mrc     p15, 0, r12, c13, c0, 4
 @ loop. IRQs are off. Corrupts r0-r6, r8, r9.
 l1_answer:
         ldr     r9, [r12, #D2_SCHED]
+        .ifdef  PLAT_TI
+        ldr     r8, [r9, #SC_A15REQ]      @ erratum 798181: core 0 has dropped
+        ldr     r0, [r9, #SC_A15ACK]      @ translations. What this core did with
+        cmp     r8, r0                    @ the old ones is finished first, and
+        beq     1f                        @ no exclusive access straddles it
+        dmb
+        clrex
+        mrc     p15, 0, r0, c1, c0, 1
+        str     r0, [r9, #SC_A15ACR]
+        dmb
+        str     r8, [r9, #SC_A15ACK]
+        dsb
+1:
+        .endif
         ldr     r8, [r9, #SC_L1REQ]
         cmp     r8, #0
         bxeq    lr
@@ -16580,6 +16800,9 @@ a9_ptval:
         str     r0, [r3, #0]
         bx      lr
         .endif
+        .ifdef PLAT_TI
+        TI_WORKER_CODE
+        .endif
         .balign 64
 wk_end:
 
@@ -16652,6 +16875,24 @@ s1_start:
 2:      adr     r12, s1data
         mov     r0, #2
         str     r0, [r12, #D1_PROG]
+        .ifdef PLAT_TI
+        mrc     p15, 0, r0, c1, c0, 1    @ ACTLR.SMP before enabling the MMU
+        orr     r0, r0, #0x40
+        ldr     r1, [r12, #D1_D2]         @ erratum 799270: the L2 must have been
+        and     r1, r1, #0                @ used just before. MMU off: strongly
+        orr     r0, r0, r1                @ ordered, and the write waits for it
+        mcr     p15, 0, r0, c1, c0, 1
+        isb
+        dsb
+        mrc     p15, 0, r0, c1, c0, 1
+        str     r0, [r12, #D1_ACTLR]
+        tst     r0, #0x40
+        bne     .Lti_coherent
+.Lti_incoherent:
+        wfi                              @ no shared cacheable memory on failure
+        b       .Lti_incoherent
+.Lti_coherent:
+        .endif
         .ifdef  PLAT_A9
         @ (b61) A Cortex-A9 comes out of reset with its L1 data cache holding
         @ junk: invalidate it by set/way before the caches go on. Then SMP

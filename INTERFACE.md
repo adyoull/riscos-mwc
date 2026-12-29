@@ -480,6 +480,13 @@ The error block is &824400 + n (allocated by ROOL on 17 Dec 2026; builds up to 1
 | | | 38 | the Pi 4 build on a board that isn't a Raspberry Pi (1.19) |
 | | | 39 | the Pi 4 build on a Pi 2, Pi 3 or Zero 2 (1.19) |
 | | | 40 | this program's threads are stopped: RISC OS broke off while moving its memory (1.27) |
+| | | 64 | (Titanium test build) this build requires Titanium and a Cortex-A15 |
+| | | 65 | (Titanium test build) Titanium core 0 is outside the coherent cluster |
+| | | 66 | (Titanium test build) Titanium core 1 was already released (cold restart required) |
+| | | 67 | (Titanium test build) Titanium hardware trial is not enabled (`MWC$TiTrial`) |
+| | | 70 | (Titanium test build) CPU1 power controller unavailable or not ON |
+| | | 71 | (Titanium test build) CPU1 shutdown started: use `*MWCReset` to retry |
+| | | 72 to 75 | (Titanium test build) `*MWCReset` cancelled: core 1 didn't answer, wasn't active, its power control didn't latch, or it didn't power off |
 
 **The RISC OS on Linux build** uses the same block, but a few numbers mean something else there: 0 is "this build is for RISC OS on Linux" (no IXSupport), 16 "couldn't start a helper process", 19 "no memory for the shared block" and 25 "the thread's stack is in memory that can't be shared with threads".
 
