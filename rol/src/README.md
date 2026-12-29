@@ -202,6 +202,8 @@ This produces `out/MWC,ffa` and checks that the module is position-independent.
 Tests:
 
 - 1.24: `test/MWCL6` (new areas, code syncs, kill), `MWCL7` (futex wakes with two copies running as Wimp tasks: `MWCL7 A <results>` and `MWCL7 B <results>`), `MWCL8` (a slot that grows and shrinks) and `MWCL9` (`*RMKill`).
+- `test/MWCL10.c`: a program with UnixLib threads quits while they do every kind of thing. It found two faults in UnixLib, not in MWC (29 December).
+- Convert the C tests with `elf2aif -e`. Without `-e` the program has no abort handler for its stack, and a test that had passed ended with "UnixLib detected recursion of signal SIGSEGV". `MWCL6` and `MWCL7` were built that way until 29 December.
 - `test/MWCL3` (2 or more workers) shows three threads running at once on different worker cores and moving between them.
 - `test/MWCL2,fff` (BASIC, run by `MWCL2go`) covers:
 
