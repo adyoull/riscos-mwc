@@ -24,7 +24,7 @@ REM    has); with more than four they get small cards on the Resources tab. If
 REM    the cards don't all fit they scroll, between the history above and MWC
 REM    and Memory, which stay at the bottom.
 REM 0.6.4 (29 Dec 2026): MWC's modules are in !Boot.Resources.!Cores, so this
-REM    can be anywhere. When MWC isn't loaded, it says what's missing.
+REM    can be anywhere else. When MWC isn't loaded, it says what's missing.
 REM Multicore project, 2026-12-01.
 ON ERROR PROCerror : END
 NC%=15 : REM the most worker cores shown

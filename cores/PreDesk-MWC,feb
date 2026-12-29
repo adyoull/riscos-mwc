@@ -1,7 +1,7 @@
 | Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 | MWC: start the worker cores at start-up (Pi 4, i.MX6 or RISC OS on Linux).
 | Its modules are in !Boot.Resources.!Cores, and LoadMWC there picks the one
-| for this machine. The !Cores that shows the cores can be anywhere.
+| for this machine. The !Cores that shows the cores can be anywhere else.
 | Only one multicore module at a time: don't load another one as well as
 | MWC, or RISC OS will crash. To change over, swap them here and restart.
 | On an i.MX6, MWC holds the CPU at 948 MHz while a program uses the other
@@ -9,6 +9,6 @@
 | Set MWC$ClockCap 852
 | (An older MWC, still in Utilities, is used only if that isn't there.)
 Set MWC$Load <Boot$Dir>.^.Utilities.!Cores.LoadMWC
-IfThere <Boot$Dir>.Resources.!Cores.LoadMWC Then Set MWC$Load <Boot$Dir>.Resources.!Cores.LoadMWC
+IfThere <Boot$Dir>.Resources.!Cores.Modules.Pi4 Then Set MWC$Load <Boot$Dir>.Resources.!Cores.LoadMWC
 IfThere <MWC$Load> Then Run <MWC$Load>
 Unset MWC$Load

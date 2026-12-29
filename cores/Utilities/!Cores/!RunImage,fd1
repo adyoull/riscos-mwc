@@ -24,7 +24,7 @@
 24 REM    the cards don't all fit they scroll, between the history above and MWC
 25 REM    and Memory, which stay at the bottom.
 26 REM 0.6.4 (29 Dec 2026): MWC's modules are in !Boot.Resources.!Cores, so this
-27 REM    can be anywhere. When MWC isn't loaded, it says what's missing.
+27 REM    can be anywhere else. When MWC isn't loaded, it says what's missing.
 28 REM Multicore project, 2026-12-01.
 29 ON ERROR PROCerror : END
 30 NC%=15 : REM the most worker cores shown

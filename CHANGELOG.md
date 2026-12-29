@@ -3,17 +3,12 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## Next version (not released)
-## Next version (not released)
 - **Moving !Cores no longer stops MWC loading.** The modules and `LoadMWC` are now in `!Boot.Resources.!Cores`, and the desktop !Cores, without them, can be anywhere else. `PreDesk-MWC` runs `<Boot$Dir>.Resources.!Cores.LoadMWC`. If that isn't there, it uses an older MWC in `Utilities.!Cores`, and with neither the start-up just goes on.
   - The desktop !Cores keeps a small `LoadMWC` that loads the modules in `!Boot.Resources`, so a `PreDesk-MWC` from 1.27 or earlier still works while !Cores is in `Utilities`.
   - The zip has `Resources.!Cores` and `Utilities.!Cores`, named for where each one goes.
-- **!Cores 0.6.4:** when MWC isn't loaded, the window says why: the modules aren't in `!Boot.Resources`, or they are but weren't loaded at start-up. It says what to copy.
-- **Moving !Cores no longer stops MWC loading.** The modules and `LoadMWC` are now in `!Boot.Resources.!Cores`, and the desktop !Cores, without them, can be anywhere. `PreDesk-MWC` runs `<Boot$Dir>.Resources.!Cores.LoadMWC`, and doesn't stop the start-up if that isn't there.
-  - The desktop !Cores keeps a small `LoadMWC` that runs the one in `!Boot.Resources`, so a `PreDesk-MWC` from 1.27 or earlier still works while !Cores is in `Utilities`.
-  - The zip has `Resources.!Cores` and `Utilities.!Cores`, named for where each one goes.
-- **!Cores 0.6.4:** when MWC isn't loaded, the window says why: the modules aren't in `!Boot.Resources`, or they are but weren't loaded.
 - **`*MWCDoorbell on`** (native builds) could leave a thread's RISC OS call waiting, if it was made since the last clock tick, until something else rang core 0. Only that command, which is for tests, could do it. Found in a review of the Titanium port.
 - **`build.sh`** takes a date (`MWC_BUILD_DATE`), so a release can be built again exactly.
+- **!Cores 0.6.4:** when MWC isn't loaded, the window says why: the modules aren't in `!Boot.Resources`, or they are but weren't loaded at start-up. It says what to copy.
 
 ## 1.27 beta (build 127, 28 Dec 2026)
 The sixth beta: [`RELEASE-NOTES-1.27-beta.md`](RELEASE-NOTES-1.27-beta.md). The interface is unchanged (level 17). There was no 1.25 release (a trial, dropped); 1.26 was a test build with the first change below.
