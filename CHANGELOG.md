@@ -19,6 +19,8 @@ MWC on the Elesar Titanium (AM5728, two Cortex-A15 cores), with one worker core.
 - **Cortex-A15 erratum 799270:** core 1 starts and stops taking the other core's cache and TLB messages (ACTLR.SMP) with the extra read ARM asks for. Without it, switching core 1 off for a restart could lock up.
 - **TI's erratum i878:** the processor can lock up if it writes to memory directly and through the chip's L3 bus (to the memory controllers or tiled memory) at the same time. MWC sets the two register bits TI gives, which make it far less likely.
 - **Not cured by MWC:** TI's erratum i729 says memory can hang after a warm restart, unless the board turns it into a full reset or resets the memory itself. That may be why some ROMs froze. ARM's 799271 has no cure; ARM believes it is very rare on two cores.
+- **Core 0 has a doorbell,** as on the Pi 4 and i.MX6. In the port as it came, a RISC OS call from the worker core waited for core 0's next clock tick, up to about 10 ms. The worker now sets off an interrupt line that nothing on the chip uses (159), which RISC OS passes to MWC like any device's. MWC tries it as it loads, and goes back to the tick if it doesn't work. `*MWCInfo` says which, and `*MWCDoorbell off` goes back to the tick for comparison. `tests/a15/doortest.py`.
+- **Erratum 798870:** ROOL's current Titanium ROM source turns its workaround on, so MWC only reports it.
 - `tests/a15/a15test.py` checks the 798181 code on two emulated Cortex-A15s. The emulator doesn't have the fault itself, so only a Titanium can show the cure.
 
 ## 1.27 beta (build 127, 28 Dec 2026)

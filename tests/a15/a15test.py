@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The Titanium build's erratum 798181 routines (a15_tlb, a15_dummy, ti_ring,
 l1_answer), taken from titanium.inc and mwc.s as they are, on QEMU's "virt"
-machine with two Cortex-A15s. It checks the handshake between the cores. QEMU
+machine with two Cortex-A15s. It checks the handshake between the cores. On a busy computer a virtual core
+can be held up for over 5 ms, and "noanswer" isn't 0: run it again on a quiet one. QEMU
 doesn't have the erratum, so it can't show that the erratum is cured.
 Needs arm-none-eabi binutils and qemu-system-arm. Run: python3 tests/a15/a15test.py
 Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE)."""
@@ -12,6 +13,7 @@ def cut(s, a, b): i = s.index(a); return s[i:s.index(b, i)]
 equ = '\n'.join(l for l in m.split('\n') if re.match(r'\s*\.equ (MW_|EX_|SC_|D2_|WH_|DOORBELL)\w*,', l)
                 and not re.search(r'SC_A15|EX_PHMODE', l))
 equ += '\n' + '\n'.join(l for l in m.split('\n') if re.search(r'\.equ SC_A15', l))
+equ += '\n' + '\n'.join(l for l in t.split('\n') if re.match(r'\s*\.equ TI_DOOR', l))
 rd = '.macro RDCNT lo, hi\n mrrc p15, 1, \\lo, \\hi, c14\n .endm\n'
 code = cut(t, 'a15_tlb:', '@ *MWCInfo: what') + cut(t, 'ti_ring:', '@ Once on core 1') + cut(m, 'l1_answer:', '@ (b120) This core')
 # QEMU's A15 says it is a fixed chip (its REVIDR has bit 4 set); the AM5728's is 0

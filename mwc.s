@@ -578,7 +578,8 @@
         .equ EX_A15MAX,  632              @ ... the longest wait (counter ticks)
         .equ EX_TI_MA0,  636              @ TI's erratum i878: MPU_MA's register as found
         .equ EX_TI_MA1,  640              @ ... and as we left it (both 0: not mapped)
-        .equ EX_END,     644
+        .equ EX_TI_DOOR, 644              @ core 0's doorbell: 0 works, else the step that failed
+        .equ EX_END,     648
         .equ LOST_CS,    300              @ (b126) give a page move up after this long
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
@@ -1607,6 +1608,8 @@ mod_init:
         mov     r8, #0
         mov     r9, #1                    @ HAL_IRQEnable
         swi     XOS_Hardware
+        .else
+        bl      ti_door                   @ (or the ticker, if it can't)
         .endif
         bl      filter_on
         @ (0.41, level 12) user mode on core 0 may read the counters too
@@ -6091,9 +6094,11 @@ hub_irq:
         ldr     r0, [r11, #MW_IRQS]
         add     r0, r0, #1
         str     r0, [r11, #MW_IRQS]
+        .ifndef PLAT_TI                   @ (a Titanium's needs only the EOI)
         ldr     r0, [r11, #MW_DB]
         ldr     r2, [r0, #56]             @ ClearIRQ (core 0's mailbox)
         blx     r2
+        .endif
         ldr     r0, [r11, #MW_DEV0]
         bic     r0, r0, #0x80000000
         ldr     r9, [r11, #MW_HALSB]
@@ -11351,7 +11356,9 @@ cmd_db:
         adrleq  r0, e_noinit
         beq     cmd_err
         .ifdef PLAT_TI
-        b       5f                       @ this HAL cannot dispatch an SGI to DeviceV
+        ldr     r2, [r11, #MW_CLAIMED]    @ no doorbell (ti_door): the ticker only
+        cmp     r2, #0
+        beq     5f
         .endif
         cmp     r1, #0
         beq     5f
@@ -11367,6 +11374,9 @@ cmd_db:
         ldr     r0, [r11, #MW_SC]         @ the workers stop ringing instead)
         str     r1, [r0, #SC_NODB]
         dsb
+        .ifdef  PLAT_TI                   @ a worker that saw "off" a moment ago
+        bl      addcb                     @ didn't ring, and the ticker has just
+        .endif                            @ stopped looking (every build has this)
 5:      PS      "MWC doorbell interrupt on core 0: "
         ldr     r0, [r11, #MW_NODB]
         cmp     r0, #0

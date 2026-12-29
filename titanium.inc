@@ -12,6 +12,12 @@
         .equ TI_GICD, 0x48211000
         .equ TI_WUGEN, 0x48281000
         .equ TI_SGI, 1
+@ Core 0's doorbell (Andrew Youll): MPU_IRQ_159, GIC ID 191. Nothing is
+@ wired to it (SPRUHZ6L table 17-2), and any core can make it pending by a
+@ write to GICD_ISPENDR. RISC OS's HAL numbers it 159 and sends it to core 0.
+        .equ TI_DOOR, 159
+        .equ TI_DOORW, ((TI_DOOR + 32) / 32) * 4       @ its word in each GICD set
+        .equ TI_DOORB, 1 << ((TI_DOOR + 32) % 32)      @ its bit there
         .equ TI_TIMER_PPI, 27             @ per-core virtual timer
         .equ TI_AUX_STATUS, 0x800
         .equ TI_AUX_ENTRY, 0x804
@@ -530,6 +536,99 @@ ti_prereset:
         bvs     .Lc1_committed
 .Lti_reset_done:
         pop     {r0-r12, pc}
+@ ---- Core 0's doorbell (Andrew Youll, 29 Dec 2026) --------------------
+@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+@ Claim the spare line as any driver would, check that the HAL turned on
+@ the one we meant and that it goes to core 0, and ring it once. If anything
+@ isn't as expected, put it back and leave the ticker to serve the workers'
+@ SWIs, as before. EX_TI_DOOR says how far it got (0: it works). Never an
+@ error. r11 = MW; SVC mode, the workers started. Corrupts r0-r4, r8, r9, r12.
+ti_door:
+        push    {r5-r7, lr}
+        ldr     r5, [r11, #MW_DB]
+        add     r6, r11, #MW_EXT
+        mov     r0, #1                    @ 1: another driver has the line
+        str     r0, [r6, #EX_TI_DOOR]
+        ldr     r0, [r5, #(0x100 + TI_DOORW)]          @ GICD_ISENABLER
+        ldr     r1, [r5, #(0x200 + TI_DOORW)]          @ GICD_ISPENDR
+        orr     r0, r0, r1
+        ldr     r1, [r5, #(0x300 + TI_DOORW)]          @ GICD_ISACTIVER
+        orr     r0, r0, r1
+        tst     r0, #TI_DOORB
+        bne     .Ldoor_out
+        mov     r0, #2                    @ 2: RISC OS won't let us have it
+        str     r0, [r6, #EX_TI_DOOR]
+        mov     r8, #1
+        mov     r9, #3                    @ HAL_IRQClear
+        swi     XOS_Hardware
+        bvs     .Ldoor_out
+        str     r0, [r11, #MW_IRQCLR]
+        str     r1, [r11, #MW_HALSB]
+        mov     r0, #TI_DOOR
+        str     r0, [r11, #MW_DEV0]
+        adrl    r1, hub_irq
+        mov     r2, r11
+        swi     XOS_ClaimDeviceVector
+        bvs     .Ldoor_out
+        mov     r0, #3                    @ 3: the HAL turned on another line, or
+        str     r0, [r6, #EX_TI_DOOR]     @ sends it elsewhere
+        mov     r0, #TI_DOOR
+        mov     r8, #0
+        mov     r9, #1                    @ HAL_IRQEnable
+        swi     XOS_Hardware
+        bvs     .Ldoor_undo
+        ldr     r0, [r5, #(0x100 + TI_DOORW)]
+        tst     r0, #TI_DOORB
+        beq     .Ldoor_undo
+        ldrb    r0, [r5, #(0x800 + TI_DOOR + 32)]      @ GICD_ITARGETSR
+        cmp     r0, #1
+        bne     .Ldoor_undo
+        mov     r0, #4                    @ 4: rung, and nothing came in 5 ms
+        str     r0, [r6, #EX_TI_DOOR]
+        ldr     r7, [r11, #MW_IRQS]
+        mrs     r4, cpsr
+        cpsie   i
+        mov     r0, r5
+        mov     r1, #1
+        bl      ti_ring
+        RDCNT   r8, r0
+        ldr     r9, [r11, #MW_TPMS]
+        add     r9, r9, r9, lsl #2
+1:      ldr     r0, [r11, #MW_IRQS]
+        cmp     r0, r7
+        bne     2f
+        RDCNT   r0, r1
+        sub     r0, r0, r8
+        cmp     r0, r9
+        blo     1b
+        msr     cpsr_c, r4
+        b       .Ldoor_undo
+2:      msr     cpsr_c, r4
+        mov     r0, #1
+        str     r0, [r11, #MW_CLAIMED]
+        mov     r0, #0
+        str     r0, [r6, #EX_TI_DOOR]
+        str     r0, [r11, #MW_NODB]
+        ldr     r1, [r11, #MW_SC]
+        str     r0, [r1, #SC_NODB]        @ the worker may ring now
+        dsb
+        b       .Ldoor_out
+.Ldoor_undo:
+        mov     r0, #TI_DOOR
+        mov     r8, #0
+        mov     r9, #2                    @ HAL_IRQDisable
+        swi     XOS_Hardware
+        mov     r0, #TI_DOORB
+        str     r0, [r5, #(0x280 + TI_DOORW)]          @ GICD_ICPENDR
+        dsb
+        mov     r0, #TI_DOOR
+        adrl    r1, hub_irq
+        mov     r2, r11
+        swi     XOS_ReleaseDeviceVector
+.Ldoor_out:
+        CLRV
+        pop     {r5-r7, pc}
+
 @ ---- Cortex-A15 errata (Andrew Youll, 29 Dec 2026) --------------------
 @ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 @ The AM5728's cores are r2p2. ARM's list: ARM-EPM-028090.
@@ -684,7 +783,22 @@ a15_info:
         PS      " -> &"
         ldr     r0, [r4, #EX_TI_MA1]
         bl      phex
-        PS      "; core 0's TPIDRURO was &"
+        PS      "; core 0's doorbell: "
+        ldr     r0, [r11, #MW_CLAIMED]
+        cmp     r0, #0
+        beq     6f
+        PS      "line 159"
+        ldr     r0, [r11, #MW_NODB]
+        cmp     r0, #0
+        beq     7f
+        PS      " (off: the ticker)"
+        b       7f
+6:      PS      "none, the ticker (step "
+        add     r0, r11, #MW_EXT
+        ldr     r0, [r0, #EX_TI_DOOR]
+        bl      pdec
+        PS      ")"
+7:      PS      "; core 0's TPIDRURO was &"
         ldr     r0, [r11, #MW_TPRO0]
         bl      phex
         bl      pnl
@@ -700,10 +814,17 @@ a15_ws: push    {lr}                      @ r0 = an ACTLR: write streaming
         .endm
 
         .macro TI_WORKER_CODE
-@ Ring core 1 only. Core 0's HAL does not expose its SGIs to DeviceV.
-@ r0 = distributor mapping, r1 = target CPU mask.
+@ Ring core 1 by SGI. Core 0's HAL does not expose its SGIs to DeviceV, so
+@ core 0 is rung by its spare line (Andrew Youll; nobody asks for it unless
+@ ti_door set it up). r0 = distributor mapping, r1 = target CPU mask.
+@ Corrupts r1, r3.
 ti_ring:
-        tst     r1, #2
+        tst     r1, #1
+        beq     1f
+        mov     r3, #TI_DOORB
+        dsb     sy
+        str     r3, [r0, #(0x200 + TI_DOORW)]          @ GICD_ISPENDR
+1:      tst     r1, #2
         bxeq    lr
         mov     r1, #0x20000
         orr     r1, r1, #TI_SGI

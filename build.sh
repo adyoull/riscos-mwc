@@ -10,7 +10,7 @@ mkdir -p build dist dist/test
 B=$(sed -n 's/^ *\.equ BUILD, *\([0-9]*\).*/\1/p' mwc.s)
 V="$((B / 100)).$(printf %02d $((B % 100)))"
 D=${MWC_BUILD_DATE:-$(LC_ALL=C date +"%d %b %Y")}
-TITEST=4                                  # the Titanium test build's number
+TITEST=5                                  # the Titanium test build's number
 cat > build/version.inc <<EOV
         .macro VER_HELP
         .ifdef PLAT_TI
