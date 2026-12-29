@@ -112,7 +112,7 @@
         .endif
         .endm
 
-        .equ BUILD,      127               @ test build number (worker image)
+        .equ BUILD,      128               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -439,6 +439,10 @@
         .equ HB_CAPRE,   340              @ ... re-capped after something else changed the PLL
         .equ HB_CAPBUSY, 344              @ ... uncaps put off: the scheduler lock was held
         .equ HB_UNCAPFAIL, 348            @ (b112) give-backs whose PLL didn't lock (left at the cap's clock)
+        .equ HB_VBOCAP,  352              @ (b128) of HB_VBO's ticks, those with the clock capped
+        .equ HB_VTKCAP,  356              @ ... of HB_VTK's, the same
+        .equ HB_VBOLAST, 360              @ ... HB_VTK at the last dip
+        .equ HB_VBOMHZ,  364              @ ... and the clock then (MHz; 0: none yet)
         .equ HB_RING,    1024             @ ... 4096 entries: return pc, then PSR(low 8) | type<<8 | tick<<16
         .equ HB_SIZE,    1024+32768
         .equ MW_LSWI,    4028             @ (b90) the SWI serve_body ran last
@@ -11338,6 +11342,14 @@ volt_tick:
         ldr     r0, [r4, #HB_VTK]
         add     r0, r0, #1
         str     r0, [r4, #HB_VTK]
+        mov     r3, r0
+        ldr     r2, [r12, #MW_SC]         @ (b128) and those with the clock capped
+        cmp     r2, #0
+        ldrne   r2, [r2, #SC_CAPPED]
+        cmp     r2, #0
+        ldrne   r1, [r4, #HB_VTKCAP]
+        addne   r1, r1, #1
+        strne   r1, [r4, #HB_VTKCAP]
         ldr     r0, [r5, #0x170]          @ MISC2: brownout status bits 3, 11, 19
         movw    r1, #0x0808
         movt    r1, #0x0008
@@ -11349,6 +11361,15 @@ volt_tick:
         ldr     r1, [r4, #HB_VBO]
         add     r1, r1, #1
         str     r1, [r4, #HB_VBO]
+        cmp     r2, #0                    @ (b128) capped, when, and at what clock
+        ldrne   r1, [r4, #HB_VBOCAP]
+        addne   r1, r1, #1
+        strne   r1, [r4, #HB_VBOCAP]
+        str     r3, [r4, #HB_VBOLAST]
+        bl      arm_khz
+        mov     r1, #1000
+        DIVU    r3, r3, r1
+        str     r3, [r4, #HB_VBOMHZ]
 1:      ldr     r1, [r4, #HB_VSTEP]
         cmp     r1, #0
         beq     9f
@@ -11553,6 +11574,36 @@ cmd_volt:
         bl      phex
         PS      ")"
         bl      pnl
+        PS      "  with the clock capped "  @ (b128)
+        ldr     r0, [r9, #HB_VBOCAP]
+        bl      pdec
+        PS      " of "
+        ldr     r0, [r9, #HB_VTKCAP]
+        bl      pdec
+        PS      ", not capped "
+        ldr     r1, [r9, #HB_VBOCAP]      @ (the part first: a tick may come between)
+        ldr     r0, [r9, #HB_VBO]
+        sub     r0, r0, r1
+        bl      pdec
+        PS      " of "
+        ldr     r1, [r9, #HB_VTKCAP]
+        ldr     r0, [r9, #HB_VTK]
+        sub     r0, r0, r1
+        bl      pdec
+        ldr     r0, [r9, #HB_VBOMHZ]
+        cmp     r0, #0
+        beq     53f
+        PS      "; the last at "
+        bl      pdec
+        PS      " MHz, "
+        ldr     r1, [r9, #HB_VBOLAST]
+        ldr     r0, [r9, #HB_VTK]
+        sub     r0, r0, r1
+        mov     r1, #50                   @ 2 cs ticks
+        DIVU    r0, r0, r1
+        bl      pdec
+        PS      " s ago"
+53:     bl      pnl
         CLRV
         pop     {r7-r11, pc}
 volt_yn:
@@ -11741,20 +11792,12 @@ cap_off:
         strhi   r0, [r4, #HB_CAPLONG]
         pop     {r0-r8, pc}
 
-@ (b111, A9) The workers' slice follows the CPU clock. Their private timers
-@ count at PERIPHCLK, half the CPU clock, so D2_SLICE (ticks a ms) set once
-@ at load was 1 ms only at the load's speed: with the cap (948 MHz) or
-@ Portable's idle speed it was up to 2.5x off. Every 2 cs (core 0's
-@ ticker, r12 = MW) the CPU clock is worked out from the CCM: PLL_ARM
-@ (24 MHz x DIV_SELECT / 2, or 24 MHz in bypass) or the step clock (CCSR
-@ bit 2: 24 MHz or PLL2 PFD2 396 MHz), / (CACRR ARM_PODF + 1). A
-@ new figure is used once two ticks agree (a speed change half done isn't
-@ copied), written to every worker's D2_SLICE; each takes it at its next
-@ slice. Keeps every register and the flags.
-slice_track:
-        push    {r0-r5, lr}
-        mrs     r5, cpsr
+@ (b128) The CPU clock now, from the CCM (as below). r12 = MW. Returns r3 = kHz,
+@ or 0 before the CCM is mapped. Keeps the others; changes the flags.
+arm_khz:
+        push    {r0-r2, r4, lr}
         add     r4, r12, #MW_EXT
+        mov     r3, #0
         ldr     r0, [r4, #EX_CCMVA]
         ldr     r1, [r4, #EX_ANAVA]
         cmp     r0, #0
@@ -11780,6 +11823,25 @@ slice_track:
         and     r2, r2, #7
         add     r2, r2, #1
         DIVU    r3, r3, r2                @ the CPU clock, kHz
+9:      pop     {r0-r2, r4, pc}
+
+@ (b111, A9) The workers' slice follows the CPU clock. Their private timers
+@ count at PERIPHCLK, half the CPU clock, so D2_SLICE (ticks a ms) set once
+@ at load was 1 ms only at the load's speed: with the cap (948 MHz) or
+@ Portable's idle speed it was up to 2.5x off. Every 2 cs (core 0's
+@ ticker, r12 = MW) the CPU clock is worked out from the CCM: PLL_ARM
+@ (24 MHz x DIV_SELECT / 2, or 24 MHz in bypass) or the step clock (CCSR
+@ bit 2: 24 MHz or PLL2 PFD2 396 MHz), / (CACRR ARM_PODF + 1). A
+@ new figure is used once two ticks agree (a speed change half done isn't
+@ copied), written to every worker's D2_SLICE; each takes it at its next
+@ slice. Keeps every register and the flags.
+slice_track:
+        push    {r0-r5, lr}
+        mrs     r5, cpsr
+        add     r4, r12, #MW_EXT
+        bl      arm_khz
+        cmp     r3, #0
+        beq     9f
         str     r3, [r4, #EX_ARMKHZ]
         lsr     r3, r3, #1                @ private timer ticks a ms
         movw    r2, #6000                 @ (sense: PERIPHCLK 6 to 600 MHz)

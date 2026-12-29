@@ -197,7 +197,7 @@ To choose another speed (648 to 996), put it in `PreDesk-MWC` before the line th
 
     Set MWC$ClockCap 852
 
-`*MWCClockCap 852` changes it at once, until the next restart. After an hour or so of real use, look at `*MWCVoltage`: if the count is going up, choose a lower speed.
+`*MWCClockCap 852` changes it at once, until the next restart. After an hour or so of real use, look at `*MWCVoltage`. If the count "with the clock capped" is going up, choose a lower speed. A lower cap doesn't help the ones "not capped": those came while no MWC thread was running.
 
 ## SWIs (chunk &5B140 + n)
 

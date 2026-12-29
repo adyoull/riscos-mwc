@@ -769,7 +769,7 @@ The chunk is &5B140. X forms add &20000.
 | `*MWCInfo [reset]` | Cores, threads, faults, forwarded SWIs |
 | `*MWCKill <handle> \| all` | Stop threads |
 | `*MWCClockCap [<MHz> \| off]` | The i.MX6's clock cap |
-| `*MWCVoltage` | The i.MX6's clock, voltages and count of supply dips |
+| `*MWCVoltage` | The i.MX6's clock, voltages, and count of supply dips, with the clock capped and not |
 
 The rest are for finding faults in MWC itself: see [the README](../README.md#commands).
 
