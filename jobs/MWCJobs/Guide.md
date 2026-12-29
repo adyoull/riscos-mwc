@@ -152,7 +152,7 @@ matters is what your compiler produces:
 | ObjAsm VFP or NEON, called from DDE C | Works |
 | VFP or NEON in BASIC's assembler | Works |
 
-The examples use VFP double precision. NEON uses the same registers but isn't
+The examples use double precision. NEON uses the same registers but isn't
 in the examples.
 
 ### Core 0 needs a VFP context
@@ -180,6 +180,26 @@ cc -c -c99 -apcs 3/32bit/softfp -IC:,MWCJobs: -o o.myjob c.myjob
 link -aif -o MyProg o.myjob MWCJobs:o.MWCJobsLib o.apcs_softpcs_float_lib o.apcs_softpcs_lib C:o.stubs
 ```
 
+**`c.softfp` is a complete example,** with sums and maths functions. `BuildSoftFP`
+makes it and `RunSoftFP` runs it. Copy the library in first: it's in Stuart's
+`linpack.zip`, and `BuildSoftFP` says which files. The job is plain C:
+
+```c
+static void ripples (void *arg, int y)
+{
+  struct pond *p = arg;
+  double *h = p->height + y * W, dx, dy = (double) (y - H / 2) / 16.0, r, s;
+  int x;
+  for (x = 0; x < W; x++)
+    {
+      dx = (double) (x - W / 3) / 16.0; r = sqrt (dx * dx + dy * dy);
+      dx = (double) (x - 2 * W / 3) / 16.0; s = sqrt (dx * dx + dy * dy);
+      h[x] = sin (3.0 * r) * exp (-r / 8.0) + sin (3.0 * s) * exp (-s / 8.0);
+    }
+}
+```
+
+
 - Include `apcs_softpcs.h` after `math.h`. Files that pass floating point values
   to each other must all be compiled with `/softfp`. The linker's "calling
   standard conflict" warnings are expected.
@@ -205,8 +225,19 @@ These are the `double` versions:
 Test anything else before you rely on it. Some `float` versions, such as `log2f`
 and `fmaf`, use FPA.
 
-**Speed:** a Mandelbrot set in ordinary C doubles took 0.90 s on core 0 and
-0.28 s on three workers. With the DDE's own FPA doubles it takes about 12 s.
+**Speed:** `c.softfp` on 29 December 2026, with MWC 1.27 (seconds). Every run gave
+the same answers.
+
+| | Core 0 alone | 3 workers | 3 workers and core 0 |
+|---|---|---|---|
+| Pi 4, Mandelbrot (up to 1,000 steps a point) | 3.73 | 1.22 | 0.94 |
+| Pi 4, ripples (`sqrt`, `sin`, `exp`) | 0.43 | 0.14 | 0.10 |
+| ARMx6, Mandelbrot | 10.02 | 3.42 | 2.60 |
+| ARMx6, ripples | 1.42 | 0.49 | 0.37 |
+
+At up to 200 steps, the Mandelbrot set took the Pi 4 0.90 s on core 0 and 0.28 s
+on three workers. With the DDE's own FPA doubles that takes about 12 s. In ObjAsm
+it's faster still: see the table [below](#gcc).
 
 ### DDE C with an ObjAsm routine
 

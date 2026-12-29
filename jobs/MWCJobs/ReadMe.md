@@ -85,6 +85,10 @@ writes `LogB`, `LogBX`, `LogC` and `LogCX`, which end in PASS or FAIL.
 `c.examples` and `ExamplesB` are the guide's examples: floating point, a lock,
 SWIs, an error coming back, and sleeping in `Wimp_Poll` until a job is done.
 
+`c.softfp` does its sums in the DDE's own C doubles, with Stuart Swales'
+apcs_softpcs library. The library isn't included: `BuildSoftFP` says what to
+copy from his `linpack.zip`, and makes `ExamplesS`. `RunSoftFP` runs it.
+
 To build the library and the C programs again: run the DDE's `!SetPaths`, then
 `BuildDDE`.
 

@@ -1,0 +1,6 @@
+| Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+| Runs ExamplesS, once BuildSoftFP has made it. It writes LogS, which ends in
+| PASS or FAIL.
+Set MWCJobs$Dir <Obey$Dir>
+WimpSlot -min 8000K -max 8000K
+<MWCJobs$Dir>.ExamplesS <MWCJobs$Dir>.LogS

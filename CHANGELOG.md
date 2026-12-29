@@ -7,7 +7,7 @@ MWC versions and their interface levels (`MWC_Info` r8). The native builds (Rasp
   - The desktop !Cores keeps a small `LoadMWC` that loads the modules in `!Boot.Resources`, so a `PreDesk-MWC` from 1.27 or earlier still works while !Cores is in `Utilities`.
   - The zip has `Resources.!Cores` and `Utilities.!Cores`, named for where each one goes.
 - **`*MWCDoorbell on`** (native builds) could leave a thread's RISC OS call waiting, if it was made since the last clock tick, until something else rang core 0. Only that command, which is for tests, could do it. Found in a review of the Titanium port.
-- **MWCJobs' guide:** DDE C's `float` and `double` can be used in a job with Stuart Swales' apcs_softpcs library, with a list of what was tested (`tests/softfp`).
+- **MWCJobs' guide:** DDE C's `float` and `double` can be used in a job with Stuart Swales' apcs_softpcs library, with a list of what was tested (`tests/softfp`). There's a new example, `c.softfp`, with `BuildSoftFP` and `RunSoftFP`. It passes on the Pi 4 and the ARMX6.
 - **`build.sh`** takes a date (`MWC_BUILD_DATE`), so a release can be built again exactly.
 - **!Cores 0.6.4:** when MWC isn't loaded, the window says why: the modules aren't in `!Boot.Resources`, or they are but weren't loaded at start-up. It says what to copy.
 

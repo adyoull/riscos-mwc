@@ -1,0 +1,143 @@
+/* MWCJobs example: ordinary C doubles and maths functions in a job. With the DDE
+   they work on the other cores through Stuart Swales' apcs_softpcs library, which
+   uses VFP in place of FPA: see the Guide, section 4, and BuildSoftFP. Runs each
+   part on core 0 and on the worker cores, checks that the answers are the same to
+   the bit, and says so. ExamplesS [output file]
+   GCC's doubles are VFP already: there, compile it with c.mwcjobs and -lm.
+   Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include "kernel.h"
+#ifndef __GNUC__
+#include "apcs_softpcs.h"		/* after math.h */
+#endif
+#include "mwcjobs.h"
+
+#define W 640
+#define H 480
+
+static FILE *out;
+static int bad, workers;		/* workers: 1 if doubles can be used on them */
+
+/* Once, before the first job. GCC's doubles are VFP already */
+static void start_floating (void)
+{
+#ifdef __GNUC__
+  workers = mwcj_vfp (1);
+#else
+  unsigned int need = APCS_SOFTPCS_HAS_VFP | APCS_SOFTPCS_HAS_VFP_ELEM_FUNCS;
+  workers = (apcs_softpcs_initialise (0) & need) == need;
+#endif
+}
+
+static void end_floating (void)
+{
+#ifdef __GNUC__
+  mwcj_vfp (0);
+#else
+  apcs_softpcs_finalise ();
+#endif
+}
+
+static int now (void)
+{
+  _kernel_swi_regs r;
+  _kernel_swi (0x42, &r, &r);		/* OS_ReadMonotonicTime */
+  return r.r[0];
+}
+
+/* Run a job. how: MWCJ_CORE0, 0 (all the workers), or 99 (wait: core 0 helps) */
+static int run (mwcj_function *f, void *arg, int items, int how)
+{
+  int left, t = now ();
+  mwcj_job *j = mwcj_start (f, arg, items, how == 99 ? 0 : how);
+  if (!j) { bad++; return -1; }
+  if (how == 99) left = mwcj_wait (j);
+  else while ((left = mwcj_poll (j, 5)) > 0) ;	/* (a desktop program polls the Wimp here,
+						   but mustn't call apcs_softpcs_post_poll) */
+  mwcj_end (j);
+  if (left) { fprintf (out, "stopped on a worker core\n"); bad++; }
+  return now () - t;
+}
+
+/* 1. Sums: one row of the Mandelbrot set. s.vfprow does the same in assembler */
+
+struct view { int max; int *counts; double x, y, step; };
+
+static void row (void *arg, int y)
+{
+  struct view *v = arg;
+  int *p = v->counts + y * W, x, n;
+  double cr, ci = v->y - y * v->step, zr, zi, a, b;
+  for (x = 0; x < W; x++)
+    {
+      cr = v->x + x * v->step;
+      for (zr = cr, zi = ci, n = 0; n < v->max; n++)
+	{
+	  a = zr * zr; b = zi * zi;
+	  if (a + b > 4.0) break;
+	  zi = 2 * zr * zi + ci; zr = a - b + cr;
+	}
+      p[x] = n;
+    }
+}
+
+/* 2. Maths functions: one row of the ripples round two stones in a pond */
+
+struct pond { double *height; };
+
+static void ripples (void *arg, int y)
+{
+  struct pond *p = arg;
+  double *h = p->height + y * W, dx, dy = (double) (y - H / 2) / 16.0, r, s;
+  int x;
+  for (x = 0; x < W; x++)
+    {
+      dx = (double) (x - W / 3) / 16.0; r = sqrt (dx * dx + dy * dy);
+      dx = (double) (x - 2 * W / 3) / 16.0; s = sqrt (dx * dx + dy * dy);
+      h[x] = sin (3.0 * r) * exp (-r / 8.0) + sin (3.0 * s) * exp (-s / 8.0);
+    }
+}
+
+/* Do a job on core 0, on the workers, and on both. The answers are at p */
+static void compare (const char *name, mwcj_function *f, void *arg, void *p, int size)
+{
+  static const int how[3] = { MWCJ_CORE0, 0, 99 };
+  void *first = malloc (size); int k, t[3];
+  if (!first) { fprintf (out, "%s: no memory\n", name); bad++; return; }
+  for (k = 0; k < (workers ? 3 : 1); k++)
+    {
+      memset (p, 0x55, size);
+      t[k] = run (f, arg, H, how[k]);
+      if (k == 0) memcpy (first, p, size);
+      else if (memcmp (first, p, size)) { fprintf (out, "%s: run %d differs\n", name, k); bad++; }
+    }
+  if (workers) fprintf (out, "%s: core 0 %d cs, workers %d cs, workers and core 0 %d cs\n", name, t[0], t[1], t[2]);
+  else fprintf (out, "%s: core 0 %d cs\n", name, t[0]);
+  free (first);
+}
+
+int main (int argc, char **argv)
+{
+  static struct view v; static struct pond p;
+  out = argc > 1 ? fopen (argv[1], "w") : stdout;
+  if (!out) return 1;
+  start_floating ();
+  fprintf (out, "C doubles in a job: %d worker cores\n", mwcj_cores ());
+  if (!workers) fprintf (out, "No VFP, or VFPSupport is too old, so it's all on core 0\n");
+  else if (!mwcj_cores ()) fprintf (out, "No MWC, so core 0 does every run\n");
+  v.max = 1000; v.x = -2.25; v.y = 1.125; v.step = 3.0 / 640;
+  v.counts = malloc (W * H * sizeof (int)); p.height = malloc (W * H * sizeof (double));
+  if (v.counts && p.height)
+    {
+      compare ("1. Mandelbrot", row, &v, v.counts, W * H * sizeof (int));
+      compare ("2. Ripples", ripples, &p, p.height, W * H * sizeof (double));
+    }
+  else { fprintf (out, "no memory\n"); bad++; }
+  end_floating ();			/* after the last job */
+  fprintf (out, "%s\n", bad ? "FAIL" : "PASS");
+  if (out != stdout) fclose (out);
+  return 0;
+}

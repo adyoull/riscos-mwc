@@ -20,8 +20,9 @@
    - no C library calls except memcpy, memset, strlen and the like: no malloc,
      printf or C files (SWIs: see mwcj_swi);
    - no float or double with the DDE compiler, which makes FPA instructions
-     that only core 0 has. Use integers, or VFP/NEON from ObjAsm. GCC's float
-     and double are VFP and work;
+     that only core 0 has. Use integers, VFP/NEON from ObjAsm, or Stuart
+     Swales' apcs_softpcs (see c.softfp). GCC's float and double are VFP and
+     work;
    - items mustn't write to the same memory as each other;
    - its stack is MWCJ_STACK bytes, 1 KB less with the DDE. Don't overflow it:
      the DDE's stack extension doesn't work there. */
