@@ -147,6 +147,7 @@ matters is what your compiler produces:
 |---|---|
 | GCC C, `float` and `double` | Works: it's VFP |
 | DDE C, `float` and `double` | **Doesn't work.** The compiler makes FPA instructions, which RISC OS emulates on core 0 only |
+| DDE C, `float` and `double`, with `/softfp` and apcs_softpcs | Works for most things: see [below](#dde-c-with-apcs_softpcs) |
 | DDE C, whole numbers or fixed point | Works, `long long` too |
 | ObjAsm VFP or NEON, called from DDE C | Works |
 | VFP or NEON in BASIC's assembler | Works |
@@ -168,6 +169,44 @@ at the start, and give it back before the program ends:
 
 The Wimp switches contexts with the tasks. A GCC program linked with UnixLib
 already has one, and calling `mwcj_vfp` does no harm.
+
+### DDE C with apcs_softpcs
+
+Stuart Swales' apcs_softpcs library lets the DDE's compiler use VFP for `float`
+and `double`:
+
+```
+cc -c -c99 -apcs 3/32bit/softfp -IC:,MWCJobs: -o o.myjob c.myjob
+link -aif -o MyProg o.myjob MWCJobs:o.MWCJobsLib o.apcs_softpcs_float_lib o.apcs_softpcs_lib C:o.stubs
+```
+
+- Include `apcs_softpcs.h` after `math.h`. Files that pass floating point values
+  to each other must all be compiled with `/softfp`. The linker's "calling
+  standard conflict" warnings are expected.
+- **Before the first job,** call `apcs_softpcs_initialise` and check that bits 0
+  and 1 of its answer are set (VFP, and VFPSupport's functions: it needs an
+  up-to-date VFPSupport). If not, the library uses FPA, which stops a job: use
+  `MWCJ_CORE0`.
+- **While a job is running,** don't call `apcs_softpcs_post_poll`: it clears the
+  table of functions the workers are using.
+- Call `apcs_softpcs_finalise` before the program ends.
+- The library makes the VFP context, so `mwcj_vfp` isn't needed, unless your own
+  assembler uses d16-d31.
+
+Tested on a Pi 4, 9,600 answers for each, compared with core 0's bit for bit.
+These are the `double` versions:
+
+| On a worker | |
+|---|---|
+| **The same** | `+ - * /`, comparisons, conversions to and from 32-bit integers, `fabs`, `sqrt`, `ceil`, `floor`, `trunc`, `round`, `fmod`, `fmax`, `fma`, `hypot`, `cbrt`, `exp`, `log`, `log10`, `log2`, `pow`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2` |
+| **Only for some values** (from the code) | `tanh`: stops the job beyond about 27 either way, or very near 0. `long long` to `double`: only if it fits exactly (up to 2^53). `double` to `long long`: stops the job if there's a fraction |
+| **Stops the job** | `cosh`, `sinh`, `lrint`, `remainder`, `exp2` |
+
+Test anything else before you rely on it. Some `float` versions, such as `log2f`
+and `fmaf`, use FPA.
+
+**Speed:** a Mandelbrot set in ordinary C doubles took 0.90 s on core 0 and
+0.28 s on three workers. With the DDE's own FPA doubles it takes about 12 s.
 
 ### DDE C with an ObjAsm routine
 
@@ -400,7 +439,7 @@ that no thread goes on using memory BASIC takes back.
 |---|---|
 | Calculate, and read anything the program has set up | Write memory another item uses, without a lock |
 | Use `memcpy`, `memset`, `memcmp`, `strlen` | Use `malloc`, `printf`, `fopen` or other C library calls: the library isn't made for two cores at once |
-| Use VFP and NEON | Use DDE C's `float` and `double` |
+| Use VFP and NEON | Use DDE C's `float` and `double`, unless through apcs_softpcs |
 | Call SWIs with `mwcj_swi`, sparingly | Call the Wimp, draw, or use `_kernel_swi` |
 | Use its stack: 16 KB in C, 4 KB in BASIC | Go over it: it can't grow. (`MWCJ_STACK` changes C's; the DDE's checks keep 1 KB of it) |
 

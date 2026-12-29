@@ -1,0 +1,14 @@
+Pi 4, MWC 1.27, 3 workers, DDE C (Norcroft 5.92), apcs_softpcs from linpack.zip, 29 December 2026.
+apcs_softpcs: 0x3 (1 VFP, 2 VFPSupport's functions); worker cores: 3
+Same answers on the workers as on core 0, bit for bit, 9600 each:
+  + - * / compare, to and from int, to and from unsigned, float sums, from long long,
+  fabs sqrt ceil floor fmod exp log log10 log2 pow sin cos tan asin acos atan atan2
+  hypot trunc round fmax fma cbrt tanh
+(From the code: tanh beyond about 27 or very near 0, and inexact 64-bit
+  conversions, would stop. The values here didn't reach those.)
+Stopped on a worker (FPA or the C library's floating point functions):
+  cosh sinh lrint remainder exp2
+Mandelbrot in C doubles (640 x 480, 200 steps): core 0 90 cs, workers 28 cs, same picture
+The same with ordinary FPA doubles on core 0, one row in 8: 151 cs
+
+Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
