@@ -8,7 +8,7 @@ mkdir -p build dist
 # The version is the build number: BUILD 105 -> "1.05", dated today.
 B=$(sed -n 's/^ *\.equ BUILD, *\([0-9]*\).*/\1/p' mwc.s)
 V="$((B / 100)).$(printf %02d $((B % 100)))"
-D=$(LC_ALL=C date +"%d %b %Y")
+D=${MWC_BUILD_DATE:-$(LC_ALL=C date +"%d %b %Y")}   # MWC_BUILD_DATE="28 Dec 2026": build a release again
 cat > build/version.inc <<EOV
         .macro VER_HELP
         .asciz "MWC\\t\\t$V ($D) \\251 Andrew Youll"

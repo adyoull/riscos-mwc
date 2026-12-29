@@ -11207,6 +11207,9 @@ cmd_db:
         ldr     r0, [r11, #MW_SC]         @ the workers stop ringing instead)
         str     r1, [r0, #SC_NODB]
         dsb
+        bl      addcb                     @ turned on: SWIs queued since the last
+                                          @ tick didn't ring, and the ticker has
+                                          @ just stopped looking for them
 5:      PS      "MWC doorbell interrupt on core 0: "
         ldr     r0, [r11, #MW_NODB]
         cmp     r0, #0

@@ -2,6 +2,10 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## Next version (not released)
+- **`*MWCDoorbell on`** (native builds) could leave a thread's RISC OS call waiting, if it was made since the last clock tick, until something else rang core 0. Only that command, which is for tests, could do it. Found in a review of the Titanium port.
+- **`build.sh`** takes a date (`MWC_BUILD_DATE`), so a release can be built again exactly.
+
 ## 1.27 beta (build 127, 28 Dec 2026)
 The sixth beta: [`RELEASE-NOTES-1.27-beta.md`](RELEASE-NOTES-1.27-beta.md). The interface is unchanged (level 17). There was no 1.25 release (a trial, dropped); 1.26 was a test build with the first change below.
 - **A page move that never ends no longer stops the worker cores for good (from Strada; native builds).** RISC OS says before it moves a page of memory, and again after, and MWC holds the threads that could touch it in between. If RISC OS crashes in the middle, the second message never comes. On 1.24 and earlier the threads it held, sometimes every program's, then didn't run again until a restart, and new ones could be made that never started. It happened once, on an ARMX6, as the video chip was given memory: RISC OS's list of pages was already wrong. Now MWC gives the move up after 3 seconds, once core 0 has left the SWI that was making it, and lets the threads go on. A program whose own memory may have moved stays stopped until it's next paged in and MWC has read its memory again. `*MWCInfo` says when a move hasn't ended, and how many were given up. **RISC OS itself has gone wrong by then, so save your work and restart.**
