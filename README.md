@@ -10,7 +10,7 @@ MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cor
 - **Version:** 1.35 (build 135, 30 Dec 2026), **the seventh beta**: [`RELEASE-NOTES-1.35-beta.md`](RELEASE-NOTES-1.35-beta.md) says what to try, how to install it, and the known problems. Since 1.05 the version is the build number: `MWC_Info` r0 = 135.
 - **Interface:** level 17 ([`INTERFACE.md`](INTERFACE.md)): 1.20 added cleaning every core's L1 cache (`MWC_CacheOp` 4), for drivers. 1.17 added thread priority (level 16).
 - **What changed in each version:** [`CHANGELOG.md`](CHANGELOG.md), and what it did to the speed: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
-- **For application writers:** [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) (the full guide, with examples) and [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) (how to keep worker threads fast). For DDE C and BBC BASIC, without UnixLib: [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md).
+- **For application writers:** [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) (the full guide, with examples) and [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) (how to keep worker threads fast). For DDE C and BBC BASIC, without UnixLib: [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md). DDE C programs that use `float` or `double` need [MWCCLib](https://github.com/adyoull/riscos-mwcclib) as well.
 - **For AI coding agents:** [`docs/AI-GUIDE.md`](docs/AI-GUIDE.md), one file to copy into your own project. It makes working on one core, without MWC, the first rule, and comes with a [checker](docs/examples/check-single-core-safe.sh).
 - **SWI chunk &5B140 (prefix MWC) and error block &824400** were allocated by ROOL on 17 Dec 2026; builds up to 100 used the placeholders &5E700 and &81A500. ROOL also reserved the module name MWC, the app name Cores and the commands MWCInfo, MWCKill, MWCProbe and MWCWatchdog.
 - **Licence:** MIT ([`LICENSE`](LICENSE)).
@@ -296,6 +296,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 - [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md): the developer guide, from first steps to reference; its two example programs are in `docs/examples/`.
 - [`docs/AI-GUIDE.md`](docs/AI-GUIDE.md): rules, recipes and checks for AI coding agents.
 - [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md): MWCJobs, for DDE C and BBC BASIC.
+- **[MWCCLib](https://github.com/adyoull/riscos-mwcclib)** (its own project): lets DDE C programs use `float`, `double` and the maths functions on the worker cores, and makes them much quicker on core 0 too.
 - [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md): each version's speed, what got faster or slower, and why.
 - [`RELEASE-NOTES-1.35-beta.md`](RELEASE-NOTES-1.35-beta.md): the current beta; `release.py` makes its zips. The earlier ones: [1.27](RELEASE-NOTES-1.27-beta.md), [1.24](RELEASE-NOTES-1.24-beta.md), [1.21](RELEASE-NOTES-1.21-beta.md), [1.20](RELEASE-NOTES-1.20-beta.md), [1.19](RELEASE-NOTES-1.19-beta.md), [1.18](RELEASE-NOTES-1.18-beta.md).
 - [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md): what keeps worker threads fast.

@@ -2,6 +2,9 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
+## Since 1.35 (documents only)
+- **[MWCCLib](https://github.com/adyoull/riscos-mwcclib)** is out: it lets DDE C programs use `float`, `double` and the maths functions on the worker cores. The guides say how to use it with MWCJobs.
+
 ## 1.35 beta (build 135, 30 Dec 2026)
 The seventh beta: [`RELEASE-NOTES-1.35-beta.md`](RELEASE-NOTES-1.35-beta.md). The interface is unchanged (level 17). 1.28 to 1.34 were test builds.
 - **Moving !Cores no longer stops MWC loading.** The modules and `LoadMWC` are now in `!Boot.Resources.!Cores`, and the desktop !Cores, without them, can be anywhere else. `PreDesk-MWC` runs `<Boot$Dir>.Resources.!Cores.LoadMWC`. If that isn't there, it uses an older MWC in `Utilities.!Cores`, and with neither the start-up just goes on.

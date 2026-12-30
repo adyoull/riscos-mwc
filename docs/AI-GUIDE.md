@@ -170,9 +170,10 @@ if (job && (left = mwcj_poll (job, 5)) <= 0)   /* 0 finished, -1 crashed */
 
 - MUST keep calling `mwcj_poll`. Without MWC that's what does the work.
 - MUST test `<= 0`, not `== 0`.
-- MUST NOT use DDE C's `float` or `double` in the function: they're FPA
-  instructions, which only core 0 can run. Use whole numbers, VFP from ObjAsm,
-  or `/softfp` with apcs_softpcs (only as the MWCJobs guide's section 4 says). GCC's `float` and `double` are fine.
+- MUST NOT use DDE C's `float` or `double` in the function, unless the whole program
+  is built with MWCCLib (https://github.com/adyoull/riscos-mwcclib) or apcs_softpcs, as the MWCJobs
+  guide's section 4 says: otherwise they're FPA instructions, which only core 0 can
+  run. Whole numbers and VFP from ObjAsm work. GCC's `float` and `double` are fine.
 - If the function uses VFP in a DDE or BASIC program, call `mwcj_vfp (1)` at
   the start and `mwcj_vfp (0)` at the end. Without this it works with MWC and
   fails without.

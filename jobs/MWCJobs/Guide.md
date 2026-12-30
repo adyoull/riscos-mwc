@@ -146,7 +146,8 @@ matters is what your compiler produces:
 | You write | In a job |
 |---|---|
 | GCC C, `float` and `double` | Works: it's VFP |
-| DDE C, `float` and `double` | **Doesn't work.** The compiler makes FPA instructions, which RISC OS emulates on core 0 only |
+| DDE C, `float` and `double`, built in the ordinary way | **Doesn't work.** The compiler makes FPA instructions, which RISC OS emulates on core 0 only |
+| DDE C, `float` and `double`, built with MWCCLib | Works, with the maths functions: see [below](#dde-c-with-mwcclib) |
 | DDE C, `float` and `double`, with `/softfp` and apcs_softpcs | Works for most things: see [below](#dde-c-with-apcs_softpcs) |
 | DDE C, whole numbers or fixed point | Works, `long long` too |
 | ObjAsm VFP or NEON, called from DDE C | Works |
@@ -169,6 +170,32 @@ at the start, and give it back before the program ends:
 
 The Wimp switches contexts with the tasks. A GCC program linked with UnixLib
 already has one, and calling `mwcj_vfp` does no harm.
+
+### DDE C with MWCCLib
+
+[MWCCLib](https://github.com/adyoull/riscos-mwcclib) makes the DDE's compiler use VFP for
+`float` and `double`, on core 0 and on the workers. You change how the program is
+built, not its source. It's a separate download, and it doesn't need MWC. With
+its folder's place in `MWCCLib$Path`:
+
+```
+cc -c -c99 -Otime -zpz0 -apcs 3/32bit/softfp -jMWCCLib:,C: -IMWCJobs: -o o.myjob c.myjob
+link -aif -o MyProg o.myjob MWCJobs:o.MWCJobsLib MWCCLib:o.MWCCLib
+```
+
+- **Delete all the old object files first.** A program with some files built each
+  way links without an error, and gives wrong answers.
+- **The linker warns of a "calling standard conflict"** for `main`, `printf` and others.
+  That's expected.
+- **Fine in a job:** sums, the maths functions, `sprintf`, `sscanf` and `strtod`.
+  Still not: `printf`, files, `malloc`, `_kernel_swi` and the Wimp.
+- **Without MWC** the same program works on core 0.
+- [Its guide](https://github.com/adyoull/riscos-mwcclib/blob/main/docs/DEVELOPER-GUIDE.md#worked-example-4-using-the-worker-cores)
+  has a complete example with MWCJobs. Four million `exp` calls took 0.29 s on core 0 and
+  0.07 s on all four cores of a Pi 4, and 0.87 and 0.21 s on an ARMX6. The ordinary build took
+  24 and 41 s, on core 0 only.
+
+If you already use Stuart Swales' apcs_softpcs, that works too:
 
 ### DDE C with apcs_softpcs
 
@@ -470,7 +497,7 @@ that no thread goes on using memory BASIC takes back.
 |---|---|
 | Calculate, and read anything the program has set up | Write memory another item uses, without a lock |
 | Use `memcpy`, `memset`, `memcmp`, `strlen` | Use `malloc`, `printf`, `fopen` or other C library calls: the library isn't made for two cores at once |
-| Use VFP and NEON | Use DDE C's `float` and `double`, unless through apcs_softpcs |
+| Use VFP and NEON | Use DDE C's `float` and `double`, unless built with MWCCLib or apcs_softpcs |
 | Call SWIs with `mwcj_swi`, sparingly | Call the Wimp, draw, or use `_kernel_swi` |
 | Use its stack: 16 KB in C, 4 KB in BASIC | Go over it: it can't grow. (`MWCJ_STACK` changes C's; the DDE's checks keep 1 KB of it) |
 
@@ -506,7 +533,7 @@ time it has had:
 |---|---|
 | `mwcj_poll` or `mwcj_wait` gives -1 | The function crashed on a worker core. `*MWCInfo` keeps the last three crashes: the address, the pc and lr |
 | It works on the workers, and stops with "undefined instruction" without MWC | VFP on core 0 with no context: call `mwcj_vfp (1)` |
-| It works on core 0, and crashes on the workers | DDE `float` or `double` in the function, a C library call, or too much stack |
+| It works on core 0, and crashes on the workers | DDE `float` or `double` in the function (build it with [MWCCLib](#dde-c-with-mwcclib)), a C library call, or too much stack |
 | Wrong answers, different each time | Two items writing the same place: give each its own, or use a lock |
 | It never finishes | An item that never ends, or a lock not released. `mwcj_end` kills an item that takes over 5 seconds |
 | No faster than one core | Items too small, or a SWI in each one. `*MWCInfo` lists the SWIs the threads sent to core 0 |

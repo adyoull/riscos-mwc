@@ -353,9 +353,10 @@ IF FNmwcj_poll(5)<=0 THEN PROCmwcj_end
   `c.mwcjobs`. BASIC uses `LIBRARY`.
 - **In BASIC,** the routine that runs on the workers is in BASIC's assembler.
 - **DDE C's `float` and `double` don't work on a worker.** They use FPA
-  instructions, which RISC OS emulates on core 0 only. Use whole numbers,
-  VFP from ObjAsm, or Stuart Swales' apcs_softpcs library
-  ([how, and what works](../jobs/MWCJobs/Guide.md#dde-c-with-apcs_softpcs)).
+  instructions, which RISC OS emulates on core 0 only. **Build the program with
+  [MWCCLib](https://github.com/adyoull/riscos-mwcclib) and they do**
+  ([how](../jobs/MWCJobs/Guide.md#dde-c-with-mwcclib)). Stuart Swales'
+  apcs_softpcs library, whole numbers and VFP from ObjAsm work too.
 
 [The MWCJobs guide](../jobs/MWCJobs/Guide.md) covers floating point, locks,
 SWIs and errors, with a tested example of each.
@@ -453,7 +454,7 @@ RDPServer compresses its screen this way: 59 ms on core 0 alone on a Pi 4, and
 | Do | Don't |
 |---|---|
 | Calculate: decode, compress, filter, simulate, compile | Call the Wimp or draw. Pass that to core 0 |
-| Use VFP and NEON | Use DDE C's `float` and `double`, unless through apcs_softpcs |
+| Use VFP and NEON | Use DDE C's `float` and `double`, unless built with MWCCLib or apcs_softpcs |
 | Use mutexes, condition variables, semaphores, sleeps and clocks | Spin while waiting for core 0 |
 | Read and write files in big blocks | Make small SWIs in a tight loop |
 | `malloc` and `free` (UnixLib) | Call the DDE C library: it isn't made for two cores at once |

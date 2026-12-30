@@ -69,8 +69,9 @@ The calls are described at the top of the library.
 
 Calculate, and use VFP or NEON, locks, and a SWI now and then. It may not use
 the Wimp, draw, or call `malloc`, `printf` or the C library's file calls.
-DDE C's own `float` and `double` don't work there: use whole numbers,
-VFP from ObjAsm, or Stuart Swales' apcs_softpcs library. **[The guide](Guide.md) has the rules, and an example of each.**
+DDE C's own `float` and `double` don't work there unless the program is built
+with [MWCCLib](https://github.com/adyoull/riscos-mwcclib) or Stuart Swales' apcs_softpcs library.
+Whole numbers, and VFP from ObjAsm, do. **[The guide](Guide.md) has the rules, and an example of each.**
 
 If the function crashes on a worker core, `poll` and `wait` return -1 and the
 program carries on.
