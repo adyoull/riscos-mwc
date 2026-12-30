@@ -13,7 +13,7 @@ MWC versions and their interface levels (`MWC_Info` r8). The native builds (Rasp
   - A program that crashed, or ended without MWC's exit handler, could leave its record behind for good. Marked as unchecked, it made every page moved stop every worker core and had MWC read every threaded program's whole page table, though it had no threads. A record with no threads no longer holds anyone, and after a crash inside a call for a thread the record goes.
   - After a program's slot had grown, and until MWC had looked at it again, the same happened. Growing no longer does that, as the table MWC has is still right for the pages in it.
   - For any page, MWC searched every page table for it. Now a map with a bit for each page (128 KB of the RMA) says at once when no threaded program has it. For a 390 MB program that takes about 160 instructions, not 1.1 million.
-  - On an ARMX6, with a 300 MB program: 14 microseconds a page, and 19 just after its slot grew. 1.30 (a test build) took 2,163 and 3,544.
+  - On an ARMX6, with a 300 MB program: 14 microseconds a page, and 19 just after its slot grew. 1.30 (a test build) took 2,163 and 3,544. On a Pi 4: 87, and 83 just after, most of it RISC OS's own work.
   - `*MWCInfo` counts both.
   - Tests: `tests/pagemap`.
 - **A slot that shrinks and then grows back to the same size could leave its threads with a table of the old pages (native builds),** if MWC was told while the program's memory was swapped out. Its threads could then have used memory that belonged to something else. Found in the review of the change above; it's in 1.27 too, and hasn't been seen to happen. MWC now makes a new table whatever the size.

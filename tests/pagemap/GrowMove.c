@@ -1,7 +1,10 @@
 /* How long RISC OS takes to give out memory page by page, as a GPU driver asks
    for it, while a big program has threads: before and just after the program's
    slot has grown. Then pages of the program's own are moved while its threads
-   write to them. GrowMove [log file], a slot of 200 MB or more, 128 MB free.
+   write to them. GrowMove [log file [last stage]], a slot of 200 MB or more,
+   128 MB free. With a last stage (1 to 7) it stops after that one; each stage
+   makes a file of its own, LOG1 and so on, so a machine that locks up shows
+   on its disc how far it got.
    MWCJobs, GCC (README.md). It makes one dynamic area, and removes it.
    Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 #include <stdio.h>
@@ -21,8 +24,18 @@
 extern void dahandler (void);
 __asm__ (".global dahandler\ndahandler: cmp r0, r0\n mov pc, lr\n");
 
-static int area, first, list[NP * 3];
+static int area, first, list[NP * 3], last = 99;
 static FILE *o;
+static const char *log_name;
+
+static int stage (int n)	/* n is done; 1: stop here */
+{
+  char name[256]; FILE *f;
+  if (!log_name || last == 99) return 0;
+  sprintf (name, "%.200s%d", log_name, n);
+  if ((f = fopen (name, "w")) != 0) fclose (f);
+  return n >= last;
+}
 
 static void gone (void)		/* the area goes however the program ends (its pages with it) */
 {
@@ -114,8 +127,10 @@ int main (int argc, char **argv)
   int size, k, i, fail = 1, moved = 0, left, r0; static int m[WP * NT * 3];
   o = argc > 1 ? fopen (argv[1], "w") : stdout;
   if (!o) return 1;
+  if (argc > 2) { log_name = argv[1]; last = atoi (argv[2]); }
   size = slot (&spare);
   fprintf (o, "%d worker cores, slot %d MB, %u MB free\n", mwcj_cores (), size >> 20, spare >> 20); fflush (o);
+  if (stage (1)) { fail = 0; goto out; }
   if (mwcj_cores () < 3 || size < 0 || spare < 128u << 20) { fprintf (o, "FAIL: 3 worker cores and 128 MB free are needed\n"); goto out; }
   mine = malloc (WP * NT * 4096 + 4096); if (!mine) goto out;
   mine = (unsigned *) (((unsigned) mine + 4095) & ~4095u);
@@ -125,16 +140,21 @@ int main (int argc, char **argv)
   r.r[6] = (int) dahandler; r.r[8] = (int) "GrowMove"; r.r[9] = NP;
   if ((e = _kernel_swi (DA, &r, &r)) != 0) { fprintf (o, "FAIL: %s\n", e->errmess); goto out; }
   area = r.r[1];
+  if (stage (2)) { fail = 0; goto out; }
 
   go = 1; j = mwcj_start (writer, 0, NT, NT);
   if (!j) { fprintf (o, "FAIL: no threads\n"); goto out; }
   for (k = now (); rounds < 10 && now () - k < 500; ) ;	/* (this core does none of it) */
   if (rounds < 10) { fprintf (o, "FAIL: the threads aren't running\n"); goto stop; }
+  if (stage (3)) { fail = 0; goto stop; }
   if (timed ("the slot as it was") < 0) goto stop;
+  if (stage (4)) { fail = 0; goto stop; }
   if (!setslot (size + 0x400000)) { fprintf (o, "FAIL: the slot didn't grow\n"); goto stop; }
   if (timed ("just after the slot grew") < 0) goto stop;
+  if (stage (5)) { fail = 0; goto stop; }
   if (!setslot (size)) { fprintf (o, "FAIL: the slot didn't shrink\n"); goto stop; }
   if (timed ("after it shrank again") < 0) goto stop;
+  if (stage (6)) { fail = 0; goto stop; }
 
   fail = 0; r0 = rounds;
   for (k = 0; k < 40; k++)
@@ -152,7 +172,10 @@ int main (int argc, char **argv)
 	}
       if ((s = claim (WP * NT, 64, 1)) != 0) { fprintf (o, "FAIL: giving back: %s\n", s); fail = 1; }
       if (fail) break;
+      if (k == 0) stage (8);	/* the first pass done */
+      if (k == 20) stage (9);	/* the first after the slot grew */
     }
+  stage (7);
   if (rounds - r0 < 10) { fprintf (o, "FAIL: the threads didn't go on\n"); fail = 1; }
 stop:
   go = 0; k = now ();
