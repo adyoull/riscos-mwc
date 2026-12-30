@@ -15,6 +15,8 @@ A program of 300 MB with three threads, 2,048 free pages (30 Dec 2026), microsec
 | Just after it grew | 3,544 | 19 | 83 |
 | After it shrank again | 2,158 | 19 | 83 |
 
+With 1.34 (test): 19, 14 and 19 on the ARMX6, 83, 83 and 83 on the Pi 4 (the clock it's timed by counts in hundredths of a second, about 5 us a page).
+
 7,680 of the program's own pages were moved as its threads wrote to them, on each: no word wrong.
 
 **The Pi 4 with 1.30:** the one time `GrowMove` was started there, the machine locked up within seconds, before the program had made its log file. A program that had crashed had left its record in MWC, and the machine had been in heavy use for over two hours. The cause isn't known. With 1.32 it ran in stages (the last stage) with no trouble, some way into a fresh start.

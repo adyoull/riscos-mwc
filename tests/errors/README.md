@@ -15,4 +15,6 @@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 | 1.30 (test) | ARMX6 | 0, and 0 again; 0 in a TaskWindow |
 | 1.32 (test) | ARMX6 | 0, and 0 again; 0 and 0 in a TaskWindow |
 | 1.32 (test) | Pi 4 | 0, and 0 again; 0 and 0 in a TaskWindow |
+| 1.34 (test) | ARMX6 | 0, and 0 again; 0 and 0 in a TaskWindow |
+| 1.34 (test) | Pi 4 | 0, and 0 again; 0 and 0 in a TaskWindow |
 | 1.30 (test) | Pi 4 | 0, and 0 again; 0 and 0 in a TaskWindow |
