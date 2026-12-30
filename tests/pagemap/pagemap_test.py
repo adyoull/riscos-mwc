@@ -29,10 +29,10 @@ class M:
         for p in range(0x8000): w(s.CAM+16*p+8,FREE if p<0x4000 else 0x97000000)
         s.gpu=set(); s.cur=None; s.slots={}; s.swap=0; s.log=[]; s.exit=(0x8888,0); s.fail=0; s.next=1
         u.hook_add(UC_HOOK_INTR,s.swi)
-        for f,v in (('capture',s.capture),('wait_idle',lambda:s.R(0,0)),('ttb_drop',s.drop),('task_clean',None),('kill_some',None),('app_limit',lambda:s.R(0,s.slots[s.cur]['end'])),
+        for f,v in (('capture',s.capture),('wait_idle',lambda:s.R(0,0)),('ttb_drop',s.drop),('task_clean',s.clean),('kill_some',None),('app_limit',lambda:s.R(0,s.slots[s.cur]['end'])),
                     ('kept_here',None),('hold_all',None),('bump_gen',None),('bump_rel',None),('l2phys',None),('pagephys',lambda:s.R(0,s.pa(s.g(0))))):
             u.hook_add(UC_HOOK_CODE,s.ret(v),None,s.y[f],s.y[f])
-        s.stopped=0; s.nested=0; s.left=[]; s.quiet=s.marked=0
+        s.stopped=0; s.nested=0; s.left=[]; s.quiet=s.marked=s.sheds=0; s.cleaned=set()
         def back(u,a,n,_): s.captured(); s.flagV(0); u.reg_write(UC_ARM_REG_LR,s.got[5]); u.reg_write(UC_ARM_REG_PC,s.got[5])
         u.mem_write(0xE0000,b'\x00\x00\xa0\xe1'*2); u.hook_add(UC_HOOK_CODE,back,None,0xE0000,0xE0000)
     def w(s,a,v): s.u.mem_write(a,struct.pack('<I',v&0xFFFFFFFF))
@@ -123,6 +123,15 @@ class M:
         d=s.BUF+0x6000
         if s.stopped: s.w(d+E('D2_TTBDROP'),1)
         elif s.r(d+E('D2_CURTTB'))==s.g(0): s.w(d+E('D2_CURTTB'),0)
+    def clean(s): s.cleaned.add(s.r(s.g(4)+E('TK_BLOCK')))
+    def shed(s,k):                         # a new program starts: a threadless record's table goes, cleaned first
+        b=s.r(k+E('TK_BLOCK')); th=s.r(k+E('TK_THREADS')); hold=s.r(k+E('TK_HOLD')); on=s.stopped and b and s.r(k+E('TK_TTB'))==s.r(s.BUF+0x6000+E('D2_CURTTB'))
+        mid=random.random()<.5; s.w(s.MW+E('MW_HDEPTH'),mid); s.w(s.X+E('EX_PLN'),0); s.w(s.X+E('EX_BMD'),0); h=random.choice((0,0,0,1,8)) if not hold else 0
+        s.w(k+E('TK_HOLD'),hold|h); hold|=h; s.call('tk_shed',r1=k); s.w(k+E('TK_HOLD'),hold&~h); s.w(s.MW+E('MW_HDEPTH'),0); assert [s.g(i) for i in range(13)]==s.before,'tk_shed keeps'
+        gone=not s.r(k+E('TK_BLOCK')); assert k in s.tasks()
+        if th or hold or on or not b: assert s.r(k+E('TK_BLOCK'))==b,'a table taken from a record in use'
+        else: assert gone and b in s.cleaned and s.r(b)==0xDDDDDDDD and s.over(k) and not s.r(k+E('TK_LIMIT')) and not s.r(k+E('TK_NMB')) and not s.r(k+E('TK_TTB')) and not s.r(k+E('TK_L1')) and s.r(s.X+E('EX_BMD'))==1 and (not mid or s.r(s.X+E('EX_PLN'))>E('PLMAX')); s.sheds+=1
+        s.check()
     def over(s,k): return s.r(k+E('TK_STALE'))==1 and not s.r(k+E('TK_THREADS'))   # passed over, unless a worker is on it
     def leave(s,c):                        # it ends, and its record stays: no threads, no program, often marked
         t=s.slots.pop(c); s.w(t['k']+E('TK_THREADS'),0); s.w(t['k']+E('TK_STALE'),random.choice((0,1,1,2))); s.w(t['k']+E('TK_ID'),0); s.give(t['pages']); s.cur=None; s.w(s.L2+32,0)
@@ -131,6 +140,7 @@ class M:
         t=s.slots[c]; s.w(t['k']+E('TK_THREADS'),0)
         for i in range(3): s.move(random.sample(t['pages'],random.randint(1,3)))
         if random.random()<.5: s.resize(c,random.choice((-40,30)),random.random()<.5); s.move(random.sample(s.pool,2)) if len(s.pool)>400 else 0
+        if random.random()<.5: s.shed(t['k']); s.move(random.sample(t['pages'],2))   # (it runs another program)
         s.pagein(c); assert s.call('get_task')==t['k']; s.w(t['k']+E('TK_THREADS'),1); s.check()
         assert t['odd'] or {p for a,p in s.entries(t['k'])}=={s.PB+p for p in t['pages']},'a thread made, and the table is not its slot'
     def on(s,k):                           # worker 1 on record k's table (0: on none)
@@ -172,7 +182,7 @@ class M:
         for i,p in enumerate(ps):
             for j,v in enumerate((p,0x1000,s.pa(p))): s.w(B+12*i+4*j,v)
         res=[]; D=s.BUF+0x6000; was=s.r(D+E('D2_CURTTB')); s.w(D+E('D2_TTBDROP'),0)
-        def world(): return any(s.r(k+E('TK_STALE'))==1 and (s.r(k+E('TK_THREADS')) or (s.stopped and s.r(k+E('TK_TTB'))==was)) for k in s.tasks())
+        def world(): return any(s.r(k+E('TK_STALE'))==1 and (s.r(k+E('TK_THREADS')) or (s.stopped and was and s.r(k+E('TK_TTB'))==was)) for k in s.tasks())
         stale=world(); olds=[(k,s.r(k+E('TK_STALE'))) for k in s.tasks()]
         for bm in (0,s.BM):                # with no map (as 1.31), then with it
             s.w(X+E('EX_BM'),bm); u=s.u; s.w(D+E('D2_CURTTB'),was); [s.w(k+E('TK_STALE'),v) for k,v in olds]
@@ -188,6 +198,8 @@ class M:
                 if s.PB+p in [e for a,e in s.entries(k)]: want.add(k)
         for k,v in olds:
             if s.over(k) and v!=1: assert k not in [t['k'] for t in s.slots.values()],'a live program marked'; s.marked+=1
+        if any(s.over(k) and s.r(k+E('TK_BLOCK')) for k in s.tasks()): assert res[0][1]==0xFFFFFFFF,'an ended program\'s page not cleaned'
+        elif res[0][0]==2: assert res[0][1]==0
         kind=res[0][0]; s.quiet+=not stale and any(v==1 for k,v in olds)
         if stale: assert kind==0
         elif kind: assert kind==(1 if want else 2) and res[0][4]==tuple(4*(k in want) for k in s.tasks())
@@ -230,8 +242,9 @@ def run(name,elf,binf,cpu,rounds):
         if c is None or (q<.05 and len(m.slots)<5): e='start'; m.start(random.randint(1,6))
         elif q<.07: e='stop'; m.stop(c)
         elif q<.08 and len(m.left)<4 and not m.slots[c]['odd']: e='ended, record left'; m.leave(c)
-        elif q<.12: m.idle(c); e='between jobs'
-        elif q<.14: e='worker on a table'; m.stopped=random.random()<.5; m.on(random.choice(m.tasks()+[0,0])); m.move(random.sample([x[1]-m.PB for k in m.tasks() if m.r(k+E('TK_TTB'))==m.r(m.BUF+0x6000+E('D2_CURTTB')) for x in m.entries(k)] or m.pool,2)) if len(m.pool)>400 else 0; m.stopped=0; m.on(0)
+        elif q<.11: e='a program starts'; m.stopped=random.random()<.3; m.on(random.choice(m.tasks()+[0])); [m.shed(k) for k in m.tasks()]; m.stopped=0; m.on(0)
+        elif q<.13: m.idle(c); e='between jobs'
+        elif q<.15: e='worker on a table'; m.stopped=random.random()<.5; m.on(random.choice(m.tasks()+[0,0])); m.move(random.sample([x[1]-m.PB for k in m.tasks() if m.r(k+E('TK_TTB'))==m.r(m.BUF+0x6000+E('D2_CURTTB')) for x in m.entries(k)] or m.pool,2)) if len(m.pool)>400 else 0; m.stopped=0; m.on(0)
         elif q<.22: mp=random.random()<.6; e='grow'+('' if mp else ' unmapped')+' %s'%m.resize(c,random.randint(1,300),mp)
         elif q<.28: mp=random.random()<.6; e='shrink'+('' if mp else ' unmapped')+' %s'%m.resize(c,-random.randint(1,300),mp)
         elif q<.36: e='look'; m.look(c)
@@ -244,7 +257,7 @@ def run(name,elf,binf,cpu,rounds):
             for _ in range(5):
                 if len(m.pool)>400: m.move(random.sample(m.pool,random.randint(1,4)))
         n[e]=n.get(e,0)+1; m.check()
-    print(name,'PASS'); print('  steps',n); print('  answers (0 every worker, 1 some, 2 none)',m.kinds,'; map answered',tot[0]+m.r(m.X+E('EX_BMN')),'made again',tot[1]+m.r(m.X+E('EX_BMR')),'; memory moved inside refresh',m.nested,'; moves not held for a record with no threads',m.quiet,'; records found out of date',m.marked)
+    print(name,'PASS'); print('  steps',n); print('  answers (0 every worker, 1 some, 2 none)',m.kinds,'; map answered',tot[0]+m.r(m.X+E('EX_BMN')),'made again',tot[1]+m.r(m.X+E('EX_BMR')),'; memory moved inside refresh',m.nested,'; moves not held for a record with no threads',m.quiet,'; records found out of date',m.marked,'; tables given back',m.sheds)
 def speed(name,elf,binf,cpu):              # bits left over cost one search between them, not one each
     random.seed(3); m=M(elf,binf,cpu); m.kinds={}
     while len(m.slots)<2: m.start(4)

@@ -109,6 +109,15 @@ def go(name,elf,binf,cpu,new,start=0):       # start: the page at &8000 as the n
         w(B+E('TK_NEW'),1); w(MW+E('MW_EXT')+E('EX_LZSV'),1); c=st['caps']; call('refresh_if_changed',r11=MW); assert st['caps']==c and r(B+E('TK_NEW'))==1; w(MW+E('MW_EXT')+E('EX_LZSV'),0)
         # stale_serve (a task closing) ends it as well
         t6=thread(B,7); w(MW+E('MW_SERVING'),t6); w(MW+E('MW_INSRV'),ST+0x900); call('stale_serve',ST+0x1000,r11=MW); assert r(t6+E('T_STATE'))==4 and r(MW+E('MW_SERVING'))==0
+        # a program that has ended with its record left (its own exit handler back, no thread): its table goes as another starts, whichever way
+        # that one's page is; the record stays, a live thread's or a parked one's table too, and get_task makes it a new one
+        w(MW+E('MW_SERVING'),0); w(MW+E('MW_INSRV'),0)
+        for at in (0,0xB000000):
+            for x in (t2,): w(x+E('T_STATE'),1)
+            page(0xC000000); st['exit']=(0x9999,0); L=call('get_task',r11=MW); bl=r(L+E('TK_BLOCK')); kb=r(K+E('TK_BLOCK')); lb=r(B+E('TK_BLOCK')); assert bl and lb and r(B+E('TK_THREADS'))
+            st['exit']=(0x9999,0); page(at); newapp(); assert L in tasks() and r(L+E('TK_BLOCK'))==0 and bl in st['freed'] and r(L+E('TK_STALE'))==1
+            assert r(K+E('TK_BLOCK'))==kb and r(B+E('TK_BLOCK'))==lb
+            page(0xC000000); M2=call('get_task',r11=MW); assert r(M2+E('TK_BLOCK')) and r(M2+E('TK_STALE'))==0 and r(M2+E('TK_LIMIT'))==st['limit']; st['exit']=(0x9999,0); page(0xC000000); newapp(); assert M2 not in tasks()
         # get_task from a parked parent's child, a known page: as before
         w(MW+E('MW_SERVING'),0); w(MW+E('MW_INSRV'),0); page(0x7000000); newapp(); assert K in tasks()
         page(0x6000000); newapp(); assert W not in tasks()
