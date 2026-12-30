@@ -286,6 +286,21 @@ def speed(name,elf,binf,cpu):              # bits left over cost one search betw
     for i in range(2):
         for j,v in enumerate((k,0x1000,m.pa(k))): m.w(m.BUF+12*i+4*j,v)
     m.w(m.X+E('EX_BM'),m.BM); m.call('pmv_class',r2=m.BUF,r3=2); m.check(); print(name,'left-over bits PASS')
+def growth(name,elf,binf,cpu):             # another area grows (the RMA, the heap, *Copy's): no table is made inside that, and a marked one is made after
+    random.seed(3); m=M(elf,binf,cpu); m.kinds={}
+    while not m.slots: m.start(4)
+    t=m.slots[1]; t['odd']=0; k=t['k']; m.w(k+E('TK_WIMP'),0); t['wimp']=0; pw=m.BUF+0x3100; m.w(pw,m.MW); L=m.X+E('EX_LZSV'); n=[0]
+    m.u.hook_add(UC_HOOK_CODE,lambda u,a,z,_:n.__setitem__(0,n[0]+1),None,m.y['capture'],m.y['capture'])
+    def moved(area): h=n[0]; m.call('mod_service',r0=65536,r1=0x4E,r2=area,r12=pw); return n[0]-h
+    m.pagein(1); assert moved(1)==0
+    end=t['end']; t['end']=0x8000; m.w(m.L2+32,0); moved(200); t['end']=end; assert m.r(k+E('TK_STALE'))==1   # nothing paged in: marked
+    m.pagein(1); assert [moved(1),moved(0),moved(200)]==[0,0,0] and m.r(k+E('TK_STALE'))==1 and m.r(L)==0
+    I=m.MW+E('MW_INREF'); A=m.X+E('EX_ASK'); m.w(I,1); m.w(L,1); moved(1); assert m.r(L)==1   # inside our own: the outer one's mark stays
+    m.w(I,0); moved(1); assert m.r(L)==0                    # left by an abort: cleared
+    asked=[0]; cb=m.u.hook_add(UC_HOOK_CODE,lambda u,a,z,_:asked.__setitem__(0,asked[0]+1),None,m.y['addcb_any'],m.y['addcb_any'])
+    assert m.r(A)==1; m.call('tick_h',r12=m.MW); assert asked[0]==1 and m.r(A)==0; m.call('tick_h',r12=m.MW); assert asked[0]==1   # the ticker asks for a check, once
+    m.u.hook_del(cb)
+    h=n[0]; m.look(1); assert n[0]==h+1 and m.r(k+E('TK_STALE'))==0; print(name,'other areas growing PASS')
 def cost(name,elf,binf,cpu):               # Strada's case: a 390 MB slot, 64 MB for the GPU, instructions a page
     m=M(elf,binf,cpu); m.kinds={}; m.PB=0; N=390*256
     s=m; s.w(s.CX,0x7FFFFFFF); t=dict(pages=[0x40000+i for i in range(N)],wimp=0x1001,end=0x8000+N*4096); s.slots[1]=t; s.cur=1; s.w(s.L2+32,s.pa(0x40000)|0x32)
@@ -298,4 +313,4 @@ def cost(name,elf,binf,cpu):               # Strada's case: a 390 MB slot, 64 MB
     print(name,'instructions: pmv_class for a free page, 390 MB slot: %d with every table searched, %d with the map; new table %d'%(c[1],c[2],c[0]))
 R=int(sys.argv[1]) if len(sys.argv)>1 else 3000
 for a in (('A9','build/a9.elf','dist/MWC-A9,ffa',UC_CPU_ARM_CORTEX_A9),('Pi','build/pi.elf','dist/MWC,ffa',UC_CPU_ARM_CORTEX_A15)):
-    run(*a,R); speed(*a); cost(*a)
+    run(*a,R); speed(*a); growth(*a); cost(*a)

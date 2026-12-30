@@ -1,11 +1,11 @@
-# MWC 1.33 for RISC OS on Linux (module source), interface level 17
+# MWC 1.34 for RISC OS on Linux (module source), interface level 17
 
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
 
 - the same SWI chunk (&5B140, ROOL's allocation; &5E700 before build 101) and names;
 - the same interface level (17);
-- the same version number (1.33, as native 1.33; since native 1.05 the version is the build number).
+- the same version number (1.34, as native 1.34; since native 1.05 the version is the build number).
 
 The aim is that programs behave the same on both.
 

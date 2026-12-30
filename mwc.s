@@ -112,7 +112,7 @@
         .endif
         .endm
 
-        .equ BUILD,      133               @ test build number (worker image)
+        .equ BUILD,      134               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -564,7 +564,8 @@
         .equ EX_GROWN,   636              @ ... moves searched as usual with a slot grown since (TK_STALE 2)
         .equ EX_UNCL,    640              @ (b133) this move passed over a table whose pages may be in a worker's cache
         .equ EX_SHED,    644              @ ... ended programs' tables given back (tk_shed; *MWCInfo)
-        .equ EX_END,     648
+        .equ EX_ASK,     648              @ (b134) 1: a table was left marked in a service call: the next tick asks for a check
+        .equ EX_END,     652
         .equ BM_SIZE,    0x20000          @ (2^20 pages / 8)
         .equ LOST_CS,    300              @ (b126) give a page move up after this long
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
@@ -4615,7 +4616,7 @@ refresh_if_changed:
         mov     r0, #0                    @ whatever the size, which may be back
         str     r0, [r4, #TK_STALE]       @ to what it was, with other pages
         cmp     r2, #1
-        beq     1f                        @ (b107) else checked now
+        beq     2f                        @ (b107) else checked now
         add     r1, r11, #MW_EXT          @ (b130) perhaps another program now, and
         ldr     r1, [r1, #EX_LZSV]        @ no larger or smaller: afresh, once
         ldr     r0, [r4, #TK_NEW]         @ (not inside the kernel's own change
@@ -4630,6 +4631,19 @@ refresh_if_changed:
         beq     9f
 1:      mov     r0, r4
         bl      refresh
+        b       9f
+2:      add     r1, r11, #MW_EXT          @ (b134, review) inside Service_MemoryMoved
+        ldr     r1, [r1, #EX_LZSV]        @ with its size as it was: some other area
+        cmp     r1, #0                    @ is changing (the RMA, the heap, *Copy's),
+        beq     1b                        @ no place to claim and free memory. It
+        bl      app_limit                 @ stays marked, and the next check does it.
+        ldr     r1, [r4, #TK_LIMIT]
+        cmp     r0, r1
+        bne     1b
+        mov     r0, #1
+        str     r0, [r4, #TK_STALE]
+        add     r1, r11, #MW_EXT          @ (its threads may only compute, and ask
+        str     r0, [r1, #EX_ASK]         @ for nothing: the ticker asks for them)
 9:      CLRV
         pop     {r4, pc}
 
@@ -8393,7 +8407,17 @@ tick_h: push    {r0, r1, lr}
         mov     r11, r12
         bl      addcb
         pop     {r11}
-2:
+2:      add     r1, r12, #MW_EXT          @ (b134, review) a table left marked: a
+        ldr     r0, [r1, #EX_ASK]         @ callback makes it, out of the service
+        cmp     r0, #0                    @ call that couldn't
+        beq     3f
+        mov     r0, #0
+        str     r0, [r1, #EX_ASK]
+        push    {r11}
+        mov     r11, r12
+        bl      addcb_any
+        pop     {r11}
+3:
         ldr     r0, [r12, #MW_NODB]       @ (b93) no doorbell: serve from here
         cmp     r0, #0
         beq     1f
@@ -9819,12 +9843,14 @@ s_moved:
 2:      bl      grown_only                @ (b122) growing: when it's done
         beq     9b
         add     r1, r11, #MW_EXT
+        ldr     r4, [r11, #MW_INREF]      @ (b134, review) one inside another (our
+        cmp     r4, #0                    @ own claim of RMA) leaves the outer one's;
+        ldrne   r4, [r1, #EX_LZSV]        @ else 0, whatever an abort left there
         mov     r0, #1
         str     r0, [r1, #EX_LZSV]
-        bl      refresh_if_changed
+        bl      refresh_if_changed        @ (keeps r4)
         add     r1, r11, #MW_EXT
-        mov     r0, #0
-        str     r0, [r1, #EX_LZSV]
+        str     r4, [r1, #EX_LZSV]
         b       9b
 s_newapp:                                 @ the application space is being reused
         ldr     r0, [r11, #MW_SERVING]    @ (b130) the last program ended inside a
