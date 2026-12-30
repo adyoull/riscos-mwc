@@ -6,3 +6,15 @@ When RISC OS moves a page of memory, MWC has to know whether a program with thre
 
 - **`pagemap_test.py`** runs both native builds' real code in an emulator, through random programs starting, growing, shrinking, ending and leaving their records, and pages moving. After each step every page in a table must have its bit, and the answer must be the one a full search gives. It also counts the instructions for a free page with a 390 MB program: about 1.1 million with every table searched, and 160 with the map.
 - **`GrowMove`** (source `GrowMove.c`) runs on RISC OS, in a slot of 200 MB or more with 128 MB free: `GrowMove [log file]`. It times free pages claimed one by one while three threads run, before and just after the slot grows, then moves the threads' own pages as they write to them and checks every word. Make it as `tests/errors/ErrCopy` (its README).
+
+On an ARMX6 at 852 MHz, a program of 300 MB with three threads, 2,048 free pages (30 Dec 2026):
+
+| Microseconds a page | 1.30 (test) | 1.32 (test) |
+|---|---|---|
+| The slot as it was | 2,163 | 14 |
+| Just after it grew | 3,544 | 19 |
+| After it shrank again | 2,158 | 19 |
+
+7,680 of the program's own pages were moved as its threads wrote to them, on each: no word wrong.
+
+**Not on a Raspberry Pi 4 yet:** the one time `GrowMove` was started on one (with 1.30), the machine locked up within seconds, before the program had made its log file. The cause isn't known. Save your work first.
