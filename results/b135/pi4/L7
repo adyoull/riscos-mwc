@@ -1,0 +1,6 @@
+3 worker cores, slot 300 MB, 1521 MB free
+the slot as it was: 2048 free pages claimed one by one in 17 cs, 83 us a page
+just after the slot grew: 2048 free pages claimed one by one in 17 cs, 83 us a page
+after it shrank again: 2048 free pages claimed one by one in 17 cs, 83 us a page
+7680 of the threads' own pages moved as they wrote to them: 135437 rounds, 0 words wrong
+PASS

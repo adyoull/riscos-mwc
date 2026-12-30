@@ -1,4 +1,4 @@
-# MWC interface, level 17 (MWC 1.27, 28 Dec 2026)
+# MWC interface, level 17 (MWC 1.35, 30 Dec 2026)
 
 The contract between MWC and its clients (UnixLib first). It is the same for every build: the Pi 4 (`MWC`), Cortex-A9 / i.MX6 (`MWC-A9`) and RISC OS on Linux (`rol/MWC`). `!Boot.Resources.!Cores` holds all three, as `Modules.Pi4`, `Modules.iMX6` and `Modules.Linux`, and its `LoadMWC` loads the one that fits (1.16). Level 1 was frozen on 1 Dec 2026. Every addition since raised the interface level (`MWC_Info` r8), and nothing in a lower level has changed meaning, so a client written for level 1 needs no change on level 17. Check r8 before using anything a level added.
 
@@ -22,7 +22,7 @@ The contract between MWC and its clients (UnixLib first). It is the same for eve
 | 16 | 1.17 | thread priority (`MWC_SetPriority`) |
 | 17 | 1.20 | `MWC_CacheOp` 4: every core's L1 data cache |
 
-Builds 1.05 to 1.16, 1.18, 1.19, 1.21, 1.22, 1.24 and 1.27 changed no interface (1.17 added level 16, 1.20 level 17): see "Behaviour since 1.05" at the end.
+Builds 1.05 to 1.16, 1.18, 1.19, 1.21, 1.22, 1.24, 1.27 and 1.35 changed no interface (1.17 added level 16, 1.20 level 17): see "Behaviour since 1.05" at the end.
 
 ## SWI numbers
 SWIs are fixed by **offset** in MWC's chunk. The chunk is
@@ -75,7 +75,7 @@ Every MWC SWI keeps every register it doesn't return (r1–r3 included), as
 RISC OS SWIs do. (0.01 changed r1–r3 in some core-0 SWIs: fixed in 0.02.)
 
 ## The SWIs
-**MWC_Info** → r0 module version × 100 (1 = 0.01 ... 47 = 0.47; from build 105 the version is the build, so 127 = 1.27), r1 worker cores, r2 counter
+**MWC_Info** → r0 module version × 100 (1 = 0.01 ... 47 = 0.47; from build 105 the version is the build, so 135 = 1.35), r1 worker cores, r2 counter
 frequency (Hz), r3/r4 the counter at MWC's start (low, high), r5
 `OS_ReadMonotonicTime` at the same moment (cs), r6 the thread-pointer
 register (0 = TPIDRURO; 1 = TPIDRURW, reserved for RISC OS on Linux), r7 SWI
@@ -529,7 +529,7 @@ Core 0 lets user mode read CNTVCT as the workers do, so one routine can read the
 
 ## Behaviour since 1.05 (no interface change)
 These change what a client sees, not what it calls.
-- **Version numbers (1.05):** the version is the build number. `MWC_Info` r0 = 127 for 1.27; `MWC$Version` is `1.27`, `MWC$Level` `17`.
+- **Version numbers (1.05):** the version is the build number. `MWC_Info` r0 = 135 for 1.35; `MWC$Version` is `1.35`, `MWC$Level` `17`.
 - **On the worker (1.07):** `OS_ReadMonotonicTime` is read on the worker from the kernel's own word.
 - **Page moves (1.08, 1.09):** when the OS moves a page (Service_PagesUnsafe/Safe), MWC cleans it out of every cache before the kernel copies it, so a thread's last writes move with it (1.08). From 1.09 only the threads of tasks whose tables map a moving page are held, and only for the move (about 20 µs on a Pi 4, 99 µs on the i.MX6); other tasks' threads never stop. A client needs no change. `*Set MWC$PageHold all` before loading MWC gives the old hold of every thread.
 - **Clock (i.MX6, 1.05):** the CPU clock is capped while any MWC thread lives, at 852 MHz (948 from the 1.18 beta to 1.30) unless `MWC$ClockCap` says otherwise. The README, "The ARMX6's clock cap", says why.
@@ -548,7 +548,7 @@ These change what a client sees, not what it calls.
 - **RISC OS on Linux, 1.18 on:** the same version and level as native (there was no 1.22). From 1.24 `OS_SynchroniseCodeAreas` without a range goes to core 0 there too, and `*RMKill MWC` under a live program is refused (error 18).
 - **The i.MX6's L2 (1.20):** `MWC_CacheOp` 0 to 2 wait for an operation by way that is already running, RISC OS's whole-cache clean on core 0 for one, and do a page again if one began while they were on it. The L2C-310 mustn't be given a second operation meanwhile. No failure was seen before.
 - **Late aborts (1.21, native builds):** the processor can report a refused memory access some time after it (an asynchronous external abort: FSR &406 or &1406, and the address means nothing). MWC's own code runs with these masked, so one that came while a core was idle or in MWC used to be taken by the next thread to start there, which ended for it. MWC now looks as a thread leaves a core, while the core is idle and before a thread starts, and takes it itself. `*MWCInfo` lists them by core, with the last thread there. One that arrives while a thread runs still ends that thread, or goes to its fault routine: its pc isn't the cause.
-- **A failed SWI's error (1.29):** the error block a forwarded SWI returns is the thread's own copy, unless the program passed that block in. It's good until the thread's fourth failed SWI after it, or until the thread is freed. Copy it to keep it longer or to give it to another thread. Before, it was RISC OS's or a module's own block, which core 0 could change at any time.
+- **A failed SWI's error (1.29; the 1.35 beta):** the error block a forwarded SWI returns is the thread's own copy, unless the program passed that block in. It's good until the thread's fourth failed SWI after it, or until the thread is freed. Copy it to keep it longer or to give it to another thread. Before, it was RISC OS's or a module's own block, which core 0 could change at any time.
 - **A fault's order (1.21):** the thread's state is 5 (`MWC_ThreadInfo`) before its handle is in the task's fault word and the forward word is set, and threads waiting on its state are woken after that. Before, the word came first, so a client that looked at once could find no fault.
 - **`MWC_ThreadFree` (1.21):** a thread that has only just ended is freed once its worker has finished with it. On RISC OS on Linux it can wait up to 0.2 s after a fault, if the helper process was killed.
 - **SWIs from Thumb code (RISC OS on Linux, 1.21):** the thread ends, and the task is now told, as on native builds.
@@ -560,6 +560,8 @@ These change what a client sees, not what it calls.
 - **A page move that never ends (1.27, native builds):** Service_PagesSafe doesn't come if RISC OS aborts in the middle of a move. MWC then gives the move up 3 s after Service_PagesUnsafe, once core 0 has left the SWI that was making it, and the threads go on. Before, they were held until a restart. A task whose table may map one of the pages keeps its threads stopped until it's next paged in and has a new table; until then `MWC_ThreadCreate` and `MWC_Refresh` can give error 40. A Service_PagesSafe that comes late does no harm. RISC OS's own list of pages can't be trusted after such an abort: restart.
 - **`MWC_CacheOp` over 256 MB (1.27, the i.MX6):** an invalidate on core 0 is refused before the L2 is touched, as the other operations were.
 - **Memory another thread has just mapped (1.27, RISC OS on Linux):** a thread that touched it at that moment tries again, whatever access the memory allows. It ends as before if the access isn't allowed.
+- **A page move (1.32 to 1.35, native builds):** MWC finds from a map whether any threaded program has the page, so a big program, or one whose slot has just grown, no longer makes every move slow. A client needs no change.
+- **A program that ends without MWC's exit handler (1.30 to 1.35):** its threads end and its memory in MWC is given back when the next program starts, wherever it was started from, and even if RISC OS crashed inside a call it made for a thread. If that call was running in another program's turn, the thread it was for ends too.
 
 ---
 Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](LICENSE)).

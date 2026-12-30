@@ -1,0 +1,7 @@
+==> Help on keyword MWC
+Module is: MWC             1.34 (30 Dec 2026) © Andrew Youll, RISC OS on Linux
+
+Commands provided:
+MWCInfo MWCKill MWCWatchdog     MWCProbe        MWCHist MWCWatch
+MWCDoorbell     MWCClockHold    MWCVoltage      MWCClockCap
+

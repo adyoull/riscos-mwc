@@ -1,4 +1,4 @@
-@ MWC (MultiWorkerCores) 1.27 (build 127, 28 Dec 2026), interface level 17:
+@ MWC (MultiWorkerCores) 1.35 (build 135, 30 Dec 2026), interface level 17:
 @ user-mode threads on the other cores of a multicore RISC OS machine, as a
 @ relocatable module on the stock ROM. Native builds for the Raspberry Pi 4
 @ (generic timer, GIC PPIs numbered by the BCM2711 HAL) and, with
@@ -1137,7 +1137,7 @@ syn_kill:
         ERR e_nota9, 28, "This is MWC's Cortex-A9 build: this CPU isn't a Cortex-A9 (use the standard build)"
         ERR e_gtrate, 29, "MWC couldn't measure its timers (are interrupts off?)"
         ERR e_ttbcr, 3, "MWC needs short-descriptor page tables"
-        ERR e_onrol, 35, "This is MWC's native build: on RISC OS on Linux, load MWC's ROL build (!Cores does this itself)"
+        ERR e_onrol, 35, "This is MWC's native build: on RISC OS on Linux, load MWC's ROL build (LoadMWC does it for you)"
         ERR e_notimx6, 36, "MWC's Cortex-A9 build is only for the i.MX6 Quad, Dual, DualLite and Solo (e.g. the ARMX6): this machine isn't one"
         ERR e_old, 4, "The worker cores run a different MWC: restart the machine to load this one"
         ERR e_start, 5, "MWC: a worker core didn't start"

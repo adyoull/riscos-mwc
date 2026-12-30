@@ -3,7 +3,7 @@
 Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](../LICENSE)).
 
 How to make a RISC OS program use a multicore machine's other cores with MWC
-(MultiWorkerCores). For MWC 1.27, interface level 17.
+(MultiWorkerCores). For MWC 1.35, interface level 17.
 
 > ## Only one multicore module at a time
 >
@@ -179,7 +179,7 @@ UnixLib and MWCJobs follow this rule for you.
 
 | From | Ask |
 |---|---|
-| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.27`) and `MWC$Cores` (worker cores + 1) |
+| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.35`) and `MWC$Cores` (worker cores + 1) |
 | C with UnixLib | `sysconf (_SC_NPROCESSORS_ONLN)`, after asking for MWC: 1 means no |
 | C or BASIC with MWCJobs | `mwcj_cores ()` or `FNmwcj_cores`: 0 means no |
 | SWIs | `XOS_SWINumberFromString` for `MWC_Info`; if V is clear, call it |
@@ -777,7 +777,7 @@ The rest are for finding faults in MWC itself: see [the README](../README.md#com
 
 | Variable | Set by | Meaning |
 |---|---|---|
-| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.27`, `17`, `4` |
+| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.35`, `17`, `4` |
 | `MWC$ClockCap` | You, before loading (i.MX6) | The cap in MHz, or `off` |
 
 ### Limits

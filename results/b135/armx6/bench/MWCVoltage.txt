@@ -1,0 +1,6 @@
+$ cli MWCVoltage
+i.MX6 CPU clock: PLL_ARM &80002047 = 852 MHz (before ARM_PODF)
+Regulator targets (PMU_REG_CORE &004C2613): ARM 1175 mV, SoC 1175 mV
+MWC's raise: off (the HAL's values)
+Brownout (MISC2 &FF676767; detection on: ARM yes, SoC yes): ticks with a status bit set 0 of 294279 (bits seen &00000000)
+  with the clock capped 0 of 293996, not capped 0 of 283

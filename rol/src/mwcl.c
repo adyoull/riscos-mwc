@@ -4,7 +4,7 @@
    Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 #include "mwcl.h"
 
-ERROR_BLOCK (e_notrol, 0x824400, "MWC: this build is for RISC OS on Linux (on a Pi 4 or i.MX6, load the native MWC: !Cores does this itself)");
+ERROR_BLOCK (e_notrol, 0x824400, "MWC: this build is for RISC OS on Linux (on a Pi 4 or i.MX6, load the native MWC: LoadMWC does it for you)");
 ERROR_BLOCK (e_nothread, 0x824408, "MWC: no such thread");
 ERROR_BLOCK (e_notfinished, 0x824409, "MWC: thread hasn't finished");
 ERROR_BLOCK (e_toomany, 0x82440A, "MWC: too many threads");

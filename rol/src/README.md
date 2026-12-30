@@ -27,7 +27,7 @@ The aim is that programs behave the same on both.
   - The suspended context is saved like native: r0–r15, CPSR, FPSCR and D0–D31.
   - Fault records use native's kinds.
 
-## 1.35 (not released): a crash inside a call for a thread
+## 1.35 (30 Dec 2026): a crash inside a call for a thread
 
 A program that crashes inside a SWI that core 0 runs for its thread ends without MWC's exit handler. Started from the desktop, it had a slot of its own, and no later program started in it, so its helper stayed and its serve was never over: **no thread of any program had a SWI answered after that**, and a program could freeze the desktop as it quit. (Native has ended such threads since 1.30.) Now:
 - **`sweep_gone`,** as a program starts, ends the helpers of programs whose slot RISC OS has closed (`slot_gone`: the slot's file isn't among RISC OS's; -2 from `ros_fd_of` means it couldn't look, and nothing is ended).
@@ -36,7 +36,7 @@ A program that crashes inside a SWI that core 0 runs for its thread ends without
 - If a program crashes while a call for another program's thread runs in its turn, that thread ends too, and a lock it held stays held.
 - A program that catches the crash and goes on keeps the serve open while its slot is. Native looks at core 0's stack for that; this build doesn't.
 
-## 1.29 (not released): a failed SWI's own error
+## 1.29 (a test; released in 1.35): a failed SWI's own error
 
 `own_error` (`mwcl.c`), as native's `err_own`: core 0 copies a forwarded SWI's error to one of four blocks in the thread's record before it answers. Linux copies it (`process_vm_readv`), so an address that isn't mapped is left alone rather than being a fault.
 

@@ -1,0 +1,4 @@
+MWCL7 B: MWC 1.35, words at 0x48efc
+  5372 turns, 1343 polls, from 18701 to 20706 cs: 0 lost; 16 found nobody asleep yet, 0 woke more than one
+  A's wakes that found B's sleeper 0; woken with no wake of its own: thread 0, B's sleeper 0; ended 3 3
+PASS
