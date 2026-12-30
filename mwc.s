@@ -112,7 +112,7 @@
         .endif
         .endm
 
-        .equ BUILD,      134               @ test build number (worker image)
+        .equ BUILD,      135               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)

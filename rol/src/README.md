@@ -1,11 +1,11 @@
-# MWC 1.34 for RISC OS on Linux (module source), interface level 17
+# MWC 1.35 for RISC OS on Linux (module source), interface level 17
 
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
 
 - the same SWI chunk (&5B140, ROOL's allocation; &5E700 before build 101) and names;
 - the same interface level (17);
-- the same version number (1.34, as native 1.34; since native 1.05 the version is the build number).
+- the same version number (1.35, as native 1.35; since native 1.05 the version is the build number).
 
 The aim is that programs behave the same on both.
 
@@ -26,6 +26,15 @@ The aim is that programs behave the same on both.
 - **Kill / suspend / faults** use tgkill SIGUSR1 / SIGUSR2 and SEGV/BUS/ILL handlers.
   - The suspended context is saved like native: r0–r15, CPSR, FPSCR and D0–D31.
   - Fault records use native's kinds.
+
+## 1.35 (not released): a crash inside a call for a thread
+
+A program that crashes inside a SWI that core 0 runs for its thread ends without MWC's exit handler. Started from the desktop, it had a slot of its own, and no later program started in it, so its helper stayed and its serve was never over: **no thread of any program had a SWI answered after that**, and a program could freeze the desktop as it quit. (Native has ended such threads since 1.30.) Now:
+- **`sweep_gone`,** as a program starts, ends the helpers of programs whose slot RISC OS has closed (`slot_gone`: the slot's file isn't among RISC OS's; -2 from `ros_fd_of` means it couldn't look, and nothing is ended).
+- **`serve_callback`** looks at a serve that's still going at most twice a second, and the ticker sees that it does. If the program it was in has gone, the serve is over.
+- **`serve_over`** ends the thread whose SWI it was, so that SWI is never run again in another program's turn.
+- If a program crashes while a call for another program's thread runs in its turn, that thread ends too, and a lock it held stays held.
+- A program that catches the crash and goes on keeps the serve open while its slot is. Native looks at core 0's stack for that; this build doesn't.
 
 ## 1.29 (not released): a failed SWI's own error
 

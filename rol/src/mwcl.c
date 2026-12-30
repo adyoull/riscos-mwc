@@ -291,7 +291,12 @@ helper_cmd (struct mhelper *h, uint32_t type, uint32_t arg)
 }
 
 static void unchain_exit (struct mhelper *h);
+static int busy;			/* serving now (core 0 only) */
+static uint32_t busy_in;		/* (1.18) the task paged in as it serves */
+static uint64_t busy_t;			/* (1.35) when it was last looked at */
+
 static void serve_over (uint32_t task);
+static void kill_thread (struct mthread *t);
 static void
 end_task (uint32_t task)
 {
@@ -739,9 +744,30 @@ own_error (struct mthread *t, uint32_t e)
   return (uint32_t) to;
 }
 
-static int busy;			/* serving now (core 0 only) */
-static uint32_t busy_in;		/* (1.18) the task paged in as it serves */
 static uint32_t deferred_in;		/* (1.18) the task paged in at the last look */
+
+/* (1.35) Has the program with this slot ended? RISC OS has closed the slot's
+   file then. Only a plain "not there" counts. */
+static int
+slot_gone (uint32_t task)
+{
+  return task && !(task & 0x80000000u) && ros_fd_of (task) == -1;
+}
+
+/* (1.35) A program that crashed inside a SWI served for its thread ends
+   without our exit handler, and one started from the desktop has a slot of
+   its own: no later program starts in it, so nothing ended its helper, and
+   its serve was never over (busy stayed set: no thread of any task was
+   served again). Native ends such threads as the next program starts. */
+static void
+sweep_gone (void)
+{
+  if (busy && slot_gone (busy_in))
+    serve_over (busy_in);
+  for (unsigned i = 0; i < MAXHELPERS; i++)
+    if (sh->helpers[i].inuse && slot_gone (sh->helpers[i].task))
+      end_task (sh->helpers[i].task);
+}
 
 void
 serve_callback (void)
@@ -749,12 +775,25 @@ serve_callback (void)
   if (busy)
     {
       sh->cb_busy++;
-      return;
+      /* (1.35) a serve inside a serve, or one that never came back? Twice a
+	 second, as it reads /proc */
+      uint64_t t = read_cntvct ();
+      if (t - busy_t < sh->freq / 2)
+	return;
+      busy_t = t;
+      if (!slot_gone (busy_in))
+	return;
+      sweep_gone ();			/* its threads too: none may be served now */
+      if (busy)
+	return;
     }
   busy = 1;
+  busy_in = 0;				/* not known yet (the last one's was here) */
+  busy_t = read_cntvct ();
   uint64_t cb0 = read_cntvct ();
   sh->cb_runs++;
   uint32_t task = cur_task ();
+  busy_in = task;
   sh->cb_ticks += read_cntvct () - cb0;
   if (sh->cb_runs < 50)
     trace ("callback: task/wimp", task, cur_wimp ());
@@ -814,6 +853,7 @@ serve_callback (void)
       oserror *e = swix_serve (t->fwd_swi & ~X_BIT, &r, &fl);
       sh->serving = was;
       busy = 1;				/* (it may have ended a task: serve_over) */
+      busy_in = task;			/* (1.35) and one nested in it had its own */
       if (!live (t) || t->fwd != 1)
 	continue;			/* killed or freed by it: no answer to give */
       t->fwd_fl = fl;
@@ -844,9 +884,15 @@ serve_over (uint32_t task)
 {
   if (busy && busy_in == task)
     {
+      struct mthread *t = thread_of (sh->serving);
       sh->serving = 0;
       busy = 0;
       mwcl_pending = 1;			/* the others': look again */
+      /* (1.35) Never run that SWI again: it could crash the next program
+	 too, if it's one that any task's turn will do. Its thread ends, as
+	 on native. */
+      if (t && t->fwd == 1)
+	kill_thread (t);
     }
 }
 
@@ -857,7 +903,7 @@ mwcl_pending_now (void)
   if (!sh)
     return 0;
   sh->ticks++;
-  return sh->pending || sh->deferred;
+  return sh->pending || sh->deferred || busy;	/* (1.35) busy: is that serve over? */
 }
 
 /* --- core 0's time per Wimp task ---------------------------------------------- */
@@ -1098,7 +1144,7 @@ mod_final (int fatal)
      has gone, with only its helper left, if RISC OS has closed its slot. */
   for (unsigned i = 0; i < MAXHELPERS; i++)
     if (sh && sh->helpers[i].inuse
-	&& (!fatal || ros_fd_of (sh->helpers[i].task) >= 0))
+	&& (!fatal || ros_fd_of (sh->helpers[i].task) != -1))
       return ERR (e_inuse);
   if (sh)
     for (unsigned i = 0; i < MAXHELPERS; i++)
@@ -1207,8 +1253,11 @@ mod_service (regs *r)
 	{
 	  uint32_t task = cur_task ();
 	  struct mhelper *nh = helper_of_task (task);
-	  if (nh && !nh->parked)
+	  if (!nh)
+	    serve_over (task);		/* (1.35) it crashed serving another's thread */
+	  else if (!nh->parked)
 	    end_task (task);
+	  sweep_gone ();		/* (1.35) and programs that have gone */
 	}
     }
   else if (r->r[1] == 0x91)		/* Service_DynamicAreaRemove */
@@ -1811,7 +1860,7 @@ mod_command (int index, const char *tail, int argc)
       newline ();
       return 0;
     }
-  write0 ("MWC 1.34 (RISC OS on Linux): ");
+  write0 ("MWC 1.35 (RISC OS on Linux): ");
   write_dec (sh->workers);
   write0 (" worker cores (Linux threads in a helper process per task), counter ");
   write_dec (sh->freq);

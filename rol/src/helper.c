@@ -216,13 +216,15 @@ ros_fd_of (uint32_t ino)
   if (dfd < 0)
     {
       trace ("can't open ros fd dir, err", (uint32_t) dfd, 0);
-      return -1;
+      return -2;			/* (1.35) not the same as "not there" */
     }
   int found = -1, seen = 0, last = 0;
   uint32_t lastino = 0;
   for (;;)
     {
       int n = lsys (NR_getdents64, (unsigned) dfd, (unsigned) buf, sizeof buf, 0);
+      if (n < 0 && found < 0)
+	found = -2;			/* (1.35) couldn't look at them all */
       if (n <= 0)
 	break;
       for (int o = 0; o < n && found < 0;)
@@ -257,6 +259,8 @@ ros_fd_of (uint32_t ino)
 	break;
     }
   lsys (NR_close, (unsigned) dfd, 0, 0, 0);
+  if (found == -1 && !seen)
+    found = -2;				/* (1.35) as above */
   if (found < 0)
     {
       trace ("fds seen / last stat", (uint32_t) seen, (uint32_t) last);
