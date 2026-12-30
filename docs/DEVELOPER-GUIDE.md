@@ -633,7 +633,7 @@ switch, then look at `*MWCInfo`.
 | Tested on | One Pi 4 | One ARMX6 | A Pi 4, and an emulator |
 | Speed on one core | 1 | About a quarter to a half of the Pi 4's in most tests | |
 | Main memory, read by core 0 | 3,792 MB/s | 393 MB/s | |
-| CPU clock with worker threads | As usual | Held at 948 MHz (`MWC$ClockCap`) | As usual |
+| CPU clock with worker threads | As usual | Held at 852 MHz (`MWC$ClockCap`) | As usual |
 | Reading the counter in user mode | One instruction | A trap: use `MWC_ReadCounter` in a loop | One instruction |
 | Priority | Strict | Strict | A share, by weight |
 | Unaligned loads and stores | Allowed | Fault, so UnixLib does them slowly | Depends on the machine |

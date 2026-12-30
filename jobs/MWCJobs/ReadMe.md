@@ -97,7 +97,7 @@ C 5.92).
 
 ## Measured, 22 December 2026 (MWC 1.18, 640 x 480, up to 2,000 steps a pixel)
 
-The ARMx6 ran at 948 MHz, MWC's own limit for it.
+The ARMx6 ran at 948 MHz, MWC's limit for it then (852 from 1.31).
 
 | Seconds | 1 worker core | 3 worker cores | Faster |
 |---|---|---|---|

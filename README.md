@@ -75,7 +75,7 @@ The same programs and files on both machines. Each pair is one core, then with M
 
 - **When:** the ARMX6 figures, and the Pi 4's for MWCJobs and Lumen, are from 22 December with MWC 1.18. The Pi 4's sysbench and 7-Zip figures are from 8 December (MWC 0.40), and its video figures from 1 December (MWC 0.04). sysbench and 7-Zip were run again on 1.18 to 1.24 on 26 December, on both machines, and MWC's side is within a few per cent of these. The rest haven't been measured again.
 - **"One core"** is core 0 alone, or one worker core for the BASIC and DDE C Mandelbrots.
-- **The ARMX6's clock:** its one-core runs without MWC threads are at 1020 MHz, and MWC's runs at 948 (see [the clock cap](#the-armx6s-clock-cap)). So its gains include that 7% handicap. There were no supply dips in any of these runs.
+- **The ARMX6's clock:** its one-core runs without MWC threads are at 1020 MHz, and MWC's runs were at 948, the default then (see [the clock cap](#the-armx6s-clock-cap)). So its gains include that 7% handicap. There were no supply dips in any of these runs.
 - **Lumen's thumbnails** are nearly as fast on the ARMX6. It reads the photos from an SSD and the Pi 4 from an SD card, which probably helps.
 - **A program needs work it can split.** One that does everything in a single thread gains little or nothing, and one that keeps asking RISC OS for things (reading files, say) gains less: core 0 still does that part.
 
@@ -170,7 +170,7 @@ All three have the same module name, SWIs, interface level and version number, s
 
   ![A page move with threads running](docs/images/mwc-page-move.png)
 
-- **The CPU clock:** while workers have work, MWC holds Portable's 'slow' speed at 'fast', so threads don't run at the idle speed while their program sits in Wimp_Poll (build 78). On the i.MX6 it also caps the clock while any MWC thread is alive (948 MHz unless `MWC$ClockCap` or `*MWCClockCap` says otherwise): see [The ARMX6's clock cap](#the-armx6s-clock-cap).
+- **The CPU clock:** while workers have work, MWC holds Portable's 'slow' speed at 'fast', so threads don't run at the idle speed while their program sits in Wimp_Poll (build 78). On the i.MX6 it also caps the clock while any MWC thread is alive (852 MHz unless `MWC$ClockCap` or `*MWCClockCap` says otherwise): see [The ARMX6's clock cap](#the-armx6s-clock-cap).
 - **The i.MX6's memory (1.15):** the ROOL HAL leaves the L2C-310's prefetch off, so the A9 waited out the whole DRAM latency on every cache miss. MWC turns data prefetch on at load: main-memory reads on the ARMX6 went from 139 to 393 MB/s.
 - **The i.MX6's clock (1.10):** the ROOL HAL leaves the GPT (its centisecond timer) stopping in the SoC's WAIT mode, so RISC OS's clock lost the time the machine spent idle (ROOL ticket #526). MWC's A9 build sets the GPT's WAITEN bit when it loads; `*MWCInfo` shows GPT_CR before and after.
 - **Cortex-A9 specifics:** the counter is EPIT2, read through a seqlock; user-mode CNTVCT reads on core 0 and the workers are answered by MWC, so `MWC_Info` r2 is the rate as on the Pi; the A9 errata bits Linux sets are set on every core (build 95). When a big slot's threads end, the L2C-310 is cleaned by way, once, with the workers held (1.12; it needs the L2C-310 at r3p1 or later).
@@ -179,25 +179,26 @@ All three have the same module name, SWIs, interface level and version number, s
 
 The ARMX6 isn't reliable at the 1020 MHz RISC OS runs it at: the chip is rated for 996. With four busy cores and the GPU its supply voltage dips, and a core sometimes gets an instruction wrong and crashes a program. So while any MWC thread is alive, MWC lowers the CPU clock, and sets the regulators to match. It gives the full speed back about a second after the last thread ends. Programs that don't use MWC always run at 1020 MHz, and **the cap doesn't protect them**: ioquake3 has crashed with the same fault with MWC not loaded.
 
-The i.MX6 records each dip, and `*MWCVoltage` counts them ("ticks with a status bit set"). Measured with 0 A.D. fights on one ARMX6:
+The i.MX6 records each dip, and `*MWCVoltage` counts them ("ticks with a status bit set"). Measured on one ARMX6, with 0 A.D. fights unless it says otherwise:
 
 | Cap | Voltage (ARM, SoC) | Result |
 |---|---|---|
 | None (1020 MHz) | 1250 mV | crashed within 30 seconds to 3 minutes |
 | 948 MHz set through RISC OS, before MWC had a cap (17 Dec) | 1225 mV | three fights crashed after 9 to 14 minutes; dips weren't counted |
 | 996 MHz | 1250 mV | 21 Dec: one 18-minute fight, no dips. 22 Dec: three clean runs, but 4 new dips |
-| **948 MHz (MWC's default)** | 1225 mV | 21 Dec: four fights of 15 minutes or more: no dips, no faults. 22 Dec, the beta's module: a 17-minute game (about 3 minutes of heavy fighting): no dips, no crash |
-| 852 MHz (the default up to 22 Dec) | 1175 mV | ten 15-minute fights: no dips, no faults |
+| 948 MHz (the default from the 1.18 beta to 1.30) | 1225 mV | 21 Dec: four fights of 15 minutes or more: no dips, no faults. 22 Dec, the beta's module: a 17-minute game (about 3 minutes of heavy fighting): no dips, no crash. **30 Dec, the web browser Strada: up to 16 dips as one WebGL page (the Aquarium) loaded,** no crash |
+| 900 MHz | 1225 mV | 21 Dec: one 15-minute fight, no dips. 30 Dec, the same page in Strada, three times: 25 dips, no crash |
+| **852 MHz (MWC's default)** | 1175 mV | ten 15-minute fights: no dips, no faults. 30 Dec, Strada for a quarter of an hour, with the same page three times, web sites, a video and Octane: no dips |
 
-- **The cap has been 948 MHz since the 1.18 beta.** It was 852 before, and the test ARMX6 was set to 996 for a day. At 996 the dip count was still rising: 64 before that day's fights, 68 after them, and 83 by the evening's other tests. No crash was seen, but the runs that crashed on 17 December at higher speeds had hundreds of dips, and the ones with none didn't crash.
-- **948 has less testing than 852,** and only one board has been tried. It crashed on 17 December without MWC's cap, which also lowers the GPU's supply rail. **If a program using MWC crashes on your ARMX6, try 852.**
-- **What it costs:** little in a game, about 3.0 frames a second against 3.1 in 0 A.D. Pure calculation slows with the clock, by about 5% (the MWCJobs demo: 5.37 to 5.64 s on one core, 1.79 to 1.88 s on three).
+- **The cap is 852 MHz again.** It was 948 from the 1.18 beta to 1.30, as the 0 A.D. fights had no dips there. Then a page that loads the four cores and the GPU together gave dips at 948, and at 900, but none at 852. Before 948, the test ARMX6 was set to 996 for a day. At 996 the dip count was still rising: 64 before that day's fights, 68 after them, and 83 by the evening's other tests. No crash was seen, but the runs that crashed on 17 December at higher speeds had hundreds of dips, and the ones with none didn't crash.
+- **Only one board has been tried.** If a program using MWC crashes on yours, look at the dip count, and try a lower speed. If you had put `Set MWC$ClockCap 948` in `PreDesk-MWC`, take it out: it still counts.
+- **What it costs:** pure calculation slows with the clock. In Strada, Octane gives 1,291 at 852, 1,335 at 900 and 1,412 at 948, so 852 is about 9% slower than 948. The Aquarium says 5 frames a second at all three, and about the same share of a video's pictures is shown (94 to 96%).
 
 To choose another speed (648 to 996), put it in `PreDesk-MWC` before the line that runs `LoadMWC`:
 
-    Set MWC$ClockCap 852
+    Set MWC$ClockCap 792
 
-`*MWCClockCap 852` changes it at once, until the next restart. After an hour or so of real use, look at `*MWCVoltage`. If the count "with the clock capped" is going up, choose a lower speed. A lower cap doesn't help the ones "not capped": those came while no MWC thread was running.
+`*MWCClockCap 792` changes it at once, until the next restart. After an hour or so of real use, look at `*MWCVoltage`. If the count "with the clock capped" is going up, choose a lower speed. A lower cap doesn't help the ones "not capped": those came while no MWC thread was running.
 
 ## SWIs (chunk &5B140 + n)
 
@@ -262,7 +263,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 | `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | e.g. `1.27`, `17`, `4` (worker cores + 1), for Obey files, launchers and BASIC |
 | `MWC$Workers` | MWC | the worker block's address, so a reload finds the running cores |
 | `MWC$PageHold` | you, before loading | unset or `narrow`: narrowed page-move holds (the default from 1.09); anything else, e.g. `all`: every thread held for every move |
-| `MWC$ClockCap` | you, before loading (i.MX6) | the cap in MHz (948 when unset), or `off` |
+| `MWC$ClockCap` | you, before loading (i.MX6) | the cap in MHz (852 when unset), or `off` |
 | `MWC$L2Prefetch` | you, before loading (i.MX6) | `off` or `0`: leave the L2's prefetch off (MWC turns data prefetch on otherwise) |
 | `MWC$HistFrozen` | MWC | the tick of a `*MWCHist freeze`, 0 while recording |
 | `MWC$A9Emu` | MWC (i.MX6) | the kept block that answers user-mode counter reads on core 0 |

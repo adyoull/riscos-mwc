@@ -112,7 +112,7 @@
         .endif
         .endm
 
-        .equ BUILD,      130               @ test build number (worker image)
+        .equ BUILD,      131               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -12083,7 +12083,7 @@ arm_khz:
 
 @ (b111, A9) The workers' slice follows the CPU clock. Their private timers
 @ count at PERIPHCLK, half the CPU clock, so D2_SLICE (ticks a ms) set once
-@ at load was 1 ms only at the load's speed: with the cap (948 MHz) or
+@ at load was 1 ms only at the load's speed: with the cap (852 MHz) or
 @ Portable's idle speed it was up to 2.5x off. Every 2 cs (core 0's
 @ ticker, r12 = MW) the CPU clock is worked out from the CCM: PLL_ARM
 @ (24 MHz x DIV_SELECT / 2, or 24 MHz in bypass) or the step clock (CCSR
@@ -12430,7 +12430,7 @@ l2pf_load:
 
 @ (1.06) Callback after MWC's init (r12 = MW): turn the clock cap on, as
 @ "*MWCClockCap <MHz>", on an i.MX6 Quad/DualLite. MWC$ClockCap sets the
-@ speed ("948" when unset; 852 up to 22 Dec) or "off" (or 0) leaves it off. On anything else
+@ speed ("852" when unset; 948 from 1.18 to 1.30) or "off" (or 0) leaves it off. On anything else
 @ the command's own check refuses quietly. No errors reach anyone.
 cap_auto:
         push    {r0-r6, lr}
@@ -12445,11 +12445,11 @@ cap_auto:
         add     r1, sp, #12
         cmp     r2, #0
         bne     1f
-        mov     r0, #'9'                  @ unset: 948
+        mov     r0, #'8'                  @ unset: 852 (b131)
         strb    r0, [r1]
-        mov     r0, #'4'
+        mov     r0, #'5'
         strb    r0, [r1, #1]
-        mov     r0, #'8'
+        mov     r0, #'2'
         strb    r0, [r1, #2]
         mov     r2, #3
 1:      add     r5, r1, r2                @ " { > null: }" after it: no output

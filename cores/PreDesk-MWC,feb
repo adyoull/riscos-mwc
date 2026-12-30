@@ -4,9 +4,10 @@
 | for this machine. The !Cores that shows the cores can be anywhere else.
 | Only one multicore module at a time: don't load another one as well as
 | MWC, or RISC OS will crash. To change over, swap them here and restart.
-| On an i.MX6, MWC holds the CPU at 948 MHz while a program uses the other
-| cores. If such a program crashes, take the bar off the next line:
-| Set MWC$ClockCap 852
+| On an i.MX6, MWC holds the CPU at 852 MHz while a program uses the other
+| cores, as its supply dips at higher speeds. To choose another speed (648 to
+| 996), take the bar off the next line and change it:
+| Set MWC$ClockCap 792
 | (An older MWC, still in Utilities, is used only if that isn't there.)
 Set MWC$Load <Boot$Dir>.^.Utilities.!Cores.LoadMWC
 IfThere <Boot$Dir>.Resources.!Cores.Modules.Pi4 Then Set MWC$Load <Boot$Dir>.Resources.!Cores.LoadMWC

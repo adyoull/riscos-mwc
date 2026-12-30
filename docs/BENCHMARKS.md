@@ -193,9 +193,9 @@ compared with the tables above.
 | 1.19 | Reading a file on a worker, 64 KB at a time, desktop idle | 12.5 to 18.1 MB/s | 18.6 to 34.9 MB/s | Core 0 stops resting between SWIs when no task needs it |
 | 1.20 | Showing a 1920 x 1080 frame with EtnaRender 0.39 | | 11.7 to 4.3 ms | Every core's cache is cleaned whole, instead of the frame by address |
 
-**One step back in between:** 948 MHz has been the ARMX6's speed while MWC threads
-run since 1.18. That's about 5% slower for calculation than 996 MHz, and 11% faster than the
-852 MHz before it. [The README](../README.md#the-armx6s-clock-cap) says why.
+**The ARMX6's clock:** the figures here from 1.18 on are at 948 MHz, its speed while MWC
+threads ran from 1.18 to 1.30. That's about 5% slower for calculation than 996 MHz. From 1.31
+it's 852 MHz again, as it was before 1.18, so expect calculation to take about 11% longer than here. [The README](../README.md#the-armx6s-clock-cap) says why.
 
 ## 1.27 against 1.24
 

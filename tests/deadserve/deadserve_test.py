@@ -114,4 +114,4 @@ def go(name,elf,binf,cpu,new):
         ok=all(a==b for _,a,b in out); print(name,'PASS' if ok else 'FAIL')
     print(name,'; '.join('%s: %d%s'%(n,a,'' if a==b else ' WRONG, %d wanted'%b) for n,a,b in out))
 A9,PI=UC_CPU_ARM_CORTEX_A9,UC_CPU_ARM_CORTEX_A15
-go('A9 1.30','build/a9.elf','dist/MWC-A9,ffa',A9,1); go('Pi 1.30','build/pi.elf','dist/MWC,ffa',PI,1)
+go('A9','build/a9.elf','dist/MWC-A9,ffa',A9,1); go('Pi','build/pi.elf','dist/MWC,ffa',PI,1)
