@@ -12,3 +12,4 @@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 | 1.28 (test) | ARMX6 | 986 (with a shorter wait) |
 | 1.27 | RISC OS on Linux, QEMU | 1,935 |
 | 1.29 (test) | RISC OS on Linux, QEMU | 0, and 0 again |
+| 1.30 (test) | ARMX6 | 0, and 0 again; 0 in a TaskWindow |

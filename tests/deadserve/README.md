@@ -6,3 +6,4 @@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 - **`DeadServe check LOG`**, in a slot of the same size, then has threads of its own do 60 items, and adds a line to LOG: PASS if all were done and MWC has no stuck thread. Run it several times: which memory it gets isn't certain.
 - To make it: as `tests/errors/ErrCopy` (its README).
 - **`deadserve_test.py`** runs both native builds' real code for all of this in an emulator, with the programs that must be left alone: in a TaskWindow, parked, in the desktop, or that got over the crash.
+- **On the ARMX6 with 1.30 (test, 30 Dec 2026):** two crashes with `die`, each followed by six checks: all 12 PASS, no stuck thread. `*MWCInfo` says 4 threads were ended whose call never came back. Another program's three threads, waiting all the while, weren't touched. One more check, in a TaskWindow: PASS.
