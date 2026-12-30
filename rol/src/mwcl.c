@@ -1811,7 +1811,7 @@ mod_command (int index, const char *tail, int argc)
       newline ();
       return 0;
     }
-  write0 ("MWC 1.31 (RISC OS on Linux): ");
+  write0 ("MWC 1.32 (RISC OS on Linux): ");
   write_dec (sh->workers);
   write0 (" worker cores (Linux threads in a helper process per task), counter ");
   write_dec (sh->freq);

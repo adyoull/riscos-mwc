@@ -8,7 +8,7 @@ eq={}
 for l in open('mwc.s'):
     m=re.match(r'\s+\.equ\s+(\w+),\s*(0x[0-9A-Fa-f]+|\d+)\s*(@|$)',l)
     if m: eq.setdefault(m[1],int(m[2],0))
-def go(name,elf,binf,cpu,new):
+def go(name,elf,binf,cpu,new,start=0):       # start: the page at &8000 as the next program starts (0: not mapped)
     y={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['arm-none-eabi-nm',elf],text=True).splitlines() if len(l.split())==3}
     u=Uc(UC_ARCH_ARM,UC_MODE_ARM); u.ctl_set_cpu_model(cpu); u.mem_map(0,0x100000); u.mem_write(0,open(binf,'rb').read())
     MW,SC,L2,HEAP,ST=0x200000,0x210000,0x220000,0x300000,0x400000; u.mem_map(0x200000,0x400000)
@@ -71,7 +71,8 @@ def go(name,elf,binf,cpu,new):
     w(MW+E('MW_SERVING'),T); w(MW+E('MW_INSRV'),ST+0x1EF8); st['exit']=(0x9999,0)
     # others: a desktop task and a parked one
     page(0x6000000); st['wimp']=0x1234; W=call('get_task',r11=MW); st['wimp']=0; page(0x7000000); K=call('get_task',r11=MW); w(K+E('TK_HOLD'),1); st['exit']=(0x9999,0)
-    page(0); newapp(); runcb()
+    page(start); newapp(); runcb()
+    if new: assert A not in tasks(),'the dead program has left its record'
     page(0x5000000); st['sig']=2
     B=call('get_task',r11=MW)
     out.append(('the dead thread is ended, live count',r(SC+E('SC_LIVE')),0)); out.append(('the new program has its own table',r(B+E('TK_TTB')),2)); out.append(('and none of the old settings',r(B+E('TK_FENTRY')),0))
@@ -114,4 +115,5 @@ def go(name,elf,binf,cpu,new):
         ok=all(a==b for _,a,b in out); print(name,'PASS' if ok else 'FAIL')
     print(name,'; '.join('%s: %d%s'%(n,a,'' if a==b else ' WRONG, %d wanted'%b) for n,a,b in out))
 A9,PI=UC_CPU_ARM_CORTEX_A9,UC_CPU_ARM_CORTEX_A15
-go('A9','build/a9.elf','dist/MWC-A9,ffa',A9,1); go('Pi','build/pi.elf','dist/MWC,ffa',PI,1)
+for at,where in ((0,', &8000 not mapped'),(0xA000000,', &8000 mapped')):
+    go('A9'+where,'build/a9.elf','dist/MWC-A9,ffa',A9,1,at); go('Pi'+where,'build/pi.elf','dist/MWC,ffa',PI,1,at)

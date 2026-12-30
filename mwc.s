@@ -112,7 +112,7 @@
         .endif
         .endm
 
-        .equ BUILD,      131               @ test build number (worker image)
+        .equ BUILD,      132               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
         .include "build/version.inc"   @ (made by build.sh from BUILD: the strings below)
         .equ SWIBASE,    0x5B140          @ allocated by ROOL, 17 Dec 2026 (was the placeholder &5E700)
@@ -555,7 +555,15 @@
         .equ EX_CBPA,    604              @ ... its PSR after
         .equ EX_CBPC,    608              @ ... its pc
         .equ EX_ORPHN,   612              @ (b130) threads ended whose SWI on core 0 never came back
-        .equ EX_END,     616
+        .equ EX_BM,      616              @ (b132) the page map: a bit for each 4K page below 4 GB that a
+                                          @ listed private table may map (0: none, every table is searched)
+        .equ EX_BMD,     620              @ ... 1: a table or page has gone since it was made: bits may be left over
+        .equ EX_BMODD,   624              @ ... 1: a table has an entry that isn't a 4K page: don't use the map
+        .equ EX_BMN,     628              @ ... moves it answered (no table searched),
+        .equ EX_BMR,     632              @ ... times it was made again,
+        .equ EX_GROWN,   636              @ ... moves searched as usual with a slot grown since (TK_STALE 2)
+        .equ EX_END,     640
+        .equ BM_SIZE,    0x20000          @ (2^20 pages / 8)
         .equ LOST_CS,    300              @ (b126) give a page move up after this long
         .equ EX_PHMODE,  44               @ (b107) 1: narrowed page-move holds (MWC$PageHold "narrow" at load); 0: every worker
         .equ MW_SIZE,    6144             @ (an ARM immediate; b109: the patch list)
@@ -822,7 +830,8 @@
         .equ TK_FAULTW,  52     @ word in the task's memory: MWC writes a faulted thread's handle
         .equ TK_FWDW,    56     @ RMA word set non-zero when a thread forwards a SWI or faults (level 7)
         .equ TK_FENTRY,  60     @ (0.45, level 14) user-mode fault entry (0: threads end at a fault)
-        .equ TK_STALE,   64     @ (b107) a slot change seen while its &8000 wasn't mapped: unchecked
+        .equ TK_STALE,   64     @ (b107) 1: a slot change seen while its &8000 wasn't mapped: unchecked
+                                @ (b132) 2: the slot has only grown since its table was made
         .equ TK_PART,    68     @ (b122) the slot's end when its table was made: TK_LIMIT, but
                                 @ kept when that is 0 (pages left out: check it again)
         .equ TK_NEW,     72     @ (b130) a program has started in memory MWC couldn't name since: this record
@@ -1415,6 +1424,19 @@ mod_init:
         mov     r2, #0
 .Lfp_set:
         str     r2, [r3, #EX_FPNODE]
+        cmp     r2, #0                    @ (b132) the page map (128K). With no
+        beq     .Lph_go                   @ free pool to look in, or no memory,
+        mov     r0, #6                    @ it does without
+        mov     r3, #BM_SIZE
+        swi     XOS_Module
+        bvs     .Lph_go
+        mov     r0, #0
+        add     r1, r2, #BM_SIZE
+.Lbm_z: str     r0, [r1, #-4]!
+        cmp     r1, r2
+        bhi     .Lbm_z
+        add     r3, r11, #MW_EXT
+        str     r2, [r3, #EX_BM]
         b       .Lph_go
 .Lph_var: .asciz "MWC$PageHold"
         .balign 4
@@ -1633,6 +1655,11 @@ init_err_free:
         push    {r0}
         add     r3, r11, #MW_EXT          @ (b108) the scratch page
         ldr     r2, [r3, #EX_SCRRAW]
+        cmp     r2, #0
+        movne   r0, #7
+        swine   XOS_Module
+        add     r3, r11, #MW_EXT          @ (b132) the page map
+        ldr     r2, [r3, #EX_BM]
         cmp     r2, #0
         movne   r0, #7
         swine   XOS_Module
@@ -3279,6 +3306,13 @@ mod_final:
         cmp     r2, #0
         movne   r0, #7
         swine   XOS_Module
+        add     r3, r11, #MW_EXT          @ (b132) the page map
+        mov     r0, #0
+        ldr     r2, [r3, #EX_BM]
+        str     r0, [r3, #EX_BM]
+        cmp     r2, #0
+        movne   r0, #7
+        swine   XOS_Module
         mov     r0, #7
         mov     r2, r11
         swi     XOS_Module
@@ -3864,6 +3898,9 @@ free_task:
         bne     5b
         ldr     r0, [r4, #TK_NEXT]
         str     r0, [r5]
+        add     r1, r11, #MW_EXT          @ (b132) its pages' bits are left over
+        mov     r0, #1
+        str     r0, [r1, #EX_BMD]
 6:      ldr     r0, [r4, #TK_EXITSET]     @ our exit handler still in place? Put
         cmp     r0, #0                    @ the old one back (only possible while
         beq     65f                       @ the task is paged in: then it's this
@@ -4078,19 +4115,26 @@ grown_only:
         bl      app_limit
         ldr     r1, [r4, #TK_PART]        @ (review: not TK_LIMIT, 0 if pages
         cmp     r0, r1                    @ were left out: a second shrink
-        blo     1f                        @ would look like growth)
+        blo     3f                        @ would look like growth)
         bhi     2f
         ldr     r1, [r4, #TK_LIMIT]       @ no further change, pages left out:
         cmp     r1, #0                    @ one shrink brings this call many
         bne     1f                        @ times, so that waits as well
-2:      mov     r0, #1                    @ (pmv_class holds every worker for a
-        str     r0, [r4, #TK_STALE]       @ page move till it's looked at)
+2:      ldr     r0, [r4, #TK_STALE]       @ (b132) 2: the table is right for the
+        cmp     r0, #1                    @ pages it has, so pmv_class searches
+        movne   r0, #2                    @ it as usual for a page move. (It held
+        str     r0, [r4, #TK_STALE]       @ every worker: 1 ms a page on a Pi 4,
+                                          @ 22 s for 64 MB of GPU memory, Strada.)
+                                          @ A change not checked before stays 1
         add     r1, r11, #MW_EXT
         ldr     r0, [r1, #EX_LATER]
         add     r0, r0, #1
         str     r0, [r1, #EX_LATER]
         cmp     r0, r0
         pop     {r4, pc}
+3:      mov     r0, #1                    @ (b132) it has given pages up that the
+        str     r0, [r4, #TK_STALE]       @ table maps: unchecked till it's looked
+                                          @ at (at once, unless a table is being made)
 1:      movs    r0, #1                    @ NE
         pop     {r4, pc}
 
@@ -4440,7 +4484,14 @@ refresh:
         moveq   r1, r6                    @ task's last ones
         moveq   r2, r7
         bleq    lost_clean
+        mov     r0, r6                    @ (b132) its pages in the page map
+        mov     r1, r7                    @ before the table is anyone's (no SWI
+        bl      bm_add                    @ from here till then)
         ldr     r2, [r9, #TK_BLOCK]
+        cmp     r2, #0                    @ and the old one's may be left over
+        addne   r0, r11, #MW_EXT
+        movne   r1, #1
+        strne   r1, [r0, #EX_BMD]
         str     r5, [r9, #TK_BLOCK]
         str     r6, [r9, #TK_L1]
         str     r7, [r9, #TK_NMB]
@@ -4451,6 +4502,8 @@ refresh:
         str     r10, [r9, #TK_PART]
         movne   r10, #0
         str     r10, [r9, #TK_LIMIT]
+        mov     r0, #0                    @ (b132, review) right for the slot now
+        str     r0, [r9, #TK_STALE]       @ (capture's own claim of RMA marks it)
         cmp     r4, #0                    @ (0.47) a worker may still walk the
         movne   r2, #0                    @ old table: keep it (a small leak,
         cmp     r2, #0                    @ counted) rather than free it
@@ -4556,8 +4609,11 @@ refresh_if_changed:
         cmp     r0, #0
         beq     9f
         mov     r4, r0
-        mov     r0, #0                    @ (b107) checked now
-        str     r0, [r4, #TK_STALE]
+        ldr     r2, [r4, #TK_STALE]       @ (b132, review) unchecked: a new table
+        mov     r0, #0                    @ whatever the size, which may be back
+        str     r0, [r4, #TK_STALE]       @ to what it was, with other pages
+        cmp     r2, #1
+        beq     1f                        @ (b107) else checked now
         add     r1, r11, #MW_EXT          @ (b130) perhaps another program now, and
         ldr     r1, [r1, #EX_LZSV]        @ no larger or smaller: afresh, once
         ldr     r0, [r4, #TK_NEW]         @ (not inside the kernel's own change
@@ -4618,6 +4674,10 @@ get_task:
         CLRV
         pop     {r4-r6, pc}
 5:      mov     r5, r0
+        ldr     r3, [r5, #TK_STALE]       @ (b132, review) 1: a new table whatever
+        cmp     r3, #1                    @ the size (TK_LIMIT 0 asks for one)
+        moveq   r3, #0
+        streq   r3, [r5, #TK_LIMIT]
         mov     r0, #0                    @ (b107) checked now
         str     r0, [r5, #TK_STALE]
         ldr     r1, [r5, #TK_NEW]         @ (b130) an ended program's, whose first
@@ -4802,6 +4862,7 @@ pages_safe:
         bne     4f
         ubfx    r0, r0, #0, #12
         orr     r0, r0, r3
+        bl      bm_moved                  @ (b132)
         str     r0, [r6, r7, lsl #2]
         ldr     r0, [r11, #MW_PATCHED]
         add     r0, r0, #1
@@ -4919,6 +4980,7 @@ pmv_patch:
         ldr     r0, [r4]
         ubfx    r0, r0, #0, #12           @ its attributes as they were
         orr     r0, r0, r8, lsl #12
+        bl      bm_moved                  @ (b132; keeps every register)
         str     r0, [r4]
         ldr     r4, [r7, #8]              @ the task's identity page?
         ldr     r0, [r4, #TK_ID]
@@ -5339,6 +5401,217 @@ l2_flushway:
         pop     {r1-r6, r10, pc}
         .endif
 
+@ (b132) The page map: a bit for each physical page (address / 4096, below
+@ 4 GB) that a private table may map, so that pmv_class needn't search every
+@ entry of every table for a page none of them has: 0.3 ms a page on a Pi 4,
+@ and a GPU driver takes thousands at a time. A bit may be left over from a
+@ table that has gone or a page that has moved (then the tables are searched,
+@ and it's put right), but a page in a listed table always has its bit: it's
+@ set before the entry can count. Core 0 only, as the tables' own changes.
+
+@ A listed table's entry becomes r0, its page having moved: the new page in
+@ the map; the old one's bit is left over. Keeps every register; flags change.
+bm_moved:
+        push    {r1-r3, lr}
+        add     r1, r11, #MW_EXT
+        mov     r2, #1
+        str     r2, [r1, #EX_BMD]
+        ldr     r1, [r1, #EX_BM]
+        cmp     r1, #0
+        beq     1f
+        lsr     r2, r0, #17               @ its word: 32 pages
+        ldr     r3, [r1, r2, lsl #2]
+        lsr     lr, r0, #12
+        and     lr, lr, #31
+        mov     r1, #1
+        orr     r3, r3, r1, lsl lr
+        add     r1, r11, #MW_EXT
+        ldr     r1, [r1, #EX_BM]
+        str     r3, [r1, r2, lsl #2]
+1:      pop     {r1-r3, pc}
+
+@ Every page of the private table with its L1 at r0, r1 megabytes, in the
+@ map. Keeps r2-r12.
+bm_add: push    {r2-r10, lr}
+        add     r10, r11, #MW_EXT
+        ldr     r9, [r10, #EX_BM]
+        cmp     r9, #0
+        beq     9f
+        mov     r8, r0
+        mov     r7, r1
+        mov     r5, #0                    @ megabyte
+        mov     r4, #1
+1:      cmp     r5, r7
+        bhs     9f
+        ldr     r0, [r8, r5, lsl #2]
+        ands    r0, r0, #3
+        beq     5f
+        cmp     r0, #1
+        bne     7f                        @ a section
+        mov     r0, r5
+        mov     r1, r8
+        bl      l2loc                     @ (corrupts r0 only)
+        add     r6, r0, #1024
+2:      ldr     r1, [r0], #4
+        tst     r1, #2
+        beq     4f
+        lsr     r2, r1, #17
+        ldr     r3, [r9, r2, lsl #2]
+        lsr     r1, r1, #12
+        and     r1, r1, #31
+        orr     r3, r3, r4, lsl r1
+        str     r3, [r9, r2, lsl #2]
+3:      cmp     r0, r6
+        blo     2b
+5:      add     r5, r5, #1
+        b       1b
+4:      tst     r1, #1                    @ a 64K page
+        strne   r4, [r10, #EX_BMODD]
+        b       3b
+7:      str     r4, [r10, #EX_BMODD]
+        b       5b
+9:      pop     {r2-r10, pc}
+
+@ The map afresh from the listed tables. Keeps every register.
+bm_make:
+        push    {r0-r5, lr}
+        add     r5, r11, #MW_EXT
+        ldr     r4, [r5, #EX_BM]
+        cmp     r4, #0
+        beq     9f
+        mov     r0, #0
+        str     r0, [r5, #EX_BMD]
+        str     r0, [r5, #EX_BMODD]
+        ldr     r1, [r5, #EX_BMR]
+        add     r1, r1, #1
+        str     r1, [r5, #EX_BMR]
+        mov     r1, #0
+        mov     r2, #0
+        mov     r3, #0
+        add     r5, r4, #BM_SIZE
+1:      stmia   r4!, {r0-r3}
+        cmp     r4, r5
+        blo     1b
+        ldr     r4, [r11, #MW_TASKS]
+2:      cmp     r4, #0
+        beq     9f
+        ldr     r0, [r4, #TK_STALE]       @ (one pmv_class passes over: its table
+        cmp     r0, #1                    @ is made again, so added, before use)
+        ldreq   r0, [r4, #TK_THREADS]
+        cmpeq   r0, #0
+        beq     3f
+        ldr     r0, [r4, #TK_L1]
+        ldr     r1, [r4, #TK_NMB]
+        cmp     r0, #0
+        blne    bm_add
+3:
+        ldr     r4, [r4, #TK_NEXT]
+        b       2b
+9:      pop     {r0-r5, pc}
+
+@ Record r9's table has moving page r4 (r2 = Unsafe's block). EQ if the table
+@ is out of date and not in use: the page is in the free pool, so the slot gave
+@ it up; no live thread, and no worker on it. Marked unchecked, so pmv_class
+@ passes it over from now on, and get_task makes it again before any use. (A
+@ program that ended without MWC's exit handler can leave its record, and each
+@ of its old pages would cost a search.) Keeps every register.
+tk_gone:
+        push    {r0-r6, lr}
+        ldr     r0, [r9, #TK_THREADS]
+        cmp     r0, #0
+        bne     9f
+        add     r6, r11, #MW_EXT          @ in the free pool, by the CAM?
+        ldr     r1, [r6, #EX_FPNODE]
+        ldr     r0, [r6, #EX_CAMMAX]
+        ldr     r5, [r6, #EX_CAMP]
+        cmp     r1, #0
+        cmpne   r0, #0
+        cmpne   r5, #0
+        beq     8f
+        ldr     r0, [r0]
+        ldr     r5, [r5]
+        add     r3, r4, r4, lsl #1
+        ldr     r3, [r2, r3, lsl #2]      @ page number
+        cmp     r3, r0
+        bhi     9f
+        add     r5, r5, r3, lsl #4
+        ldr     r5, [r5, #8]              @ CAM_PMP
+        cmp     r5, r1
+        bne     9f
+        dmb
+        ldr     r5, [r11, #MW_WB]
+        cmp     r5, #0
+        beq     8f
+        add     r5, r5, #WH_D2
+        ldr     r1, [r9, #TK_TTB]
+        ldr     r3, [r11, #MW_NW]
+        mov     r2, #1
+1:      cmp     r2, r3
+        bhi     2f
+        ldr     r0, [r5, r2, lsl #2]
+        ldr     r0, [r0, #D2_CURTTB]
+        cmp     r0, r1
+        beq     8f
+        add     r2, r2, #1
+        b       1b
+2:      mov     r0, #1
+        str     r0, [r9, #TK_STALE]
+        str     r0, [r6, #EX_BMD]
+        cmp     r0, r0
+9:      pop     {r0-r6, pc}
+8:      cmp     r11, #0                   @ NE
+        pop     {r0-r6, pc}
+
+@ pmv_class has searched every table for r3 pages (EX_PPA) and r12 has a bit
+@ for each one found. Any of the others with its bit in the map: left over.
+@ Make the map again if there may be more (EX_BMD), or if it's not in use for
+@ a table's odd entry (EX_BMODD) and a table has gone since; else clear just
+@ those. Keeps every register.
+bm_mend:
+        push    {r0-r8, lr}
+        add     r8, r11, #MW_EXT
+        ldr     r7, [r8, #EX_BM]
+        cmp     r7, #0
+        beq     9f
+        ldr     r0, [r8, #EX_BMODD]
+        ldr     r2, [r8, #EX_BMD]
+        cmp     r0, #0
+        cmpne   r2, #0
+        bne     8f
+        mov     r6, #1
+        mov     r4, #0
+1:      cmp     r4, r3
+        bhs     9f
+        tst     r12, r6, lsl r4
+        bne     2f
+        add     r5, r8, r4, lsl #2
+        ldr     r5, [r5, #EX_PPA]
+        mov     r0, #0                    @ (review) the same page twice in one
+3:      tst     r12, r6, lsl r0           @ move (the kernel doesn't do that):
+        beq     4f                        @ only the first is marked as found
+        add     r1, r8, r0, lsl #2
+        ldr     r1, [r1, #EX_PPA]
+        cmp     r1, r5
+        beq     2f
+4:      add     r0, r0, #1
+        cmp     r0, r3
+        blo     3b
+        lsr     r0, r5, #17
+        lsr     r5, r5, #12
+        and     r5, r5, #31
+        ldr     r1, [r7, r0, lsl #2]
+        tst     r1, r6, lsl r5
+        beq     2f
+        ldr     r2, [r8, #EX_BMD]
+        cmp     r2, #0
+        bne     8f
+        bic     r1, r1, r6, lsl r5
+        str     r1, [r7, r0, lsl #2]
+2:      add     r4, r4, #1
+        b       1b
+8:      bl      bm_make
+9:      pop     {r0-r8, pc}
+
 @ (b107) Service_PagesUnsafe: which workers must stop while these pages
 @ move? r2 = block (page number, logical, physical; 3 words each), r3 =
 @ entries (1-4). A thread on a worker reaches memory only through its
@@ -5354,14 +5627,25 @@ pmv_class:
         cmp     r0, #0                    @ be in use, or a slot changed and
         bne     81f                       @ isn't checked yet (a private table
         ldr     r1, [r11, #MW_TASKS]      @ may still map pages it gave up)
+        mov     r6, #0
 15:     cmp     r1, #0
         beq     16f
         ldr     r0, [r1, #TK_STALE]
-        cmp     r0, #0
-        bne     86f
-        ldr     r1, [r1, #TK_NEXT]
+        ldr     r4, [r1, #TK_THREADS]     @ (b132, from Strada) one with no live
+        cmp     r0, #1                    @ thread matters only if a worker is
+        orrne   r6, r6, r0                @ still on its table (below). A program
+        cmpeq   r4, #0                    @ that ended without MWC's exit handler
+        beq     17f                       @ can leave such a record for good, and
+        cmp     r0, #1                    @ it held every worker for every move
+        beq     86f                       @ (2: only grown since)
+17:     ldr     r1, [r1, #TK_NEXT]
         b       15b
-16:
+16:     dmb                               @ (b132, review) the counts, then the
+        cmp     r6, #0                    @ tables in use
+        addne   r1, r11, #MW_EXT
+        ldrne   r0, [r1, #EX_GROWN]
+        addne   r0, r0, #1
+        strne   r0, [r1, #EX_GROWN]
         ldr     r6, [r11, #MW_WB]         @ every worker on no table, or on one
         cmp     r6, #0                    @ a task lists
         beq     82f
@@ -5379,9 +5663,23 @@ pmv_class:
         beq     82f
         ldr     r1, [r9, #TK_TTB]
         cmp     r1, r0
-        beq     13f
-        ldr     r9, [r9, #TK_NEXT]
-        b       12b
+        ldrne   r9, [r9, #TK_NEXT]
+        bne     12b
+        ldr     r1, [r9, #TK_STALE]       @ (b132) unchecked, and in use
+        cmp     r1, #1
+        bne     13f
+        ldr     r1, [r9, #TK_THREADS]     @ (review) only an idle worker, that ran
+        cmp     r1, #0                    @ its last thread? Off it, then: it might
+        bne     86f                       @ sit there for a long time. (Asked once:
+        ldr     r1, [r6, r4, lsl #2]      @ a stopped core would cost 2 ms a move)
+        ldr     r0, [r1, #D2_TTBDROP]
+        cmp     r0, #0
+        bne     86f
+        ldr     r0, [r9, #TK_TTB]
+        bl      ttb_drop                  @ (keeps every register)
+        ldr     r1, [r1, #D2_CURTTB]
+        cmp     r1, r0
+        beq     86f
 13:     add     r4, r4, #1
         b       11b
 14:     mov     r10, #2                   @ (review) no pages: nothing held
@@ -5437,9 +5735,42 @@ pmv_class:
         mov     r10, #2                   @ none so far
         mov     r12, #0                   @ pages found in a private table (a
                                           @ bit each)
-        ldr     r9, [r11, #MW_TASKS]
+        ldr     r9, [r1, #EX_BM]          @ (b132) none of them in the page map:
+        ldr     r0, [r1, #EX_BMODD]       @ no table has one
+        cmp     r9, #0
+        beq     40f
+        cmp     r0, #0
+        bne     40f
+        mov     r4, #0
+        mov     r8, #1
+41:     add     r5, r1, r4, lsl #2
+        ldr     r5, [r5, #EX_PPA]
+        lsr     r0, r5, #17
+        ldr     r0, [r9, r0, lsl #2]
+        lsr     r5, r5, #12
+        and     r5, r5, #31
+        tst     r0, r8, lsl r5
+        bne     40f                       @ perhaps one has: which, and where?
+        add     r4, r4, #1
+        cmp     r4, r3
+        blo     41b
+        ldr     r0, [r1, #EX_BMN]
+        add     r0, r0, #1
+        str     r0, [r1, #EX_BMN]
+        b       30f
+40:     ldr     r9, [r11, #MW_TASKS]
 4:      cmp     r9, #0
+        bleq    bm_mend                   @ (b132) every table searched
+        cmp     r9, #0
         beq     30f
+        ldr     r0, [r9, #TK_STALE]       @ (b132, review) one that no worker is on
+        cmp     r0, #1                    @ (seen to above), and none will be till
+        ldreq   r0, [r9, #TK_THREADS]     @ get_task has made its table again:
+        cmpeq   r0, #0                    @ most likely an ended program's
+        addeq   r1, r11, #MW_EXT          @ (its bits are left over: if one is
+        moveq   r0, #1                    @ met, the map's made again without it)
+        streq   r0, [r1, #EX_BMD]
+        beq     8f
         mov     r5, #0                    @ megabyte
 5:      ldr     r0, [r9, #TK_NMB]
         cmp     r5, r0
@@ -5485,8 +5816,11 @@ pmv_class:
         b       65b
 69:     add     r0, r11, #MW_EXT          @ (b112) after a find: the range's top
         ldr     r8, [r0, #EX_PMAX]        @ back in r8
+        ldr     lr, [r0, #EX_PMIN]        @ (b132) and its bottom (bl tk_gone)
         b       65b
-70:     ldr     r0, [r9, #TK_HOLD]        @ this task maps page r4: hold it
+70:     bl      tk_gone                   @ (b132, review) an ended program's?
+        beq     8f
+        ldr     r0, [r9, #TK_HOLD]        @ this task maps page r4: hold it
         orr     r0, r0, #4
         str     r0, [r9, #TK_HOLD]
         mov     r10, #1
@@ -9392,9 +9726,17 @@ s_moved:
         bl      app_limit                 @ (keeps r1-r3)
         ldr     r2, [r1, #TK_LIMIT]
         cmp     r0, r2
-        movne   r2, #1
-        strne   r2, [r1, #TK_STALE]
-        pop     {r0}
+        beq     41f
+        ldr     r2, [r1, #TK_PART]        @ (b132) larger than the table: only
+        cmp     r0, r2                    @ grown, as grown_only's
+        ldr     r2, [r1, #TK_STALE]
+        bls     42f
+        cmp     r2, #1
+        movne   r2, #2
+        b       43f
+42:     mov     r2, #1
+43:     str     r2, [r1, #TK_STALE]
+41:     pop     {r0}
 4:      ldr     r1, [r1, #TK_NEXT]
         b       1b
 2:      bl      grown_only                @ (b122) growing: when it's done
@@ -9412,12 +9754,15 @@ s_newapp:                                 @ the application space is being reuse
         cmp     r0, #0                    @ served SWI? The next serve sees that
         blne    addcb_any                 @ and ends its thread (orphans)
         bl      cur_id
+        mov     r4, r0                    @ (b132)
         cmp     r0, #0
         beq     .Lna2
         bl      find_task
         cmp     r0, #0
-        beq     9b
-.Lna3:
+        beq     .Lna2                     @ (b132) not a page MWC knows: the records
+.Lna3:                                    @ marked all the same (this was only for
+                                          @ &8000 not mapped, so a program that
+                                          @ crashed could leave its record for good)
         ldr     r1, [r0, #TK_HOLD]
         tst     r1, #1
         bne     9b                        @ parked by its owner (system/vfork): theirs
@@ -9443,7 +9788,9 @@ s_newapp:                                 @ the application space is being reuse
 .Lna7:
         ldr     r1, [r1, #TK_NEXT]
         b       .Lna5
-.Lna6:  bl      env_task                  @ (b124) its exit handler names it (a
+.Lna6:  cmp     r4, #0                    @ (b132) its page isn't any record's: no
+        bne     9b                        @ more to do
+        bl      env_task                  @ (b124) its exit handler names it (a
         cmp     r0, #0                    @ task kept past Wimp_CloseDown has no
         bne     .Lna3                     @ Wimp handle now)
         mov     r0, #5                    @ (b85) &8000 not mapped (lazy task
@@ -9797,6 +10144,9 @@ cmd_info:
         str     r0, [r11, #MW_FREEN]      @ (b80) with "serving paused"
         add     r1, r11, #MW_EXT
         str     r0, [r1, #EX_RIDLE]       @ (b119)
+        str     r0, [r1, #EX_BMN]         @ (b132)
+        str     r0, [r1, #EX_BMR]
+        str     r0, [r1, #EX_GROWN]
         str     r0, [r11, #MW_BOOSTN]     @ and the clock holds
         PS      "MWC: forwarded SWI table and page-move holds cleared"
         bl      pnl
@@ -10446,6 +10796,11 @@ cmd_info:
         add     r1, r11, #MW_EXT
         ldr     r0, [r1, #EX_K0MOVED]
         bl      pdec
+        PS      " (only grown, so not held for that: "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_GROWN]
+        bl      pdec
+        PS      ")"
         PS      ", over 4 pages or nested "
         add     r1, r11, #MW_EXT
         ldr     r0, [r1, #EX_K0BIG]
@@ -10464,6 +10819,20 @@ cmd_info:
         PS      "  page moves with no private table to patch "
         ldr     r0, [r11, #MW_PFAST]      @ (0.44)
         bl      pdec
+        PS      "; no table searched, as the page map has none of the pages "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_BMN]
+        bl      pdec
+        PS      ", page map made again "
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_BMR]
+        bl      pdec
+        add     r1, r11, #MW_EXT
+        ldr     r0, [r1, #EX_BM]
+        cmp     r0, #0
+        bne     44f
+        PS      " (no page map)"
+44:
         PS      "; SWIs served in another task's turn (no Wimp context needed) "
         ldr     r0, [r11, #MW_ANYT]
         bl      pdec
