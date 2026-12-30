@@ -7,3 +7,4 @@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 - To make it: as `tests/errors/ErrCopy` (its README).
 - **`deadserve_test.py`** runs both native builds' real code for all of this in an emulator, with the programs that must be left alone: in a TaskWindow, parked, in the desktop, or that got over the crash.
 - **On the ARMX6 with 1.30 (test, 30 Dec 2026):** two crashes with `die`, each followed by six checks: all 12 PASS, no stuck thread. `*MWCInfo` says 4 threads were ended whose call never came back. Another program's three threads, waiting all the while, weren't touched. One more check, in a TaskWindow: PASS.
+- **On the Pi 4 with 1.30 (test, 30 Dec 2026):** the same: two crashes, 12 checks after them all PASS, no stuck thread, 4 threads ended, the other program's three not touched, and PASS in a TaskWindow.
