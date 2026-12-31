@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 # Makes the release zips, with RISC OS file types: python3 release.py OUTDIR
+# MWCJobs on its own, when MWC itself hasn't changed: python3 release.py OUTDIR jobs
 import hashlib, os, struct, sys, time, zipfile
-TOP = os.path.dirname(os.path.abspath(__file__)); OUT = sys.argv[1]; NAME = '1.35-beta'
+TOP = os.path.dirname(os.path.abspath(__file__)); OUT = sys.argv[1]; NAME = '1.35-beta'; JOBS = '1.35.1-beta'
+ONLY_JOBS = sys.argv[2:] == ['jobs']
+if len(sys.argv) > 2 and not ONLY_JOBS: sys.exit('python3 release.py OUTDIR [jobs]')
 STAMP = time.localtime()[:6]; CS = int((time.time() + 2208988800) * 100)
 TYPES = {'.md': 'fff', '.png': 'b60'}
 
@@ -59,8 +62,11 @@ def check_modules():
 check_diagrams()
 check_modules()
 os.makedirs(OUT, exist_ok=True)
-a = os.path.join(OUT, 'MWC-%s.zip' % NAME); b = os.path.join(OUT, 'MWCJobs-%s.zip' % NAME)
-with zipfile.ZipFile(a, 'w') as z:
+a = os.path.join(OUT, 'MWC-%s.zip' % NAME); b = os.path.join(OUT, 'MWCJobs-%s.zip' % (JOBS if ONLY_JOBS else NAME))
+# (so a published version's zips can't be made again with other files in them)
+if 'Version %s,' % (JOBS if ONLY_JOBS else NAME).replace('-', ' ') not in open(os.path.join(TOP, 'jobs/MWCJobs/ReadMe.md'), encoding='utf-8').read(): sys.exit("MWCJobs' ReadMe.md has another version")
+if not ONLY_JOBS:
+  with zipfile.ZipFile(a, 'w') as z:
     add(z, 'RELEASE-NOTES-%s.md' % NAME, 'MWC/ReadMe.md'); add(z, 'LICENSE', 'MWC/LICENSE')
     tree(z, 'cores/Resources/!Cores', 'MWC/Resources/!Cores'); tree(z, 'cores/Utilities/!Cores', 'MWC/Utilities/!Cores')
     add(z, 'cores/PreDesk-MWC,feb', 'MWC/PreDesk-MWC')
@@ -73,4 +79,4 @@ with zipfile.ZipFile(a, 'w') as z:
     add(z, 'jobs/MWCJobs/Guide.md', 'MWC/Docs/jobs/MWCJobs/Guide.md'); add(z, 'jobs/MWCJobs/ReadMe.md', 'MWC/Docs/jobs/MWCJobs/ReadMe.md')
 with zipfile.ZipFile(b, 'w') as z: tree(z, 'jobs/MWCJobs', 'MWCJobs')
 with open(os.path.join(OUT, 'SHA256SUMS'), 'w') as f:
-    for p in (a, b): f.write('%s  %s\n' % (hashlib.sha256(open(p, 'rb').read()).hexdigest(), os.path.basename(p)))
+    for p in ((b,) if ONLY_JOBS else (a, b)): f.write('%s  %s\n' % (hashlib.sha256(open(p, 'rb').read()).hexdigest(), os.path.basename(p)))

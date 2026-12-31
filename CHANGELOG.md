@@ -2,8 +2,8 @@
 
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
-## Since 1.35 (no change to the modules)
-- **MWCJobs has `mwcj_kernel_swi` and `mwcj_kernel_swi_c`** (asked for by Matthew Phillips). They're used like the C library's `_kernel_swi` and `_kernel_swi_c`, and work in a job on a worker core too: registers in and out apart, a `_kernel_oserror` back, and the C flag. `mwcj_swi` is unchanged, so are programs that use it, and so is the BASIC library. `h.mwcjobs` now includes `kernel.h`. The library and the ready-made C examples are built again, with Norcroft C 5.97. Test: `tests/kernelswi`, passed on the ARMX6 and on RISC OS on Linux (in QEMU).
+## MWCJobs 1.35.1 beta (31 Dec 2026; MWC itself is still 1.35)
+- **MWCJobs has `mwcj_kernel_swi` and `mwcj_kernel_swi_c`** (asked for by Matthew Phillips). They're used like the C library's `_kernel_swi` and `_kernel_swi_c`, and work in a job on a worker core too: registers in and out apart, a `_kernel_oserror` back, and the C flag. `mwcj_swi` is unchanged, so are programs that use it, and so is the BASIC library. `h.mwcjobs` now includes `kernel.h`. The library and the ready-made C examples are built again, with Norcroft C 5.97. Test: `tests/kernelswi`, passed on the Pi 4, the ARMX6 and RISC OS on Linux (in QEMU).
 - **[MWCCLib](https://github.com/adyoull/riscos-mwcclib)** is out: it lets DDE C programs use `float`, `double` and the maths functions on the worker cores. The guides say how to use it with MWCJobs.
 
 ## 1.35 beta (build 135, 30 Dec 2026)

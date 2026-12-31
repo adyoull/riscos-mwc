@@ -1,6 +1,8 @@
 # MWCJobs
 
-Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+Version 1.35.1 beta, 31 December 2026. For MWC 1.18 or later. Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+
+**New in 1.35.1:** `mwcj_kernel_swi` and `mwcj_kernel_swi_c`, to call SWIs from a job the way the C library's `_kernel_swi` and `_kernel_swi_c` do. Programs that use an older MWCJobs needn't change or be built again.
 
 A small library that lets an ordinary RISC OS program spread its heavy work
 over the other cores with MWC. It needs no UnixLib. There's a ready-made library
