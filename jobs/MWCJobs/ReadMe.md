@@ -94,7 +94,7 @@ To build the library and the C programs again: run the DDE's `!SetPaths`, then
 `BuildDDE`.
 
 `o.MWCJobsLib`, `MandelC` and `ExamplesC` here were made with the DDE (Norcroft
-C 5.92).
+C 5.97, DDE 32d).
 
 ## Measured, 22 December 2026 (MWC 1.18, 640 x 480, up to 2,000 steps a pixel)
 
