@@ -375,8 +375,9 @@ A job may call SWIs. There are two kinds:
 | MWC's futexes, `MWC_Yield`, `MWC_ReadCounter`, `MWC_CacheOp`, `MWC_CurrentCore`; `OS_ReadMonotonicTime`; `OS_SynchroniseCodeAreas` for a range | On the worker core | Small |
 | Everything else | On core 0, while the thread waits | A few µs of core 0, and a wait that can be milliseconds when other tasks are busy |
 
-In C, use `mwcj_swi`. Each item here reads its own block of a file and works
-out a checksum:
+In C, use `mwcj_swi`. In code that already has `_kernel_swi`, change the name to
+`mwcj_kernel_swi`. Each item here reads its own block of a file and works out a
+checksum:
 
 ```c
 static void block (void *arg, int i)
@@ -498,7 +499,7 @@ that no thread goes on using memory BASIC takes back.
 | Calculate, and read anything the program has set up | Write memory another item uses, without a lock |
 | Use `memcpy`, `memset`, `memcmp`, `strlen` | Use `malloc`, `printf`, `fopen` or other C library calls: the library isn't made for two cores at once |
 | Use VFP and NEON | Use DDE C's `float` and `double`, unless built with MWCCLib or apcs_softpcs |
-| Call SWIs with `mwcj_swi`, sparingly | Call the Wimp, draw, or use `_kernel_swi` |
+| Call SWIs with `mwcj_swi` or `mwcj_kernel_swi`, sparingly | Call the Wimp, draw, or use `_kernel_swi` |
 | Use its stack: 16 KB in C, 4 KB in BASIC | Go over it: it can't grow. (`MWCJ_STACK` changes C's; the DDE's checks keep 1 KB of it) |
 
 **While a job is running,** don't free or move memory it uses, and don't make
@@ -559,6 +560,8 @@ with nothing using it).
 | `int *mwcj_pollword (job)` | The word for `Wimp_Poll`'s r3, or 0 |
 | `void mwcj_end (job)` | Stops the job if need be and frees it. Call it once for every job |
 | `const char *mwcj_swi (number, r)` | A SWI, on any core: `r[0]` to `r[9]` in and out. 0, or the error's text |
+| `_kernel_oserror *mwcj_kernel_swi (number, in, out)` | The same, used like `_kernel_swi`: 0, or the error. Copy the error at once, in the job: another SWI can write over it. `_kernel_NONX` makes no difference, and `_kernel_last_oserror` doesn't know of it |
+| `_kernel_oserror *mwcj_kernel_swi_c (number, in, out, carry)` | And the C flag, like `_kernel_swi_c` |
 | `void mwcj_lock (int *)`, `mwcj_unlock (int *)` | One thread at a time between them |
 | `int mwcj_vfp (on)` | A VFP context for core 0: 1 at the start, 0 at the end. Gives 1 if there is one |
 
@@ -582,8 +585,10 @@ One job at a time in BASIC.
 Run the DDE's `!SetPaths`, then `BuildDDE`. It makes the library
 (`o.MWCJobsLib`), then `MandelC` and `ExamplesC`, linked with it.
 The compiler warns of a "cast between function pointer and non-function
-object" in `c.mwcjobs`. That's how it calls its 119 words of assembler, and
-it's harmless. Built with Norcroft C 5.92 and ObjAsm 4.13.
+object" in `c.mwcjobs`. That's how it calls its 133 words of assembler. It also
+warns of a "Non-ANSI #include <kernel.h>" there and in your own files that
+include `mwcjobs.h`. Both are harmless. The files given here were built with
+Norcroft C 5.97 (DDE 32d).
 
 ### Going further
 

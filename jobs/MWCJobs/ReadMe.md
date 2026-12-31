@@ -22,8 +22,8 @@ module that uses the processor's other cores as well: RISC OS will crash.
 | `end` frees it (and stops it early if need be) | |
 
 Items are handed out one at a time, so a core that gets easy ones just does
-more of them. The part that runs on the workers is 119 words of ARM code
-(`s.mwcjobs`), the same in C and BASIC.
+more of them. The part that runs on the workers is 133 words of ARM code
+(`s.mwcjobs`). BASIC has the first 119, without `mwcj_kernel_swi`.
 
 ## C
 

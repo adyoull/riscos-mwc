@@ -2,7 +2,7 @@
 /* MWCJobs: see h.mwcjobs. Any C compiler for RISC OS; no assembler needed. */
 #include <stdlib.h>
 #include <string.h>
-#include "kernel.h"
+#include <kernel.h>
 #include "mwcjobs.h"
 
 const char mwcj_copyright[] = "MWCJobs (c) 2026 Andrew Youll, MIT licence";
@@ -160,6 +160,20 @@ const char *mwcj_swi (int number, int *r)
 {
   int e = ((int (*) (int, int *)) (int) (engine + 2)) (number, r);
   return e ? (const char *) e + 4 : 0;
+}
+
+_kernel_oserror *mwcj_kernel_swi (int number, const _kernel_swi_regs *in, _kernel_swi_regs *out)
+{
+  int carry;
+  return mwcj_kernel_swi_c (number, in, out, &carry);
+}
+
+_kernel_oserror *mwcj_kernel_swi_c (int number, const _kernel_swi_regs *in, _kernel_swi_regs *out, int *carry)
+{
+  _kernel_swi_regs r = *in; int c, e;
+  e = ((int (*) (int, int *, int *)) (int) (engine + sizeof engine / sizeof engine[0] - 14)) (number & ~0x80000000, r.r, &c);
+  *out = r; *carry = c;
+  return (_kernel_oserror *) e;
 }
 
 void mwcj_lock (int *lock)

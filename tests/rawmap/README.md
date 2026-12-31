@@ -11,4 +11,4 @@ Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 | 1, file kept open | right | WRONG: the thread still has the old memory |
 | 2, dynamic area | right | right |
 
-- **So a module that shares Linux memory with worker threads should use way 2.** RISC OS then tells every helper of each change. MWC can't open a mapping whose file is closed: Linux keeps `/proc/<pid>/map_files` for a process with CAP_SYS_ADMIN, and RISC OS hasn't got it (EPERM).
+- **So a module that shares Linux memory with worker threads should use way 2.** RISC OS then tells every helper of each change. MWC can't open a mapping whose file is closed: Linux keeps `/proc/<pid>/map_files` for a process with special rights (CAP_SYS_ADMIN), and RISC OS hasn't got it (EPERM).

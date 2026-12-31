@@ -132,3 +132,20 @@ unlock:	cmp	r1, #0
 	moveq	r1, #1
 	swieq	0x20071
 	ldmfd	sp!, {r4, pc}
+
+@ The same as callswi, and the C flag too: r2 -> a word for it. (At the end, so that nothing else moves: c.mwcjobs
+@ finds it from there, 14 words back.)
+callswic: stmfd	sp!, {r1-r9, lr}
+	orr	r12, r0, #0x20000
+	ldmia	r1, {r0-r9}
+	cmp	r12, #0			@ C set, as _kernel_swi_c has it, for a SWI that leaves it alone
+	swi	0x20071
+	ldr	r12, [sp]
+	stmia	r12, {r0-r9}
+	ldr	r12, [sp, #4]
+	mov	r1, #0
+	movcs	r1, #1
+	movvs	r1, #0			@ (as _kernel_swi_c)
+	str	r1, [r12]
+	movvc	r0, #0
+	ldmfd	sp!, {r1-r9, pc}

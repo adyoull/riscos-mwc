@@ -1,5 +1,5 @@
 /* RISC OS on Linux: does a worker thread see memory that core 0 mapped with a Linux call of its own, its file
-   closed, as Linux3D does? RawMap <log> [way]. MWCJobs, GCC. Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
+   closed, as Linux3D did up to 0.08? RawMap <log> [way]. MWCJobs, GCC. Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 #include <stdio.h>
 #include <string.h>
 #include "kernel.h"
@@ -31,19 +31,21 @@ static int check (FILE *f, const char *what, unsigned mark)
   fprintf (f, "%s: %s (job %d, read %08X, wrote %08X)\n", what, ok ? "right" : "WRONG", l, res[0], mem[1024 * 100 + 4]); fflush (f); return ok; }
 int main (int c, char **v)
 {
-  FILE *f; int ok = 1, k; unsigned *old; _kernel_swi_regs r; unsigned at;
+  FILE *f; int ok = 1, k, same = 0; unsigned *old; _kernel_swi_regs r; unsigned at;
   if (c < 2 || !(f = fopen (v[1], "w"))) return 1;
   mode = c > 2 ? v[2][0] - '0' : 0; fprintf (f, "%d workers, way %d\n", mwcj_cores (), mode); job (nothing, 8);			/* so that there's a helper before the memory */
   if (!(mem = newmap (0, 0x11110000))) { fprintf (f, "couldn't map: not RISC OS on Linux?\n"); return 1; }
-  ok &= check (f, "1. mapped after the threads' process began, its file closed", 0x11110000);
+  ok &= check (f, "1. mapped after the threads' process began", 0x11110000);
   for (k = 0; k < 20; k++)
     {
       old = mem; at = (unsigned) old; unmap (at);
       memset (&r, 0, sizeof r); if (_kernel_swi (0x5B14C, &r, &r)) ok = 0;	/* MWC_Refresh */
       if (!(mem = newmap (at, 0x22220000 + (k << 16)))) { fprintf (f, "couldn't map again\n"); return 1; }
-      if (k == 0 || k == 19) ok &= check (f, "2. other memory at the same place, after MWC_Refresh", 0x22220000 + (k << 16));
+      same += mem == old;
+      if (k == 0 || k == 19) ok &= check (f, "2. other memory, after MWC_Refresh", 0x22220000 + (k << 16));
       else { memset (res, 0, sizeof res); ok &= job (look, 4) == 0 && res[1] == 0x22220000 + (k << 16); }
     }
+  fprintf (f, "   at the same address %d times of 20\n", same); ok &= same > 0;
   at = (unsigned) mem; unmap (at); _kernel_swi (0x5B14C, &r, &r);
   k = job (look, 1); fprintf (f, "3. unmapped: the job %s\n", k < 0 ? "stopped, as it should" : "went on: WRONG"); ok &= k < 0;
   fprintf (f, ok ? "PASS\n" : "FAIL\n"); fclose (f); return 0;

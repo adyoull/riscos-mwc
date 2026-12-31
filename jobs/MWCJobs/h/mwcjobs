@@ -29,6 +29,7 @@
      the DDE's stack extension doesn't work there. */
 #ifndef MWCJOBS_H
 #define MWCJOBS_H
+#include <kernel.h>
 
 #ifndef MWCJ_STACK
 #define MWCJ_STACK 16384
@@ -70,6 +71,18 @@ void mwcj_end (mwcj_job *job);
    Wimp, drawing or OS_Exit SWIs. Most are run by core 0 while the thread waits,
    so make few of them. Don't use _kernel_swi in a job. */
 const char *mwcj_swi (int number, int *r);
+
+/* The same, as <kernel.h>'s _kernel_swi and _kernel_swi_c do it: registers in
+   and out apart (they can be the same block), and 0 or the error itself. For a
+   program that has _kernel_swi already, change the name. Errors always come
+   back: _kernel_NONX makes no difference. The error is where the SWI left it,
+   and another SWI can write over it, so copy what you need at once, in the job;
+   _kernel_last_oserror doesn't know of it. carry: the C flag, as 1 or 0 (on a
+   worker core, from MWC 1.18). It only means something for a SWI that sets it. */
+_kernel_oserror *mwcj_kernel_swi (int number, const _kernel_swi_regs *in,
+				  _kernel_swi_regs *out);
+_kernel_oserror *mwcj_kernel_swi_c (int number, const _kernel_swi_regs *in,
+				    _kernel_swi_regs *out, int *carry);
 
 /* One thread at a time between these. The lock is a word that starts as 0. */
 void mwcj_lock (int *lock);

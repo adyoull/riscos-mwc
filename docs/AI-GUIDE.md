@@ -178,7 +178,7 @@ if (job && (left = mwcj_poll (job, 5)) <= 0)   /* 0 finished, -1 crashed */
   the start and `mwcj_vfp (0)` at the end. Without this it works with MWC and
   fails without.
 - MUST NOT call the C library in the function, apart from the likes of `memcpy`
-  and `memset`. Use `mwcj_swi` for a SWI, and `mwcj_lock` for a lock.
+  and `memset`. Use `mwcj_swi` or `mwcj_kernel_swi` for a SWI, and `mwcj_lock` for a lock.
 - In BASIC the function MUST be assembler. The calls are `PROCmwcj_start`,
   `FNmwcj_poll` and `PROCmwcj_end`.
 
