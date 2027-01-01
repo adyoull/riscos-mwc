@@ -1,6 +1,6 @@
 #!/bin/sh
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
-# Build both MWC binaries from mwc.s (GNU as, arm-none-eabi).
+# Build both MWC binaries from mwc.s, which includes src/*.s (GNU as, arm-none-eabi).
 #   dist/MWC,ffa     Raspberry Pi 4 (Cortex-A72, generic timer)
 #   dist/MWC-A9,ffa  Cortex-A9 (i.MX6, e.g. ARMX6): global/private timers
 set -e

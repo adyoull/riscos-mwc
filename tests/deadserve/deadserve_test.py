@@ -5,7 +5,8 @@
 import subprocess,struct,re,sys
 from unicorn import *; from unicorn.arm_const import *
 eq={}
-for l in open('mwc.s'):
+sys.path.insert(0, 'tests'); from source import lines       # (the whole source, mwc.s and src/)
+for l in lines():
     m=re.match(r'\s+\.equ\s+(\w+),\s*(0x[0-9A-Fa-f]+|\d+)\s*(@|$)',l)
     if m: eq.setdefault(m[1],int(m[2],0))
 def go(name,elf,binf,cpu,new,start=0):       # start: the page at &8000 as the next program starts (0: not mapped)

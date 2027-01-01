@@ -4,7 +4,8 @@
 import subprocess,struct,random,re,sys
 from unicorn import *; from unicorn.arm_const import *
 eq={}
-for l in open('mwc.s'):
+sys.path.insert(0, 'tests'); from source import lines       # (the whole source, mwc.s and src/)
+for l in lines():
     m=re.match(r'\s+\.equ\s+(\w+),\s*(\d+)\s*(@|$)',l)
     if m: eq.setdefault(m[1],int(m[2]))
 def go(elf,binf,cpu):

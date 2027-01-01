@@ -10,7 +10,8 @@ subprocess.check_call(['arm-none-eabi-objcopy','-O','binary',E,'build/MWC-A9.bin
 code=open('build/MWC-A9.bin','rb').read()
 eq={}
 import re
-for l in open('mwc.s'):
+import sys; sys.path.insert(0, 'tests'); from source import lines       # (the whole source, mwc.s and src/)
+for l in lines():
     m=re.match(r'\s+\.equ\s+(\w+),\s*([0-9A-Fa-fx]+)\s*(@|$)',l)
     if m: eq.setdefault(m[1],int(m[2],0))
 B=min(v for k,v in sym.items() if k in('volt_tick',))

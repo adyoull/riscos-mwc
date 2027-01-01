@@ -75,6 +75,7 @@ if not ONLY_JOBS:
     for f in sorted(os.listdir(TOP)):
         if f.startswith('RELEASE-NOTES-') and f.endswith('.md'): add(z, f, 'MWC/Docs/' + f)
     add(z, 'rol/src/README.md', 'MWC/Docs/rol/src/README.md')
+    add(z, 'src/README.md', 'MWC/Docs/src/README.md')
     tree(z, 'docs', 'MWC/Docs/docs'); tree(z, 'jobs/MWCJobs/images', 'MWC/Docs/jobs/MWCJobs/images')
     add(z, 'jobs/MWCJobs/Guide.md', 'MWC/Docs/jobs/MWCJobs/Guide.md'); add(z, 'jobs/MWCJobs/ReadMe.md', 'MWC/Docs/jobs/MWCJobs/ReadMe.md')
 with zipfile.ZipFile(b, 'w') as z: tree(z, 'jobs/MWCJobs', 'MWCJobs')

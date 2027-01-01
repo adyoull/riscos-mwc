@@ -120,7 +120,7 @@ MWC is the result of three months of work, from late September to late December 
 
 All three have the same module name, SWIs, interface level and version number, so a program behaves the same on each.
 
-**Building the native modules:** `./build.sh` (GNU binutils, `arm-none-eabi-as/ld/objcopy`). It writes both `dist/MWC,ffa` and `dist/MWC-A9,ffa` from `mwc.s` (the A9 one with `--defsym PLAT_A9=1`), and makes the help string and `MWC$Version` from `BUILD`. The ROL module: `make` in `rol/src` (needs the riscos-crossdev toolchain).
+**Building the native modules:** `./build.sh` (GNU binutils, `arm-none-eabi-as/ld/objcopy`). It writes both `dist/MWC,ffa` and `dist/MWC-A9,ffa` from `mwc.s` and the files it includes, in [`src/`](src/README.md) (the A9 one with `--defsym PLAT_A9=1`), and makes the help string and `MWC$Version` from `BUILD`. The ROL module: `make` in `rol/src` (needs the riscos-crossdev toolchain).
 
 ## Installing
 
@@ -287,7 +287,7 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 - `jobs/MWCJobs/`: MWCJobs (now 1.35.1 beta, released on its own; MWC is still 1.35), a small library that lets native DDE C and BBC BASIC programs use the other cores, with demos, tested examples and a developer guide ([`Guide`](jobs/MWCJobs/Guide.md)); `jobs/make/` is what it's made from.
 - `rol/test/`: the RISC OS on Linux tests (MWCL2–5, fres, exitt, MWCTest109k).
 - `tests/io/`: how fast files are read on core 0 and on a worker, and how long the desktop waits (1.19); `tests/exit/`: `OS_Exit` from a worker thread; `tests/late/`: late aborts, with the module's own code in an emulator (1.21); `tests/capture/`: slots that grow and shrink (1.22); `tests/fixes124/`: 1.24's fixes in an emulator, and `mwcbench.c`, the benchmark each version is measured with; `tests/lostmove/`: a page move that never ends (1.27); `tests/errors/`, `tests/deadserve/`, `tests/pagemap/` and `tests/dips/`: a failed call's error, a crash inside a call, page moves, and the i.MX6's dips and clock cap (1.35); `tests/kernelswi/`: MWCJobs' `mwcj_kernel_swi` (1.35.1); `tests/iomap/` and `tests/rawmap/`: mapped I/O, and memory mapped with a Linux call, from a worker.
-- `archive/`: the source of 0.44a, kept for reference; `mwc.s` is the current one.
+- `archive/`: the source of 0.44a, kept for reference; `mwc.s` with [`src/`](src/README.md) is the current one. `split.py` there cut the single file of 1.35 and before into `src/`.
 - `results/`: outputs, from 30 Nov (0.01) to 30 Dec (`b135`: the 1.35 beta's tests, and its speed; `b127`: 1.27's page moves that never end, and its speed against 1.24; `progress`: 1.18 to 1.24 side by side, which `art/progress.py` turns into the chart and table; `b124`: 1.24's tests; `b122`: 1.22's growing slots, and Strada; `b121`: 1.21's late aborts; `b120`: 1.20's cache tests; `b119`: 1.19's file reading, `OS_Exit` and `pthread_join` tests; `b118`: 1.18 against 1.17; `b117`: 1.17's priority test on RISC OS on Linux in QEMU).
 - The figures for each version (1.09's page moves, 1.10's clock fix, 1.12's faster scan, 1.15's bandwidth and the 0 A.D. and Octane comparisons, 1.16's machine checks, 1.17's priority test) are in its [`CHANGELOG.md`](CHANGELOG.md) entry.
 
