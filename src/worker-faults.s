@@ -436,6 +436,7 @@ v_irq:  cpsid   f                         @ (0.45)
         ldr     r0, [r12, #D2_DBELL]      @ first, as core 0's hub_irq (the
         ldr     r2, [r0, #56]             @ BCM2836 kind is a mailbox, level:
         blx     r2                        @ this core's, HALDevice_ClearIRQ)
+        dsb                               @ (b136) as hub_irq
         mrc     p15, 0, r12, c13, c0, 4
         pop     {r0, r1}                  @ (8 bytes: the stack stays aligned)
         .endif

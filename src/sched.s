@@ -82,8 +82,8 @@ sc_unlock:
         dmb     ish                       @ (b82) normal memory, these cores
         mov     r2, #0
         str     r2, [r10]
-        dsb     ish
-        bx      lr
+        dsb     ish                       @ (keep: Cortex-A53 erratum 855872 wants a
+        bx      lr                        @ barrier between this and the next LDREX)
 @ (b118) r0 = TCB, woken or new, onto the queue (lock held). If more wait
 @ there than cores are about to look (idle, or asked already) and a core runs
 @ a thread of lower priority, that core's doorbell: it puts its thread back

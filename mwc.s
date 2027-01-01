@@ -1,4 +1,4 @@
-@ MWC (MultiWorkerCores) 1.35 (build 135, 30 Dec 2026), interface level 17:
+@ MWC (MultiWorkerCores) 1.36 (build 136, a test, 1 Jan 2027), interface level 17:
 @ user-mode threads on the other cores of a multicore RISC OS machine, as a
 @ relocatable module on the stock ROM. Native builds for the Raspberry Pi 4
 @ (generic timer, GIC PPIs numbered by the BCM2711 HAL) and, with
@@ -22,7 +22,7 @@
         .endif
         .arm
 
-        .equ BUILD,      135               @ test build number (worker image)
+        .equ BUILD,      136               @ test build number (worker image)
         .equ VERSION,    BUILD            @ the version is the build: 105 = 1.05 (MWC_Info r0)
 
 @ The source, in the order it is assembled. The order matters: the worker image (worker.s to

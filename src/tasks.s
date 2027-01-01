@@ -95,7 +95,8 @@ wait_idle:
         blo     1b
         mov     r0, #1
         pop     {r4-r8, r10, r12, pc}
-8:      mov     r0, #0
+8:      dmb                               @ (b136) as wait_thr
+        mov     r0, #0
         pop     {r4-r8, r10, r12, pc}
 
 @ (b124) Wait until no core runs the one thread r0 (a TCB; wait_idle(0)

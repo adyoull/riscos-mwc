@@ -1,0 +1,53 @@
+10 REM Check: what this Raspberry Pi's processor says, before MWC is loaded.
+20 REM It reads registers and a clock, and changes nothing.
+30 REM Copyright (c) 2026-2027 Andrew Youll. MIT licence (see LICENSE).
+40 ON ERROR PRINT REPORT$;" at line ";ERL : PRINT "FAIL" : END
+50 DIM code% 256, r% 64
+60 FOR pass%=0 TO 2 STEP 2
+70 P%=code%
+80 [ OPT pass%
+90 .regs%
+100 STMFD R13!,{R4,R14}
+110 MOV R4,R0
+120 SWI "OS_EnterOS"
+130 MRC CP15,0,R0,C0,C0,0
+140 STR R0,[R4,#0]
+150 MRC CP15,0,R0,C0,C0,5
+160 STR R0,[R4,#4]
+170 MRC CP15,0,R0,C0,C0,1
+180 STR R0,[R4,#8]
+190 MRC CP15,0,R0,C14,C0,0
+200 STR R0,[R4,#12]
+210 MRC CP15,0,R0,C13,C0,3
+220 STR R0,[R4,#16]
+230 MRC CP15,0,R0,C2,C0,2
+240 STR R0,[R4,#20]
+250 EQUD &EC510F1E
+260 STR R0,[R4,#24]
+270 EQUD &E321F010
+280 LDMFD R13!,{R4,PC}
+290 ]
+300 NEXT
+310 SYS "OS_SynchroniseCodeAreas",1,code%,P%-4
+320 A%=r% : CALL regs%
+330 m%=r%!0 : p%=(m%>>>4) AND &FFF : f%=r%!12
+340 PRINT "processor &";~m%;": ";
+350 CASE p% OF
+360   WHEN &D03 : PRINT "Cortex-A53 (Pi 3, Zero 2)";
+370   WHEN &C07 : PRINT "Cortex-A7 (Pi 2)";
+380   WHEN &D08 : PRINT "Cortex-A72 (Pi 4)";
+390   OTHERWISE : PRINT "not one MWC knows";
+400 ENDCASE
+410 PRINT ", revision ";(m%>>>20) AND 15;".";m% AND 15
+420 PRINT "core register &";~r%!4;", caches &";~r%!8;", page tables &";~r%!20
+430 PRINT "core 0's thread register &";~r%!16
+440 t%=TIME : REPEAT UNTIL TIME<>t% : t%=TIME : CALL regs% : c%=r%!24
+450 REPEAT UNTIL TIME-t%>=100 : t%=TIME-t% : CALL regs%
+460 h=(r%!24-c%)*100/t%
+470 PRINT "the timer says it runs at ";f%;" Hz; measured, ";INT(h);" Hz"
+480 ok%=(f%>0) : IF h<f%/2 OR h>f%*2 THEN ok%=FALSE
+490 SYS "XOS_SWINumberFromString",,"MWC_Info" TO ;v%
+500 IF (v% AND 1)=0 THEN PRINT "(MWC is loaded already)"
+510 IF r%!20<>0 THEN PRINT "MWC can't run with this ROM's page tables" : ok%=FALSE
+520 IF ok% THEN PRINT "PASS" ELSE PRINT "FAIL"
+530 END

@@ -675,6 +675,7 @@ swi_thinfo:
         beq     9f
         mov     r12, r0
         ldr     r0, [r12, #T_STATE]
+        dmb     ish                       @ (b136) finished, then what it gave
         ldr     r1, [r12, #T_RESULT]
         ldr     r2, [r12, #T_FKIND]
         ldr     r3, [r12, #T_FSR]

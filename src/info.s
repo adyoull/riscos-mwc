@@ -214,14 +214,15 @@ cmd_info:
         bl      phex
         PS      ")"
 1:
-        .ifdef  PLAT_A9
         ldr     r0, [r11, #MW_TPRO0]      @ (b71)
         cmp     r0, #0
         beq     2f
         PS      "; core 0's TPIDRURO was &"
         bl      phex
         PS      " (cleared)"
-2:      bl      pnl                       @ (b95)
+2:
+        .ifdef  PLAT_A9
+        bl      pnl                       @ (b95)
         PS      "  Cortex-A9 errata bits (diagnostic register), before -> after:"
         push    {r4, r5}
         add     r4, r11, #4032

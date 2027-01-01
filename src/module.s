@@ -209,6 +209,9 @@ syn_kill:
         ERR e_pi23, 39, "MWC: the Raspberry Pi 2, 3 and Zero 2 aren't supported yet: this build is for the Pi 4, 400 and CM4"
         .endif
         .endif
+        .ifndef PLAT_A9
+        ERR e_counter, 41, "MWC: this machine's timer isn't running, or not at the rate it gives"
+        .endif
         ERR e_badprio, 37, "MWC: a priority must be -16 to 15"
         ERR e_running, 9, "MWC: that thread hasn't finished"
         ERR e_toomany, 10, "MWC: too many threads"
@@ -270,4 +273,52 @@ pi_kind:
         cmp     r1, r2
         moveq   r0, #3
         pop     {r1, r2, pc}
+
+@ (b136) On a Pi 2 or 3: does the counter run at the rate CNTFRQ gives? The
+@ Pi's boot code sets CNTFRQ, but leaves the counter's own clock divider as
+@ it finds it, and MWC's time limits all count on it. Measured against
+@ OS_ReadMonotonicTime over 4 cs: between half and twice the rate will do.
+@ If that clock doesn't move (interrupts off), it has only to be running.
+@ r11 = MW. V set and r0 -> the error if it isn't right. Else keeps r4-r12.
+pi_counter:
+        push    {r4-r9, lr}
+        bl      pi_kind
+        cmp     r0, #1
+        beq     8f
+        mov     r8, #0x400000             @ (tries: a second or more)
+        swi     0x20042                   @ XOS_ReadMonotonicTime
+        mov     r4, r0
+        RDCNT   r5, r6                    @ (in case it never moves)
+1:      subs    r8, r8, #1
+        beq     5f
+        swi     0x20042
+        cmp     r0, r4
+        beq     1b
+        mov     r4, r0                    @ a tick has just come
+        RDCNT   r5, r6
+2:      subs    r8, r8, #1
+        beq     5f
+        swi     0x20042
+        sub     r1, r0, r4
+        cmp     r1, #4
+        blt     2b
+        RDCNT   r7, r6
+        sub     r7, r7, r5                @ counted in r1 cs
+        ldr     r2, [r11, #MW_FREQ]
+        mov     r3, #100
+        udiv    r2, r2, r3
+        mul     r2, r2, r1                @ expected
+        cmp     r7, r2, lsr #1
+        blo     6f
+        cmp     r7, r2, lsl #1
+        bhi     6f
+        b       8f
+5:      RDCNT   r7, r6
+        cmp     r7, r5
+        bne     8f
+6:      adrl    r0, e_counter
+        SETV
+        pop     {r4-r9, pc}
+8:      CLRV
+        pop     {r4-r9, pc}
         .endif

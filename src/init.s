@@ -117,9 +117,12 @@ mod_init:
         str     r0, [r11, #MW_FREQ]
         .endif
         bl      mk_div                    @ (b61) the divisions by it, once
-        .ifdef  PLAT_A9
-        @ (b71) Core 0's TPIDRURO: UnixLib takes a non-zero value as "this
-        @ is a thread on a worker" (the Pi's firmware leaves it 0; RISC OS
+        .ifndef PLAT_A9
+        bl      pi_counter                @ (b136) does it run at that rate?
+        bvs     init_err_free
+        .endif
+        @ (b71; b136: on a Pi too) Core 0's TPIDRURO: UnixLib takes a non-zero value as "this
+        @ is a thread on a worker" (nothing on a Pi sets it either; RISC OS
         @ doesn't use it). A Cortex-A9 comes out of reset with it unknown,
         @ and the ARMX6 had it set: UnixLib then took core 0 for an aux
         @ thread and spun for ever on the big lock. Cleared (noted for
@@ -128,7 +131,6 @@ mod_init:
         str     r0, [r11, #MW_TPRO0]
         mov     r0, #0
         mcr     p15, 0, r0, c13, c0, 3
-        .endif
         mrc     p15, 0, r0, c2, c0, 0
         str     r0, [r11, #MW_OSTTBR]
         mov     r0, #6

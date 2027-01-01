@@ -70,6 +70,11 @@ s1_start:
         mov     r0, #0
         mov     r1, #0
         mcrr    p15, 4, r0, r1, c14       @ CNTVOFF = 0
+        mrc     p15, 0, r2, c0, c0, 0     @ (b136) a Pi 2 or 3: VTTBR = 0, as its
+        ubfx    r2, r2, #4, #12           @ VMID must be core 0's for the kernel's TLB
+        movw    r3, #0xD08                @ operations to reach here, and nothing sets
+        cmp     r2, r3                    @ it. (A Pi 4 is left as it was, proven)
+        mcrrne  p15, 6, r0, r1, c2
         mrc     p15, 0, r0, c9, c12, 0    @ (0.39) HDCR: no PMU traps, every
         ubfx    r0, r0, #11, #5           @ counter (PMCR.N) to PL1 and PL0
         mcr     p15, 4, r0, c1, c1, 1

@@ -19,6 +19,9 @@ hub_irq:
         ldr     r0, [r11, #MW_DB]
         ldr     r2, [r0, #56]             @ ClearIRQ (core 0's mailbox)
         blx     r2
+        dsb                               @ (b136) before looking for work, or a ring
+                                          @ after the look is wiped (the HAL has no
+                                          @ barrier here on a Pi 2 or 3)
         ldr     r0, [r11, #MW_DEV0]
         bic     r0, r0, #0x80000000
         ldr     r9, [r11, #MW_HALSB]

@@ -421,7 +421,7 @@ Fault kinds:
   - SWIs that need the caller's mode, a callback, or user-mode code of the task (OS_Exit, OS_CallBack handlers) mustn't be called from aux threads.
 - **Thumb:** SVC from Thumb code faults the thread (kind 6). Call SWIs from ARM code.
 - **Thread pointer:** in the register `MWC_Info` r6 names, set from `MWC_ThreadCreate` r4 before the thread's first instruction.
-  - MWC never writes TPIDRURO or TPIDRURW on core 0, so both read 0 there.
+  - Both read 0 on core 0: RISC OS doesn't use them, and MWC clears TPIDRURO there as it's loaded (the i.MX6 build, and from 1.36 the Pi's too).
   - On the workers both are per thread: TPIDRURO is the thread pointer, and TPIDRURW (user-writable) is saved and restored with the thread's context. It starts at 0.
 - **VFP:** each aux thread has its own VFP/NEON context. Aux threads never move to core 0, nor core-0 threads to workers.
 - **The counter:** user mode may read the counter with `MRRC p15, 1, Rt, Rt2, c14` (CNTVCT) on the worker cores, and on core 0 from level 12. Core 0 and the workers see the same count. On the A9 build (no generic timer) the read is an undefined instruction that MWC answers from EPIT2 (build 69); it costs a trap, so code that reads it in a hot loop is better off with `MWC_ReadCounter` on a worker or a coarser clock.
@@ -480,6 +480,7 @@ The error block is &824400 + n (allocated by ROOL on 17 Dec 2026; builds up to 1
 | | | 38 | the Pi 4 build on a board that isn't a Raspberry Pi (1.19) |
 | | | 39 | the Pi 4 build on a Pi 2, Pi 3 or Zero 2 (1.19) |
 | | | 40 | this program's threads are stopped: RISC OS broke off while moving its memory (1.27) |
+| | | 41 | the Pi build on a Pi 2 or 3 whose timer isn't running, or not at the rate it gives (1.36, test builds) |
 
 **The RISC OS on Linux build** uses the same block, but a few numbers mean something else there: 0 is "this build is for RISC OS on Linux" (no IXSupport), 16 "couldn't start a helper process", 19 "no memory for the shared block" and 25 "the thread's stack is in memory that can't be shared with threads".
 

@@ -70,8 +70,11 @@ wk_common:
         vmrs    r0, fpexc
         str     r0, [r12, #D2_FPEXC]
         .ifndef PLAT_A9
-        mov     r0, #0xF7                 @ CNTKCTL: user mode may read the counters;
-        mcr     p15, 0, r0, c14, c1, 0    @ an event every 2^16 ticks (deadlines)
+        mrc     p15, 0, r1, c14, c0, 0    @ CNTKCTL: user mode may read the counters;
+        mov     r0, #0xF7                 @ an event every 2^16 ticks (deadlines):
+        cmp     r1, #0x2000000            @ 1.2 ms on a Pi 4. (b136) Every 2^14 at
+        movlo   r0, #0xD7                 @ a Pi 2's and 3's 19.2 MHz, 0.85 ms
+        mcr     p15, 0, r0, c14, c1, 0
         .endif
         mrc     p15, 0, r0, c1, c0, 0
         str     r0, [r12, #D2_SCTLR]

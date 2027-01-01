@@ -1,0 +1,8 @@
+| Copyright (c) 2026-2027 Andrew Youll. MIT licence (see LICENSE).
+Set MWCPi3$Dir <Obey$Dir>
+Dir <MWCPi3$Dir>
+WimpSlot -min 2000K
+swit scrap { > <MWCPi3$Dir>.LogSwit }
+Obey <MWCPi3$Dir>.MWCJobs.Test
+MWCInfo { > <MWCPi3$Dir>.LogEnd }
+Filer_OpenDir <MWCPi3$Dir>.MWCJobs
