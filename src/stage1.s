@@ -40,6 +40,18 @@ s1_start:
         str     r2, [r12, #D1_STEP]
 3:      mrrc    p15, 1, r0, r1, c15
         str     r0, [r12, #D1_ECTLR2]
+        mrc     p15, 0, r0, c0, c0, 0     @ (b136) a Cortex-A53 from r0p3 (the
+        ubfx    r1, r0, #4, #12           @ Pi 3 and Zero 2), erratum 855873: an
+        movw    r2, #0xD03                @ eviction may pass a cache clean.
+        cmp     r1, r2                    @ CPUACTLR.ENDCCASCI (bit 44) makes a
+        bne     6f                        @ clean by address clean and invalidate.
+        and     r0, r0, #15               @ The Pi's boot code lets us set it, but
+        cmp     r0, #3                    @ doesn't (Arm's firmware for it does)
+        blo     6f
+        mrrc    p15, 0, r0, r1, c15
+        orr     r1, r1, #0x1000
+        mcrr    p15, 0, r0, r1, c15
+        isb
         b       6f
 5:      mrc     p15, 0, r0, c1, c0, 1     @ (b119) Cortex-A7: ACTLR.SMP
         str     r0, [r12, #D1_ACTLR]
