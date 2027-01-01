@@ -1,0 +1,17 @@
+| Copyright (c) 2026-2027 Andrew Youll. MIT licence.
+RMLoad RAM::RamDisc0.$.SUL
+RMLoad RAM::RamDisc0.$.AE
+RMLoad RAM::RamDisc0.$.MWC
+Set MWCJobs$Dir RAM::RamDisc0.$
+Dir RAM::RamDisc0.$
+Echo == Hi
+BASIC -quit RAM::RamDisc0.$.Hi
+Echo == TestB
+BASIC -quit RAM::RamDisc0.$.TestB
+Echo == Slice
+BASIC -quit RAM::RamDisc0.$.Slice
+Echo == swit
+swit scrap
+Echo == info
+MWCInfo
+Echo == end
