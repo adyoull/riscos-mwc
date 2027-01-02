@@ -10,7 +10,7 @@ Needs arm-none-eabi binutils and qemu-system-arm.
 Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE)."""
 import os, re, subprocess, sys, tempfile
 TOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-m = open(TOP + '/mwc.s', encoding='latin-1').read(); t = open(TOP + '/titanium.inc').read()
+sys.path.insert(0, TOP + '/tests'); import source; m = ''.join(source.lines()); t = open(TOP + '/titanium.inc').read()
 def cut(s, a, b): i = s.index(a); return s[i:s.index(b, i)]
 equ = '\n'.join(l for l in m.split('\n') if re.match(r'\s*\.equ (MW_|EX_|SC_|XOS_)\w*,', l) and not re.search(r'SC_A15|EX_PHMODE', l))
 equ += '\n' + '\n'.join(l for l in t.split('\n') if re.match(r'\s*\.equ TI_(DOOR|SGI)', l))

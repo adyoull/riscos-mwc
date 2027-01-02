@@ -1,0 +1,13 @@
+| Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+| For start-up files made for 1.27 or earlier, which look for MWC here.
+| The modules are now in !Boot.Resources.!Cores. Only if they aren't there,
+| this uses any that an older !Cores left in this one. (With neither,
+| nothing happens, and !Cores says what's missing.) It loads them itself and
+| never runs the other LoadMWC, so it can't go round in a circle if this
+| !Cores is put in !Boot.Resources by mistake.
+Set MWC$Modules <Obey$Dir>.Modules
+IfThere <Boot$Dir>.Resources.!Cores.Modules.Pi4 Then Set MWC$Modules <Boot$Dir>.Resources.!Cores.Modules
+RMEnsure IXSupport 0 RMEnsure MWC 1.16 X RMLoad <MWC$Modules>.iMX6
+RMEnsure IXSupport 0 RMEnsure MWC 1.16 X RMLoad <MWC$Modules>.Pi4
+RMEnsure MWC 1.16 X RMLoad <MWC$Modules>.Linux
+Unset MWC$Modules

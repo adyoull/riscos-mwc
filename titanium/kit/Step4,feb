@@ -1,0 +1,7 @@
+| Copyright (c) 2026-2027 Andrew Youll. MIT licence (see LICENSE).
+Set MWCTi$Dir <Obey$Dir>
+WimpSlot -min 4096K
+<MWCTi$Dir>.swit <MWCTi$Dir>.Scrap { > <MWCTi$Dir>.LogSwit }
+<MWCTi$Dir>.ErrCopy <MWCTi$Dir>.LogErr
+MWCInfo { > <MWCTi$Dir>.LogInfo4 }
+Filer_Run <MWCTi$Dir>.LogErr

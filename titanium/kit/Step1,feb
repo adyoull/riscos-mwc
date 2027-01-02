@@ -1,0 +1,9 @@
+| Copyright (c) 2026-2027 Andrew Youll. MIT licence (see LICENSE).
+Set MWCTi$Dir <Obey$Dir>
+WimpSlot -min 2000K
+Set MWC$TiTrial 549
+RMLoad <MWCTi$Dir>.MWC
+Unset MWC$TiTrial
+MWCInfo { > <MWCTi$Dir>.LogInfo }
+BASIC -quit <MWCTi$Dir>.Slice { > <MWCTi$Dir>.LogSlice }
+Filer_Run <MWCTi$Dir>.LogSlice

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The Titanium build's erratum 798181 routines (a15_tlb, a15_dummy, ti_ring,
-l1_answer), taken from titanium.inc and mwc.s as they are, on QEMU's "virt"
+l1_answer), taken from titanium.inc and src/ as they are, on QEMU's "virt"
 machine with two Cortex-A15s. It checks the handshake between the cores. On a busy computer a virtual core
 can be held up for over 5 ms, and "noanswer" isn't 0: run it again on a quiet one. QEMU
 doesn't have the erratum, so it can't show that the erratum is cured.
@@ -8,7 +8,7 @@ Needs arm-none-eabi binutils and qemu-system-arm. Run: python3 tests/a15/a15test
 Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE)."""
 import os, re, subprocess, sys, tempfile
 TOP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-m = open(TOP + '/mwc.s', encoding='latin-1').read(); t = open(TOP + '/titanium.inc').read()
+sys.path.insert(0, TOP + '/tests'); import source; m = ''.join(source.lines()); t = open(TOP + '/titanium.inc').read()
 def cut(s, a, b): i = s.index(a); return s[i:s.index(b, i)]
 equ = '\n'.join(l for l in m.split('\n') if re.match(r'\s*\.equ (MW_|EX_|SC_|D2_|WH_|DOORBELL)\w*,', l)
                 and not re.search(r'SC_A15|EX_PHMODE', l))

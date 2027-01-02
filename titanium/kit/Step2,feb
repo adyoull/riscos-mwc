@@ -1,0 +1,5 @@
+| Copyright (c) 2026-2027 Andrew Youll. MIT licence (see LICENSE).
+Set MWCTi$Dir <Obey$Dir>
+Obey <MWCTi$Dir>.MWCJobs.Test
+MWCInfo { > <MWCTi$Dir>.LogInfo2 }
+Filer_OpenDir <MWCTi$Dir>.MWCJobs

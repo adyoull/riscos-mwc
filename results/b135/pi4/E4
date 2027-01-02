@@ -1,0 +1,9 @@
+3 worker cores
+a socket with nothing to read: &20E23 Resource temporarily unavailable / Operation would block
+a module that isn't there: &102 Module NoSuchModuleHere not found
+a SWI name that isn't one: &1E6 SWI name not known
+a closed socket: &20E09 Bad file descriptor
+blocks of the program's own: &FF on a worker, &FF on core 0; last four errors kept: 4 of 4, texts 4 of 4, apart 4 of 4
+now with core 0 busy
+while core 0 had other errors: 0 of 6000 wrong
+PASS

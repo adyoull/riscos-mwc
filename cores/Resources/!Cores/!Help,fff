@@ -1,0 +1,23 @@
+MWC's modules
+=============
+
+This !Cores holds the MWC module for each kind of machine. It belongs in
+!Boot.Resources: please don't move it, or MWC won't load when the computer
+starts.
+
+  Modules.iMX6    i.MX6 Quad/Dual/DualLite/Solo boards (the ARMX6)
+  Modules.Pi4     Raspberry Pi 4
+  Modules.Linux   RISC OS on Linux
+
+LoadMWC loads the one that fits; the others refuse harmlessly. PreDesk-MWC,
+in !Boot.Choices.Boot.PreDesk, runs it at start-up. Double-clicking this
+!Cores runs it too. It opens no window.
+
+To see what the cores are doing, use the !Cores in Utilities. You can keep
+that one anywhere but here in !Boot.Resources. Its help has the rest.
+
+ONLY ONE MULTICORE MODULE AT A TIME: don't load any other module that uses
+the processor's other cores while MWC is loaded. They can't share them: the
+hardware won't work properly and RISC OS will crash.
+
+Copyright (c) 2026 Andrew Youll. MIT licence.

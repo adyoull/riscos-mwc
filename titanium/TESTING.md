@@ -1,4 +1,6 @@
-# Testing MWC 1.27 on a Titanium
+# Testing MWC 1.36 on a Titanium (test 7)
+
+**The easy way is the kit:** `kit/` has steps to double-click, and `kit/ReadMe.txt`. What follows is the same by hand, with more detail.
 
 **A test build: save your work first.** It hasn't run on a Titanium. It is based on Martin Eastwood's MWC-Power 1.21, which has.
 
@@ -20,7 +22,7 @@
 5. Look for "core 0's doorbell" in it. "line 159" means the worker core can call core 0 at once; "none, the ticker" means it waits for the clock tick, and the step number says why. Either is safe.
    Look at its "Counter" line too: the measured rate should be close to the one in use, "core 1's less core 0's" a small number, and bit 18 of NSACR set (so its fourth digit from the left, of eight, is 4 to 7 or C to F).
 6. Run `jobs/MWCJobs` (`RunBASIC`, `RunC`, then `Test`).
-7. Then a program that uses UnixLib's threads, which hasn't been tried on a Titanium: FFmpeg, for example, with `Set UnixLib$MWC 1` first. It needs UnixLib 5.0.3.19 or later. Look in `*MWCInfo` afterwards for threads that ran on core 1, and for faults.
+7. Then a program that uses UnixLib's threads, which hasn't been tried on a Titanium: FFmpeg, for example, with `Set UnixLib$MWC 1` first. It needs UnixLib 5.0.3.22 or later. Look in `*MWCInfo` afterwards for threads that ran on core 1, and for faults.
 8. **To restart:**
    - **With Martin's ROM** (RISC OS 5.49 with TiPCIFix 0.20, Ti549G20): use `*MWCReset` and nothing else. Any other restart can hang the machine if core 1 doesn't stop. If it says it was cancelled, let any running jobs finish and try again. If it still won't, save your work and switch off and on.
    - **With any other ROM:** switch off and on. Martin found that earlier ROMs froze on a restart. Ti549G20 isn't in his download.

@@ -1,7 +1,7 @@
-@ MWC for RISC OS on Linux (MWCL) 1.27 (28 Dec 2026), interface level 17:
+@ MWC for RISC OS on Linux (MWCL) 1.35 (30 Dec 2026), interface level 17:
 @ the module header and the code that has to be assembler. The version
 @ follows native (MWC_VERSION in mwcl.h; the help string below).
-@ The native MWC (mwc.s, at the repository's root) is the source of truth for
+@ The native MWC (mwc.s and src/, at the repository's root) is the source of truth for
 @ the interface; this build gives the same SWIs, with the same version
 @ numbers, on RISC OS on Linux, where aux threads are Linux threads in a
 @ helper process forked from RISC OS for each task (see mwcl.c, helper.c).
@@ -29,7 +29,7 @@ module_start:
 	.word	flags - module_start
 
 title:	.asciz	"MWC"
-help:	.asciz	"MWC\t\t1.27 (28 Dec 2026) \251 Andrew Youll, RISC OS on Linux"
+help:	.asciz	"MWC\t\t1.35 (30 Dec 2026) \251 Andrew Youll, RISC OS on Linux"
 	.align	2
 swi_names:
 	.ascii	"MWC\0"

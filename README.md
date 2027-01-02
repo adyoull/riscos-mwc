@@ -1,4 +1,4 @@
-# MWC 1.27: user-mode threads on the worker cores
+# MWC 1.35: user-mode threads on the worker cores
 
 > [!CAUTION]
 > **Only run one multicore module at a time.** Don't load MWC together with any other module that uses the processor's other cores. They can't share them: the hardware won't work properly, and RISC OS will crash.
@@ -7,10 +7,10 @@
 
 MWC (MultiWorkerCores) runs programs' threads on a multicore machine's other cores under the stock RISC OS 5 ROM, using modules only. Core 0 keeps running RISC OS, the desktop and every task, as it always has; only the threads a program sends out run on cores 1–3 (just core 1 on a dual-core CPU). **MWC manages those threads pre-emptively, with priorities, while RISC OS itself stays co-operative.** UnixLib (5.0.3.13 and later) puts a program's pthreads on the workers when the program opts in; MWCJobs does the same for DDE C and BBC BASIC programs without UnixLib.
 
-- **Version:** 1.27 (build 127, 28 Dec 2026), **the sixth beta**: [`RELEASE-NOTES-1.27-beta.md`](RELEASE-NOTES-1.27-beta.md) says what to try, how to install it, and the known problems. Since 1.05 the version is the build number: `MWC_Info` r0 = 127.
+- **Version:** 1.35 (build 135, 30 Dec 2026), **the seventh beta**: [`RELEASE-NOTES-1.35-beta.md`](RELEASE-NOTES-1.35-beta.md) says what to try, how to install it, and the known problems. Since 1.05 the version is the build number: `MWC_Info` r0 = 135.
 - **Interface:** level 17 ([`INTERFACE.md`](INTERFACE.md)): 1.20 added cleaning every core's L1 cache (`MWC_CacheOp` 4), for drivers. 1.17 added thread priority (level 16).
 - **What changed in each version:** [`CHANGELOG.md`](CHANGELOG.md), and what it did to the speed: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
-- **For application writers:** [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) (the full guide, with examples) and [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) (how to keep worker threads fast). For DDE C and BBC BASIC, without UnixLib: [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md).
+- **For application writers:** [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md) (the full guide, with examples) and [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) (how to keep worker threads fast). For DDE C and BBC BASIC, without UnixLib: [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md). DDE C programs that use `float` or `double` need [MWCCLib](https://github.com/adyoull/riscos-mwcclib) as well.
 - **For AI coding agents:** [`docs/AI-GUIDE.md`](docs/AI-GUIDE.md), one file to copy into your own project. It makes working on one core, without MWC, the first rule, and comes with a [checker](docs/examples/check-single-core-safe.sh).
 - **SWI chunk &5B140 (prefix MWC) and error block &824400** were allocated by ROOL on 17 Dec 2026; builds up to 100 used the placeholders &5E700 and &81A500. ROOL also reserved the module name MWC, the app name Cores and the commands MWCInfo, MWCKill, MWCProbe and MWCWatchdog.
 - **Licence:** MIT ([`LICENSE`](LICENSE)).
@@ -75,7 +75,7 @@ The same programs and files on both machines. Each pair is one core, then with M
 
 - **When:** the ARMX6 figures, and the Pi 4's for MWCJobs and Lumen, are from 22 December with MWC 1.18. The Pi 4's sysbench and 7-Zip figures are from 8 December (MWC 0.40), and its video figures from 1 December (MWC 0.04). sysbench and 7-Zip were run again on 1.18 to 1.24 on 26 December, on both machines, and MWC's side is within a few per cent of these. The rest haven't been measured again.
 - **"One core"** is core 0 alone, or one worker core for the BASIC and DDE C Mandelbrots.
-- **The ARMX6's clock:** its one-core runs without MWC threads are at 1020 MHz, and MWC's runs at 948 (see [the clock cap](#the-armx6s-clock-cap)). So its gains include that 7% handicap. There were no supply dips in any of these runs.
+- **The ARMX6's clock:** its one-core runs without MWC threads are at 1020 MHz, and MWC's runs were at 948, the default then (see [the clock cap](#the-armx6s-clock-cap)). So its gains include that 7% handicap. There were no supply dips in any of these runs.
 - **Lumen's thumbnails** are nearly as fast on the ARMX6. It reads the photos from an SSD and the Pi 4 from an SD card, which probably helps.
 - **A program needs work it can split.** One that does everything in a single thread gains little or nothing, and one that keeps asking RISC OS for things (reading files, say) gains less: core 0 still does that part.
 
@@ -87,6 +87,7 @@ The same programs and files on both machines. Each pair is one core, then with M
 - **1.24 suspends a thread 200 to 300 times quicker,** and cleaning every core's cache no longer fails when a worker is busy with new code.
 - **One thing got slower on purpose:** a code sync without a range now cleans every core's cache, because the old one could miss some. With a range, up to 1 MB, it costs the same as before.
 - **1.27 runs at 1.24's speed:** sysbench, 7-Zip and MWC's own costs, measured on both machines.
+- **1.35 runs at the same speed on the Pi 4.** On the ARMX6 programs are 7 to 11% slower with MWC, as [its clock is held lower](#the-armx6s-clock-cap). Giving memory out while a big program has threads is far quicker.
 - **All the figures, every loss and the reasons:** [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
 
 ## Three months of work
@@ -107,31 +108,43 @@ MWC is the result of three months of work, from late September to late December 
 | 25 December | 1.21: a memory error that arrives late no longer stops the wrong program's thread |
 | 26 December | 1.24, the fifth beta: threads stop in microseconds, wakes stay in their own program, and memory can grow and shrink under them |
 | 28 December | 1.27, the sixth beta: the worker cores carry on if RISC OS crashes while it's moving memory |
+| 30 December | 1.35, the seventh beta: page moves no longer slow a machine with a big threaded program, a failed call keeps its own error, and MWC loads wherever `!Cores` is |
 
 ## Builds
 
 | Build | File | Machines | How the cores are reached |
 |---|---|---|---|
-| Native, Cortex-A72 | `dist/MWC,ffa` (`!Cores.Modules.Pi4`) | Raspberry Pi 4 (BCM2711 HAL) | generic timer, PPI 30 per core; HAL doorbell device |
-| Native, Cortex-A9 | `dist/MWC-A9,ffa` (`!Cores.Modules.iMX6`) | i.MX6 Quad, Dual, DualLite and Solo boards (the ARMX6) | EPIT2 as the counter, each core's private timer for slices (following the CPU clock, 1.11); SGI 0 doorbells written to the GIC (1.11) |
-| RISC OS on Linux | `rol/MWC,ffa` (`!Cores.Modules.Linux`) | RISC OS on Linux (QEMU, Pi) | Linux threads in a helper process per task ([`rol/src/README.md`](rol/src/README.md)) |
+| Native, Cortex-A72 | `dist/MWC,ffa` (`Modules.Pi4`) | Raspberry Pi 4 (BCM2711 HAL) | generic timer, PPI 30 per core; HAL doorbell device |
+| Native, Cortex-A9 | `dist/MWC-A9,ffa` (`Modules.iMX6`) | i.MX6 Quad, Dual, DualLite and Solo boards (the ARMX6) | EPIT2 as the counter, each core's private timer for slices (following the CPU clock, 1.11); SGI 0 doorbells written to the GIC (1.11) |
+| RISC OS on Linux | `rol/MWC,ffa` (`Modules.Linux`) | RISC OS on Linux (QEMU, Pi) | Linux threads in a helper process per task ([`rol/src/README.md`](rol/src/README.md)) |
 
 All three have the same module name, SWIs, interface level and version number, so a program behaves the same on each.
 
-**Building the native modules:** `./build.sh` (GNU binutils, `arm-none-eabi-as/ld/objcopy`). It writes both `dist/MWC,ffa` and `dist/MWC-A9,ffa` from `mwc.s` (the A9 one with `--defsym PLAT_A9=1`), and makes the help string and `MWC$Version` from `BUILD`. The ROL module: `make` in `rol/src` (needs the riscos-crossdev toolchain).
+**Building the native modules:** `./build.sh` (GNU binutils, `arm-none-eabi-as/ld/objcopy`). It writes both `dist/MWC,ffa` and `dist/MWC-A9,ffa` from `mwc.s` and the files it includes, in [`src/`](src/README.md) (the A9 one with `--defsym PLAT_A9=1`), and makes the help string and `MWC$Version` from `BUILD`. The ROL module: `make` in `rol/src` (needs the riscos-crossdev toolchain).
 
 ## Installing
 
 - **Programs are written for one multicore module.** One made for a different module gets no cores from MWC, and an MWC program runs on one core with that module. [More](docs/DEVELOPER-GUIDE.md#programs-belong-to-one-module-or-the-other).
 - **Only one multicore module at a time.** With two, RISC OS will crash ([why](#only-one-multicore-module)). To change from one to another, swap them in your boot sequence and restart.
 
-- **!Cores** (`cores/!Cores`) is the desktop monitor and the modules' home: copy it to `Utilities`. It holds all three builds in `!Cores.Modules` (`iMX6`, `Pi4`, `Linux`), and `!Cores.LoadMWC` loads the one that fits the machine (1.16). Each module checks the machine first and refuses on one that isn't its own, so the same copy works on a Pi 4, an i.MX6 board and RISC OS on Linux. !Cores 0.6.3 shows up to 16 cores, each thread's priority (Menu on a thread sets it) and, from a click in the Tasks tab, a task's details.
+- **There are two folders called `!Cores`,** and each has its own place (in the release's zip they are `Resources.!Cores` and `Utilities.!Cores`):
 
-- **At start-up:** copy `cores/PreDesk-MWC` to `!Boot.Choices.Boot.PreDesk`. It runs `<Boot$Dir>.^.Utilities.!Cores.LoadMWC`; change the path if `!Cores` is elsewhere.
+  | Copy | To | What it is |
+  |---|---|---|
+  | `cores/Resources/!Cores` | `!Boot.Resources` | MWC itself: the three modules (`Modules.iMX6`, `Pi4` and `Linux`) and `LoadMWC`, which loads the one that fits the machine. **Leave it there:** MWC loads from it at start-up. |
+  | `cores/Utilities/!Cores` | `Utilities`, or anywhere except `!Boot.Resources` | The desktop monitor. Move it or delete it as you like: MWC still loads. |
+
+  Up to 1.27 the modules were inside the desktop `!Cores`, so moving it stopped MWC loading. Each module checks the machine first and refuses on one that isn't its own, so the same copy works on a Pi 4, an i.MX6 board and RISC OS on Linux. !Cores 0.6.4 shows up to 16 cores, each thread's priority (Menu on a thread sets it) and, from a click in the Tasks tab, a task's details. If MWC isn't loaded, it says what's missing.
+
+- **At start-up:** copy `cores/PreDesk-MWC` to `!Boot.Choices.Boot.PreDesk`. It runs `LoadMWC` in `!Boot.Resources.!Cores`.
+- **Updating from 1.27 or earlier:** copy all three, `Resources.!Cores` first, over any old ones.
+  - If your old start-up file has another name (`MWC`, say), delete it. If you had set `MWC$ClockCap` in it to less than 852, set it again in the new one. Leave out a 948.
+  - You can delete the `Modules` folder in your old desktop `!Cores`.
+  - If you do only some of this: an old `PreDesk-MWC` works while the desktop `!Cores` is in `Utilities`, but not once it's moved.
 
   ![Which MWC loads](docs/images/mwc-which-build.png)
 
-- **Loading by hand:** `*RMLoad` the module for the machine, e.g. `*RMLoad <path>.!Cores.Modules.Pi4`. MWC refuses to load where it can't run (beside the SMP module, without the timer it needs, with long-descriptor page tables), so a loaded MWC always has at least one worker core. From 1.16 each build also checks the machine before touching any hardware: the native builds refuse on RISC OS on Linux, the A9 build on a Cortex-A9 that isn't an i.MX6 (it checks the chip's private memory region, then its ID register), and the RISC OS on Linux build without IXSupport. From 1.19 the Pi 4 build refuses on a Pi 2, Pi 3 or Zero 2 (error 39) and on a board that isn't a Pi (error 38); 1.18 didn't check.
+- **Loading by hand:** `*RMLoad` the module for the machine, e.g. `*RMLoad <Boot$Dir>.Resources.!Cores.Modules.Pi4`. MWC refuses to load where it can't run (beside the SMP module, without the timer it needs, with long-descriptor page tables), so a loaded MWC always has at least one worker core. From 1.16 each build also checks the machine before touching any hardware: the native builds refuse on RISC OS on Linux, the A9 build on a Cortex-A9 that isn't an i.MX6 (it checks the chip's private memory region, then its ID register), and the RISC OS on Linux build without IXSupport. From 1.19 the Pi 4 build refuses on a Pi 2, Pi 3 or Zero 2 (error 39) and on a board that isn't a Pi (error 38); 1.18 didn't check.
 - **Updating:** a newer build loaded over a running MWC moves the worker cores to the new code with no restart, as long as no MWC thread is alive. While one is (or MWC still counts one, from a program that was killed), the load is refused with "The worker cores run a different MWC". Quit the programs that use MWC, or reload the running build once to clear its count, then load the new one.
 - **The ARMX6:** `LoadMWC` picks the A9 build. Its clock cap (below) is on by default, because that board's supply can't hold four busy cores at 1020 MHz.
 
@@ -154,12 +167,13 @@ All three have the same module name, SWIs, interface level and version number, s
   - **patched in place (1.09):** at Safe, only the table entries found at Unsafe are rewritten, and the TLBs are invalidated on every core.
   - Threads are stopped for 20 µs per move on the Pi 4 and 99 µs on the ARMX6 in MWCTest46 (1.09; 893 and 390 µs with 1.07).
   - **finding the tasks (1.12):** the scan of the private tables takes 60 µs per move on the Pi 4 and 245 µs on the ARMX6 (94 and 463 µs with 1.09).
+  - **most pages need no scan (1.35):** a map with a bit for each page says at once that no threaded program has it. With a 300 MB program, giving out a free page takes 14 to 19 µs on the ARMX6 and about 83 on the Pi 4; a test build without the map took over 2,000 on the ARMX6. A slot that has just grown, and a program that has ended, no longer stop every core.
 
   - **If the move never ends (1.27):** RISC OS crashed inside it. MWC gives it up after 3 seconds and lets the threads go on; before, they were held until a restart.
 
   ![A page move with threads running](docs/images/mwc-page-move.png)
 
-- **The CPU clock:** while workers have work, MWC holds Portable's 'slow' speed at 'fast', so threads don't run at the idle speed while their program sits in Wimp_Poll (build 78). On the i.MX6 it also caps the clock while any MWC thread is alive (948 MHz unless `MWC$ClockCap` or `*MWCClockCap` says otherwise): see [The ARMX6's clock cap](#the-armx6s-clock-cap).
+- **The CPU clock:** while workers have work, MWC holds Portable's 'slow' speed at 'fast', so threads don't run at the idle speed while their program sits in Wimp_Poll (build 78). On the i.MX6 it also caps the clock while any MWC thread is alive (852 MHz unless `MWC$ClockCap` or `*MWCClockCap` says otherwise): see [The ARMX6's clock cap](#the-armx6s-clock-cap).
 - **The i.MX6's memory (1.15):** the ROOL HAL leaves the L2C-310's prefetch off, so the A9 waited out the whole DRAM latency on every cache miss. MWC turns data prefetch on at load: main-memory reads on the ARMX6 went from 139 to 393 MB/s.
 - **The i.MX6's clock (1.10):** the ROOL HAL leaves the GPT (its centisecond timer) stopping in the SoC's WAIT mode, so RISC OS's clock lost the time the machine spent idle (ROOL ticket #526). MWC's A9 build sets the GPT's WAITEN bit when it loads; `*MWCInfo` shows GPT_CR before and after.
 - **Cortex-A9 specifics:** the counter is EPIT2, read through a seqlock; user-mode CNTVCT reads on core 0 and the workers are answered by MWC, so `MWC_Info` r2 is the rate as on the Pi; the A9 errata bits Linux sets are set on every core (build 95). When a big slot's threads end, the L2C-310 is cleaned by way, once, with the workers held (1.12; it needs the L2C-310 at r3p1 or later).
@@ -168,25 +182,26 @@ All three have the same module name, SWIs, interface level and version number, s
 
 The ARMX6 isn't reliable at the 1020 MHz RISC OS runs it at: the chip is rated for 996. With four busy cores and the GPU its supply voltage dips, and a core sometimes gets an instruction wrong and crashes a program. So while any MWC thread is alive, MWC lowers the CPU clock, and sets the regulators to match. It gives the full speed back about a second after the last thread ends. Programs that don't use MWC always run at 1020 MHz, and **the cap doesn't protect them**: ioquake3 has crashed with the same fault with MWC not loaded.
 
-The i.MX6 records each dip, and `*MWCVoltage` counts them ("ticks with a status bit set"). Measured with 0 A.D. fights on one ARMX6:
+The i.MX6 records each dip, and `*MWCVoltage` counts them ("ticks with a status bit set"). Measured on one ARMX6, with 0 A.D. fights unless it says otherwise:
 
 | Cap | Voltage (ARM, SoC) | Result |
 |---|---|---|
 | None (1020 MHz) | 1250 mV | crashed within 30 seconds to 3 minutes |
 | 948 MHz set through RISC OS, before MWC had a cap (17 Dec) | 1225 mV | three fights crashed after 9 to 14 minutes; dips weren't counted |
 | 996 MHz | 1250 mV | 21 Dec: one 18-minute fight, no dips. 22 Dec: three clean runs, but 4 new dips |
-| **948 MHz (MWC's default)** | 1225 mV | 21 Dec: four fights of 15 minutes or more: no dips, no faults. 22 Dec, the beta's module: a 17-minute game (about 3 minutes of heavy fighting): no dips, no crash |
-| 852 MHz (the default up to 22 Dec) | 1175 mV | ten 15-minute fights: no dips, no faults |
+| 948 MHz (the default from the 1.18 beta to 1.30) | 1225 mV | 21 Dec: four fights of 15 minutes or more: no dips, no faults. 22 Dec, the beta's module: a 17-minute game (about 3 minutes of heavy fighting): no dips, no crash. **30 Dec, the web browser Strada: up to 16 dips as one WebGL page (the Aquarium) loaded,** no crash |
+| 900 MHz | 1225 mV | 21 Dec: one 15-minute fight, no dips. 30 Dec, the same page in Strada, three times: 25 dips, no crash |
+| **852 MHz (MWC's default)** | 1175 mV | ten 15-minute fights: no dips, no faults. 30 Dec, Strada for a quarter of an hour, with the same page three times, web sites, a video and Octane: no dips |
 
-- **The cap has been 948 MHz since the 1.18 beta.** It was 852 before, and the test ARMX6 was set to 996 for a day. At 996 the dip count was still rising: 64 before that day's fights, 68 after them, and 83 by the evening's other tests. No crash was seen, but the runs that crashed on 17 December at higher speeds had hundreds of dips, and the ones with none didn't crash.
-- **948 has less testing than 852,** and only one board has been tried. It crashed on 17 December without MWC's cap, which also lowers the GPU's supply rail. **If a program using MWC crashes on your ARMX6, try 852.**
-- **What it costs:** little in a game, about 3.0 frames a second against 3.1 in 0 A.D. Pure calculation slows with the clock, by about 5% (the MWCJobs demo: 5.37 to 5.64 s on one core, 1.79 to 1.88 s on three).
+- **The cap is 852 MHz again.** It was 948 from the 1.18 beta to 1.30, as the 0 A.D. fights had no dips there. Then a page that loads the four cores and the GPU together gave dips at 948, and at 900, but none at 852. Before 948, the test ARMX6 was set to 996 for a day. At 996 the dip count was still rising: 64 before that day's fights, 68 after them, and 83 by the evening's other tests. No crash was seen, but the runs that crashed on 17 December at higher speeds had hundreds of dips, and the ones with none didn't crash.
+- **Only one board has been tried.** If a program using MWC crashes on yours, look at the dip count, and try a lower speed. If you had put `Set MWC$ClockCap 948` in `PreDesk-MWC`, take it out: it still counts.
+- **What it costs:** pure calculation slows with the clock. In Strada, Octane gives 1,291 at 852, 1,335 at 900 and 1,412 at 948, so 852 is about 9% slower than 948. The Aquarium says 5 frames a second at all three, and about the same share of a video's pictures is shown (94 to 96%).
 
 To choose another speed (648 to 996), put it in `PreDesk-MWC` before the line that runs `LoadMWC`:
 
-    Set MWC$ClockCap 852
+    Set MWC$ClockCap 792
 
-`*MWCClockCap 852` changes it at once, until the next restart. After an hour or so of real use, look at `*MWCVoltage`: if the count is going up, choose a lower speed.
+`*MWCClockCap 792` changes it at once, until the next restart. After an hour or so of real use, look at `*MWCVoltage`. If the count "with the clock capped" is going up, choose a lower speed. A lower cap doesn't help the ones "not capped": those came while no MWC thread was running.
 
 ## SWIs (chunk &5B140 + n)
 
@@ -194,7 +209,7 @@ Use the names (`SYS "MWC_..."`, `OS_SWINumberFromString`) or `MWC_Info` r7 + off
 
 | n | Name | Level | Where |
 |---|---|---|---|
-| 0 | MWC_Info | 1 | anywhere: r0 version (124), r1 worker cores, r2 counter Hz, r7 chunk, r8 level |
+| 0 | MWC_Info | 1 | anywhere: r0 version (135), r1 worker cores, r2 counter Hz, r7 chunk, r8 level |
 | 1 | MWC_ThreadCreate | 1 | core 0; a worker (through core 0) |
 | 2 | MWC_ThreadExit | 1 | worker only |
 | 3 | MWC_FutexWait | 1 | worker (sleeps); core 0 returns 2 |
@@ -248,10 +263,10 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 
 | Variable | Set by | Meaning |
 |---|---|---|
-| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | e.g. `1.27`, `17`, `4` (worker cores + 1), for Obey files, launchers and BASIC |
+| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | e.g. `1.35`, `17`, `4` (worker cores + 1), for Obey files, launchers and BASIC |
 | `MWC$Workers` | MWC | the worker block's address, so a reload finds the running cores |
 | `MWC$PageHold` | you, before loading | unset or `narrow`: narrowed page-move holds (the default from 1.09); anything else, e.g. `all`: every thread held for every move |
-| `MWC$ClockCap` | you, before loading (i.MX6) | the cap in MHz (948 when unset), or `off` |
+| `MWC$ClockCap` | you, before loading (i.MX6) | the cap in MHz (852 when unset), or `off` |
 | `MWC$L2Prefetch` | you, before loading (i.MX6) | `off` or `0`: leave the L2's prefetch off (MWC turns data prefetch on otherwise) |
 | `MWC$HistFrozen` | MWC | the tick of a `*MWCHist freeze`, 0 while recording |
 | `MWC$A9Emu` | MWC (i.MX6) | the kept block that answers user-mode counter reads on core 0 |
@@ -269,11 +284,11 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 
 - `test/`: the BASIC tests MWCTest–MWCTest21 (`mwctest*.bas`), their Obey launchers, and the freestanding test job (`mjob.c`).
 - `tests/a9/`: MWCTest19a–MWCTest53, run on the Pi 4 and the ARMX6 (MWCTest46 is the page-move test; MWCTest44 the JIT test; MWCTest40 core 0's registers and VFP; MWCTest47 and 48 priority; MWCTest49 suspend, kill and exit; MWCTest52 every core's L1, and the L2; MWCTest53 `*MWCInfo`'s late aborts); `MWCBandwidth.bas`, core 0's memory bandwidth (1.15); `soak-armx6.sh`, one round of the MWCTest44/46 soak.
-- `jobs/MWCJobs/`: MWCJobs, a small library that lets native DDE C and BBC BASIC programs use the other cores, with demos, tested examples and a developer guide ([`Guide`](jobs/MWCJobs/Guide.md)); `jobs/make/` is what it's made from.
+- `jobs/MWCJobs/`: MWCJobs (now 1.35.1 beta, released on its own; MWC is still 1.35), a small library that lets native DDE C and BBC BASIC programs use the other cores, with demos, tested examples and a developer guide ([`Guide`](jobs/MWCJobs/Guide.md)); `jobs/make/` is what it's made from.
 - `rol/test/`: the RISC OS on Linux tests (MWCL2–5, fres, exitt, MWCTest109k).
-- `tests/io/`: how fast files are read on core 0 and on a worker, and how long the desktop waits (1.19); `tests/exit/`: `OS_Exit` from a worker thread; `tests/late/`: late aborts, with the module's own code in an emulator (1.21); `tests/capture/`: slots that grow and shrink (1.22); `tests/fixes124/`: 1.24's fixes in an emulator, and `mwcbench.c`, the benchmark each version is measured with; `tests/lostmove/`: a page move that never ends (1.27).
-- `archive/`: the source of 0.44a, kept for reference; `mwc.s` is the current one.
-- `results/`: outputs, from 30 Nov (0.01) to 28 Dec (`b127`: 1.27's page moves that never end, and its speed against 1.24; `progress`: 1.18 to 1.24 side by side, which `art/progress.py` turns into the chart and table; `b124`: 1.24's tests; `b122`: 1.22's growing slots, and Strada; `b121`: 1.21's late aborts; `b120`: 1.20's cache tests; `b119`: 1.19's file reading, `OS_Exit` and `pthread_join` tests; `b118`: 1.18 against 1.17; `b117`: 1.17's priority test on RISC OS on Linux in QEMU).
+- `tests/io/`: how fast files are read on core 0 and on a worker, and how long the desktop waits (1.19); `tests/exit/`: `OS_Exit` from a worker thread; `tests/late/`: late aborts, with the module's own code in an emulator (1.21); `tests/capture/`: slots that grow and shrink (1.22); `tests/fixes124/`: 1.24's fixes in an emulator, and `mwcbench.c`, the benchmark each version is measured with; `tests/lostmove/`: a page move that never ends (1.27); `tests/errors/`, `tests/deadserve/`, `tests/pagemap/` and `tests/dips/`: a failed call's error, a crash inside a call, page moves, and the i.MX6's dips and clock cap (1.35); `tests/kernelswi/`: MWCJobs' `mwcj_kernel_swi` (1.35.1); `tests/iomap/` and `tests/rawmap/`: mapped I/O, and memory mapped with a Linux call, from a worker.
+- `archive/`: the source of 0.44a, kept for reference; `mwc.s` with [`src/`](src/README.md) is the current one. `split.py` there cut the single file of 1.35 and before into `src/`.
+- `results/`: outputs, from 30 Nov (0.01) to 30 Dec (`b135`: the 1.35 beta's tests, and its speed; `b127`: 1.27's page moves that never end, and its speed against 1.24; `progress`: 1.18 to 1.24 side by side, which `art/progress.py` turns into the chart and table; `b124`: 1.24's tests; `b122`: 1.22's growing slots, and Strada; `b121`: 1.21's late aborts; `b120`: 1.20's cache tests; `b119`: 1.19's file reading, `OS_Exit` and `pthread_join` tests; `b118`: 1.18 against 1.17; `b117`: 1.17's priority test on RISC OS on Linux in QEMU).
 - The figures for each version (1.09's page moves, 1.10's clock fix, 1.12's faster scan, 1.15's bandwidth and the 0 A.D. and Octane comparisons, 1.16's machine checks, 1.17's priority test) are in its [`CHANGELOG.md`](CHANGELOG.md) entry.
 
 ## Other documents
@@ -281,8 +296,9 @@ On RISC OS on Linux, `*MWCInfo` and `*MWCKill` work as above; the others are acc
 - [`docs/DEVELOPER-GUIDE.md`](docs/DEVELOPER-GUIDE.md): the developer guide, from first steps to reference; its two example programs are in `docs/examples/`.
 - [`docs/AI-GUIDE.md`](docs/AI-GUIDE.md): rules, recipes and checks for AI coding agents.
 - [`jobs/MWCJobs/Guide.md`](jobs/MWCJobs/Guide.md): MWCJobs, for DDE C and BBC BASIC.
+- **[MWCCLib](https://github.com/adyoull/riscos-mwcclib)** (its own project): lets DDE C programs use `float`, `double` and the maths functions on the worker cores, and makes them much quicker on core 0 too.
 - [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md): each version's speed, what got faster or slower, and why.
-- [`RELEASE-NOTES-1.27-beta.md`](RELEASE-NOTES-1.27-beta.md): the current beta; `release.py` makes its zips. The earlier ones: [1.24](RELEASE-NOTES-1.24-beta.md), [1.21](RELEASE-NOTES-1.21-beta.md), [1.20](RELEASE-NOTES-1.20-beta.md), [1.19](RELEASE-NOTES-1.19-beta.md), [1.18](RELEASE-NOTES-1.18-beta.md).
+- [`RELEASE-NOTES-1.35-beta.md`](RELEASE-NOTES-1.35-beta.md): the current beta; `release.py` makes its zips. The earlier ones: [1.27](RELEASE-NOTES-1.27-beta.md), [1.24](RELEASE-NOTES-1.24-beta.md), [1.21](RELEASE-NOTES-1.21-beta.md), [1.20](RELEASE-NOTES-1.20-beta.md), [1.19](RELEASE-NOTES-1.19-beta.md), [1.18](RELEASE-NOTES-1.18-beta.md).
 - [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md): what keeps worker threads fast.
 - [`docs/WHY-SLOWER-THAN-ONE-CORE.md`](docs/WHY-SLOWER-THAN-ONE-CORE.md): the 9 Dec design review of where threads waited on core 0, and what was done about each point.
 - [`rol/src/README.md`](rol/src/README.md): the RISC OS on Linux build.

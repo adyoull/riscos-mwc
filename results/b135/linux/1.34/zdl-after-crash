@@ -1,0 +1,7 @@
+PASS: 60 of 60 items done; threads alive in all programs 0, stuck 0
+FAIL: 60 of 60 items done; threads alive in all programs 1, stuck 1
+FAIL: 60 of 60 items done; threads alive in all programs 1, stuck 1
+FAIL: 60 of 60 items done; threads alive in all programs 1, stuck 1
+FAIL: 60 of 60 items done; threads alive in all programs 1, stuck 1
+FAIL: 60 of 60 items done; threads alive in all programs 1, stuck 1
+FAIL: 60 of 60 items done; threads alive in all programs 1, stuck 1

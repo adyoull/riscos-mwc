@@ -2,8 +2,8 @@
 @ Additions By Martin Eastwood
 @ SPDX-License-Identifier: MIT
 @
-@ From github.com/RiscOSOne/MWC (a8c02fa), brought up to MWC 1.27: the errors
-@ are 64 to 76 (40 is in use), and the ways of stopping core 1 that his
+@ From github.com/RiscOSOne/MWC (a8c02fa), brought up to MWC 1.36: the errors
+@ are 64 to 77 (40 is in use), and the ways of stopping core 1 that his
 @ released module doesn't use are left out (they're in his repository).
 @ The Titanium code is his; "Cortex-A15 errata" below is Andrew Youll's.
 @
@@ -383,6 +383,7 @@ ti_reset_syntax:
 ti_reset_help:
         .asciz "Stops CPU1 before restarting. If shutdown fails the desktop stays up."
         .balign 4
+        ERR e_ti_kill, 77, "MWC can't be removed or replaced on a Titanium while core 1 runs: switch the computer off and on"
         ERR e_ti_start, 76, "MWC: core 1 didn't start, or didn't stop again. Switch the computer off and on before you restart it"
 
 @ (Andrew Youll) Core 1 has read the ROM's words, or never will: clear the
@@ -907,9 +908,7 @@ a15_info:
         ldr     r0, [r0, #EX_TI_DOOR]
         bl      pdec
         PS      ")"
-7:      PS      "; core 0's TPIDRURO was &"
-        ldr     r0, [r11, #MW_TPRO0]
-        bl      phex
+7:
         bl      pnl
         pop     {r4, r5, pc}
 a15_ws: push    {lr}                      @ r0 = an ACTLR: write streaming

@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 Andrew Youll. MIT licence.
 
-For MWC 1.27, interface level 17. **People:** copy this file into your
+For MWC 1.35, interface level 17. **People:** copy this file into your
 project, and tell your agent to read it before it touches threads. In many
 tools that means naming it in `AGENTS.md` or your agent's own instructions
 file. The full guide is
@@ -44,7 +44,7 @@ OS will crash.
 - MUST NOT start the cores yourself (`HAL_SMPStartup`), or write, load or
   bundle another multicore module.
 - MUST NOT load MWC from the program, or put a copy of it in the application.
-  Users install it with `!Cores`.
+  Users install it themselves, in `!Boot.Resources.!Cores`.
 - MUST put this in the program's `!Help`: "MWC makes this faster, but it isn't
   needed. Don't load any other multicore module at the same time: the machine
   will crash."
@@ -170,14 +170,15 @@ if (job && (left = mwcj_poll (job, 5)) <= 0)   /* 0 finished, -1 crashed */
 
 - MUST keep calling `mwcj_poll`. Without MWC that's what does the work.
 - MUST test `<= 0`, not `== 0`.
-- MUST NOT use DDE C's `float` or `double` in the function: they're FPA
-  instructions, which only core 0 can run. Use whole numbers, or VFP from
-  ObjAsm. GCC's `float` and `double` are fine.
+- MUST NOT use DDE C's `float` or `double` in the function, unless the whole program
+  is built with MWCCLib (https://github.com/adyoull/riscos-mwcclib) or apcs_softpcs, as the MWCJobs
+  guide's section 4 says: otherwise they're FPA instructions, which only core 0 can
+  run. Whole numbers and VFP from ObjAsm work. GCC's `float` and `double` are fine.
 - If the function uses VFP in a DDE or BASIC program, call `mwcj_vfp (1)` at
   the start and `mwcj_vfp (0)` at the end. Without this it works with MWC and
   fails without.
 - MUST NOT call the C library in the function, apart from the likes of `memcpy`
-  and `memset`. Use `mwcj_swi` for a SWI, and `mwcj_lock` for a lock.
+  and `memset`. Use `mwcj_swi` or `mwcj_kernel_swi` for a SWI, and `mwcj_lock` for a lock.
 - In BASIC the function MUST be assembler. The calls are `PROCmwcj_start`,
   `FNmwcj_poll` and `PROCmwcj_end`.
 

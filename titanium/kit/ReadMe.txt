@@ -1,0 +1,41 @@
+MWC on the Titanium: test 7 (2 January 2027)
+============================================
+
+MWC 1.36, itself a test version, for the Elesar Titanium. The port is by
+Martin Eastwood, and his MWC 1.21 has run on a real Titanium. This one never
+has. It may freeze the computer, so save your work first.
+
+Only one multicore module may be loaded. That includes MWC-Power, MWC-Ti,
+SMPLib and SMPHelper. Don't load this one at start-up.
+
+Copy the MWCTi folder to the Titanium's own disc, so that the logs are kept.
+SWITCH THE TITANIUM OFF AND ON before step 1.
+
+1. Double-click Step1. It loads MWC and runs six busy threads for a second.
+   LogSlice should end in PASS.
+2. If it did, double-click Step2. It takes a minute or two. In the MWCJobs
+   folder, LogB, LogBX, LogC and LogCX should each end in PASS.
+3. Double-click Step3: a Mandelbrot in a window, drawn twice by the second
+   core. The title bar shows the times. A photo or a note of it, please.
+4. Double-click Step4, two programs that use UnixLib (they need the
+   SharedUnixLibrary module). LogErr should end in PASS, LogSwit in "passed".
+5. Run !Cores to see the worker core, and use the desktop as usual for a while
+   with step 3 running again.
+
+Please send back:
+- every file whose name begins with Log, here and in MWCJobs;
+- the times from step 3;
+- the RISC OS version, and which ROM it is if it isn't ROOL's.
+
+LogInfo matters most, even if a later step fails.
+
+If it freezes, note which step it was, take a photo of the screen, and switch
+off and on. If an error box appears, its words are what we need. "Abort on
+data transfer" at step 1 is one we'd like to know about: MWC writes one of
+TI's registers that we couldn't try.
+
+TO FINISH: SWITCH OFF AND ON. Don't use Restart, as the computer can freeze.
+(With Martin's ROM, Ti549G20, *MWCReset restarts it safely.)
+
+Copyright (c) 2026-2027 Andrew Youll. MIT licence. Additions by Martin
+Eastwood. There is no warranty.

@@ -1,0 +1,10 @@
+| Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+| Makes ExamplesS, the example with C's own doubles, from c.softfp. Run the
+| DDE's !SetPaths first. It needs Stuart Swales' apcs_softpcs, which isn't here.
+| It's in his linpack.zip, in externals.SSwales.apcs_softpcs.export: copy
+| h.apcs_softpcs into h, and lib.apcs_softpcs_lib and lib.apcs_softpcs_float_lib
+| into o. RunSoftFP runs the example.
+Dir <Obey$Dir>
+WimpSlot -min 8000K -max 8000K
+cc -c -c99 -apcs 3/32bit/softfp -IC: -o o.softfp c.softfp
+link -aif -o ExamplesS o.softfp o.MWCJobsLib o.apcs_softpcs_float_lib o.apcs_softpcs_lib C:o.stubs

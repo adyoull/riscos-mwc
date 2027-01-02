@@ -1,11 +1,11 @@
-# MWC 1.27 for RISC OS on Linux (module source), interface level 17
+# MWC 1.35 for RISC OS on Linux (module source), interface level 17
 
 This is the RISC OS on Linux (ROL) build of MWC. It is its own module. The
 native MWC in `Multicore/mwc` is the source of truth for the interface:
 
 - the same SWI chunk (&5B140, ROOL's allocation; &5E700 before build 101) and names;
 - the same interface level (17);
-- the same version number (1.27, as native 1.27; since native 1.05 the version is the build number).
+- the same version number (1.35, as native 1.35; since native 1.05 the version is the build number).
 
 The aim is that programs behave the same on both.
 
@@ -26,6 +26,19 @@ The aim is that programs behave the same on both.
 - **Kill / suspend / faults** use tgkill SIGUSR1 / SIGUSR2 and SEGV/BUS/ILL handlers.
   - The suspended context is saved like native: r0–r15, CPSR, FPSCR and D0–D31.
   - Fault records use native's kinds.
+
+## 1.35 (30 Dec 2026): a crash inside a call for a thread
+
+A program that crashes inside a SWI that core 0 runs for its thread ends without MWC's exit handler. Started from the desktop, it had a slot of its own, and no later program started in it, so its helper stayed and its serve was never over: **no thread of any program had a SWI answered after that**, and a program could freeze the desktop as it quit. (Native has ended such threads since 1.30.) Now:
+- **`sweep_gone`,** as a program starts, ends the helpers of programs whose slot RISC OS has closed (`slot_gone`: the slot's file isn't among RISC OS's; -2 from `ros_fd_of` means it couldn't look, and nothing is ended).
+- **`serve_callback`** looks at a serve that's still going at most twice a second, and the ticker sees that it does. If the program it was in has gone, the serve is over.
+- **`serve_over`** ends the thread whose SWI it was, so that SWI is never run again in another program's turn.
+- If a program crashes while a call for another program's thread runs in its turn, that thread ends too, and a lock it held stays held.
+- A program that catches the crash and goes on keeps the serve open while its slot is. Native looks at core 0's stack for that; this build doesn't.
+
+## 1.29 (a test; released in 1.35): a failed SWI's own error
+
+`own_error` (`mwcl.c`), as native's `err_own`: core 0 copies a forwarded SWI's error to one of four blocks in the thread's record before it answers. Linux copies it (`process_vm_readv`), so an address that isn't mapped is left alone rather than being a fault.
 
 ## 1.27 (28 Dec 2026): one more case of new memory
 **From David Sharp's pull request.** Between a thread's fault and `need`, another thread (or the helper's watcher) can map the page, and `need` then finds nothing to do (3). 1.24 went on if the page was there with every access allowed. Now it also goes on when the signal said that nothing was mapped (`SEGV_MAPERR`), whatever the access: the fault is out of date, and if the access isn't allowed, the next try says so (`SEGV_ACCERR`). `try_again` stops at 64 tries running at one place, each within a second of the last, because a 32-bit ARM Linux says `SEGV_MAPERR` for some faults at memory that is mapped.
@@ -80,7 +93,7 @@ A review of 1.17 found most of these by reading; `MWCTest49` then reproduced the
 ## 1.10 to 1.16 (19–20 Dec 2026): kept level with native
 
 - **Version only, 1.10–1.15:** `*Help MWC`, `MWC_Info` r0, `MWC$Version` and `*MWCInfo` follow native. Native's work in these builds is for the i.MX6 (the GPT's WAITEN, slices following the clock, doorbells to the GIC, the exit clean by way, the L2 prefetch) or for native page moves (the faster scan), none of which applies here.
-- **1.16: which machine.** `mod_init` looks up the IXSupport module (OS_Module 18) before it reads the kernel's syscall gateway at `&20800038`. On native hardware IXSupport isn't there, so the module refuses (error &824400, "this build is for RISC OS on Linux") without reading an address that may not be mapped. Native 1.16 refuses the other way round when IXSupport is there, and `!Cores.LoadMWC` tries the builds in turn, so one `!Cores` (`Modules.Linux` is this build) serves every machine.
+- **1.16: which machine.** `mod_init` looks up the IXSupport module (OS_Module 18) before it reads the kernel's syscall gateway at `&20800038`. On native hardware IXSupport isn't there, so the module refuses (error &824400, "this build is for RISC OS on Linux") without reading an address that may not be mapped. Native 1.16 refuses the other way round when IXSupport is there, and `LoadMWC`, in `!Boot.Resources.!Cores`, tries the builds in turn, so one `!Cores` (`Modules.Linux` is this build) serves every machine.
 - **Tested under QEMU, 3 cores, 20 Dec:** both native builds refused; `LoadMWC` loaded this one; `MWC$Version` 1.16; fres passed (20,000 faults handed to the thread). Results: `results/b116/`.
 
 ## 1.09 (19 Dec 2026): brought level with native 1.09
@@ -202,6 +215,8 @@ This produces `out/MWC,ffa` and checks that the module is position-independent.
 Tests:
 
 - 1.24: `test/MWCL6` (new areas, code syncs, kill), `MWCL7` (futex wakes with two copies running as Wimp tasks: `MWCL7 A <results>` and `MWCL7 B <results>`), `MWCL8` (a slot that grows and shrinks) and `MWCL9` (`*RMKill`).
+- `test/MWCL10.c`: a program with UnixLib threads quits while they do every kind of thing. It found two faults in UnixLib, not in MWC (29 December).
+- Convert the C tests with `elf2aif -e`. Without `-e` the program has no abort handler for its stack, and a test that had passed ended with "UnixLib detected recursion of signal SIGSEGV". `MWCL6` and `MWCL7` were built that way until 29 December.
 - `test/MWCL3` (2 or more workers) shows three threads running at once on different worker cores and moving between them.
 - `test/MWCL2,fff` (BASIC, run by `MWCL2go`) covers:
 

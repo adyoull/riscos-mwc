@@ -3,7 +3,7 @@
 Copyright (c) 2026 Andrew Youll. MIT licence (see [LICENSE](../LICENSE)).
 
 How to make a RISC OS program use a multicore machine's other cores with MWC
-(MultiWorkerCores). For MWC 1.27, interface level 17.
+(MultiWorkerCores). For MWC 1.35, interface level 17.
 
 > ## Only one multicore module at a time
 >
@@ -118,7 +118,9 @@ module has its own SWIs and its own rules for threads.
   one from `!Run`.
 - **Don't put a copy of MWC in your application either.** Another copy may be
   a different version from the one that's running. Ask users to install
-  `!Cores`, which holds the right build for each machine.
+  MWC, which has the right build for each machine. **Don't look for the module
+  by its file name:** it's in `!Boot.Resources.!Cores` now and was in
+  `Utilities.!Cores` before. Ask `MWC_Info` whether MWC is there.
 - **Say so in your `!Help`.** For example:
 
   > This program goes faster with MWC, which runs it on the processor's other
@@ -177,7 +179,7 @@ UnixLib and MWCJobs follow this rule for you.
 
 | From | Ask |
 |---|---|
-| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.27`) and `MWC$Cores` (worker cores + 1) |
+| Obey, `!Run`, BASIC | `MWC$Level` is set while MWC is loaded. So are `MWC$Version` (`1.35`) and `MWC$Cores` (worker cores + 1) |
 | C with UnixLib | `sysconf (_SC_NPROCESSORS_ONLN)`, after asking for MWC: 1 means no |
 | C or BASIC with MWCJobs | `mwcj_cores ()` or `FNmwcj_cores`: 0 means no |
 | SWIs | `XOS_SWINumberFromString` for `MWC_Info`; if V is clear, call it |
@@ -351,8 +353,10 @@ IF FNmwcj_poll(5)<=0 THEN PROCmwcj_end
   `c.mwcjobs`. BASIC uses `LIBRARY`.
 - **In BASIC,** the routine that runs on the workers is in BASIC's assembler.
 - **DDE C's `float` and `double` don't work on a worker.** They use FPA
-  instructions, which RISC OS emulates on core 0 only. Use whole numbers, or
-  VFP from ObjAsm.
+  instructions, which RISC OS emulates on core 0 only. **Build the program with
+  [MWCCLib](https://github.com/adyoull/riscos-mwcclib) and they do**
+  ([how](../jobs/MWCJobs/Guide.md#dde-c-with-mwcclib)). Stuart Swales'
+  apcs_softpcs library, whole numbers and VFP from ObjAsm work too.
 
 [The MWCJobs guide](../jobs/MWCJobs/Guide.md) covers floating point, locks,
 SWIs and errors, with a tested example of each.
@@ -450,7 +454,7 @@ RDPServer compresses its screen this way: 59 ms on core 0 alone on a Pi 4, and
 | Do | Don't |
 |---|---|
 | Calculate: decode, compress, filter, simulate, compile | Call the Wimp or draw. Pass that to core 0 |
-| Use VFP and NEON | Use DDE C's `float` and `double` |
+| Use VFP and NEON | Use DDE C's `float` and `double`, unless built with MWCCLib or apcs_softpcs |
 | Use mutexes, condition variables, semaphores, sleeps and clocks | Spin while waiting for core 0 |
 | Read and write files in big blocks | Make small SWIs in a tight loop |
 | `malloc` and `free` (UnixLib) | Call the DDE C library: it isn't made for two cores at once |
@@ -630,7 +634,7 @@ switch, then look at `*MWCInfo`.
 | Tested on | One Pi 4 | One ARMX6 | A Pi 4, and an emulator |
 | Speed on one core | 1 | About a quarter to a half of the Pi 4's in most tests | |
 | Main memory, read by core 0 | 3,792 MB/s | 393 MB/s | |
-| CPU clock with worker threads | As usual | Held at 948 MHz (`MWC$ClockCap`) | As usual |
+| CPU clock with worker threads | As usual | Held at 852 MHz (`MWC$ClockCap`) | As usual |
 | Reading the counter in user mode | One instruction | A trap: use `MWC_ReadCounter` in a loop | One instruction |
 | Priority | Strict | Strict | A share, by weight |
 | Unaligned loads and stores | Allowed | Fault, so UnixLib does them slowly | Depends on the machine |
@@ -766,7 +770,7 @@ The chunk is &5B140. X forms add &20000.
 | `*MWCInfo [reset]` | Cores, threads, faults, forwarded SWIs |
 | `*MWCKill <handle> \| all` | Stop threads |
 | `*MWCClockCap [<MHz> \| off]` | The i.MX6's clock cap |
-| `*MWCVoltage` | The i.MX6's clock, voltages and count of supply dips |
+| `*MWCVoltage` | The i.MX6's clock, voltages, and count of supply dips, with the clock capped and not |
 
 The rest are for finding faults in MWC itself: see [the README](../README.md#commands).
 
@@ -774,7 +778,7 @@ The rest are for finding faults in MWC itself: see [the README](../README.md#com
 
 | Variable | Set by | Meaning |
 |---|---|---|
-| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.27`, `17`, `4` |
+| `MWC$Version`, `MWC$Level`, `MWC$Cores` | MWC, while loaded | `1.35`, `17`, `4` |
 | `MWC$ClockCap` | You, before loading (i.MX6) | The cap in MHz, or `off` |
 
 ### Limits

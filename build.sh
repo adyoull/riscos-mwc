@@ -1,6 +1,6 @@
 #!/bin/sh
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
-# Build the native MWC binaries from mwc.s (GNU as, arm-none-eabi).
+# Build the native MWC binaries from mwc.s, which includes src/*.s (GNU as, arm-none-eabi).
 #   dist/MWC,ffa     Raspberry Pi 4 (Cortex-A72, generic timer)
 #   dist/MWC-A9,ffa  Cortex-A9 (i.MX6, e.g. ARMX6): global/private timers
 #   dist/test/MWC-Ti,ffa  Titanium (Cortex-A15, AM5728): a TEST build, not released
@@ -9,8 +9,8 @@ mkdir -p build dist dist/test
 # The version is the build number: BUILD 105 -> "1.05", dated today.
 B=$(sed -n 's/^ *\.equ BUILD, *\([0-9]*\).*/\1/p' mwc.s)
 V="$((B / 100)).$(printf %02d $((B % 100)))"
-D=${MWC_BUILD_DATE:-$(LC_ALL=C date +"%d %b %Y")}
-TITEST=6                                  # the Titanium test build's number
+D=${MWC_BUILD_DATE:-$(LC_ALL=C date +"%d %b %Y")}   # MWC_BUILD_DATE="28 Dec 2026": build a release again
+TITEST=7                                  # the Titanium test build's number
 cat > build/version.inc <<EOV
         .macro VER_HELP
         .ifdef PLAT_TI

@@ -146,12 +146,14 @@ matters is what your compiler produces:
 | You write | In a job |
 |---|---|
 | GCC C, `float` and `double` | Works: it's VFP |
-| DDE C, `float` and `double` | **Doesn't work.** The compiler makes FPA instructions, which RISC OS emulates on core 0 only |
+| DDE C, `float` and `double`, built in the ordinary way | **Doesn't work.** The compiler makes FPA instructions, which RISC OS emulates on core 0 only |
+| DDE C, `float` and `double`, built with MWCCLib | Works, with the maths functions: see [below](#dde-c-with-mwcclib) |
+| DDE C, `float` and `double`, with `/softfp` and apcs_softpcs | Works for most things: see [below](#dde-c-with-apcs_softpcs) |
 | DDE C, whole numbers or fixed point | Works, `long long` too |
 | ObjAsm VFP or NEON, called from DDE C | Works |
 | VFP or NEON in BASIC's assembler | Works |
 
-The examples use VFP double precision. NEON uses the same registers but isn't
+The examples use double precision. NEON uses the same registers but isn't
 in the examples.
 
 ### Core 0 needs a VFP context
@@ -168,6 +170,101 @@ at the start, and give it back before the program ends:
 
 The Wimp switches contexts with the tasks. A GCC program linked with UnixLib
 already has one, and calling `mwcj_vfp` does no harm.
+
+### DDE C with MWCCLib
+
+[MWCCLib](https://github.com/adyoull/riscos-mwcclib) makes the DDE's compiler use VFP for
+`float` and `double`, on core 0 and on the workers. You change how the program is
+built, not its source. It's a separate download, and it doesn't need MWC. With
+its folder's place in `MWCCLib$Path`:
+
+```
+cc -c -c99 -Otime -zpz0 -apcs 3/32bit/softfp -jMWCCLib:,C: -IMWCJobs: -o o.myjob c.myjob
+link -aif -o MyProg o.myjob MWCJobs:o.MWCJobsLib MWCCLib:o.MWCCLib
+```
+
+- **Delete all the old object files first.** A program with some files built each
+  way links without an error, and gives wrong answers.
+- **The linker warns of a "calling standard conflict"** for `main`, `printf` and others.
+  That's expected.
+- **Fine in a job:** sums, the maths functions, `sprintf`, `sscanf` and `strtod`.
+  Still not: `printf`, files, `malloc`, `_kernel_swi` and the Wimp.
+- **Without MWC** the same program works on core 0.
+- [Its guide](https://github.com/adyoull/riscos-mwcclib/blob/main/docs/DEVELOPER-GUIDE.md#worked-example-4-using-the-worker-cores)
+  has a complete example with MWCJobs. Four million `exp` calls took 0.29 s on core 0 and
+  0.07 s on all four cores of a Pi 4, and 0.87 and 0.21 s on an ARMX6. The ordinary build took
+  24 and 41 s, on core 0 only.
+
+If you already use Stuart Swales' apcs_softpcs, that works too:
+
+### DDE C with apcs_softpcs
+
+Stuart Swales' apcs_softpcs library lets the DDE's compiler use VFP for `float`
+and `double`:
+
+```
+cc -c -c99 -apcs 3/32bit/softfp -IC:,MWCJobs: -o o.myjob c.myjob
+link -aif -o MyProg o.myjob MWCJobs:o.MWCJobsLib o.apcs_softpcs_float_lib o.apcs_softpcs_lib C:o.stubs
+```
+
+**`c.softfp` is a complete example,** with sums and maths functions. `BuildSoftFP`
+makes it and `RunSoftFP` runs it. Copy the library in first: it's in Stuart's
+`linpack.zip`, and `BuildSoftFP` says which files. The job is plain C:
+
+```c
+static void ripples (void *arg, int y)
+{
+  struct pond *p = arg;
+  double *h = p->height + y * W, dx, dy = (double) (y - H / 2) / 16.0, r, s;
+  int x;
+  for (x = 0; x < W; x++)
+    {
+      dx = (double) (x - W / 3) / 16.0; r = sqrt (dx * dx + dy * dy);
+      dx = (double) (x - 2 * W / 3) / 16.0; s = sqrt (dx * dx + dy * dy);
+      h[x] = sin (3.0 * r) * exp (-r / 8.0) + sin (3.0 * s) * exp (-s / 8.0);
+    }
+}
+```
+
+
+- Include `apcs_softpcs.h` after `math.h`. Files that pass floating point values
+  to each other must all be compiled with `/softfp`. The linker's "calling
+  standard conflict" warnings are expected.
+- **Before the first job,** call `apcs_softpcs_initialise` and check that bits 0
+  and 1 of its answer are set (VFP, and VFPSupport's functions: it needs an
+  up-to-date VFPSupport). If not, the library uses FPA, which stops a job: use
+  `MWCJ_CORE0`.
+- **While a job is running,** don't call `apcs_softpcs_post_poll`: it clears the
+  table of functions the workers are using.
+- Call `apcs_softpcs_finalise` before the program ends.
+- The library makes the VFP context, so `mwcj_vfp` isn't needed, unless your own
+  assembler uses d16-d31.
+
+Tested on a Pi 4, 9,600 answers for each, compared with core 0's bit for bit.
+These are the `double` versions:
+
+| On a worker | |
+|---|---|
+| **The same** | `+ - * /`, comparisons, conversions to and from 32-bit integers, `fabs`, `sqrt`, `ceil`, `floor`, `trunc`, `round`, `fmod`, `fmax`, `fma`, `hypot`, `cbrt`, `exp`, `log`, `log10`, `log2`, `pow`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2` |
+| **Only for some values** (from the code) | `tanh`: stops the job beyond about 27 either way, or very near 0. `long long` to `double`: only if it fits exactly (up to 2^53). `double` to `long long`: stops the job if there's a fraction |
+| **Stops the job** | `cosh`, `sinh`, `lrint`, `remainder`, `exp2` |
+
+Test anything else before you rely on it. Some `float` versions, such as `log2f`
+and `fmaf`, use FPA.
+
+**Speed:** `c.softfp` on 29 December 2026, with MWC 1.27 (seconds). Every run gave
+the same answers.
+
+| | Core 0 alone | 3 workers | 3 workers and core 0 |
+|---|---|---|---|
+| Pi 4, Mandelbrot (up to 1,000 steps a point) | 3.73 | 1.22 | 0.94 |
+| Pi 4, ripples (`sqrt`, `sin`, `exp`) | 0.43 | 0.14 | 0.10 |
+| ARMx6, Mandelbrot | 10.02 | 3.42 | 2.60 |
+| ARMx6, ripples | 1.42 | 0.49 | 0.37 |
+
+At up to 200 steps, the Mandelbrot set took the Pi 4 0.90 s on core 0 and 0.28 s
+on three workers. With the DDE's own FPA doubles that takes about 12 s. In ObjAsm
+it's faster still: see the table [below](#gcc).
 
 ### DDE C with an ObjAsm routine
 
@@ -278,8 +375,9 @@ A job may call SWIs. There are two kinds:
 | MWC's futexes, `MWC_Yield`, `MWC_ReadCounter`, `MWC_CacheOp`, `MWC_CurrentCore`; `OS_ReadMonotonicTime`; `OS_SynchroniseCodeAreas` for a range | On the worker core | Small |
 | Everything else | On core 0, while the thread waits | A few µs of core 0, and a wait that can be milliseconds when other tasks are busy |
 
-In C, use `mwcj_swi`. Each item here reads its own block of a file and works
-out a checksum:
+In C, use `mwcj_swi`. In code that already has `_kernel_swi`, change the name to
+`mwcj_kernel_swi`. Each item here reads its own block of a file and works out a
+checksum:
 
 ```c
 static void block (void *arg, int i)
@@ -400,8 +498,8 @@ that no thread goes on using memory BASIC takes back.
 |---|---|
 | Calculate, and read anything the program has set up | Write memory another item uses, without a lock |
 | Use `memcpy`, `memset`, `memcmp`, `strlen` | Use `malloc`, `printf`, `fopen` or other C library calls: the library isn't made for two cores at once |
-| Use VFP and NEON | Use DDE C's `float` and `double` |
-| Call SWIs with `mwcj_swi`, sparingly | Call the Wimp, draw, or use `_kernel_swi` |
+| Use VFP and NEON | Use DDE C's `float` and `double`, unless built with MWCCLib or apcs_softpcs |
+| Call SWIs with `mwcj_swi` or `mwcj_kernel_swi`, sparingly | Call the Wimp, draw, or use `_kernel_swi` |
 | Use its stack: 16 KB in C, 4 KB in BASIC | Go over it: it can't grow. (`MWCJ_STACK` changes C's; the DDE's checks keep 1 KB of it) |
 
 **While a job is running,** don't free or move memory it uses, and don't make
@@ -436,7 +534,7 @@ time it has had:
 |---|---|
 | `mwcj_poll` or `mwcj_wait` gives -1 | The function crashed on a worker core. `*MWCInfo` keeps the last three crashes: the address, the pc and lr |
 | It works on the workers, and stops with "undefined instruction" without MWC | VFP on core 0 with no context: call `mwcj_vfp (1)` |
-| It works on core 0, and crashes on the workers | DDE `float` or `double` in the function, a C library call, or too much stack |
+| It works on core 0, and crashes on the workers | DDE `float` or `double` in the function (build it with [MWCCLib](#dde-c-with-mwcclib)), a C library call, or too much stack |
 | Wrong answers, different each time | Two items writing the same place: give each its own, or use a lock |
 | It never finishes | An item that never ends, or a lock not released. `mwcj_end` kills an item that takes over 5 seconds |
 | No faster than one core | Items too small, or a SWI in each one. `*MWCInfo` lists the SWIs the threads sent to core 0 |
@@ -462,6 +560,8 @@ with nothing using it).
 | `int *mwcj_pollword (job)` | The word for `Wimp_Poll`'s r3, or 0 |
 | `void mwcj_end (job)` | Stops the job if need be and frees it. Call it once for every job |
 | `const char *mwcj_swi (number, r)` | A SWI, on any core: `r[0]` to `r[9]` in and out. 0, or the error's text |
+| `_kernel_oserror *mwcj_kernel_swi (number, in, out)` | The same, used like `_kernel_swi`: 0, or the error. Copy the error at once, in the job: another SWI can write over it. `_kernel_NONX` makes no difference, and `_kernel_last_oserror` doesn't know of it |
+| `_kernel_oserror *mwcj_kernel_swi_c (number, in, out, carry)` | And the C flag, like `_kernel_swi_c` |
 | `void mwcj_lock (int *)`, `mwcj_unlock (int *)` | One thread at a time between them |
 | `int mwcj_vfp (on)` | A VFP context for core 0: 1 at the start, 0 at the end. Gives 1 if there is one |
 
@@ -485,8 +585,10 @@ One job at a time in BASIC.
 Run the DDE's `!SetPaths`, then `BuildDDE`. It makes the library
 (`o.MWCJobsLib`), then `MandelC` and `ExamplesC`, linked with it.
 The compiler warns of a "cast between function pointer and non-function
-object" in `c.mwcjobs`. That's how it calls its 119 words of assembler, and
-it's harmless. Built with Norcroft C 5.92 and ObjAsm 4.13.
+object" in `c.mwcjobs`. That's how it calls its 133 words of assembler. It also
+warns of a "Non-ANSI #include <kernel.h>" there and in your own files that
+include `mwcjobs.h`. Both are harmless. The files given here were built with
+Norcroft C 5.97 (DDE 32d).
 
 ### Going further
 

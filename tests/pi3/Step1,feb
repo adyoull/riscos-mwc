@@ -1,0 +1,7 @@
+| Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+Set MWCPi3$Dir <Obey$Dir>
+WimpSlot -min 2000K
+RMLoad <MWCPi3$Dir>.MWC
+MWCInfo { > <MWCPi3$Dir>.LogInfo }
+BASIC -quit <MWCPi3$Dir>.Slice { > <MWCPi3$Dir>.LogSlice }
+Filer_Run <MWCPi3$Dir>.LogSlice

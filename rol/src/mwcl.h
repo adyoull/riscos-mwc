@@ -9,8 +9,8 @@
 #include "mwtypes.h"
 #include "cmodule.h"
 
-#define MWC_VERSION	127		/* aligned with native MWC 1.27 (build 127;
-				   since 1.05 the version is the build: 127 = 1.27) */
+#define MWC_VERSION	135		/* aligned with native MWC 1.35 (build 135;
+				   since 1.05 the version is the build: 135 = 1.35) */
 #define MWC_LEVEL	17
 #define MWC_CHUNK	0x5B140u
 
@@ -128,6 +128,8 @@ struct mthread {
   uint32_t end_iov[8];		/* ... from where, to where (mwcl_end_fault) */
   uint32_t again_addr, again_pc, again_n; /* (1.27) an access tried again: where, and how often */
   uint64_t again_t0;		/* ... when last */
+  uint32_t enext;		/* (1.29) the next of ... */
+  uint32_t ebuf[4][64];		/* ... its own error blocks: a forwarded SWI's error is copied here */
 };
 
 struct mhelper {

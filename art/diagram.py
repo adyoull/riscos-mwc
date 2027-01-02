@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 # MWC developer-guide diagrams, in the style of RISC3D's art/diagram.py.
-# Brought up to MWC 1.27 (28 Dec 2026).
+# Brought up to MWC 1.35 (30 Dec 2026).
 # python3 art/diagram.py  ->  docs/images/mwc-*.png, jobs/MWCJobs/images/mwcjobs-how-it-works.png
 import math, os
 from PIL import Image, ImageDraw, ImageFont
@@ -66,7 +66,7 @@ class Pic:
 
 
 # 1. How MWC works -------------------------------------------------------
-p = Pic(1400, 1060, 'How MWC works (1.27)')
+p = Pic(1400, 1060, 'How MWC works (1.35)')
 p.box(400, 75, 600, 105, 'A program', ['Reel, FFmpeg, Strada ... written with pthreads,',
                                         'as on Linux'], GREY)
 p.box(400, 215, 600, 130, 'UnixLib 5.0.3.13 and later', ['pthread_create: on a worker if MWC is loaded',
@@ -83,7 +83,7 @@ p.box(400, 380, 600, 130, 'MWC module', ['starts cores 1-3 on the stock ROM (Pi 
                                           'or Linux threads on RISC OS on Linux; 1 ms slices;',
                                           "each thread sees its task's memory"], CYAN)
 p.arrow(700, 345, 700, 378)
-p.box(40, 380, 300, 130, '!Cores.LoadMWC', ['at start-up, loads the', 'build for this machine', '(1.16)'], GREY)
+p.box(40, 380, 300, 130, 'LoadMWC', ['in !Boot.Resources.!Cores:', 'at start-up, loads the', 'build for this machine'], GREY)
 p.arrow(340, 445, 398, 445)
 p.line([(700, 510), (700, 545)]); p.line([(330, 545), (1070, 545)])
 p.arrow(330, 545, 330, 598); p.arrow(1070, 545, 1070, 598)
@@ -156,13 +156,13 @@ p.center('Futexes, Yield, ThreadExit, CacheOp, ReadCounter and OS_ReadMonotonicT
 p.save('mwc-forwarded-swi.png')
 
 # 4. A page move with threads running (1.08, 1.09) ------------------------
-p = Pic(1400, 1120, 'A page move with threads running (1.27)')
+p = Pic(1400, 1120, 'A page move with threads running (1.35)')
 p.label(110, 80, 'RISC OS (core 0)', p.fb, NAVY); p.label(830, 80, 'MWC', p.fb, NAVY)
 p.line([(700, 70), (700, 890)], col=DGREY, width=2)
 p.box(60, 120, 580, 115, 'A page is to move', ['a PMP claim by page number, a dynamic area', 'needing a specific page, the GPU or VPU'], GREY)
 p.box(60, 420, 580, 115, 'The kernel copies the page', ['to its replacement; if the old page is "not', 'mapped" here, through an uncached mapping'], GREY)
 p.box(60, 720, 580, 115, 'Service_PagesSafe', ['the move is done: new physical', 'addresses for the same pages'], GREY)
-p.box(760, 120, 580, 130, 'Service_PagesUnsafe', ['which tasks map these pages? (pmv_class,', 'one range test per entry from 1.12); only', 'their threads are held: narrowed, the default'], CYAN)
+p.box(760, 120, 580, 130, 'Service_PagesUnsafe', ['does a threaded program have the page? A', 'map says at once (1.35); if so, only that', "program's threads are held"], CYAN)
 p.box(760, 270, 580, 115, 'Their cores\' doorbells ring', ['a held thread stops at once (1.09),', 'not at its next 1 ms tick'], AMB)
 p.box(760, 420, 580, 115, 'Out of every cache (1.08)', ['each moving page a thread may have cached', 'is written back first, so the copy is right'], AMB)
 p.box(760, 720, 580, 130, 'Patch and go on', ['just the entries found are rewritten (1.09);', 'TLBs invalidated on every core; the held', 'threads go on. Other tasks never stopped.'], GREEN)
@@ -174,14 +174,14 @@ p.arrow(640, 777, 758, 777, 'Safe', lx=-20, ly=-30)
 p.center('Threads stopped per move (MWCTest46): Pi 4 893 \u00b5s \u2192 20 \u00b5s; ARMx6 390 \u00b5s \u2192 99 \u00b5s.', 905, p.fr, SOFT)
 p.center('Strada stage 2 on the Pi: 805 ms of page-move holds a run with 1.07, none with 1.09.', 935, p.fr, SOFT)
 p.center('*Set MWC$PageHold all (before loading) holds every thread for every move, as 1.07 did.', 965, p.fr, SOFT)
-p.center('Finding the tasks (1.12): Pi 4 94 \u00b5s \u2192 60 \u00b5s; ARMx6 463 \u00b5s \u2192 245 \u00b5s per move.', 995, p.fr, SOFT)
+p.center('Finding the tasks (1.12): Pi 4 94 \u00b5s \u2192 60 \u00b5s; ARMx6 463 \u00b5s \u2192 245 \u00b5s per move. 1.35: none for a page the map rules out.', 995, p.fr, SOFT)
 p.center('If RISC OS crashes inside the move, Safe never comes: MWC lets the threads go on after 3 s (1.27).', 1025, p.fr, SOFT)
 p.center('RISC OS on Linux needs none of this: Linux moves the pages and keeps the caches coherent.', 1055, p.fr, SOFT)
 p.save('mwc-page-move.png')
 
 # 5. Which MWC loads (1.16) -------------------------------------------------
 p = Pic(1400, 1120, 'Which MWC loads?')
-p.box(450, 75, 500, 90, '!Cores.LoadMWC', ['from PreDesk-MWC at start-up'], GREY)
+p.box(450, 75, 500, 90, 'LoadMWC', ['in !Boot.Resources.!Cores, run by PreDesk-MWC'], GREY)
 p.diamond(700, 250, 440, 120, ['Is IXSupport loaded?', '(RISC OS on Linux)'])
 p.arrow(700, 165, 700, 188)
 p.box(1010, 205, 360, 90, 'Modules.Linux', ['Linux threads in a helper'], CYAN)
@@ -199,7 +199,7 @@ p.arrow(700, 715, 700, 798, 'no: it refuses', lx=14, ly=-12, font=p.fl, lcol=RED
 p.center('Each module checks before it touches any hardware, and refuses with an error on a machine', 950, p.fr, SOFT)
 p.center("that isn't its own: native builds on RISC OS on Linux (35), the A9 build on other boards (36),", 980, p.fr, SOFT)
 p.center('the Pi 4 build on a Pi 2 or 3 (39) or another board (38). LoadMWC hides those errors.', 1010, p.fr, SOFT)
-p.center('One !Cores, with all three builds in !Cores.Modules, serves every machine.', 1050, p.fr, SOFT)
+p.center('!Boot.Resources.!Cores holds all three builds, so one install serves every machine.', 1050, p.fr, SOFT)
 p.save('mwc-which-build.png')
 
 # 6. MWCJobs ----------------------------------------------------------------

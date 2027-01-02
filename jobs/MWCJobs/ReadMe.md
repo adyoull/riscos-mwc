@@ -1,6 +1,8 @@
 # MWCJobs
 
-Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+Version 1.35.1 beta, 31 December 2026. For MWC 1.18 or later. Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+
+**New in 1.35.1:** `mwcj_kernel_swi` and `mwcj_kernel_swi_c`, to call SWIs from a job the way the C library's `_kernel_swi` and `_kernel_swi_c` do. Programs that use an older MWCJobs needn't change or be built again.
 
 A small library that lets an ordinary RISC OS program spread its heavy work
 over the other cores with MWC. It needs no UnixLib. There's a ready-made library
@@ -22,8 +24,8 @@ module that uses the processor's other cores as well: RISC OS will crash.
 | `end` frees it (and stops it early if need be) | |
 
 Items are handed out one at a time, so a core that gets easy ones just does
-more of them. The part that runs on the workers is 119 words of ARM code
-(`s.mwcjobs`), the same in C and BASIC.
+more of them. The part that runs on the workers is 133 words of ARM code
+(`s.mwcjobs`). BASIC has the first 119, without `mwcj_kernel_swi`.
 
 ## C
 
@@ -69,8 +71,9 @@ The calls are described at the top of the library.
 
 Calculate, and use VFP or NEON, locks, and a SWI now and then. It may not use
 the Wimp, draw, or call `malloc`, `printf` or the C library's file calls.
-DDE C's own `float` and `double` don't work there: use whole numbers, or
-VFP from ObjAsm. **[The guide](Guide.md) has the rules, and an example of each.**
+DDE C's own `float` and `double` don't work there unless the program is built
+with [MWCCLib](https://github.com/adyoull/riscos-mwcclib) or Stuart Swales' apcs_softpcs library.
+Whole numbers, and VFP from ObjAsm, do. **[The guide](Guide.md) has the rules, and an example of each.**
 
 If the function crashes on a worker core, `poll` and `wait` return -1 and the
 program carries on.
@@ -85,15 +88,19 @@ writes `LogB`, `LogBX`, `LogC` and `LogCX`, which end in PASS or FAIL.
 `c.examples` and `ExamplesB` are the guide's examples: floating point, a lock,
 SWIs, an error coming back, and sleeping in `Wimp_Poll` until a job is done.
 
+`c.softfp` does its sums in the DDE's own C doubles, with Stuart Swales'
+apcs_softpcs library. The library isn't included: `BuildSoftFP` says what to
+copy from his `linpack.zip`, and makes `ExamplesS`. `RunSoftFP` runs it.
+
 To build the library and the C programs again: run the DDE's `!SetPaths`, then
 `BuildDDE`.
 
 `o.MWCJobsLib`, `MandelC` and `ExamplesC` here were made with the DDE (Norcroft
-C 5.92).
+C 5.97, DDE 32d).
 
 ## Measured, 22 December 2026 (MWC 1.18, 640 x 480, up to 2,000 steps a pixel)
 
-The ARMx6 ran at 948 MHz, MWC's own limit for it.
+The ARMx6 ran at 948 MHz, MWC's limit for it then (852 from 1.35).
 
 | Seconds | 1 worker core | 3 worker cores | Faster |
 |---|---|---|---|

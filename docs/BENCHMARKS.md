@@ -20,6 +20,8 @@ is with MWC than on one core, see [Benchmarks in the README](../README.md#benchm
 - **A few small operations cost more,** mostly 2 to 12% and about a microsecond at
   most. Syncing 8 MB of code costs 5 to 6% more, and cleaning 8 MB 4 to 5% more on
   the ARMX6. No real program measured here shows it.
+- **1.35 is as fast as 1.27 on the Pi 4, and moves memory far quicker.** On the ARMX6 programs are 7 to 11%
+  slower with it, from its lower clock: see [1.35 against 1.27](#135-against-127).
 
 ## 1.18 to 1.24, side by side
 
@@ -193,9 +195,9 @@ compared with the tables above.
 | 1.19 | Reading a file on a worker, 64 KB at a time, desktop idle | 12.5 to 18.1 MB/s | 18.6 to 34.9 MB/s | Core 0 stops resting between SWIs when no task needs it |
 | 1.20 | Showing a 1920 x 1080 frame with EtnaRender 0.39 | | 11.7 to 4.3 ms | Every core's cache is cleaned whole, instead of the frame by address |
 
-**One step back in between:** 948 MHz has been the ARMX6's speed while MWC threads
-run since 1.18. That's about 5% slower for calculation than 996 MHz, and 11% faster than the
-852 MHz before it. [The README](../README.md#the-armx6s-clock-cap) says why.
+**The ARMX6's clock:** the figures here from 1.18 on are at 948 MHz, its speed while MWC
+threads ran from 1.18 to 1.30. That's about 5% slower for calculation than 996 MHz. From the 1.35 beta
+it's 852 MHz again, as it was before 1.18, so expect calculation to take about 11% longer than here. [The README](../README.md#the-armx6s-clock-cap) says why.
 
 ## 1.27 against 1.24
 
@@ -224,11 +226,52 @@ didn't change that code, and the ARMX6 shows neither. They weren't run again.
 How many times a second the desktop polls (26,913 on the Pi 4, from 61,142) varies
 that much between runs of one version: 1.24 gave 30,514 and 52,392 before.
 
+## 1.35 against 1.27
+
+30 December 2026, one run each, against 1.27's of 28 December. They were made with 1.34, a test
+build: 1.35's code for these machines is the same. **The ARMX6 ran at 852 MHz, its new
+limit, and 1.27 at 948,** so anything that depends on the clock takes about 11% longer there.
+
+| | Pi 4, 1.27 | Pi 4, 1.35 | ARMX6, 1.27 | ARMX6, 1.35 |
+|---|---|---|---|---|
+| Three threads' work against one's | 3.0x | 3.0x | 3.0x | 3.0x |
+| One thread's work (ms) | 167 | 167 | 423 | 470 |
+| sysbench cpu, 4 threads (events a second) | 392 | 392 | 165 | 151 |
+| sysbench threads, 4 threads (events a second) | 2,099 | 2,079 | 898 | 817 |
+| sysbench memory, 4 threads (MiB a second) | 2,947 | 2,943 | 849 | 776 |
+| 7-Zip compressing / decompressing (MIPS) | 4,168 / 6,120 | 4,205 / 6,111 | 1,663 / 2,322 | 1,546 / 2,098 |
+| Make and end a thread (µs) | 5.58 | 6.23 | 6.74 | 8.64 |
+| Futex there and back, two workers (µs) | 0.28 | 0.29 | 3.77 | 4.61 |
+| SWI sent to core 0 (µs) | 3.88 | 3.46 | 6.65 | 7.44 |
+| Suspend a running thread (µs) | 1.69 | 1.66 | 2.16 | 2.51 |
+| Kill one thread while another is busy (µs) | 1.62 | 1.76 | 3.31 | 3.69 |
+| Clean 4 KB, core 0, slot (µs) | 0.57 | 0.55 | 8.80 | 9.78 |
+
+- **Programs run at the same speed on the Pi 4.** On the ARMX6 they're 7 to 11% slower, from the clock.
+- **Making and ending a thread takes longer:** about 0.7 µs on the Pi 4, and 1.9 on the ARMX6, of which
+  the clock accounts for about 0.8. It only matters to a program that makes thousands of threads a second.
+- **Several other short operations on the ARMX6 are slower by more than the clock:** the futex trip (22%), waking a
+  worker after a rest (3.2 to 3.9 µs), suspending a thread (16%) and cleaning every core's L1 (37 to 44 µs). The longest
+  L1 clean while a worker synced 8 MB of code was 910 µs, from 112. It's one run, and none of these has been looked into.
+- **No supply dips** on the ARMX6 in these runs or the day's others since its start: 0 of 294,279 readings (`results/b135/armx6/bench/MWCVoltage.txt`).
+
+**Moving memory is where 1.35 is quicker.** `tests/pagemap/GrowMove`, a program of 300 MB with three
+threads, µs for each free page given out:
+
+| | ARMX6, 1.30 (a test build, without the map) | ARMX6, 1.35 | Pi 4, 1.35 |
+|---|---|---|---|
+| The slot as it was | 2,163 | 19 | 83 |
+| Just after it grew | 3,544 | 14 | 83 |
+| After it shrank again | 2,158 | 19 | 83 |
+
+In Strada on the Pi 4, with four tabs, the slowest click went from 20.9 s with 1.30 to 2.8 s, and changing
+tabs from 11.0 s to 0.23 s. 1.27 has the same causes, but wasn't timed.
+
 ## Not measured
 
 - FFmpeg, Lumen and Java on 1.24. (Strada and Reel run well on it: see the
   [change log](../CHANGELOG.md). Their speed hasn't been compared.)
-- RISC OS on Linux: 1.24 and 1.27 have only run in an emulator, where times mean little.
+- RISC OS on Linux: 1.24, 1.27 and 1.35 have only run in an emulator, where times mean little.
 - **How long the longest `Wimp_Poll` takes** isn't in the tables. It was
   anywhere from 17 to 117 ms on the Pi 4 and 48 to 484 on the ARMX6, whichever
   the version, depending on what else the desktop had to do.
@@ -244,9 +287,9 @@ that much between runs of one version: 1.24 gave 30,514 and 52,392 before.
 - **To change version,** quit everything that uses MWC, then `*RMLoad` the other
   module. Check `*Help MWC` before you believe a figure.
 - **The machines:** a Raspberry Pi 4 and an ARMX6 (at 948 MHz while MWC's threads
-  run), both at the desktop, with nothing else going on.
+  run, 852 from 1.35), both at the desktop, with nothing else going on.
 - **The logs** are in `results/progress/`, one folder a run (`p` Pi 4, `a` ARMX6).
   `python3 art/progress.py -v` prints every run, and makes the chart. Two are left
   out, 1.19's sysbench cpu and 1.24's 7-Zip in the first Pi 4 run: a command sent to the
   machine meanwhile cut their output short. 1.27's are in `results/b127/pi4/bench` and
-  `results/b127/armx6/bench`.
+  `results/b127/armx6/bench`, and 1.35's in `results/b135/pi4/bench` and `results/b135/armx6/bench`.

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 # Makes the release zips, with RISC OS file types: python3 release.py OUTDIR
+# MWCJobs on its own, when MWC itself hasn't changed: python3 release.py OUTDIR jobs
 import hashlib, os, struct, sys, time, zipfile
-TOP = os.path.dirname(os.path.abspath(__file__)); OUT = sys.argv[1]; NAME = '1.27-beta'
+TOP = os.path.dirname(os.path.abspath(__file__)); OUT = sys.argv[1]; NAME = '1.35-beta'; JOBS = '1.35.1-beta'
+ONLY_JOBS = sys.argv[2:] == ['jobs']
+if len(sys.argv) > 2 and not ONLY_JOBS: sys.exit('python3 release.py OUTDIR [jobs]')
 STAMP = time.localtime()[:6]; CS = int((time.time() + 2208988800) * 100)
 TYPES = {'.md': 'fff', '.png': 'b60'}
 
@@ -47,28 +50,34 @@ def check_modules():
     level = re.match(r'# MWC interface, level (\d+)', open(os.path.join(TOP, 'INTERFACE.md'), encoding='utf-8').read()).group(1)
     notes = open(os.path.join(TOP, 'RELEASE-NOTES-%s.md' % NAME), encoding='utf-8').read(); bad = []
     for m, f in (('Pi4', 'dist/MWC,ffa'), ('iMX6', 'dist/MWC-A9,ffa'), ('Linux', 'rol/MWC,ffa')):
-        d = open(os.path.join(TOP, 'cores/!Cores/Modules/%s,ffa' % m), 'rb').read()
-        if d != open(os.path.join(TOP, f), 'rb').read(): bad.append('!Cores.Modules.%s is not %s' % (m, f))
+        d = open(os.path.join(TOP, 'cores/Resources/!Cores/Modules/%s,ffa' % m), 'rb').read()
+        if d != open(os.path.join(TOP, f), 'rb').read(): bad.append('Resources.!Cores.Modules.%s is not %s' % (m, f))
         if b'MWC\t\t%s (' % NAME.split('-')[0].encode() not in d: bad.append(m + ': the help text has another version')
         if m != 'Linux' and b'MWC$Level\0%s\0' % level.encode() not in d: bad.append(m + ': MWC$Level is not ' + level)
         if hashlib.md5(d).hexdigest() not in notes: bad.append(m + ': its MD5 is not in the release notes')
     if '#define MWC_LEVEL\t%s\n' % level not in open(os.path.join(TOP, 'rol/src/mwcl.h')).read(): bad.append('rol/src/mwcl.h: MWC_LEVEL is not ' + level)
+    if '!Boot.Resources' not in notes: bad.append("the release notes don't say that Resources.!Cores goes in !Boot.Resources")
     if bad: sys.exit('release.py stopped:\n  ' + '\n  '.join(bad))
 
 check_diagrams()
 check_modules()
 os.makedirs(OUT, exist_ok=True)
-a = os.path.join(OUT, 'MWC-%s.zip' % NAME); b = os.path.join(OUT, 'MWCJobs-%s.zip' % NAME)
-with zipfile.ZipFile(a, 'w') as z:
+a = os.path.join(OUT, 'MWC-%s.zip' % NAME); b = os.path.join(OUT, 'MWCJobs-%s.zip' % (JOBS if ONLY_JOBS else NAME))
+# (so a published version's zips can't be made again with other files in them)
+if 'Version %s,' % (JOBS if ONLY_JOBS else NAME).replace('-', ' ') not in open(os.path.join(TOP, 'jobs/MWCJobs/ReadMe.md'), encoding='utf-8').read(): sys.exit("MWCJobs' ReadMe.md has another version")
+if not ONLY_JOBS:
+  with zipfile.ZipFile(a, 'w') as z:
     add(z, 'RELEASE-NOTES-%s.md' % NAME, 'MWC/ReadMe.md'); add(z, 'LICENSE', 'MWC/LICENSE')
-    tree(z, 'cores/!Cores', 'MWC/!Cores'); add(z, 'cores/PreDesk-MWC,feb', 'MWC/PreDesk-MWC')
+    tree(z, 'cores/Resources/!Cores', 'MWC/Resources/!Cores'); tree(z, 'cores/Utilities/!Cores', 'MWC/Utilities/!Cores')
+    add(z, 'cores/PreDesk-MWC,feb', 'MWC/PreDesk-MWC')
     tree(z, 'jobs/MWCJobs', 'MWC/MWCJobs')
     for f in ('README.md', 'INTERFACE.md', 'CHANGELOG.md', 'LICENSE'): add(z, f, 'MWC/Docs/' + f)
     for f in sorted(os.listdir(TOP)):
         if f.startswith('RELEASE-NOTES-') and f.endswith('.md'): add(z, f, 'MWC/Docs/' + f)
     add(z, 'rol/src/README.md', 'MWC/Docs/rol/src/README.md')
+    add(z, 'src/README.md', 'MWC/Docs/src/README.md')
     tree(z, 'docs', 'MWC/Docs/docs'); tree(z, 'jobs/MWCJobs/images', 'MWC/Docs/jobs/MWCJobs/images')
     add(z, 'jobs/MWCJobs/Guide.md', 'MWC/Docs/jobs/MWCJobs/Guide.md'); add(z, 'jobs/MWCJobs/ReadMe.md', 'MWC/Docs/jobs/MWCJobs/ReadMe.md')
 with zipfile.ZipFile(b, 'w') as z: tree(z, 'jobs/MWCJobs', 'MWCJobs')
 with open(os.path.join(OUT, 'SHA256SUMS'), 'w') as f:
-    for p in (a, b): f.write('%s  %s\n' % (hashlib.sha256(open(p, 'rb').read()).hexdigest(), os.path.basename(p)))
+    for p in ((b,) if ONLY_JOBS else (a, b)): f.write('%s  %s\n' % (hashlib.sha256(open(p, 'rb').read()).hexdigest(), os.path.basename(p)))

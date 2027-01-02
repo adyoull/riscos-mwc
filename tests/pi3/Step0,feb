@@ -1,0 +1,5 @@
+| Copyright (c) 2026-2027 Andrew Youll. MIT licence (see LICENSE).
+Set MWCPi3$Dir <Obey$Dir>
+WimpSlot -min 640K
+BASIC -quit <MWCPi3$Dir>.Check { > <MWCPi3$Dir>.LogCheck }
+Filer_Run <MWCPi3$Dir>.LogCheck
