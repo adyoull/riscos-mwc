@@ -1,2 +1,6 @@
-| Copyright (c) 2026-2027 Andrew Youll. MIT licence (see LICENSE).
-Filer_Run <Obey$Dir>.MWCJobs.RunBASIC
+| Copyright (c) 2027 Andrew Youll. MIT licence (see LICENSE).
+Set MWCTi$Dir <Obey$Dir>
+Set MWCJobs$Dir <Obey$Dir>.MWCJobs
+WimpSlot -min 24M
+BASIC -quit <MWCTi$Dir>.Timing { > <MWCTi$Dir>.LogTime }
+Filer_Run <MWCTi$Dir>.LogTime

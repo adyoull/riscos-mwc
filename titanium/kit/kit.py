@@ -17,7 +17,7 @@ def tree(src, name):
             q = os.path.join(p, f); r = os.path.relpath(q, os.path.join(TOP, src)); add(q, name + '/' + (r[:-4] if r[-4:-3] == ',' else r))
 T = 'titanium/kit/'
 add(T + 'ReadMe.txt', 'MWCTi/ReadMe'); add('LICENSE', 'MWCTi/LICENSE'); add('dist/test/MWC-Ti,ffa', 'MWCTi/MWC')
-for f in ('Step1,feb', 'Step2,feb', 'Step3,feb', 'Step4,feb'): add(T + f, 'MWCTi/' + f[:-4])
+for f in ('Step1,feb', 'Step2,feb', 'Step3,feb', 'Step4,feb', 'Step5,feb', 'Timing,fd1'): add(T + f, 'MWCTi/' + f[:-4])
 add('tests/pi3/Slice,fd1', 'MWCTi/Slice'); add('tests/errors/ErrCopy,ff8', 'MWCTi/ErrCopy'); add(sys.argv[2], 'MWCTi/swit', 'ff8')
 tree('jobs/MWCJobs', 'MWCTi/MWCJobs'); tree('cores/Utilities/!Cores', 'MWCTi/!Cores')
 z.close()

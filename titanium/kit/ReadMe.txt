@@ -15,16 +15,17 @@ SWITCH THE TITANIUM OFF AND ON before step 1.
    LogSlice should end in PASS.
 2. If it did, double-click Step2. It takes a minute or two. In the MWCJobs
    folder, LogB, LogBX, LogC and LogCX should each end in PASS.
-3. Double-click Step3: a Mandelbrot in a window, drawn twice by the second
-   core. The title bar shows the times. A photo or a note of it, please.
+3. Double-click Step3, and leave the computer alone for about a minute. It
+   times the same work on core 0, on the second core, and on both. LogTime
+   should end in PASS.
 4. Double-click Step4, two programs that use UnixLib (they need the
    SharedUnixLibrary module). LogErr should end in PASS, LogSwit in "passed".
-5. Run !Cores to see the worker core, and use the desktop as usual for a while
-   with step 3 running again.
+5. Double-click Step5 and run !Cores. Use the desktop as usual for a while
+   with Step5 running: a Mandelbrot in a window, drawn twice by the second
+   core. The two times it shows should be about the same.
 
 Please send back:
 - every file whose name begins with Log, here and in MWCJobs;
-- the times from step 3;
 - the RISC OS version, and which ROM it is if it isn't ROOL's.
 
 LogInfo matters most, even if a later step fails.

@@ -1,0 +1,99 @@
+10 REM Timing: what do MWC's worker cores gain on this machine? The same work on
+20 REM core 0 alone, on one worker core, on all of them, and on all with core 0.
+30 REM Copyright (c) 2027 Andrew Youll. MIT licence (see LICENSE).
+40 ON ERROR PRINT REPORT$;" at ";ERL:PRINT "FAIL":END
+50 LIBRARY "<MWCJobs$Dir>.MWCJobs"
+60 PROCmwcj_init
+70 B%=64*1024:K%=128:REM blocks to copy: 8 MB to another 8 MB
+80 DIM c% 400,d% 16,from% B%*K%+63,to% B%*K%+63
+90 from%=(from%+63) AND NOT 63:to%=(to%+63) AND NOT 63
+100 FOR I%=0 TO B%*K%-4 STEP 64:from%!I%=I%:to%!I%=0:NEXT
+110 FOR O%=0 TO 2 STEP 2
+120 P%=c%
+130 [OPT O%
+140 .calc% STMFD R13!,{R4,R14}   ; R1 = the item
+150 LDR R2,[R0]
+160 MOV R3,#3
+170 ADD R4,R1,#1
+180 .c1% MLA R4,R3,R4,R2
+190 SUBS R2,R2,#1
+200 BNE c1%
+210 LDR R3,[R0,#4]
+220 STR R4,[R3,R1,LSL #2]
+230 LDMFD R13!,{R4,PC}
+240 .copy% STMFD R13!,{R4-R11,R14} ; one block of 64K
+250 LDMIA R0,{R2,R3}
+260 AND R1,R1,#K%-1
+270 ADD R2,R2,R1,LSL #16
+280 ADD R3,R3,R1,LSL #16
+290 MOV R1,#B%/64
+300 .k1% LDMIA R2!,{R4-R11}
+310 STMIA R3!,{R4-R11}
+320 LDMIA R2!,{R4-R11}
+330 STMIA R3!,{R4-R11}
+340 SUBS R1,R1,#1
+350 BNE k1%
+360 LDMFD R13!,{R4-R11,PC}
+370 .call% STMFD R13!,{R4,R14}   ; 100 calls to RISC OS
+380 MOV R4,#100
+390 .l1% MOV R0,#0
+400 MOV R1,#0
+410 SWI "XOS_ValidateAddress"
+420 SUBS R4,R4,#1
+430 BNE l1%
+440 LDMFD R13!,{R4,PC}
+450 ]
+460 NEXT
+470 SYS "OS_SynchroniseCodeAreas",1,c%,P%-4
+480 n%=FNmwcj_cores:bad%=0
+490 PRINT "MWC on ";n%;" worker core";:IF n%<>1 THEN PRINT "s";
+500 PRINT ". Times in seconds, the better of two."
+510 IF n%<1 THEN PRINT "MWC isn't loaded":PRINT "FAIL":END
+520 DIM r% 4*1000:d%!0=500000:d%!4=r%
+530 PROCset("Calculation",calc%,1000)
+540 d%!0=from%:d%!4=to%
+550 PROCset("Copying memory",copy%,4096)
+560 FOR I%=0 TO B%*K%-4 STEP 64:IF to%!I%<>I% THEN bad%+=1
+570 NEXT:IF bad% THEN PRINT "  copied wrongly: ";bad%
+580 PRINT '"A call to RISC OS"
+590 t=FNcall(-1):PRINT "  from core 0:        ";FNf(t,2);" microseconds"
+600 t=FNcall(1):PRINT "  from a worker core: ";FNf(t,2);" microseconds"
+610 PRINT:IF bad% THEN PRINT "FAIL" ELSE PRINT "PASS"
+620 END
+630 
+640 DEF PROCset(n$,a%,i%)
+650 LOCAL o
+660 PRINT 'n$
+670 o=FNbest(a%,i%,-1,FALSE):PRINT "  core 0 alone:          ";FNf(o,2)
+680 PROCp("one worker core:       ",1,FALSE)
+690 IF n%>1 THEN PROCp("all the worker cores:  ",0,FALSE)
+700 PROCp("worker cores + core 0: ",0,TRUE)
+710 ENDPROC
+720 DEF PROCp(m$,w%,z%)
+730 LOCAL t
+740 t=FNbest(a%,i%,w%,z%):PRINT "  ";m$;FNf(t,2);", ";FNf(o/t,2);" times as fast"
+750 ENDPROC
+760 DEF FNbest(a%,i%,w%,z%)
+770 LOCAL t%,u%
+780 t%=FNtime(a%,i%,w%,z%):u%=FNtime(a%,i%,w%,z%):IF u%<t% THEN t%=u%
+790 IF t%<1 THEN t%=1
+800 =t%/100
+810 DEF FNtime(a%,i%,w%,z%)
+820 LOCAL l%,t%
+830 t%=TIME:REPEAT UNTIL TIME<>t%
+840 t%=TIME
+850 PROCmwcj_start(a%,d%,i%,w%)
+860 IF z% THEN l%=FNmwcj_wait ELSE REPEAT l%=FNmwcj_poll(5):UNTIL l%<=0
+870 PROCmwcj_end
+880 IF l% THEN bad%+=1:PRINT "  the job stopped"
+890 =TIME-t%
+900 DEF FNcall(w%)
+910 REM a few first, as they're slow without a doorbell for core 0
+920 LOCAL i%,t%
+930 i%=5:t%=FNtime(call%,i%,w%,FALSE)
+940 IF t%<20 THEN i%=2000:t%=FNtime(call%,i%,w%,FALSE)
+950 =t%*10000/(i%*100)
+960 DEF FNf(x,p%)
+970 LOCAL v%,s$
+980 v%=INT(x*10^p%+.5):s$=STR$(v%):IF LENs$<=p% THEN s$=STRING$(p%+1-LENs$,"0")+s$
+990 =LEFT$(s$,LENs$-p%)+"."+RIGHT$(s$,p%)
