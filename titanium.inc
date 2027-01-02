@@ -5,7 +5,10 @@
 @ From github.com/RiscOSOne/MWC (a8c02fa), brought up to MWC 1.36: the errors
 @ are 64 to 77 (40 is in use), and the ways of stopping core 1 that his
 @ released module doesn't use are left out (they're in his repository).
-@ The Titanium code is his; "Cortex-A15 errata" below is Andrew Youll's.
+@ The code here is his, except what is marked (Andrew Youll): ti_unboot,
+@ ti_failed, ti_rate, ti_door and the rest of core 0's doorbell, all of
+@ "Cortex-A15 errata" and *MWCInfo's lines, and short parts inside his
+@ routines. The whole list: titanium/CREDITS.md.
 @
 @ AM5728 platform code for MWC. The 5.31 Titanium HAL has no SMP startup
 @ or doorbell device, but still owns the distributor and core 0's IRQs.
@@ -400,7 +403,7 @@ ti_unboot:
         dsb     sy
         pop     {r0, r1, pc}
 
-@ A load that failed once core 1 was let go (r0 = the error): stop it again,
+@ (Andrew Youll) A load that failed once core 1 was let go (r0 = the error): stop it again,
 @ as nothing of MWC will be left to do it at a restart. If it can't be
 @ stopped, say what to do. Returns r0; keeps the rest.
 ti_failed:
@@ -498,7 +501,7 @@ ti_stop:
         bne     .Lc1_resume
         mov     r0, #2
         str     r0, [r3, #EX_TI_ACTIVE]
-        str     r8, [r10, #SC_A15DEV]     @ for ti_reset_park (erratum 799270)
+        str     r8, [r10, #SC_A15DEV]     @ (Andrew Youll) for ti_reset_park (erratum 799270)
         dmb
         mov     r0, #1
         str     r0, [r10, #SC_RSTPARK]

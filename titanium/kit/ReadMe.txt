@@ -1,9 +1,12 @@
 MWC on the Titanium: test 7 (2 January 2027)
 ============================================
 
-MWC 1.36, itself a test version, for the Elesar Titanium. The port is by
-Martin Eastwood, and his MWC 1.21 has run on a real Titanium. This one never
-has. It may freeze the computer, so save your work first.
+MWC 1.36, itself a test version, for the Elesar Titanium. This version has
+never run on a real one. It may freeze the computer, so save your work first.
+
+MWC is by Andrew Youll. The Titanium port is by Martin Eastwood, who got
+MWC 1.21 running on a real Titanium. Everything since then, and this kit, is
+by Andrew Youll and is new and untried. Credits has the whole list.
 
 Only one multicore module may be loaded. That includes MWC-Power, MWC-Ti,
 SMPLib and SMPHelper. Don't load this one at start-up.

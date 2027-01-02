@@ -3,7 +3,7 @@
 MWC versions and their interface levels (`MWC_Info` r8). The native builds (Raspberry Pi 4, and the i.MX6 from build 59) and the RISC OS on Linux build share version numbers from 0.44 on. Full details of each interface level are in [INTERFACE.md](INTERFACE.md).
 
 ## Titanium test build (Cortex-A15; not released, not run on a Titanium yet)
-MWC on the Elesar Titanium (AM5728, two Cortex-A15 cores), with one worker core. `build.sh` makes it as `dist/test/MWC-Ti`, beside the Pi 4 and i.MX6 modules, which don't change by a byte. How to try it: [`titanium/TESTING.md`](titanium/TESTING.md).
+MWC on the Elesar Titanium (AM5728, two Cortex-A15 cores), with one worker core. `build.sh` makes it as `dist/test/MWC-Ti`, beside the Pi 4 and i.MX6 modules, which don't change by a byte. How to try it: [`titanium/TESTING.md`](titanium/TESTING.md). What is Martin Eastwood's, what is from MWC and what is new: [`titanium/CREDITS.md`](titanium/CREDITS.md).
 
 **By Martin Eastwood** ([RiscOSOne/MWC](https://github.com/RiscOSOne/MWC), his port only, not the rest of his repository; MIT licence). He ported MWC 1.21 and tested it on a real Titanium:
 - `titanium.inc`: checking for a Titanium, starting core 1 and switching it off, its interrupts and doorbell, and `*MWCReset`.
